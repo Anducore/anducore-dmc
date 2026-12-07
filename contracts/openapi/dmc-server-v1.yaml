@@ -1,0 +1,481 @@
+openapi: 3.1.0
+info:
+  title: DMC Server API
+  version: 0.1.0
+  description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
+servers:
+  - url: /api/v1
+tags:
+  - name: system
+  - name: bootstrap
+  - name: auth
+  - name: users
+  - name: devices
+  - name: audit
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Verifica saúde do servidor e do banco de dados
+      security: []
+      responses:
+        '200':
+          description: Servidor saudável
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Banco de dados indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /bootstrap/status:
+    get:
+      tags: [bootstrap]
+      summary: Indica se o primeiro administrador ainda precisa ser criado
+      security: []
+      responses:
+        '200':
+          description: Estado do bootstrap
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [needs_setup]
+                properties:
+                  needs_setup:
+                    type: boolean
+  /bootstrap/admin:
+    post:
+      tags: [bootstrap]
+      summary: Cria o administrador inicial em uma instalação nova
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BootstrapAdminRequest'
+      responses:
+        '201':
+          description: Administrador criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BootstrapAdminResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Autentica usuário local e cria sessão em cookie HttpOnly
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login realizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Conta temporariamente bloqueada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Encerra a sessão atual
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Sessão encerrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: Retorna a sessão autenticada atual
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Sessão válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/mfa/setup/start:
+    post:
+      tags: [auth]
+      summary: Inicia configuração de TOTP para o usuário autenticado
+      description: Disponível para sessão autenticada antes da verificação de MFA. O segredo retornado deve ser exibido apenas ao usuário que está configurando MFA.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Configuração iniciada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MFASetupStartResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/mfa/setup/verify:
+    post:
+      tags: [auth]
+      summary: Confirma código TOTP, habilita MFA e marca a sessão como verificada
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MFAVerifyRequest'
+      responses:
+        '200':
+          description: MFA habilitado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, totp_enabled]
+                properties:
+                  ok:
+                    type: boolean
+                  totp_enabled:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /users/me:
+    get:
+      tags: [users]
+      summary: Retorna o usuário autenticado
+      description: Exige sessão com MFA verificado quando MFA estiver habilitado ou for exigido no primeiro acesso.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Usuário atual
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices:
+    get:
+      tags: [devices]
+      summary: Lista dispositivos cadastrados
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Lista de dispositivos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /audit-events:
+    get:
+      tags: [audit]
+      summary: Lista eventos de auditoria, restrito a administradores
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Lista de eventos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [audit_events]
+                properties:
+                  audit_events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: dmc_session
+  parameters:
+    CSRFHeader:
+      name: X-DMC-Requested-With
+      in: header
+      required: true
+      description: Proteção CSRF exigida em requisições mutáveis baseadas em cookie.
+      schema:
+        type: string
+        enum: [XMLHttpRequest]
+  responses:
+    BadRequest:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Autenticação ausente ou inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: CSRF, MFA ou permissão insuficiente
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Operação em conflito com o estado atual
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    HealthResponse:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+        database:
+          type: string
+          enum: [ok, error]
+    BootstrapAdminRequest:
+      type: object
+      required: [username, email, display_name, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[a-zA-Z0-9._-]+$'
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          format: password
+    BootstrapAdminResponse:
+      type: object
+      required: [user, mfa_setup_required]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        mfa_setup_required:
+          type: boolean
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        totp_code:
+          type: string
+          description: Obrigatório quando o usuário já possui MFA habilitado.
+    SessionResponse:
+      type: object
+      required: [user, mfa_verified, mfa_setup_required, expires_at]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        mfa_verified:
+          type: boolean
+        mfa_setup_required:
+          type: boolean
+        expires_at:
+          type: integer
+          format: int64
+    MFASetupStartResponse:
+      type: object
+      required: [secret, otpauth_url]
+      properties:
+        secret:
+          type: string
+        otpauth_url:
+          type: string
+    MFAVerifyRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+    User:
+      type: object
+      required: [id, username, email, display_name, role, totp_enabled, created_at]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+        display_name:
+          type: string
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+        totp_enabled:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+    Device:
+      type: object
+      required: [id, name, status, created_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [pending, online, offline, disabled]
+        hostname:
+          type: string
+        os_type:
+          type: string
+        os_version:
+          type: string
+        agent_version:
+          type: string
+        last_seen_at:
+          type: integer
+          format: int64
+        created_at:
+          type: integer
+          format: int64
+    AuditEvent:
+      type: object
+      required: [id, action, metadata_json, created_at]
+      properties:
+        id:
+          type: string
+        actor_user_id:
+          type: string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        metadata_json:
+          type: string
+          description: Objeto JSON serializado com metadados específicos da ação.
+        created_at:
+          type: integer
+          format: int64

@@ -137,6 +137,22 @@ Contém:
 
 Use este arquivo quando precisar entender **como o site comercial, contas de clientes, compras, assinaturas, pagamentos, ativação e administração comercial devem funcionar**.
 
+### `docs/runbooks/dmc-server-desenvolvimento.md`
+
+Runbook operacional do backend inicial do servidor DMC.
+
+Contém:
+
+- pré-requisitos de desenvolvimento;
+- comandos de formatação, geração sqlc, testes, build e execução;
+- configuração local e variáveis de ambiente;
+- endpoints implementados;
+- fluxo de cookies, CSRF, MFA e auditoria;
+- fluxo para alterar migrações e consultas SQL;
+- limitações conscientes do marco inicial.
+
+Use este arquivo quando precisar executar, testar ou modificar o servidor DMC atual.
+
 ### `AGENTS.md`
 
 Este arquivo.
@@ -252,12 +268,16 @@ Regras estruturais:
 
 ## 7. Estado atual do projeto
 
-- O projeto está em fase de especificação/documentação e preparação estrutural.
-- O repositório Git foi inicializado na branch main, com commit inicial da estrutura do monorepo.
+- O projeto saiu da fase exclusivamente documental e possui o primeiro esqueleto executável do servidor DMC.
+- O repositório Git foi inicializado na branch main.
 - Repositório remoto privado: https://github.com/Superard/anducore-dmc (origin).
-- Nenhuma implementação de código funcional foi iniciada.
-- Os documentos são rascunhos para revisão e aprovação antes da implementação.
-- As decisões técnicas estruturais foram fechadas e estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.
+- Módulo Go raiz: `github.com/superard/anducore-dmc`, sempre em letras minúsculas.
+- Backend inicial implementado em `apps/dmc-server/` com configuração JSON/ambiente, logging estruturado, SQLite WAL, migrações embutidas, sqlc, API `/api/v1`, bootstrap do primeiro administrador, autenticação local por cookie, MFA TOTP obrigatório no primeiro acesso, listagem inicial de dispositivos e auditoria básica.
+- Contrato HTTP inicial em `contracts/openapi/dmc-server-v1.yaml`.
+- Workspace web inicial criado com npm workspaces e esqueleto React/Vite/TypeScript/Tailwind em `apps/admin-web/`; ainda não há telas funcionais de autenticação ou administração.
+- Comandos de desenvolvimento Go centralizados em `tools/dev.ps1`; detalhes operacionais em `docs/runbooks/dmc-server-desenvolvimento.md`.
+- Portal comercial, agentes, enrollment, canal WSS/Protobuf e licenciamento ainda não foram implementados.
+- As decisões técnicas estruturais estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.
 
 ## 8. Regras de trabalho para futuras alterações
 

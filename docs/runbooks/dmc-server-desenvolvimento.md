@@ -1,0 +1,157 @@
+# Runbook — desenvolvimento local do servidor DMC
+
+Este runbook descreve como executar, testar e evoluir o backend inicial do servidor DMC em ambiente de desenvolvimento.
+
+## 1. Pré-requisitos
+
+- Git;
+- Go 1.27 ou superior;
+- sqlc 1.31.1 para regenerar o acesso ao banco após alterar SQL;
+- Node.js 22 ou superior e npm;
+- Windows PowerShell para usar `tools/dev.ps1`.
+
+Instalação do sqlc como ferramenta Go:
+
+```powershell
+go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+```
+
+O script `tools/dev.ps1` tenta localizar `go` no PATH e em `C:\Program Files\Go\bin\go.exe`, e `sqlc` no PATH e em `%USERPROFILE%\go\bin\sqlc.exe`.
+
+## 2. Comandos de desenvolvimento
+
+Na raiz do repositório:
+
+```powershell
+.\tools\dev.ps1 fmt     # formata código Go
+.\tools\dev.ps1 tidy    # organiza go.mod/go.sum
+.\tools\dev.ps1 sqlc    # regenera internal/store/sqlcgen
+.\tools\dev.ps1 vet     # executa go vet
+.\tools\dev.ps1 test    # executa testes
+.\tools\dev.ps1 build   # gera dist/dmc-server.exe
+.\tools\dev.ps1 check   # vet + test + build
+.\tools\dev.ps1 run     # executa o servidor com go run
+```
+
+Também é possível passar argumentos ao servidor:
+
+```powershell
+.\tools\dev.ps1 run -config apps/dmc-server/configs/dmc-server.example.json
+```
+
+Execução direta equivalente:
+
+```powershell
+go run ./apps/dmc-server/cmd/dmc-server -config apps/dmc-server/configs/dmc-server.example.json
+```
+
+Comandos da interface administrativa inicial:
+
+```powershell
+npm ci               # instala dependências conforme package-lock.json
+npm run typecheck    # verifica TypeScript
+npm run build:admin  # gera build de produção em apps/admin-web/dist
+npm run dev:admin    # executa Vite em http://127.0.0.1:5173
+```
+
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface atual é apenas um esqueleto visual; telas funcionais serão implementadas no marco M2.
+
+## 3. Configuração
+
+Modelo em `apps/dmc-server/configs/dmc-server.example.json`:
+
+- `http_address`: endereço de escuta HTTP;
+- `database_path`: caminho do SQLite;
+- `environment`: ambiente lógico;
+- `public_url`: URL pública futura da instalação;
+- `log_level`: `debug`, `info`, `warn` ou `error`;
+- `secure_cookies`: deve ser `true` quando o servidor estiver atrás de HTTPS.
+
+Overrides por ambiente:
+
+- `DMC_CONFIG`
+- `DMC_HTTP_ADDRESS`
+- `DMC_DATABASE_PATH`
+- `DMC_ENVIRONMENT`
+- `DMC_PUBLIC_URL`
+- `DMC_LOG_LEVEL`
+- `DMC_SECURE_COOKIES`
+
+O caminho padrão `data/dmc-server.db` é local e está ignorado pelo Git.
+
+## 4. Fluxo funcional implementado
+
+API base: `/api/v1`.
+
+Endpoints iniciais:
+
+- `GET /health` — saúde do servidor e do SQLite;
+- `GET /bootstrap/status` — indica se o primeiro administrador precisa ser criado;
+- `POST /bootstrap/admin` — cria o primeiro administrador;
+- `POST /auth/login` — login local com senha e, quando aplicável, TOTP;
+- `POST /auth/logout` — encerra a sessão;
+- `GET /auth/session` — consulta a sessão atual;
+- `POST /auth/mfa/setup/start` — inicia configuração TOTP;
+- `POST /auth/mfa/setup/verify` — confirma TOTP e marca a sessão como verificada;
+- `GET /users/me` — usuário autenticado;
+- `GET /devices` — lista inicial de dispositivos;
+- `GET /audit-events` — eventos de auditoria, restrito a administradores.
+
+O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
+
+## 5. Cookies, CSRF e MFA
+
+A autenticação usa cookie `dmc_session` com `HttpOnly` e `SameSite=Lax`.
+
+Toda requisição mutável deve enviar:
+
+```text
+X-DMC-Requested-With: XMLHttpRequest
+```
+
+No primeiro acesso, o administrador inicial consegue autenticar-se sem MFA somente para configurar TOTP. Endpoints protegidos principais retornam `403 mfa_required` até que a configuração seja concluída. Depois que MFA é habilitado, o login exige `totp_code`.
+
+Senhas usam Argon2id com perfil inicial de 128 MiB, 4 iterações, paralelismo 2 e derivação limitada a uma operação por vez para reduzir risco de esgotamento de memória. Tentativas para usuários inexistentes também executam derivação contra um hash dummy, reduzindo diferença de tempo observável. O IP registrado em auditoria é o endereço TCP direto; cabeçalhos `X-Forwarded-For` ainda não são confiáveis porque não há configuração de proxies confiáveis neste marco.
+
+## 6. Banco de dados e migrações
+
+- O SQLite é aberto em modo WAL com `foreign_keys`, `busy_timeout` e `synchronous=NORMAL`.
+- Migrações SQL ficam em `apps/dmc-server/migrations/` e são aplicadas automaticamente na inicialização.
+- Consultas sqlc ficam em `apps/dmc-server/internal/store/queries/`.
+- Código gerado fica em `apps/dmc-server/internal/store/sqlcgen/` e não deve ser editado manualmente.
+
+Fluxo para alterar o modelo de dados:
+
+1. Criar nova migração SQL com sequência numérica nova;
+2. Alterar ou adicionar consultas em `internal/store/queries/`;
+3. Executar `.\tools\dev.ps1 sqlc`;
+4. Executar `.\tools\dev.ps1 check`;
+5. Revisar o diff gerado antes de commitar.
+
+## 7. Auditoria implementada
+
+Eventos registrados neste marco inicial:
+
+- criação do administrador inicial;
+- login com sucesso;
+- falhas de login;
+- início, falha e conclusão da configuração MFA;
+- logout.
+
+A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
+
+## 8. Limitações conscientes deste marco
+
+Este ainda não é um servidor pronto para produção. As próximas etapas devem tratar, entre outros pontos:
+
+- interface web administrativa;
+- gerenciamento de usuários adicionais e permissões;
+- emissão e uso de códigos de enrollment;
+- canal persistente de agentes;
+- proteção adicional de segredos TOTP em repouso;
+- rate limiting por IP além do bloqueio por conta;
+- TLS terminado por proxy reverso ou pelo próprio servidor;
+- limpeza periódica de sessões expiradas;
+- backup, restauração e licenciamento.
+
+Não expor esta versão diretamente à internet.

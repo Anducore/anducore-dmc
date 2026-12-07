@@ -1,0 +1,96 @@
+// Package config carrega a configuração inicial do servidor DMC.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"strconv"
+)
+
+// Config reúne as opções operacionais do servidor.
+type Config struct {
+	HTTPAddress   string `json:"http_address"`
+	DatabasePath  string `json:"database_path"`
+	Environment   string `json:"environment"`
+	PublicURL     string `json:"public_url"`
+	LogLevel      string `json:"log_level"`
+	SecureCookies bool   `json:"secure_cookies"`
+}
+
+// Default retorna uma configuração segura para desenvolvimento local.
+func Default() Config {
+	return Config{
+		HTTPAddress:   "127.0.0.1:8080",
+		DatabasePath:  "data/dmc-server.db",
+		Environment:   "development",
+		PublicURL:     "http://127.0.0.1:8080",
+		LogLevel:      "info",
+		SecureCookies: false,
+	}
+}
+
+// Load carrega configuração JSON opcional e aplica overrides de ambiente.
+func Load(path string) (Config, error) {
+	cfg := Default()
+
+	if path == "" {
+		path = os.Getenv("DMC_CONFIG")
+	}
+	if path == "" {
+		path = "dmc-server.json"
+	}
+
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&cfg); err != nil {
+			return Config{}, fmt.Errorf("decodificar configuração %s: %w", path, err)
+		}
+	case errors.Is(err, fs.ErrNotExist):
+		// Arquivo opcional: ambiente e flags podem ser suficientes em desenvolvimento.
+	default:
+		return Config{}, fmt.Errorf("ler configuração %s: %w", path, err)
+	}
+
+	applyEnv(&cfg)
+	return cfg, cfg.Validate()
+}
+
+func applyEnv(cfg *Config) {
+	setString(&cfg.HTTPAddress, "DMC_HTTP_ADDRESS")
+	setString(&cfg.DatabasePath, "DMC_DATABASE_PATH")
+	setString(&cfg.Environment, "DMC_ENVIRONMENT")
+	setString(&cfg.PublicURL, "DMC_PUBLIC_URL")
+	setString(&cfg.LogLevel, "DMC_LOG_LEVEL")
+	if value := os.Getenv("DMC_SECURE_COOKIES"); value != "" {
+		if parsed, err := strconv.ParseBool(value); err == nil {
+			cfg.SecureCookies = parsed
+		}
+	}
+}
+
+func setString(target *string, key string) {
+	if value := os.Getenv(key); value != "" {
+		*target = value
+	}
+}
+
+// Validate rejeita configurações claramente inválidas antes da inicialização.
+func (c Config) Validate() error {
+	if c.HTTPAddress == "" {
+		return errors.New("http_address não pode ser vazio")
+	}
+	if c.DatabasePath == "" {
+		return errors.New("database_path não pode ser vazio")
+	}
+	if c.Environment == "" {
+		return errors.New("environment não pode ser vazio")
+	}
+	return nil
+}

@@ -1,0 +1,12 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "apps/dmc-server/migrations"
+    queries: "apps/dmc-server/internal/store/queries"
+    gen:
+      go:
+        package: "storegen"
+        out: "apps/dmc-server/internal/store/sqlcgen"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_empty_slices: true

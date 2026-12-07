@@ -1,0 +1,8 @@
+{
+  "http_address": "127.0.0.1:8080",
+  "database_path": "data/dmc-server.db",
+  "environment": "development",
+  "public_url": "http://127.0.0.1:8080",
+  "log_level": "info",
+  "secure_cookies": false
+}

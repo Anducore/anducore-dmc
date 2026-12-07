@@ -1,0 +1,15 @@
+{
+  "name": "anducore-dmc-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/admin-web"
+  ],
+  "scripts": {
+    "dev:admin": "npm run dev --workspace @dmc/admin-web",
+    "build:admin": "npm run build --workspace @dmc/admin-web",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
