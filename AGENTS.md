@@ -254,6 +254,7 @@ Regras estruturais:
 
 - O projeto está em fase de especificação/documentação e preparação estrutural.
 - O repositório Git foi inicializado na branch main, com commit inicial da estrutura do monorepo.
+- Repositório remoto privado: https://github.com/Superard/anducore-dmc (origin).
 - Nenhuma implementação de código funcional foi iniciada.
 - Os documentos são rascunhos para revisão e aprovação antes da implementação.
 - As decisões técnicas estruturais foram fechadas e estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.
