@@ -1,5 +1,5 @@
 # MODELO DE LICENCIAMENTO E POLÍTICA COMERCIAL DO DMC
-**Versão 2.2 — Baseline comercial/técnica para revisão e aprovação**
+**Versão 2.3 — Baseline comercial/técnica para revisão e aprovação**
 
 ---
 
@@ -124,9 +124,11 @@ Esses prazos passam a ser a política inicial de implementação. Alterações f
 
 ### 6.1 Definição de dispositivo
 
-Para fins de licenciamento, **dispositivo** significa cada registro de agente instalado e cadastrado no servidor do cliente.
+Para fins de licenciamento, **dispositivo** significa cada registro de agente instalado, aprovado e mantido como dispositivo administrado no servidor do cliente.
 
-Um dispositivo contará para a capacidade licenciada independentemente de estar:
+Registros temporários criados por instalação silenciosa/autorregistro enquanto aguardam autorização não são considerados dispositivos administrados. Eles não contam para a capacidade licenciada e não podem ser gerenciados até que um usuário autorizado os aprove. Ao ser aprovado, o dispositivo passa a consumir capacidade, sujeito à disponibilidade da licença; ao ser removido ou rejeitado, não consome capacidade em momento algum.
+
+Um dispositivo administrado contará para a capacidade licenciada independentemente de estar:
 
 - online;
 - offline;
@@ -135,7 +137,7 @@ Um dispositivo contará para a capacidade licenciada independentemente de estar:
 - com agente desatualizado;
 - ou sem uso recente.
 
-A contagem será baseada nos registros cadastrados no servidor, não no estado momentâneo de conexão.
+A contagem será baseada nos registros aprovados como administrados no servidor, não no estado momentâneo de conexão nem em registros temporários aguardando autorização.
 
 ### 6.2 Adição e remoção
 
@@ -182,20 +184,21 @@ Se o servidor detectar identidade duplicada, credenciais reutilizadas ou comport
 
 ### 6.5 Limite de capacidade
 
-Se a contagem de dispositivos cadastrados atingir ou exceder a capacidade licenciada, a instalação entrará em estado de excesso de capacidade.
+Se a contagem de dispositivos administrados atingir ou exceder a capacidade licenciada, a instalação entrará em estado de excesso de capacidade.
 
 Enquanto estiver nesse estado:
 
 - novos dispositivos não poderão ser ativados;
+- dispositivos aguardando autorização não poderão ser aprovados até haver capacidade disponível;
 - operações de gerenciamento remoto poderão ser bloqueadas após o fim de qualquer período de tolerância aplicável;
 - o administrador ainda poderá remover dispositivos, regularizar licenças e exportar dados essenciais;
-- a interface deverá exibir aviso claro indicando capacidade contratada, quantidade cadastrada e ações necessárias.
+- a interface deverá exibir aviso claro indicando capacidade contratada, quantidade de dispositivos administrados e ações necessárias.
 
-Como a contagem inclui todos os dispositivos cadastrados, a forma correta de adequação será remover dispositivos ou adquirir capacidade adicional.
+Como a contagem inclui todos os dispositivos aprovados como administrados, a forma correta de adequação será remover dispositivos ou adquirir capacidade adicional.
 
 ## 7. Capacidade gratuita
 
-A capacidade gratuita será de até **5 dispositivos cadastrados simultaneamente** e será concedida como **uma franquia gratuita por conta comercial**, não por servidor.
+A capacidade gratuita será de até **5 dispositivos administrados simultaneamente** e será concedida como **uma franquia gratuita por conta comercial**, não por servidor.
 
 Regras definidas:
 
@@ -217,9 +220,9 @@ Portanto:
 - o administrador poderá remover um dispositivo e cadastrar outro;
 - a capacidade liberada poderá ser reutilizada;
 - não haverá bloqueio permanente baseado apenas na ordem histórica de cadastro;
-- o sistema limitará a quantidade total de registros simultâneos à capacidade licenciada.
+- o sistema limitará a quantidade total de dispositivos administrados simultâneos à capacidade licenciada.
 
-Essa abordagem controla capacidade simultânea de dispositivos cadastrados, e não uma lista fixa de máquinas.
+Essa abordagem controla capacidade simultânea de dispositivos administrados, e não uma lista fixa de máquinas. Registros temporários aguardando autorização não entram nesse limite porque não são administrados e não consomem licença.
 
 ### 7.2 Prevenção de abuso
 
@@ -301,7 +304,7 @@ As regras operacionais iniciais de alteração de capacidade são:
 - não haverá reembolso automático proporcional em cancelamentos comuns;
 - exceções legais de reembolso serão tratadas conforme legislação aplicável e política comercial publicada.
 
-Quando uma redução, expiração ou cancelamento diminuir a capacidade total abaixo da quantidade de dispositivos cadastrados, o servidor entrará primeiro em estado de adequação de capacidade por 7 dias. Durante esse período, a operação continuará com avisos. Ao final, se a contagem continuar acima da capacidade, aplicam-se as regras de excesso de capacidade deste documento.
+Quando uma redução, expiração ou cancelamento diminuir a capacidade total abaixo da quantidade de dispositivos administrados, o servidor entrará primeiro em estado de adequação de capacidade por 7 dias. Durante esse período, a operação continuará com avisos. Ao final, se a contagem continuar acima da capacidade, aplicam-se as regras de excesso de capacidade deste documento.
 
 ## 11. Expiração, cancelamento e inadimplência
 
@@ -324,7 +327,7 @@ Regras definidas:
 3. Haverá tolerância comercial de 7 dias após vencimento sem redução imediata da capacidade.
 4. Após a tolerância, a capacidade comercial vencida deixará de ser incluída no token de licença.
 5. A franquia gratuita continuará disponível na instalação designada enquanto sua licença gratuita estiver válida.
-6. Se a quantidade de dispositivos cadastrados exceder a nova capacidade, a instalação entrará em estado de adequação de capacidade e depois em excesso de capacidade conforme este documento.
+6. Se a quantidade de dispositivos administrados exceder a nova capacidade, a instalação entrará em estado de adequação de capacidade e depois em excesso de capacidade conforme este documento.
 7. O administrador poderá remover dispositivos ou regularizar a assinatura.
 8. O DMC não apagará automaticamente dispositivos ou dados do cliente por inadimplência.
 

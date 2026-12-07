@@ -233,9 +233,12 @@ Regras estruturais:
 - Agentes devem usar serviços/APIs nativos de cada sistema operacional e respeitar suas restrições.
 - O modelo de segurança deve seguir privilégio mínimo com elevação controlada e auditável.
 - Toda instalação exige ativação online; a franquia gratuita é ativada e atribuída pela conta comercial.
-- Dispositivos licenciados são registros de agentes/dispositivos cadastrados no servidor do cliente, estando online ou offline.
-- O administrador pode remover dispositivos cadastrados para liberar capacidade.
-- Reinstalações podem reaproveitar posições licenciadas quando corretamente vinculadas.
+- Dispositivos licenciados são registros de agentes/dispositivos aprovados como administrados no servidor do cliente, estando online ou offline.
+- Instaladores de agente devem permitir instalação silenciosa por parâmetros ou arquivo de configuração com os dados de autorregistro no servidor.
+- Autorregistros provenientes de instalação silenciosa devem permanecer em grupo temporário de autorização até que um usuário autorizado aprove o dispositivo como administrado ou o remova/rejeite.
+- Dispositivos aguardando autorização não podem ser administrados e não consomem licença; passam a consumir capacidade somente após aprovação, se houver licença disponível.
+- O administrador pode remover dispositivos administrados para liberar capacidade.
+- Reinstalações podem reaproveitar posições licenciadas quando corretamente vinculadas; por não criarem novo cadastro, não exigem nova aprovação por padrão.
 - Backups devem ser completos e criptografados.
 - Migração por restauração de backup em outro servidor exige confirmação explícita e revogação/bloqueio da instalação anterior.
 - Proteção contra bypass de licenciamento deve ser em camadas, sem prometer proteção absoluta contra modificação de software self-hosted.

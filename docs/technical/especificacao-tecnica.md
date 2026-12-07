@@ -1,5 +1,5 @@
 # DEVICE MANAGEMENT CENTER (DMC) — ESPECIFICAÇÃO TÉCNICA DETALHADA
-**Versão 0.4 — Baseline técnica para revisão e aprovação**
+**Versão 0.5 — Baseline técnica para revisão e aprovação**
 
 Este documento consolida as decisões técnicas do Device Management Center (DMC). Ele complementa `docs/product/ideia.md` e `docs/licensing/licenciamento.md`. Nada aqui deve ser interpretado como implementação final antes da revisão e aprovação.
 
@@ -184,6 +184,8 @@ Formatos iniciais definidos:
 
 Imagens Docker/Podman poderão ser oferecidas futuramente como conveniência, mas não serão o método obrigatório nem o único método de instalação.
 
+Os instaladores de agente deverão suportar instalação silenciosa/não interativa, recebendo os dados de autorregistro por parâmetros de linha de comando ou por arquivo de configuração acompanhando o instalador. Os dados aceitos deverão incluir, no mínimo, endereço do servidor, fingerprint/identidade esperada do servidor e código ou bundle de ativação. Arquivos de configuração contendo códigos de ativação devem ter permissões restritas, não devem ser registrados em logs e devem ser removidos ou protegidos após a instalação conforme a política da plataforma.
+
 ### 2.8 Architecture Decision Records
 
 Toda alteração de stack, protocolo, banco de dados, criptografia, empacotamento ou modelo operacional relevante deve ser registrada em ADR. O ADR deve conter contexto, alternativas, decisão, consequências e data.
@@ -198,6 +200,7 @@ Toda alteração de stack, protocolo, banco de dados, criptografia, empacotament
 - RBAC básico.
 - Ativação de licença.
 - Enrollment de agentes Windows/Linux.
+- Instalação silenciosa do agente com autorregistro e aprovação administrativa obrigatória antes do gerenciamento.
 - Inventário e status.
 - Terminal remoto.
 - Monitoramento básico.
@@ -426,17 +429,36 @@ Formato e política:
 
 O servidor deverá oferecer um pacote/bundle de ativação contendo endereço do servidor, código e fingerprint do servidor, além de permitir entrada manual quando necessário. Isso evita confiança cega em servidores autoassinados ou endereços digitados incorretamente.
 
+#### Instalação silenciosa e autorização pendente
+
+A instalação silenciosa do agente poderá receber os dados do bundle de ativação por parâmetros do instalador ou por arquivo de configuração. Quando uma instalação silenciosa solicitar autorregistro no servidor, o dispositivo deverá ser criado com estado **aguardando autorização** e associado a um grupo temporário reservado do sistema, distinto do grupo `DEFAULT` e dos grupos operacionais definidos pelo cliente. O identificador interno desse grupo será `PENDING_APPROVAL`; o nome exibido poderá ser localizado como “Aguardando autorização”.
+
+Regras obrigatórias para esse grupo temporário:
+
+- o dispositivo poderá ser visualizado na fila/grupo de autorização, mas não será considerado dispositivo administrado;
+- o agente poderá comunicar-se apenas para manter o estado do autorregistro, apresentar metadados mínimos de identificação e receber a decisão de aprovação ou remoção;
+- enquanto estiver aguardando autorização, o dispositivo não poderá receber comandos, terminal, scripts, automações, transferência de arquivos, inventário completo, desktop remoto, atualizações operacionais ou qualquer outra ação administrativa;
+- o grupo inicial/perfil informado no código de ativação será tratado apenas como destino pretendido e aplicado depois da aprovação;
+- um usuário com permissão específica deverá aprovar o dispositivo como administrado ou removê-lo/rejeitá-lo;
+- na aprovação, o servidor validará a capacidade licenciada disponível antes de ativar o dispositivo; se não houver capacidade, a aprovação deverá falhar com erro claro;
+- após aprovação, o dispositivo passará a contar para o licenciamento e será movido para o grupo `DEFAULT` ou para o grupo/perfil autorizado;
+- na remoção/rejeição, as credenciais associadas serão revogadas, o código de ativação não poderá ser reutilizado e o registro temporário será removido, preservando apenas o evento de auditoria;
+- dispositivos pendentes não contarão como ocupantes de licença;
+- como não consomem licença, registros pendentes deverão estar sujeitos a limites de taxa, retenção, expiração e/ou limpeza configurável para evitar acúmulo abusivo ou negação de serviço.
+
+A aprovação pendente aplica-se a novos autorregistros. Uma reinstalação vinculada a um dispositivo administrado existente não cria um novo cadastro nem consome capacidade adicional; por já representar a substituição autorizada de um dispositivo previamente aprovado, poderá ser concluída sem nova aprovação manual, salvo se uma política configurável da instalação exigir revisão adicional.
+
 Fluxo definido:
 
 1. Administrador gera código/bundle de ativação no servidor.
-2. O instalador do agente recebe endereço do servidor, fingerprint e código.
+2. O instalador do agente recebe endereço do servidor, fingerprint e código, manualmente ou por parâmetros/arquivo de configuração na instalação silenciosa.
 3. O agente valida TLS e o fingerprint/identidade do servidor.
-4. O servidor valida o código, escopo e capacidade licenciada.
+4. O servidor valida o código e o escopo. Em enrollment interativo/imediato, também valida a capacidade licenciada; em autorregistro silencioso, a validação de capacidade é adiada até a aprovação administrativa.
 5. O agente gera seu par de chaves Ed25519.
 6. O agente envia chave pública e metadados mínimos.
-7. O servidor registra o dispositivo e emite credenciais/configuração inicial.
+7. O servidor registra o dispositivo como ativo/administrado ou como aguardando autorização, conforme o modo de enrollment, e emite credenciais/configuração inicial restritas ao estado registrado.
 8. O código é invalidado.
-9. O evento é auditado e sincronizado para licenciamento conforme necessário.
+9. O evento é auditado; a sincronização de licenciamento ocorre quando o dispositivo é efetivamente aprovado/ativado como administrado ou quando um dispositivo licenciado é removido.
 
 ### 6.4 Autenticação após enrollment
 
@@ -587,7 +609,7 @@ Registrar pelo menos:
 - login/logout e falhas;
 - alterações de usuários/permissões;
 - criação/uso/revogação de códigos de ativação;
-- enrollment, remoção e reinstalação de dispositivos;
+- enrollment, aprovação, rejeição, remoção e reinstalação de dispositivos;
 - comandos e scripts executados;
 - transferências de arquivos;
 - sessões remotas;
@@ -642,6 +664,7 @@ Categorias definidas:
 - gerenciar usuários;
 - gerenciar grupos/permissões;
 - gerar códigos de ativação;
+- aprovar ou rejeitar dispositivos aguardando autorização;
 - remover/revogar dispositivos;
 - configurar licença;
 - executar backup/restauração;
@@ -665,6 +688,7 @@ Categorias definidas:
 | Gerenciar processos/serviços | Sim | Sim | Limitado | Não | Não |
 | Reiniciar/desligar | Sim | Sim | Limitado | Não | Não |
 | Gerar códigos de ativação | Sim | Sim | Opcional | Não | Não |
+| Aprovar/rejeitar dispositivos pendentes | Sim | Sim | Opcional | Não | Não |
 | Gerenciar usuários/permissões | Sim | Sim/Limitado | Não | Não | Não |
 | Configurar licença | Sim | Não/Opcional | Não | Não | Não |
 | Backup/restauração | Sim | Não/Limitado | Não | Não | Não |
@@ -877,7 +901,7 @@ Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
 - O servidor coordena autorização, metadados e roteamento inicial.
 - Na primeira versão, o tráfego pode ser mediado pelo servidor do cliente.
 - Não há acesso irrestrito do navegador ao disco local.
-- Se o usuário desejar incluir seu computador local, instala o agente nesse computador; enquanto estiver cadastrado, esse computador contará para a capacidade licenciada.
+- Se o usuário desejar incluir seu computador local, instala o agente nesse computador; depois de aprovado como dispositivo administrado, esse computador contará para a capacidade licenciada.
 
 ### 12.2 Requisitos funcionais
 

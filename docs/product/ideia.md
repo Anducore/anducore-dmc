@@ -1,5 +1,5 @@
 # ANDUCORE DMC
-## Especificação Geral do Produto — Versão 2.2
+## Especificação Geral do Produto — Versão 2.3
 
 **Status:** Rascunho para revisão e aprovação<br>
 **Nome do produto:** Anducore DMC<br>
@@ -71,8 +71,10 @@ Escopo previsto:
 - Agentes nativos para Windows e Linux.
 - Instalação do agente como serviço do sistema operacional.
 - Enrollment por código de ativação gerado no servidor.
+- Instalação silenciosa do agente por parâmetros de linha de comando ou arquivo de configuração contendo os dados necessários para autorregistro no servidor.
+- Autorregistro de instalações silenciosas em grupo temporário de autorização, sem acesso administrativo e sem consumo de licença até aprovação por usuário autorizado.
 - Inventário básico de hardware, sistema operacional e rede.
-- Listagem de dispositivos cadastrados, online e offline.
+- Listagem de dispositivos administrados, online e offline, além da fila temporária de autorregistros aguardando autorização.
 - Terminal remoto interativo para Windows e Linux.
 - Execução controlada de comandos e scripts simples.
 - Monitoramento básico de CPU, memória, disco, rede e processos.
@@ -191,7 +193,7 @@ A interface web deverá ser moderna, responsiva e acessível, centralizando as f
 
 Deverá oferecer progressivamente:
 
-- Painel geral com dispositivos cadastrados.
+- Painel geral com dispositivos administrados.
 - Indicação de dispositivos online, offline e com problemas.
 - Informações de hardware, sistema operacional e rede.
 - Organização de dispositivos por grupos e tags.
@@ -199,7 +201,8 @@ Deverá oferecer progressivamente:
 - Acesso às ferramentas de administração.
 - Gerenciamento de usuários, grupos, papéis e permissões.
 - Gerenciamento dos dispositivos registrados.
-- Organização dos dispositivos por grupos (por padrão todos entram no grupo DEFAULT se não for especificado diferente pelo usuário).
+- Organização dos dispositivos por grupos (por padrão dispositivos aprovados entram no grupo DEFAULT se não for especificado diferente pelo usuário).
+- Grupo/fila temporária de dispositivos aguardando autorização, com ações para aprová-los como dispositivos administrados ou removê-los/rejeitá-los.
 - Histórico de atividades, sessões e operações.
 - Dashboards e alertas.
 - Configurações gerais do DMC.
@@ -239,7 +242,7 @@ Funcionalidades desejadas:
 - Verificação de integridade.
 - Fila de transferências e acompanhamento de progresso.
 
-Se o usuário quiser transferir arquivos entre seu computador local e um computador remoto, poderá instalar e cadastrar o agente também no computador local. Essa abordagem elimina a necessidade de o navegador acessar livremente o sistema de arquivos local, o que não é permitido por motivos de segurança. Como todo agente cadastrado conta para licenciamento, esse computador local também consumirá capacidade enquanto permanecer cadastrado; o administrador poderá removê-lo quando não precisar mais dele.
+Se o usuário quiser transferir arquivos entre seu computador local e um computador remoto, poderá instalar e cadastrar o agente também no computador local. Essa abordagem elimina a necessidade de o navegador acessar livremente o sistema de arquivos local, o que não é permitido por motivos de segurança. Depois de aprovado como dispositivo administrado, esse computador local também consumirá capacidade enquanto permanecer cadastrado; o administrador poderá removê-lo quando não precisar mais dele.
 
 Se futuramente existir um companion app usado apenas como console do operador, ele não será automaticamente considerado um dispositivo administrado e não deverá consumir licença por si só. Caso o computador também execute um agente cadastrado para ser administrado ou usado como endpoint de transferência, aí sim contará como dispositivo conforme a política de licenciamento.
 
@@ -465,7 +468,7 @@ Perfis iniciais previstos:
 - Operador.
 - Visualizador.
 
-Deverão existir permissões por usuário, grupo de usuários, grupo de dispositivos e ação administrativa. Papéis customizados poderão ser implementados progressivamente.
+Deverão existir permissões por usuário, grupo de usuários, grupo de dispositivos e ação administrativa. A aprovação ou rejeição de dispositivos pendentes será uma permissão administrativa específica, atribuída apenas a usuários autorizados. Papéis customizados poderão ser implementados progressivamente.
 
 Como cada servidor será single-tenant, não haverá necessidade de isolamento multi-organização dentro da mesma instalação. O isolamento será garantido pelo fato de cada cliente executar seu próprio servidor.
 
@@ -476,7 +479,8 @@ O licenciamento está detalhado em `docs/licensing/licenciamento.md`, sua implem
 Princípios principais:
 
 - Toda instalação exige ativação online. A franquia gratuita de cinco dispositivos será concedida uma vez por conta comercial e atribuída a uma única instalação por vez.
-- Cada dispositivo cadastrado no servidor conta para a capacidade licenciada, estando online ou offline.
+- Cada dispositivo aprovado como administrado conta para a capacidade licenciada, estando online ou offline.
+- Dispositivos em grupo temporário de autorização não contam para a capacidade licenciada enquanto aguardam aprovação.
 - O administrador pode adicionar ou remover dispositivos a qualquer momento.
 - A remoção de um dispositivo libera capacidade.
 - Um dispositivo pode ser marcado para reinstalação e o novo agente poderá reutilizar sua posição sem criar um segundo dispositivo.
