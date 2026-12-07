@@ -54,7 +54,19 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface atual é apenas um esqueleto visual; telas funcionais serão implementadas no marco M2.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, visão geral de dispositivos e auditoria recente.
+
+Para testar manualmente em um banco descartável:
+
+1. Execute o backend com `DMC_DATABASE_PATH` apontando para um arquivo temporário em `data/`;
+2. Execute `npm run dev:admin`;
+3. Abra `http://127.0.0.1:5173`;
+4. Crie o administrador inicial;
+5. Faça login;
+6. Cadastre o QR code ou segredo manual no aplicativo autenticador;
+7. Informe o código TOTP;
+8. Verifique o dashboard e a auditoria;
+9. Use `Sair` e faça login novamente, agora com senha e código MFA.
 
 ## 3. Configuração
 
@@ -93,6 +105,7 @@ Endpoints iniciais:
 - `GET /auth/session` — consulta a sessão atual;
 - `POST /auth/mfa/setup/start` — inicia configuração TOTP;
 - `POST /auth/mfa/setup/verify` — confirma TOTP e marca a sessão como verificada;
+- `POST /auth/mfa/verify` — verifica uma sessão já existente usando o TOTP habilitado;
 - `GET /users/me` — usuário autenticado;
 - `GET /devices` — lista inicial de dispositivos;
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
@@ -136,6 +149,7 @@ Eventos registrados neste marco inicial:
 - login com sucesso;
 - falhas de login;
 - início, falha e conclusão da configuração MFA;
+- verificação MFA de sessões existentes;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
@@ -144,7 +158,6 @@ A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON,
 
 Este ainda não é um servidor pronto para produção. As próximas etapas devem tratar, entre outros pontos:
 
-- interface web administrativa;
 - gerenciamento de usuários adicionais e permissões;
 - emissão e uso de códigos de enrollment;
 - canal persistente de agentes;

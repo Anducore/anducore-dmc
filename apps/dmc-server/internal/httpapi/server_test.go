@@ -107,6 +107,12 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 		t.Fatalf("mfa_setup_required inesperado: %#v", got)
 	}
 
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", loginBody, nil, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("segundo login status=%d body=%s", response.Code, response.Body.String())
+	}
+	secondCookie := sessionCookie(t, response)
+
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, cookie, false)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("users/me sem MFA status=%d body=%s", response.Code, response.Body.String())
@@ -120,6 +126,16 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 	if !ok || secret == "" {
 		t.Fatalf("segredo TOTP ausente")
 	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/mfa/setup/start", nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("mfa start repetido status=%d body=%s", response.Code, response.Body.String())
+	}
+	repeatedSecret, _ := decodeResponse(t, response)["secret"].(string)
+	if repeatedSecret != secret {
+		t.Fatal("configuração repetida de MFA gerou um segredo diferente")
+	}
+
 	code, err := totp.GenerateCode(secret, time.Now())
 	if err != nil {
 		t.Fatalf("gerar código TOTP: %v", err)
@@ -134,6 +150,23 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, cookie, false)
 	if response.Code != http.StatusOK {
 		t.Fatalf("users/me com MFA status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, secondCookie, false)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("segunda sessão sem verificação MFA status=%d body=%s", response.Code, response.Body.String())
+	}
+	secondCode, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("gerar segundo código TOTP: %v", err)
+	}
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/mfa/verify", []byte(`{"code":"`+secondCode+`"}`), secondCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("verificação MFA da segunda sessão status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, secondCookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("users/me na segunda sessão verificada status=%d body=%s", response.Code, response.Body.String())
 	}
 
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices", nil, cookie, false)

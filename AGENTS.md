@@ -274,7 +274,7 @@ Regras estruturais:
 - Módulo Go raiz: `github.com/superard/anducore-dmc`, sempre em letras minúsculas.
 - Backend inicial implementado em `apps/dmc-server/` com configuração JSON/ambiente, logging estruturado, SQLite WAL, migrações embutidas, sqlc, API `/api/v1`, bootstrap do primeiro administrador, autenticação local por cookie, MFA TOTP obrigatório no primeiro acesso, listagem inicial de dispositivos e auditoria básica.
 - Contrato HTTP inicial em `contracts/openapi/dmc-server-v1.yaml`.
-- Workspace web inicial criado com npm workspaces e esqueleto React/Vite/TypeScript/Tailwind em `apps/admin-web/`; ainda não há telas funcionais de autenticação ou administração.
+- Interface administrativa inicial implementada em `apps/admin-web/` com React/Vite/TypeScript/Tailwind: primeiro acesso, login, configuração/verificação MFA com QR code, logout, dashboard inicial, lista vazia de dispositivos e auditoria recente.
 - Comandos de desenvolvimento Go centralizados em `tools/dev.ps1`; detalhes operacionais em `docs/runbooks/dmc-server-desenvolvimento.md`.
 - Portal comercial, agentes, enrollment, canal WSS/Protobuf e licenciamento ainda não foram implementados.
 - As decisões técnicas estruturais estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.

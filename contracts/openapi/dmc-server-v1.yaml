@@ -147,7 +147,7 @@ paths:
     post:
       tags: [auth]
       summary: Inicia configuração de TOTP para o usuário autenticado
-      description: Disponível para sessão autenticada antes da verificação de MFA. O segredo retornado deve ser exibido apenas ao usuário que está configurando MFA.
+      description: Disponível para sessão autenticada antes da verificação de MFA. Se já existir uma configuração pendente, retorna o mesmo segredo em vez de rotacioná-lo. O segredo retornado deve ser exibido apenas ao usuário que está configurando MFA.
       security:
         - sessionCookie: []
       parameters:
@@ -191,6 +191,40 @@ paths:
                   ok:
                     type: boolean
                   totp_enabled:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/mfa/verify:
+    post:
+      tags: [auth]
+      summary: Marca a sessão atual como verificada usando o TOTP já habilitado
+      description: Necessário para sessões criadas antes da habilitação do MFA ou sessões ainda não verificadas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MFAVerifyRequest'
+      responses:
+        '200':
+          description: Sessão verificada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, mfa_verified]
+                properties:
+                  ok:
+                    type: boolean
+                  mfa_verified:
                     type: boolean
         '401':
           $ref: '#/components/responses/Unauthorized'

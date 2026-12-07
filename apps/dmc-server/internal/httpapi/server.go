@@ -43,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireSession(false)).Get("/session", s.handleSession)
 			r.With(s.requireSession(false)).Post("/mfa/setup/start", s.handleMFASetupStart)
 			r.With(s.requireSession(false)).Post("/mfa/setup/verify", s.handleMFASetupVerify)
+			r.With(s.requireSession(false)).Post("/mfa/verify", s.handleMFAVerifySession)
 		})
 
 		r.Group(func(r chi.Router) {
