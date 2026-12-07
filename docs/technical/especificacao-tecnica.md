@@ -1,0 +1,1505 @@
+# DEVICE MANAGEMENT CENTER (DMC) — ESPECIFICAÇÃO TÉCNICA DETALHADA
+**Versão 0.4 — Baseline técnica para revisão e aprovação**
+
+Este documento consolida as decisões técnicas do Device Management Center (DMC). Ele complementa `docs/product/ideia.md` e `docs/licensing/licenciamento.md`. Nada aqui deve ser interpretado como implementação final antes da revisão e aprovação.
+
+**Convenção de nomenclatura:** o nome comercial completo do produto é **Anducore DMC**, mas este documento técnico e os artefatos internos do projeto devem usar apenas **DMC** ou **Device Management Center**. A marca **Anducore** fica reservada ao nome comercial do produto e ao site oficial **www.anducore.com**.
+
+---
+
+## 1. Visão arquitetural
+
+### 1.1 Componentes principais
+
+O DMC será composto por:
+
+1. **Servidor de administração self-hosted**
+   - API administrativa.
+   - Interface web.
+   - Autenticação e autorização.
+   - Gerenciamento de usuários, grupos e permissões.
+   - Gerenciamento de dispositivos.
+   - Gateway de comunicação com agentes.
+   - Agendador de tarefas.
+   - Serviço de métricas, histórico e alertas.
+   - Serviço de transferência de arquivos.
+   - Serviço de automação.
+   - Serviço de atualização.
+   - Serviço de backup/restauração.
+   - Cliente de licenciamento.
+   - Registro de auditoria.
+
+2. **Agentes instalados nos dispositivos**
+   - Serviço principal do agente.
+   - Módulo de inventário.
+   - Módulo de terminal/comandos.
+   - Módulo de monitoramento.
+   - Módulo de arquivos.
+   - Módulo de administração do sistema operacional.
+   - Módulo de atualização.
+   - Módulos futuros de desktop remoto e plataforma mobile.
+
+3. **Portal comercial e serviço de licenciamento**
+   - Contas comerciais.
+   - Pagamentos e assinaturas.
+   - Ativação de instalações.
+   - Emissão, renovação e revogação de licenças.
+   - Registro de migrações e bloqueios.
+
+### 1.2 Características arquiteturais
+
+- Software proprietário.
+- Servidor self-hosted e single-tenant.
+- Comunicação criptografada.
+- Agentes iniciam conexões de saída para o servidor.
+- Nenhum componente separado de relay será implementado na primeira versão.
+- O servidor poderá operar em LAN, VPN ou ser publicado por HTTPS/reverse proxy.
+- O tráfego de administração remota passará inicialmente pelo servidor do cliente.
+- Arquitetura modular para permitir relay, alta disponibilidade, companion app e desktop remoto avançado no futuro.
+
+### 1.3 Separação de responsabilidades
+
+O servidor não deve implementar diretamente operações dependentes do sistema operacional. Ele envia comandos autorizados para módulos específicos do agente. Cada agente encapsula diferenças de plataforma e expõe capacidades ao servidor por meio de um protocolo versionado.
+
+## 2. Stack tecnológica e decisões de arquitetura
+
+As tecnologias abaixo são as decisões de implementação da primeira versão. Elas deixam de ser apenas alternativas em avaliação. Alterações futuras relevantes devem ser registradas em ADR (Architecture Decision Record) e refletidas neste documento.
+
+### 2.1 Decisões principais
+
+| Componente | Decisão | Motivo principal |
+|---|---|---|
+| Backend do servidor DMC | **Go**, em monólito modular | Concorrência, binários simples, baixo consumo, implantação multiplataforma e velocidade de desenvolvimento |
+| Interface web administrativa | **TypeScript + React + Vite** | Ecossistema maduro, produtividade, testabilidade e ampla disponibilidade de mão de obra |
+| Estilo/componentes web | **Tailwind CSS + Radix UI/shadcn/ui** | Componentes acessíveis, composição flexível e controle visual sem depender de framework pesado |
+| Banco de dados inicial | **SQLite embutido em modo WAL** | Instalação self-hosted simples, backup consistente e ausência de serviço externo obrigatório |
+| Banco para escala futura | **PostgreSQL 16+** como perfil de instalação grande | Concorrência, particionamento, operação corporativa e crescimento de métricas |
+| Agente desktop Windows/Linux | **Go** no núcleo + helpers nativos isolados | Compartilhar lógica de rede, segurança, inventário e atualização sem reescrever o agente por plataforma |
+| Helpers de captura/desktop remoto | **Rust ou C++**, conforme API de cada sistema operacional | Isolar código de baixo nível e sensível a desempenho sem comprometer o núcleo do agente |
+| Agente macOS futuro | Núcleo Go + helper nativo **Swift** | ScreenCaptureKit, permissões e integração macOS exigem APIs nativas |
+| Agente Android futuro | **Kotlin** | Melhor integração com Android, Android Enterprise e ciclo de vida da plataforma |
+| Componentes iOS/iPadOS futuros | **Swift** | Integração legítima com APIs Apple e MDM |
+| Portal comercial | **Go + TypeScript/React + PostgreSQL** | Reutilizar stack principal e separar corretamente o serviço comercial do servidor self-hosted |
+| Infraestrutura inicial do portal | **Servidor físico controlado pela Anducore**, com Ubuntu 24.04, Docker Compose, Caddy e Ansible | Reduzir custo inicial sem impedir migração futura para AWS/cloud quando houver maturidade e escala |
+| Companion app futuro | Preferencialmente **Tauri** | Reutilizar interface web, produzir instaladores pequenos e acessar APIs locais quando necessário |
+
+### 2.2 Backend do servidor DMC
+
+O backend será implementado como **monólito modular**. Não haverá microsserviços obrigatórios na primeira versão. Essa decisão reduz complexidade operacional para instalações self-hosted e facilita backup, atualização e suporte.
+
+Decisões de implementação:
+
+- HTTP server em Go, usando `net/http` com roteador **chi**.
+- API administrativa REST/JSON versionada em `/api/v1` e documentada por OpenAPI.
+- WebSocket seguro para eventos em tempo real da interface e para o canal persistente dos agentes.
+- Migrações de banco com **Goose**.
+- Acesso a dados com **sqlc**, mantendo SQL explícito e type-safe.
+- Jobs, agendamentos e filas internas persistidos no próprio banco na primeira versão.
+- Nenhum Redis, RabbitMQ, Kafka ou serviço externo será obrigatório para instalação pequena/média.
+- Serviços internos separados por módulos e interfaces, não necessariamente por processos.
+
+A arquitetura interna deve isolar persistência, licenciamento, auditoria, autenticação, autorização, agentes, automação, arquivos, métricas e atualizações. Isso permitirá extrair componentes no futuro caso alta disponibilidade ou escala horizontal seja implementada.
+
+### 2.3 Interface web administrativa
+
+A interface será uma SPA em TypeScript.
+
+Stack definida:
+
+- React;
+- Vite;
+- TypeScript strict mode;
+- Tailwind CSS;
+- Radix UI/shadcn/ui para componentes acessíveis;
+- TanStack Query para dados assíncronos;
+- TanStack Table para listas densas de dispositivos, eventos e execuções;
+- Vitest para testes unitários/componentes;
+- Playwright para testes end-to-end.
+
+A interface deve ser construída com internacionalização desde o início. Português e inglês devem ser os idiomas iniciais, sendo português o idioma prioritário de documentação e inglês necessário para alcance comercial internacional.
+
+### 2.4 Agentes desktop
+
+O núcleo dos agentes Windows e Linux será implementado em Go. O núcleo concentrará:
+
+- conexão com o servidor;
+- autenticação e rotação de credenciais;
+- enrollment;
+- inventário;
+- execução de comandos;
+- transferência de arquivos;
+- monitoramento;
+- atualização;
+- auditoria local;
+- orquestração de módulos.
+
+As operações dependentes de baixo nível serão isoladas em módulos/helpers por sistema operacional. Novos helpers nativos serão escritos preferencialmente em **Rust**. C++ poderá ser usado somente quando uma API, driver ou biblioteca específica da plataforma exigir, especialmente para captura de tela, injeção de input, codificação de vídeo e integração com sessões interativas.
+
+Diretrizes específicas:
+
+- Windows: serviço Windows, integração com sessão interativa por helper separado, ConPTY para terminal e APIs nativas para serviços/processos/inventário.
+- Linux: daemon systemd, PTY para terminal, integração com systemd/DBus quando aplicável, X11/Wayland tratados por módulos separados.
+- macOS futuro: núcleo compartilhado sempre que possível, com helper Swift para ScreenCaptureKit, Accessibility, permissões e APIs Apple.
+- Android futuro: implementação nativa Kotlin, sem tentar forçar arquitetura de desktop.
+- iOS/iPadOS futuro: implementação Swift limitada às APIs legítimas e MDM.
+
+### 2.5 Banco de dados e armazenamento
+
+A primeira versão usará **SQLite embutido em modo WAL** como banco padrão.
+
+Configurações obrigatórias:
+
+- `journal_mode=WAL`;
+- `foreign_keys=ON`;
+- `busy_timeout` configurado;
+- `synchronous=NORMAL`;
+- backups pelo mecanismo online/cópia consistente do SQLite;
+- verificação periódica de integridade;
+- migrações versionadas e transacionais sempre que possível.
+
+Essa decisão prioriza facilidade de instalação e recuperação. O desenho de persistência deverá evitar acoplamento desnecessário a recursos exclusivos do SQLite. Repositórios e consultas devem ser organizados para permitir introdução de PostgreSQL sem reescrever as regras de negócio.
+
+O PostgreSQL 16+ será o perfil selecionado para instalações grandes ou de maior concorrência. A implementação desse perfil deve ocorrer antes de ampliar oficialmente o suporte para ambientes acima da faixa média inicialmente validada. SQLite continuará adequado para instalações pequenas e médias dentro dos limites testados.
+
+Não haverá suporte a múltiplos bancos genéricos. O suporte será limitado a SQLite e, posteriormente, PostgreSQL.
+
+### 2.6 Observabilidade técnica
+
+- Logs estruturados em JSON.
+- Níveis configuráveis.
+- Correlação por request/session/job/device quando aplicável.
+- Métricas internas expostas apenas localmente ou mediante autenticação.
+- Exportação OpenTelemetry/Prometheus como expansão futura, não requisito do MVP.
+
+### 2.7 Pacotes e distribuição
+
+Formatos iniciais definidos:
+
+- Servidor Windows: instalador MSI e Windows Service.
+- Agente Windows: instalador MSI e Windows Service.
+- Servidor Linux Ubuntu/Debian: pacote DEB e unidade systemd.
+- Agente Linux Ubuntu/Debian: pacote DEB e unidade systemd.
+- macOS futuro: PKG assinado e notarizado.
+- Android futuro: distribuição compatível com Android Enterprise/MDM e/ou pacote direto conforme capacidades exigidas.
+
+Imagens Docker/Podman poderão ser oferecidas futuramente como conveniência, mas não serão o método obrigatório nem o único método de instalação.
+
+### 2.8 Architecture Decision Records
+
+Toda alteração de stack, protocolo, banco de dados, criptografia, empacotamento ou modelo operacional relevante deve ser registrada em ADR. O ADR deve conter contexto, alternativas, decisão, consequências e data.
+
+## 3. Fases técnicas de implementação
+
+### Fase 1 — Base operacional
+
+- Servidor Linux/Windows.
+- Interface web inicial.
+- Autenticação local + MFA.
+- RBAC básico.
+- Ativação de licença.
+- Enrollment de agentes Windows/Linux.
+- Inventário e status.
+- Terminal remoto.
+- Monitoramento básico.
+- Execução de comandos.
+- Auditoria.
+- Backup criptografado.
+- Atualizações assinadas.
+
+### Fase 2 — Operações de TI
+
+- Transferência de arquivos agente-agente.
+- Serviços/processos.
+- Inventário de software.
+- Automação e scripts.
+- Dashboards e alertas.
+- API pública inicial.
+- Grupos dinâmicos/tags.
+
+### Fase 3 — Desktop remoto
+
+- Visualização e controle gráfico pelo navegador.
+- Múltiplos monitores.
+- Qualidade adaptativa.
+- Áudio quando suportado.
+- Indicadores e consentimento de sessão.
+
+### Fase 4 — macOS
+
+- Agente macOS.
+- Capacidades equivalentes às permitidas pelo sistema.
+
+### Fase 5 — Mobile
+
+- Android Enterprise/capacidades permitidas.
+- iOS/iPadOS limitado às APIs legítimas e MDM futuro.
+
+### Fase 6 — Expansões
+
+- Companion app desktop opcional.
+- Gamepad/streaming avançado.
+- Relay/NAT traversal.
+- Alta disponibilidade.
+- IA e integrações avançadas.
+
+## 4. Matriz de capacidades por sistema operacional
+
+Legenda:
+
+- **P1** — planejado para a Etapa/Fase 1.
+- **P2** — planejado para a Etapa/Fase 2.
+- **P3** — planejado para a Etapa/Fase 3.
+- **P4** — planejado para a Etapa/Fase 4.
+- **P5** — planejado para a Etapa/Fase 5.
+- **F** — futuro, sem fase definida.
+- **L** — limitado ou dependente de permissões/edição/configuração do sistema.
+- **N** — não planejado ou normalmente não suportado pela plataforma.
+
+| Capacidade | Windows | Linux | macOS | Android | iOS/iPadOS |
+|---|---:|---:|---:|---:|---:|
+| Instalação como serviço persistente | P1 | P1 | P4 | L/P5 | L/P5 |
+| Enrollment por código | P1 | P1 | P4 | P5 | P5 |
+| Inventário de hardware/OS | P1 | P1 | P4 | P5/L | P5/L |
+| Status online/offline | P1 | P1 | P4 | P5 | P5 |
+| Terminal remoto | P1 | P1 | P4 | N | N |
+| Execução de comandos/scripts | P1 | P1 | P4 | L/P5, apenas ações permitidas | L/P5, extremamente limitado |
+| Monitoramento CPU/RAM/disco/rede | P1 | P1 | P4 | L/P5 | L/P5 |
+| Processos: visualizar/gerenciar | P1/P2 | P1/P2 | P4 | L | N |
+| Serviços do sistema | P2 | P2 | P4/L | N | N |
+| Inventário de software | P2 | P2 | P4 | L/P5 | L/P5/MDM |
+| Reiniciar/desligar | P1/P2 | P1/P2 | P4 | L/Device Owner | L/MDM |
+| Transferência de arquivos | P2 | P2 | P4 | L/P5 | L, sandbox apenas |
+| Explorador duplo agente-agente | P2 | P2 | P4 | L/P5 | L |
+| Desktop remoto: visualizar | P3 | P3/L | P4/L | L/F | L/F, geralmente iniciado pelo usuário |
+| Desktop remoto: controlar | P3 | P3/L | P4/L | L/F | N/L, não irrestrito |
+| Múltiplos monitores | P3 | P3/L | P4/L | N/A | N/A |
+| Áudio remoto | P3/L | P3/L | P4/L | F/L | N/L |
+| Gamepad remoto | F/L | F/L | F/L | F/L | N/L |
+| Acesso unattended | P3 | P3/L | P4/L | L/Device Owner | N/L |
+| Políticas corporativas/MDM | F/L | F/L | F/L | P5/F | P5/F/MDM |
+| Localização do dispositivo | L/F | L/F | L/F | L/F | L/F |
+| Execução permanente em segundo plano | Sim | Sim | Sim/L | Limitado | Muito limitado |
+
+### 4.1 Observações de plataforma
+
+#### Windows
+
+- Operações administrativas podem exigir serviço com privilégios elevados.
+- Captura de tela e injeção de input normalmente exigem componente na sessão interativa.
+- UAC, desktop seguro e Ctrl+Alt+Del possuem restrições específicas.
+- PowerShell/CMD podem ser suportados por ConPTY.
+
+#### Linux
+
+- Distribuições e init systems variam; inicialmente o suporte deve focar systemd.
+- X11 e Wayland possuem modelos diferentes de captura/input.
+- Wayland pode exigir portals, permissões do usuário ou integração específica do compositor.
+- Nem toda distribuição permitirá acesso unattended completo sem configuração adicional.
+
+#### macOS
+
+- Captura de tela, acessibilidade e controle exigem consentimento explícito do usuário nas configurações de privacidade.
+- Distribuição fora da App Store pode exigir assinatura de desenvolvedor e notarização.
+- Algumas ações podem exigir perfis de configuração/MDM.
+
+#### Android
+
+- Capacidades avançadas dependem de Android Enterprise, Device Owner, Accessibility Service ou privilégios de sistema.
+- Acesso a arquivos é limitado por scoped storage.
+- Execução em segundo plano é limitada por versão/fabricante.
+- Controle remoto completo não deve ser prometido para dispositivos não corporativos.
+
+#### iOS/iPadOS
+
+- Não há modelo legítimo de agente desktop equivalente.
+- Não há terminal irrestrito, acesso completo a arquivos ou controle remoto completo para aplicativos comuns.
+- Gerenciamento corporativo normalmente exige MDM e perfis aprovados.
+- Compartilhamento de tela, quando possível, tende a exigir início/consentimento do usuário local.
+
+## 5. Comunicação e conectividade
+
+### 5.1 Modelo inicial
+
+- Agentes conectam-se ao servidor por conexões de saída.
+- Não será necessário abrir portas de entrada nos dispositivos administrados.
+- O cliente deverá garantir que os agentes consigam alcançar o servidor.
+- O servidor poderá ser acessado por endereço interno, DNS público, VPN ou reverse proxy.
+- A interface web e o gateway de agentes poderão compartilhar o endpoint HTTPS ou ser separados por configuração.
+
+### 5.2 Modelo de confiança e criptografia
+
+Na arquitetura inicial, o servidor self-hosted será o ponto de confiança e de aplicação de políticas da instalação. Isso significa:
+
+- navegador e servidor comunicam-se por TLS;
+- agentes e servidor comunicam-se por canal criptografado e autenticado;
+- o servidor poderá terminar essas conexões para autenticar, autorizar, registrar e rotear operações;
+- criptografia ponta a ponta entre navegador e agente não será requisito da primeira versão;
+- como o servidor pertence à infraestrutura do próprio cliente, esse modelo é compatível com a proposta self-hosted, mas exige proteção rigorosa do servidor, de seu banco de dados e de seus backups.
+
+Essa decisão poderá ser reavaliada futuramente para recursos específicos, mas mudar o modelo de confiança impactaria auditoria, automação, transferência de arquivos e recuperação operacional.
+
+### 5.3 Protocolos e formatos definidos
+
+As decisões de protocolo para a primeira versão são:
+
+| Canal | Protocolo/formato |
+|---|---|
+| Interface administrativa | HTTPS + REST/JSON versionado em `/api/v1` |
+| Eventos em tempo real da interface | WebSocket seguro (WSS) com mensagens JSON |
+| Canal persistente agente-servidor | WSS com mensagens binárias **Protocol Buffers** versionadas |
+| Terminal interativo | streams lógicos multiplexados sobre o canal WSS do agente |
+| Transferência de arquivos | HTTPS/WSS autenticado com chunks, retomada e hashes SHA-256 |
+| API de licenciamento | HTTPS + REST/JSON, tokens JWS/JWT assinados |
+| Desktop remoto na Fase 3 | **WebRTC** como arquitetura principal, detalhada na seção 13 |
+
+Regras do protocolo de agentes:
+
+- os schemas `.proto` serão versionados e revisados por compatibilidade;
+- campos novos devem ser adicionados de forma compatível;
+- campos removidos não poderão ser reutilizados;
+- o canal WSS suportará múltiplos streams lógicos por meio de identificadores de stream;
+- cada mensagem conterá tipo, versão, correlação e sequência quando necessário;
+- comandos interativos deverão suportar cancelamento, timeout e controle de fluxo;
+- payloads grandes não deverão trafegar como mensagens únicas no canal de controle;
+- o protocolo deve permitir detectar mensagens fora de ordem, duplicadas ou incompletas.
+
+gRPC não será o protocolo principal entre agente e servidor na primeira versão porque o canal persistente bidirecional e os streams interativos são mais simples de controlar diretamente sobre WSS. REST/JSON continuará sendo usado para operações administrativas e de licenciamento, onde simplicidade e interoperabilidade são mais importantes.
+
+### 5.4 Ausência de relay na primeira versão
+
+Não haverá componente separado de relay nem tentativa de NAT traversal ponto a ponto na primeira versão. Isso significa que:
+
+- o servidor deve ser alcançável pelos agentes;
+- se os dispositivos estiverem fora da rede local, o cliente deverá publicar o endpoint do servidor de forma segura ou usar VPN;
+- o servidor ainda medeia o tráfego entre navegador e agentes, mas não existe uma camada independente de relay/STUN/TURN;
+- quando o desktop remoto for implementado, a função necessária de gateway de mídia será integrada ao servidor conforme a seção 13; relay independente e NAT traversal mais amplo continuam fora do escopo inicial.
+
+### 5.5 Requisitos de rede do servidor
+
+Requisitos definidos:
+
+- DNS válido e estável.
+- Certificado TLS válido.
+- HTTPS em TCP 443 preferencialmente.
+- Porta adicional opcional/documentada para agentes, se separada.
+- Saída HTTPS TCP 443 para o serviço de licenciamento.
+- Acesso NTP ou sincronização confiável de relógio.
+- Reverse proxy opcional, desde que preserve timeouts e WebSocket.
+
+## 6. Identidade, enrollment e autenticação de agentes
+
+### 6.1 Identidade do servidor
+
+- O servidor gera um par de chaves **Ed25519** na instalação.
+- O fingerprint público será representado por SHA-256 da chave pública em formato textual seguro.
+- A chave privada deve ser protegida em repouso por mecanismo adequado do sistema operacional e permissões restritas.
+- A identidade deve ser incluída no backup criptografado para permitir migração sem re-registrar todos os agentes.
+- Mudança de identidade sem migração legítima deve invalidar confiança anterior e exigir reenrollment.
+
+### 6.2 Identidade do agente
+
+Cada agente possuirá:
+
+- identificador lógico de dispositivo gerado pelo servidor;
+- par de chaves **Ed25519** gerado localmente durante o enrollment;
+- fingerprint SHA-256 da chave pública;
+- metadados de plataforma, versão e capacidades;
+- estado de revogação;
+- credenciais de sessão de curta duração emitidas após autenticação.
+
+A identidade não dependerá exclusivamente de hostname, MAC address, serial de hardware ou endereço IP. Esses dados poderão ser usados apenas como sinais auxiliares de detecção de duplicidade.
+
+### 6.3 Enrollment
+
+O enrollment usará código de ativação de uso único.
+
+Formato e política:
+
+- entropia mínima de 128 bits antes da codificação;
+- codificação em Base32 estilo Crockford, sem caracteres ambíguos e com agrupamento legível;
+- validade padrão de 60 minutos;
+- validade máxima configurável de 7 dias;
+- revogável antes do uso;
+- escopo opcional de grupo/perfil inicial;
+- rate limiting e proteção contra enumeração;
+- registro de criação, uso, expiração e revogação em auditoria.
+
+O servidor deverá oferecer um pacote/bundle de ativação contendo endereço do servidor, código e fingerprint do servidor, além de permitir entrada manual quando necessário. Isso evita confiança cega em servidores autoassinados ou endereços digitados incorretamente.
+
+Fluxo definido:
+
+1. Administrador gera código/bundle de ativação no servidor.
+2. O instalador do agente recebe endereço do servidor, fingerprint e código.
+3. O agente valida TLS e o fingerprint/identidade do servidor.
+4. O servidor valida o código, escopo e capacidade licenciada.
+5. O agente gera seu par de chaves Ed25519.
+6. O agente envia chave pública e metadados mínimos.
+7. O servidor registra o dispositivo e emite credenciais/configuração inicial.
+8. O código é invalidado.
+9. O evento é auditado e sincronizado para licenciamento conforme necessário.
+
+### 6.4 Autenticação após enrollment
+
+Após o enrollment, o agente não dependerá de um token permanente em texto claro.
+
+- A conexão TLS será estabelecida com validação do servidor.
+- O servidor emitirá desafio aleatório.
+- O agente assinará o desafio com sua chave privada Ed25519.
+- O servidor validará assinatura, estado de revogação, fingerprint e consistência da identidade.
+- Após a autenticação, serão emitidos tickets/sessões de curta duração para streams e operações.
+- Credenciais poderão ser rotacionadas em reinstalação, recuperação ou suspeita de comprometimento.
+
+### 6.5 Reinstalação
+
+Quando um dispositivo for marcado para reinstalação:
+
+- o registro existente permanece em estado específico;
+- o código de ativação é vinculado àquele registro;
+- novas credenciais substituem as antigas;
+- credenciais antigas são revogadas após conclusão;
+- o histórico é preservado ou arquivado conforme configuração;
+- não há consumo adicional de capacidade.
+
+### 6.6 Clones e duplicidade
+
+O servidor deve detectar:
+
+- mesma identidade conectando de ambientes conflitantes;
+- credenciais antigas após reinstalação;
+- mudanças suspeitas de fingerprint;
+- múltiplos agentes com dados de máquina idênticos;
+- divergência persistente entre identidade lógica e sinais de hardware/sistema.
+
+A resposta poderá ser quarentena, bloqueio, alerta ou exigência de decisão administrativa.
+
+## 7. Segurança
+
+### 7.1 Modelo de ameaças inicial
+
+Ativos principais:
+
+- credenciais de usuários e agentes;
+- chaves do servidor e licenças;
+- comandos e scripts;
+- conteúdo de arquivos;
+- telas e input de dispositivos;
+- logs e dados de auditoria;
+- backups;
+- tokens comerciais.
+
+Ameaças principais:
+
+- roubo de credenciais;
+- uso indevido de conta privilegiada;
+- execução remota não autorizada;
+- interceptação de tráfego;
+- servidor comprometido;
+- agente comprometido;
+- clone de VM/servidor;
+- rollback de licença;
+- backup vazado;
+- abuso por insider;
+- supply chain comprometida;
+- phishing e takeover da conta comercial.
+
+### 7.2 Comunicação segura
+
+Decisões obrigatórias:
+
+- **TLS 1.3** para comunicação agente-servidor e servidor-licenciamento.
+- TLS 1.3 preferencial também para interface web; TLS 1.2 poderá ser aceito apenas na borda/reverse proxy para compatibilidade controlada de navegadores antigos.
+- Cipher suites modernas definidas pela implementação TLS, sem configurações legadas inseguras.
+- Validação obrigatória de certificado/identidade do servidor.
+- Enrollment deve transportar fingerprint ou outra forma de confiança inicial quando certificado público não for suficiente.
+- Autenticação de agentes por desafio assinado Ed25519 sobre canal TLS.
+- Tokens/tickets de sessão de curta duração.
+- Proteção contra replay por nonce, timestamp, contadores e canais autenticados.
+- Rotação de credenciais e revogação centralizada.
+
+### 7.3 Autenticação de usuários
+
+Decisões para a primeira versão:
+
+- Senhas armazenadas com **Argon2id**, com parâmetros calibrados para aproximadamente 250–500 ms no servidor e revisados periodicamente.
+- Política de senhas configurável.
+- MFA por **TOTP** disponível desde a primeira versão e obrigatório para a conta de administrador global inicial.
+- WebAuthn/passkeys serão implementados como evolução prioritária após o MVP.
+- Sessões web usarão cookies `Secure`, `HttpOnly` e `SameSite=Lax` ou `Strict` conforme fluxo.
+- Tokens de sessão serão opacos, aleatórios, com pelo menos 256 bits de entropia e armazenados apenas como hash.
+- Expiração por inatividade e expiração absoluta serão configuráveis; os padrões iniciais serão 12 horas de inatividade e 7 dias absolutos.
+- Step-up authentication será exigida para operações sensíveis como exclusão em massa, alteração de licenciamento, exportação de credenciais, alteração de MFA e execução privilegiada ampla.
+- Proteção contra brute force e credential stuffing por rate limiting, backoff, alertas e bloqueio progressivo.
+- Recuperação de conta local deve exigir controle administrativo ou fluxo seguro documentado; recuperação por e-mail dependerá de configuração confiável de SMTP.
+- OIDC/SAML/LDAP ficam para fase posterior.
+
+### 7.4 Autorização
+
+- Deny by default.
+- Privilégio mínimo.
+- Permissões granulares por ação e escopo.
+- Escopo global, grupo de dispositivos ou dispositivo individual.
+- Papéis customizáveis em fase posterior.
+- Auditoria de alterações de permissões.
+
+### 7.5 Privilégio mínimo e elevação controlada no agente
+
+Arquitetura definida:
+
+- processo principal com menor privilégio possível;
+- componente privilegiado separado para operações administrativas;
+- IPC restrita e autenticada entre componentes;
+- componente de sessão do usuário para captura/input quando necessário;
+- componente de atualização separado e com verificação de assinatura;
+- allowlist de operações internas;
+- auditoria local e no servidor.
+
+O administrador autorizado ainda poderá executar ações privilegiadas arbitrárias quando necessário, por exemplo comandos shell com elevação. A diferença é que essa capacidade será explicitamente autorizada, controlada, registrada e tecnicamente isolada, em vez de todo o agente operar sempre com privilégio máximo.
+
+### 7.6 Segurança de sessões remotas
+
+Para desktop remoto e terminal:
+
+- permissão explícita por usuário/grupo/dispositivo;
+- registro de início, fim, operador e ações relevantes;
+- indicação local de sessão ativa quando tecnicamente viável;
+- opção de consentimento local;
+- opção de visualização sem controle;
+- opção de encerramento local;
+- timeout de inatividade;
+- políticas de acesso unattended;
+- bloqueio de clipboard/arquivo/input conforme perfil.
+
+### 7.7 Atualizações e supply chain
+
+- Pacotes assinados com chave controlada pela empresa.
+- Verificação obrigatória de assinatura antes da instalação.
+- Versionamento e anti-rollback quando necessário.
+- SBOM para releases quando possível.
+- Revisão de dependências e vulnerabilidades.
+- Builds reproduzíveis ou verificáveis sempre que viável.
+- Atualização em anel/fases: canário, pequeno grupo, ampla implantação.
+- Rollback ou modo de recuperação do agente.
+
+### 7.8 Auditoria
+
+Registrar pelo menos:
+
+- login/logout e falhas;
+- alterações de usuários/permissões;
+- criação/uso/revogação de códigos de ativação;
+- enrollment, remoção e reinstalação de dispositivos;
+- comandos e scripts executados;
+- transferências de arquivos;
+- sessões remotas;
+- alterações de configuração;
+- licenciamento e migração;
+- backup/restauração;
+- atualizações.
+
+Registros devem conter timestamp confiável, ator, origem, alvo, ação e resultado. Deve haver proteção contra edição indevida e retenção configurável.
+
+## 8. Modelo de usuários, grupos e permissões
+
+### 8.1 Papéis iniciais
+
+| Papel | Finalidade |
+|---|---|
+| Owner | Controle total da instalação, licenciamento, backup, usuários e segurança |
+| Administrator | Administração operacional ampla, sem necessariamente alterar dados comerciais |
+| Technician | Suporte remoto, terminal, arquivos e comandos em escopos autorizados |
+| Operator | Execução de tarefas predefinidas e operações limitadas |
+| Viewer | Visualização de inventário, métricas e status, sem ações administrativas |
+
+### 8.2 Escopos
+
+Permissões podem ser atribuídas por:
+
+- toda a instalação;
+- grupo de dispositivos;
+- dispositivo individual;
+- tipo de ação;
+- scripts ou automações específicas;
+- horários ou políticas futuras.
+
+### 8.3 Permissões iniciais
+
+Categorias definidas:
+
+- visualizar dispositivos;
+- visualizar métricas;
+- visualizar inventário;
+- abrir terminal;
+- executar comandos;
+- executar scripts aprovados;
+- criar/editar scripts;
+- aprovar scripts;
+- transferir arquivos;
+- visualizar tela;
+- controlar mouse/teclado;
+- gerenciar processos;
+- gerenciar serviços;
+- reiniciar/desligar;
+- gerenciar usuários;
+- gerenciar grupos/permissões;
+- gerar códigos de ativação;
+- remover/revogar dispositivos;
+- configurar licença;
+- executar backup/restauração;
+- configurar atualizações;
+- visualizar auditoria;
+- exportar dados;
+
+### 8.4 Matriz inicial sugerida
+
+| Permissão | Owner | Administrator | Technician | Operator | Viewer |
+|---|---:|---:|---:|---:|---:|
+| Visualizar dispositivos/inventário | Sim | Sim | Sim | Sim | Sim |
+| Abrir terminal | Sim | Sim | Sim/Limitado | Não | Não |
+| Executar comandos | Sim | Sim | Sim/Limitado | Não | Não |
+| Executar scripts aprovados | Sim | Sim | Sim | Sim | Não |
+| Criar/editar scripts | Sim | Sim | Opcional | Não | Não |
+| Aprovar scripts | Sim | Sim | Não/Opcional | Não | Não |
+| Transferir arquivos | Sim | Sim | Sim/Limitado | Não/Opcional | Não |
+| Visualizar desktop | Sim | Sim | Sim | Não/Opcional | Não/Opcional |
+| Controlar desktop | Sim | Sim | Sim | Não | Não |
+| Gerenciar processos/serviços | Sim | Sim | Limitado | Não | Não |
+| Reiniciar/desligar | Sim | Sim | Limitado | Não | Não |
+| Gerar códigos de ativação | Sim | Sim | Opcional | Não | Não |
+| Gerenciar usuários/permissões | Sim | Sim/Limitado | Não | Não | Não |
+| Configurar licença | Sim | Não/Opcional | Não | Não | Não |
+| Backup/restauração | Sim | Não/Limitado | Não | Não | Não |
+| Visualizar auditoria | Sim | Sim/Limitado | Não/Opcional | Não | Não |
+
+A matriz final deve ser configurável no DMC; a tabela acima é uma política inicial, não uma restrição permanente.
+
+## 9. Privacidade e proteção de dados
+
+### 9.1 Princípios
+
+- Minimização de dados.
+- Finalidade específica.
+- Controle pelo cliente.
+- Criptografia em trânsito.
+- Criptografia de backups.
+- Criptografia em repouso para segredos e dados sensíveis.
+- Telemetria opcional e transparente.
+- Separação rigorosa entre dados operacionais e dados comerciais.
+
+### 9.2 Dados operacionais possíveis
+
+O servidor do cliente poderá armazenar:
+
+- nome/hostname e identificadores de dispositivos;
+- endereços IP e informações de rede;
+- inventário de hardware/software;
+- usuários e sessões do sistema operacional;
+- processos e serviços;
+- métricas de desempenho;
+- logs e eventos;
+- comandos executados e saídas;
+- caminhos/nomes de arquivos;
+- registros de transferência;
+- sessões remotas e auditoria;
+- capturas/gravações somente se recurso explícito for implementado.
+
+### 9.3 Dados enviados à empresa desenvolvedora
+
+Nas primeiras versões, o envio deve ser restrito a dados de licenciamento e conta, conforme `docs/licensing/licenciamento.md`.
+
+Telemetria operacional ou de uso:
+
+- será desabilitada por padrão;
+- poderá ser habilitada explicitamente pelo administrador;
+- deverá ser documentada;
+- não deve incluir conteúdo de comandos, arquivos, telas ou credenciais;
+- deve usar identificadores pseudonimizados quando possível.
+
+### 9.4 LGPD/GDPR e obrigações do cliente
+
+O DMC deve fornecer recursos para que o cliente cumpra obrigações aplicáveis, incluindo:
+
+- controle de retenção;
+- exportação de dados;
+- exclusão de dispositivos e histórico;
+- controle de acesso;
+- auditoria;
+- documentação de dados tratados;
+- possibilidade de configurar políticas internas.
+
+O cliente é normalmente o controlador dos dados operacionais de seus dispositivos/usuários. A empresa desenvolvedora atua como controladora dos dados da conta comercial e pode atuar como operadora apenas em integrações opcionais futuras, conforme contrato.
+
+### 9.5 Segurança em repouso
+
+- Segredos devem ser criptografados.
+- Chaves devem ser protegidas por mecanismo do sistema operacional quando disponível.
+- Backups devem ser criptografados.
+- O banco de dados deve ser protegido por permissões de arquivo e, quando aplicável, criptografia de disco ou banco.
+
+### 9.6 IA e dados externos
+
+- IA externa desabilitada por padrão.
+- Consentimento explícito antes de enviar contexto.
+- Redação/mascaramento de dados sensíveis.
+- Registro do que foi enviado.
+- Preferência por minimização ou processamento local.
+
+## 10. Monitoramento, dashboards e alertas
+
+### 10.1 Coleta
+
+Métricas iniciais:
+
+- CPU;
+- memória;
+- disco;
+- rede;
+- uptime;
+- processos;
+- serviços;
+- estado do agente.
+
+Frequência inicial sugerida:
+
+- coleta ativa: 5 a 10 segundos durante visualização;
+- coleta de fundo: 30 a 60 segundos;
+- inventário completo: sob demanda ou em intervalos de horas/dias.
+
+### 10.2 Retenção inicial sugerida
+
+| Tipo | Retenção inicial |
+|---|---:|
+| Métricas de alta resolução | 7 dias |
+| Métricas agregadas por minuto | 30 dias |
+| Métricas agregadas por 5/15 minutos | 12 meses |
+| Eventos e auditoria | 12 meses ou configurável |
+| Histórico de execuções | 90 dias a 12 meses, configurável |
+
+Os valores devem ser configuráveis devido ao consumo de disco.
+
+### 10.3 Dashboards
+
+Evolução planejada:
+
+1. Lista de dispositivos e status.
+2. Painel por dispositivo.
+3. Painel agregado por grupo.
+4. Dashboards customizáveis.
+5. Relatórios/exportações.
+
+### 10.4 Alertas
+
+Implementação progressiva:
+
+- dispositivo offline por período definido;
+- disco acima de threshold;
+- CPU/memória acima de threshold por período;
+- serviço parado;
+- processo específico ausente/em execução;
+- falha de backup;
+- falha de atualização;
+- licença próxima do limite;
+- problemas de sincronização de licenciamento.
+
+Canais progressivos:
+
+- interface web;
+- e-mail;
+- webhook;
+- integrações futuras.
+
+## 11. Automação
+
+### 11.1 Modelo de objetos
+
+- Script.
+- Versão de script.
+- Rotina/automação.
+- Agendamento.
+- Execução.
+- Resultado.
+- Aprovação.
+- Alvo/target.
+- Segredo/credencial.
+
+### 11.2 Fluxo de segurança
+
+Fluxo definido:
+
+1. Criação em rascunho.
+2. Revisão de conteúdo.
+3. Aprovação por usuário autorizado.
+4. Publicação com versão imutável.
+5. Execução por usuário/permissão separada.
+6. Registro completo de resultados.
+7. Versionamento e possibilidade de depreciação.
+
+Para ambientes pequenos, o administrador poderá desativar exigência de aprovação, mas o padrão definido é exigir aprovação para execução em múltiplos dispositivos ou scripts privilegiados.
+
+### 11.3 Execução
+
+Devem existir controles de:
+
+- timeout;
+- concorrência máxima;
+- tentativas/retry;
+- cancelamento;
+- fila;
+- janela de manutenção;
+- targeting por grupo/tag;
+- validação de argumentos;
+- simulação/dry-run quando aplicável;
+- rollback manual ou rotinas compensatórias;
+- tratamento de dispositivos offline.
+
+### 11.4 Segredos
+
+- Não embutir senhas em scripts.
+- Cofre de segredos no servidor.
+- Entrega controlada ao agente somente durante execução autorizada.
+- Expiração, rotação e auditoria.
+- Redação em logs e saídas.
+
+### 11.5 Execução em massa
+
+Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
+
+- quantidade de alvos;
+- grupos afetados;
+- tipo de script;
+- privilégios envolvidos;
+- possibilidade de impacto.
+
+## 12. Transferência de arquivos
+
+### 12.1 Modelo
+
+- Transferências ocorrem entre dois agentes cadastrados.
+- O servidor coordena autorização, metadados e roteamento inicial.
+- Na primeira versão, o tráfego pode ser mediado pelo servidor do cliente.
+- Não há acesso irrestrito do navegador ao disco local.
+- Se o usuário desejar incluir seu computador local, instala o agente nesse computador; enquanto estiver cadastrado, esse computador contará para a capacidade licenciada.
+
+### 12.2 Requisitos funcionais
+
+- Navegação por diretórios conforme permissões.
+- Transferência de arquivos e pastas.
+- Fila e progresso.
+- Cancelamento.
+- Retomada após falha.
+- Verificação de integridade por hash/chunks.
+- Preservação controlada de timestamps/permissões quando aplicável.
+- Tratamento de symlinks, nomes inválidos, Unicode e caminhos longos.
+- Limites de cota/banda configuráveis.
+
+### 12.3 Segurança
+
+- Permissões por usuário e dispositivo.
+- Restrições de diretórios opcionais.
+- Auditoria de origem, destino, arquivos e operador.
+- Antivírus/integração de verificação como expansão futura.
+
+## 13. Desktop remoto
+
+### 13.1 Objetivo técnico
+
+A experiência deve aproximar-se de ferramentas comerciais de acesso remoto dentro das limitações do navegador, do sistema operacional local e do sistema operacional remoto.
+
+### 13.2 Arquitetura selecionada
+
+A arquitetura principal de desktop remoto será baseada em **WebRTC**.
+
+Decisões:
+
+- vídeo transmitido por WebRTC;
+- input de teclado/mouse e mensagens de controle por RTCDataChannel ou canal de controle associado;
+- áudio por WebRTC quando implementado;
+- **H.264** como codec inicial preferencial, usando codificação de hardware do sistema quando disponível;
+- fallback de software compatível com licenciamento adequado, como OpenH264, quando necessário;
+- **Opus** para áudio;
+- H.265/HEVC não será usado na primeira implementação devido a complexidade de suporte e licenciamento;
+- VP9/AV1 poderão ser avaliados como otimizações posteriores, não como requisito inicial;
+- o servidor DMC atuará como endpoint de sinalização e gateway de mídia integrado quando navegador e agente não puderem se conectar diretamente;
+- não será criado um serviço de relay independente na primeira versão do produto; a função de mídia necessária ao desktop remoto será parte do servidor/gateway quando a Fase 3 for implementada;
+- captura e injeção de input serão implementadas por helpers nativos isolados por sistema operacional.
+
+A escolha de WebRTC se deve ao suporte nativo dos navegadores, criptografia, adaptação de mídia, controle de jitter/latência e maturidade do ecossistema. A implementação deverá medir latência, CPU/GPU, banda e qualidade antes de liberar o recurso como estável.
+
+Requisitos mínimos de validação antes da Fase 3:
+
+- prova de captura Windows em sessão interativa;
+- prova de captura Linux X11 e Wayland/PipeWire;
+- benchmark H.264 com e sem hardware encoding;
+- teste de input/layouts internacionais;
+- teste de múltiplos monitores;
+- teste em conexões com perda, latência e banda limitada;
+- validação de segurança/consentimento/indicador local.
+
+### 13.3 Teclado
+
+- O navegador pode impedir captura de alguns atalhos reservados.
+- A interface deve oferecer envio explícito de teclas especiais e combinações administrativas.
+- O agente remoto deve interpretar scancodes/keycodes de forma segura.
+- Layouts internacionais e IMEs devem ser tratados.
+- Ctrl+Alt+Del/SAS no Windows possui restrições especiais e pode exigir componente privilegiado.
+
+### 13.4 Gamepad
+
+Gamepad não faz parte da versão inicial. Quando implementado:
+
+- o navegador poderá usar Gamepad API;
+- os eventos serão transmitidos ao agente remoto;
+- o agente precisará criar dispositivo virtual compatível ou usar APIs específicas do sistema;
+- no Windows pode ser necessário driver virtual assinado;
+- no Linux pode ser possível usar uinput/evdev;
+- suporte macOS/mobile será avaliado separadamente.
+
+### 13.5 Companion app futuro
+
+Um companion app desktop opcional poderá ser criado quando o navegador não oferecer capacidade adequada, por exemplo:
+
+- captura completa de atalhos;
+- integração avançada de clipboard;
+- acesso local a arquivos;
+- gamepad de baixa latência;
+- multi-monitor avançado;
+- impressão ou dispositivos USB redirecionados;
+- experiência nativa de janelas.
+
+Quando atuar apenas como console do operador, o companion app não será tratado como dispositivo administrado e não consumirá licença por si só. Se o mesmo computador também tiver agente cadastrado para administração ou uso como endpoint permanente de transferência, contará normalmente como dispositivo. As capacidades locais do companion deverão operar no contexto e com as permissões do usuário operador, sem contornar a segurança do sistema operacional.
+
+## 14. Licenciamento técnico
+
+As regras estão em `docs/licensing/licenciamento.md`. Esta seção resume implicações de implementação.
+
+### 14.1 Componentes
+
+- Cliente de licenciamento no servidor.
+- Banco local de estado de licença.
+- Verificador de token.
+- Serviço comercial remoto.
+- Registro de instalação e instância de ativação.
+- Auditoria de licenciamento.
+
+### 14.2 Token
+
+- Formato definitivo: **JWS/JWT compacto assinado com Ed25519/EdDSA**.
+- Chave pública incorporada ao servidor.
+- Rotação de chaves por identificador `kid`.
+- Revogação por lista, versão de licença e renovação.
+- Anti-rollback por contador/versão persistente.
+- Validade técnica inicial de 7 dias.
+- Renovação automática a cada 24 horas quando houver conectividade.
+- Tolerância operacional de até 30 dias contados da última validação online bem-sucedida.
+
+### 14.3 Operação offline
+
+- Renovação periódica automática.
+- Grace period conforme política aprovada.
+- Interface exibe estado: válido, renovação pendente, tolerância, vencido, revogado.
+- Alterações comerciais, aumento de capacidade, restauração/migração e regularização de licença exigem conectividade online.
+- Ativações de novos dispositivos dentro da capacidade já licenciada podem ser permitidas durante a tolerância e posteriormente reconciliadas, sujeitas a limites antifraude.
+- Após o fim da tolerância, o servidor entra em modo restrito conforme `docs/licensing/licenciamento.md`.
+
+### 14.4 Proteção contra bypass
+
+Deve ser reconhecido que software self-hosted não pode impedir totalmente modificação por usuário avançado. A proteção será em camadas:
+
+- assinatura criptográfica;
+- renovação curta;
+- vinculação a instalação;
+- validação de dispositivos;
+- códigos de ativação;
+- detecção de clones;
+- revogação;
+- binários e atualizações assinados;
+- hardening/ofuscação complementar;
+- termos contratuais.
+
+## 15. Backup, restauração e migração
+
+### 15.1 Conteúdo do backup
+
+Backup completo deve incluir:
+
+- banco de dados;
+- configurações;
+- identidade do servidor;
+- chaves/certificados;
+- credenciais necessárias;
+- estado de licenciamento;
+- políticas e permissões;
+- histórico/auditoria;
+- metadados de versão;
+- checksums e manifesto.
+
+### 15.2 Criptografia
+
+Decisões definidas:
+
+- Criptografia autenticada com **XChaCha20-Poly1305** para backups.
+- Implementação streaming/chunked para permitir arquivos grandes sem carregar todo o backup em memória.
+- Chave derivada de senha com **Argon2id** quando proteção por senha for usada.
+- Opção de chave externa/arquivo de chave.
+- Autenticação de integridade obrigatória.
+- Manifesto assinado ou autenticado.
+- SHA-256 para checksums de chunks e integridade complementar.
+- Se a senha/chave do backup for perdida, o backup não poderá ser recuperado; isso deve ser comunicado claramente no fluxo de criação.
+- A senha/chave não deve ser enviada ao serviço comercial nem armazenada em texto claro no servidor.
+
+AES-256-GCM poderá ser usado internamente quando exigido por biblioteca ou integração específica, mas XChaCha20-Poly1305 é o padrão do formato de backup por sua maior tolerância a uso de nonce aleatório em construção chunked.
+
+### 15.3 Operação
+
+- Backup manual e agendado.
+- Teste/verificação de backup.
+- Exportação para local escolhido pelo cliente.
+- Criptografia antes de sair do servidor.
+- Alertas de falha.
+- Retenção configurável.
+
+### 15.4 Restauração
+
+A restauração deve:
+
+1. Verificar senha/chave.
+2. Validar integridade.
+3. Validar versão.
+4. Preparar migração de banco.
+5. Restaurar em modo seguro.
+6. Exigir decisão de continuidade ou migração.
+7. Validar licença online antes de operação completa.
+
+### 15.5 Migração
+
+Conforme licenciamento:
+
+- administrador confirma que o servidor antigo será revogado;
+- titular da conta comercial confirma a migração no portal com MFA/step-up authentication;
+- nova instância de ativação é registrada;
+- licença é transferida;
+- titular é notificado por e-mail;
+- antigo é bloqueado ao tentar renovar;
+- se offline, expira após validade/tolerância.
+
+## 16. Requisitos de hardware, software e conectividade
+
+Os valores abaixo são recomendações iniciais e devem ser validados em testes reais.
+
+### 16.1 Servidor — software
+
+Suporte inicial definido:
+
+- Ubuntu Server 22.04 LTS e 24.04 LTS x64.
+- Windows Server 2022 e 2025 x64.
+- Windows 11 Pro/Enterprise x64 apenas para laboratório, avaliação ou pequenas instalações não críticas.
+- Outras distribuições Linux poderão ser adicionadas após validação.
+
+Requisitos:
+
+- sistema com TLS/certificados atualizados;
+- relógio sincronizado;
+- acesso de saída HTTPS ao serviço de licenciamento;
+- permissões para criar serviço/daemon;
+- espaço para banco, logs, backups e pacotes.
+
+### 16.2 Servidor — dimensionamento inicial
+
+| Porte estimado | Dispositivos | Sessões remotas simultâneas | CPU | RAM | Disco inicial | Rede recomendada |
+|---|---:|---:|---:|---:|---:|---:|
+| Pequeno | até 50 | até 2 | 2 vCPU | 4 GB | 80 GB SSD | 10 Mbps simétricos |
+| Médio | até 250 | até 10 | 4 vCPU | 8 GB | 200 GB SSD | 50 Mbps simétricos |
+| Grande | até 1.000 | até 25 | 8 vCPU | 16 GB | 500 GB SSD/NVMe | 200 Mbps simétricos |
+
+Observações:
+
+- Desktop remoto pode aumentar significativamente CPU/GPU/rede.
+- Hardware encoding reduz consumo de CPU.
+- Retenção longa de métricas aumenta uso de disco.
+- Instalações grandes devem usar o perfil PostgreSQL e arquitetura validada quando esse perfil estiver disponível.
+- Esses números são estimativas de partida, não garantias.
+
+### 16.3 Agente desktop — software
+
+Inicial:
+
+- Windows 11 x64 e Windows Server 2022+ como plataformas principais; Windows 10 somente em edições LTSC/ESU ainda suportadas, como compatibilidade legada.
+- Linux x64 com systemd, inicialmente Ubuntu 22.04/24.04 e Debian 12.
+- macOS 13+ em fase posterior, sujeito a validação.
+
+Futuro:
+
+- outras distribuições Linux;
+- arquiteturas ARM64 conforme demanda.
+
+### 16.4 Agente desktop — hardware mínimo recomendado
+
+- CPU compatível com sistema operacional.
+- 150 MB de RAM disponível para operação básica em idle.
+- 250 MB de disco para binários, logs e atualização.
+- Conectividade TCP de saída para o servidor.
+- Sincronização de relógio.
+
+Para desktop remoto, hardware adicional pode ser necessário conforme resolução, frame rate e codec.
+
+### 16.5 Mobile — requisitos futuros
+
+Android:
+
+- Android 10+ como versão mínima inicial;
+- capacidades avançadas podem exigir Android Enterprise, Device Owner ou configurações corporativas.
+
+iOS/iPadOS:
+
+- iOS/iPadOS 16+ como versão mínima inicial planejada;
+- recursos corporativos dependerão de MDM e restrições da Apple.
+
+## 17. Metas quantitativas de desempenho
+
+São metas iniciais baseadas em níveis geralmente toleráveis/aceitáveis de mercado. Devem ser ajustadas após benchmarks e uso real.
+
+### 17.1 Agente
+
+| Métrica | Meta inicial |
+|---|---:|
+| CPU média em idle | < 0,5% em hardware desktop moderno |
+| CPU média com monitoramento normal | < 2% |
+| RAM em idle | < 100 MB preferencial, máximo alvo 150 MB |
+| Rede em idle | < 0,25 KB/s média por agente com coleta padrão, excluindo atualizações e sessões interativas |
+| Impacto percebido no sistema | Não perceptível em operação normal |
+| Reconexão após queda | Início em até 5 s, backoff controlado |
+
+### 17.2 Interface e API
+
+| Métrica | Meta inicial |
+|---|---:|
+| Operações comuns de API em LAN | p95 < 300 ms |
+| Lista de dispositivos em instalação média | p95 < 2 s |
+| Abertura de painel de dispositivo | p95 < 2 s |
+| Latência de comando terminal em LAN | p95 < 100 ms |
+| Latência de comando terminal em internet boa | p95 < 250 ms |
+| Envio de comando para agente online | p95 < 2 s |
+
+### 17.3 Transferência de arquivos
+
+| Métrica | Meta inicial |
+|---|---:|
+| Aproveitamento de banda disponível | >= 60% do gargalo em condições normais |
+| Retomada | Sem reiniciar arquivo do zero |
+| Verificação de integridade | Obrigatória por chunks/arquivo |
+| Overhead de criptografia | Minimizado e medido em benchmark |
+
+### 17.4 Desktop remoto — metas futuras
+
+| Métrica | Meta inicial |
+|---|---:|
+| Latência glass-to-glass em LAN | < 80 ms quando possível |
+| Latência em internet boa | < 150 ms quando possível |
+| 1080p 30 fps | 2 a 5 Mbps em conteúdo típico |
+| 1080p 60 fps | 6 a 12 Mbps em conteúdo típico |
+| Tempo para iniciar sessão | < 5 s em condições normais |
+
+### 17.5 Capacidade do servidor
+
+Metas de validação iniciais:
+
+- 50 dispositivos com configuração pequena;
+- 250 dispositivos com configuração média;
+- 1.000 dispositivos com configuração grande e arquitetura adequada;
+- validação adicional para sessões simultâneas de desktop remoto.
+
+## 18. Estratégia de versionamento
+
+### 18.1 Versões
+
+Adotar versionamento semântico:
+
+```text
+MAJOR.MINOR.PATCH
+```
+
+- **MAJOR:** mudanças incompatíveis ou migrações significativas.
+- **MINOR:** novos recursos compatíveis.
+- **PATCH:** correções e segurança sem mudança funcional incompatível.
+
+### 18.2 Canais
+
+- **Internal:** desenvolvimento e validação interna.
+- **Beta:** clientes/testadores opt-in.
+- **Stable:** uso geral.
+- **LTS:** a introduzir quando o DMC estiver maduro.
+
+Cadência inicial definida: versões minor a cada 4 a 8 semanas durante a evolução ativa do DMC, patches conforme necessidade e patches de segurança fora do ciclo quando houver vulnerabilidade relevante. A cadência final poderá ser ajustada conforme maturidade, capacidade da equipe e impacto operacional para os clientes.
+
+### 18.3 Compatibilidade servidor/agente
+
+Política definida:
+
+- O agente não deve ser mais novo que o servidor, exceto quando explicitamente suportado.
+- O servidor deve aceitar agentes da mesma minor e até duas minors anteriores.
+- Versões muito antigas devem ser bloqueadas ou atualizadas.
+- A interface deve indicar agentes fora de suporte.
+- Protocolo de agente deve ter versionamento próprio.
+- O servidor deve poder atualizar agentes automaticamente.
+
+Exemplo conceitual:
+
+- Servidor 1.4 aceita agentes 1.2, 1.3 e 1.4.
+- Agente 1.5 conectando a servidor 1.4 deve ser recusado com orientação de atualização do servidor.
+
+### 18.4 API pública
+
+- APIs públicas devem ser versionadas, por exemplo `/api/v1`.
+- Campos novos compatíveis podem ser adicionados em minor.
+- Remoções ou mudanças incompatíveis exigem nova versão ou período de depreciação.
+- Depreciações devem ser comunicadas com pelo menos duas versões minor de antecedência quando possível.
+
+### 18.5 Atualizações
+
+- Pacotes assinados.
+- Verificação antes da instalação.
+- Atualização manual ou agendada.
+- Grupos/anel de atualização.
+- Agente deve preservar conectividade sempre que possível.
+- Rollback/modo de recuperação deve existir para falhas críticas.
+
+### 18.6 Banco de dados
+
+- Migrações versionadas.
+- Backup obrigatório antes de upgrade por padrão; a execução sem backup deve exigir confirmação explícita e ser auditada.
+- Migrações forward-only sempre que possível.
+- Documentação clara quando downgrade não for suportado.
+
+## 19. Suporte e ciclo de vida
+
+### 19.1 Política inicial definida
+
+Durante as primeiras versões:
+
+- correções de segurança são prioridade;
+- a versão estável mais recente é sempre suportada;
+- a minor anterior recebe correções críticas por até 3 meses;
+- vulnerabilidades críticas devem gerar patch fora do ciclo normal quando necessário.
+
+Após maturidade comercial:
+
+- cada minor estável poderá ter suporte de 6 meses;
+- versões LTS poderão ter suporte de 24 meses;
+- política final deve ser publicada antes do lançamento comercial.
+
+### 19.2 Fim de vida
+
+- Anúncio antecipado mínimo de 90 dias para fim de suporte de versão estável.
+- Anúncio antecipado maior para LTS.
+- Documentação de migração.
+- Bloqueio apenas quando houver risco de segurança ou incompatibilidade real.
+
+### 19.3 Divulgação de vulnerabilidades
+
+Deve existir processo para:
+
+- receber relatórios de segurança;
+- validar e classificar severidade;
+- desenvolver correção;
+- notificar clientes;
+- publicar advisory sem expor exploração antes da correção;
+- manter canal de contato de segurança.
+
+## 20. Usabilidade e acessibilidade
+
+### 20.1 Usabilidade
+
+Requisitos iniciais:
+
+- fluxos principais com poucos passos;
+- nomenclatura consistente;
+- feedback claro de progresso/erro;
+- confirmação para operações destrutivas;
+- indicação explícita de impacto em múltiplos dispositivos;
+- busca e filtros rápidos;
+- estados vazios úteis;
+- documentação contextual quando necessário.
+
+### 20.2 Acessibilidade
+
+Meta inicial: conformidade razoável com **WCAG 2.2 nível AA** na interface administrativa.
+
+Requisitos:
+
+- navegação por teclado;
+- foco visível;
+- contraste adequado;
+- não depender apenas de cor;
+- labels em campos;
+- compatibilidade com leitores de tela;
+- tabelas semanticamente corretas;
+- mensagens de erro anunciáveis;
+- zoom/redimensionamento sem perda funcional;
+- redução de movimento quando aplicável.
+
+Terminal e desktop remoto possuem limitações específicas, mas a interface ao redor deve permanecer acessível.
+
+### 20.3 Internacionalização
+
+- Inglês como idioma base de desenvolvimento.
+- Português, espanhol e italiano como idiomas iniciais adicionais.
+- Strings externalizadas.
+- Suporte a formatos regionais de data, hora e números.
+- Arquitetura preparada para novos idiomas.
+
+## 21. Instalação e operação
+
+### 21.1 Instalação do servidor
+
+Deve ser simples e documentada:
+
+- instalador/pacote nativo ou binário instalável;
+- serviço Windows/systemd;
+- assistente inicial;
+- criação segura do administrador;
+- configuração de endereço público/DNS;
+- configuração TLS;
+- ativação de licença.
+
+Containers podem ser oferecidos futuramente como método adicional, mas não devem ser o único método inicial se o objetivo for simplicidade para clientes pequenos.
+
+### 21.2 Configuração de rede
+
+O DMC deve documentar:
+
+- portas;
+- firewall;
+- reverse proxy;
+- certificados;
+- exemplos de configuração;
+- requisitos de WebSocket/timeouts;
+- acesso externo seguro.
+
+### 21.3 Operação
+
+- Logs rotacionados.
+- Diagnóstico de conectividade.
+- Health endpoint local.
+- Exportação de pacote de suporte com consentimento.
+- Monitoramento de uso de disco.
+- Alertas de backup/licença/atualização.
+
+## 22. API e integrações
+
+### 22.1 API inicial
+
+A API pública inicial poderá expor:
+
+- dispositivos;
+- grupos/tags;
+- inventário;
+- métricas;
+- alertas;
+- execução de tarefas aprovadas;
+- auditoria conforme permissão;
+- webhooks.
+
+### 22.2 Segurança da API
+
+- Tokens com escopo.
+- Expiração e revogação.
+- Rate limiting.
+- Auditoria.
+- Documentação OpenAPI.
+
+## 23. Requisitos não funcionais adicionais
+
+### 23.1 Confiabilidade
+
+- Agente deve se recuperar de falhas de rede.
+- Operações devem ter timeout e estados claros.
+- Tarefas não devem ficar eternamente “em execução”.
+- Banco deve ter integridade transacional.
+- Falhas de atualização devem ser recuperáveis.
+
+### 23.2 Observabilidade do DMC
+
+- Logs estruturados.
+- Métricas internas do servidor.
+- Correlação de operações.
+- Níveis de log configuráveis.
+- Redação de segredos.
+
+### 23.3 Qualidade
+
+Requisitos mínimos:
+
+- testes unitários;
+- testes de integração;
+- testes end-to-end dos fluxos principais;
+- testes de segurança;
+- testes de upgrade/downgrade quando aplicável;
+- testes de carga;
+- testes de backup/restauração;
+- testes em matriz real de sistemas operacionais.
+
+## 24. Riscos técnicos principais
+
+1. Complexidade do desktop remoto multiplataforma.
+2. Diferenças entre X11 e Wayland.
+3. Restrições de segurança do macOS.
+4. Restrições severas de iOS/Android.
+5. Proteção de licenciamento em ambiente controlado pelo cliente.
+6. Clonagem de servidores e agentes.
+7. Atualização remota sem perda de acesso.
+8. Escala de métricas/logs sem inflar armazenamento.
+9. Captura de teclado no navegador.
+10. Codecs e aceleração de hardware em diferentes plataformas.
+
+## 25. Estado das decisões e pendências restantes
+
+### 25.1 Decisões técnicas fechadas para implementação inicial
+
+1. Backend do servidor DMC em Go, monólito modular.
+2. Interface administrativa em TypeScript, React e Vite.
+3. Componentes web com Tailwind CSS e Radix UI/shadcn/ui.
+4. SQLite em modo WAL como banco embutido inicial; PostgreSQL 16+ como perfil de escala futura.
+5. Agentes desktop com núcleo em Go e helpers nativos isolados.
+6. Android futuro em Kotlin; iOS/macOS nativos em Swift quando aplicável.
+7. API administrativa REST/JSON versionada e documentada por OpenAPI.
+8. Canal agente-servidor por WSS com Protocol Buffers versionados.
+9. Desktop remoto baseado em WebRTC, H.264 inicial e Opus para áudio.
+10. Licenças como JWS/JWT compactos assinados com Ed25519/EdDSA.
+11. TLS 1.3 para agente-servidor e licenciamento.
+12. Identidades de servidor e agentes baseadas em Ed25519.
+13. Senhas e chaves derivadas de senha com Argon2id.
+14. Backups com XChaCha20-Poly1305 em formato streaming/chunked.
+15. Servidor e agentes Windows distribuídos como MSI; Linux Ubuntu/Debian como DEB/systemd.
+16. Primeira release com Ubuntu Server 22.04/24.04, Windows Server 2022/2025, agentes Windows 11/Server 2022+, Ubuntu 22.04/24.04 e Debian 12.
+17. MFA inicial por TOTP; WebAuthn/passkeys como evolução prioritária.
+18. Não haverá microsserviços, Redis, RabbitMQ, Kubernetes ou relay independente obrigatórios na primeira versão.
+19. Portal inicialmente hospedado em servidor físico controlado pela Anducore; AWS/cloud gerenciada será destino futuro quando maturidade, escala ou disponibilidade justificarem.
+
+### 25.2 Pendências que não são estritamente técnicas
+
+As pendências abaixo não impedem a definição da arquitetura, mas devem ser aprovadas antes da operação comercial pública:
+
+1. Revisão jurídica e contábil de impostos, notas fiscais, reembolsos e obrigações por jurisdição.
+2. Contratação/validação da conta Paddle e aprovação de taxas comerciais.
+3. Redação final dos termos de uso, política de reembolso, política de privacidade e contrato de assinatura.
+4. Critérios, momento e orçamento para migração futura do portal para AWS/cloud, incluindo o nível de alta disponibilidade desejado para operação comercial ampla.
+5. Contratação de certificados de assinatura de código e contas de fornecedores necessários.
+6. Escopo exato da primeira release comercial dentro das fases já definidas.
+
+### 25.3 Validações de engenharia antes de marcar recursos como estáveis
+
+Estas validações não são decisões abertas; são testes obrigatórios das decisões já tomadas:
+
+1. Benchmark de SQLite com métricas, eventos e retenção esperada.
+2. Prova de canal WSS/protobuf com múltiplos streams interativos.
+3. Teste de terminal Windows ConPTY e Linux PTY.
+4. Prova de transferência resumível com verificação SHA-256.
+5. Benchmark de captura/encoding H.264 nas plataformas alvo quando a Fase 3 iniciar.
+6. Testes de atualização, rollback e recuperação de agentes.
+7. Testes de backup/restauração/migração com licenças revogadas.
+8. Testes de carga nos tamanhos pequeno, médio e grande definidos neste documento.
+
+Não há decisão técnica estrutural pendente que impeça o início do bootstrap do projeto.
+
+---
+
+**FIM DA ESPECIFICAÇÃO TÉCNICA**

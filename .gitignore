@@ -1,0 +1,66 @@
+# Sistemas operacionais
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores e IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+secret.*
+
+# Artefatos gerais de build
+bin/
+dist/
+build/
+out/
+coverage/
+*.log
+
+# Go
+*.test
+coverage.out
+/vendor/
+
+# Node/TypeScript
+node_modules/
+.next/
+.nuxt/
+.turbo/
+.parcel-cache/
+
+# Rust
+target/
+
+# Java/Kotlin/Android
+.gradle/
+*.class
+*.apk
+*.aab
+
+# Apple/Xcode
+DerivedData/
+*.xcarchive
+
+# Python auxiliar
+__pycache__/
+*.py[cod]
+.venv/
+
+# Dados locais e arquivos temporários
+data/
+tmp/
+*.tmp
+*.bak
+*.sqlite
+*.sqlite3
+*.db

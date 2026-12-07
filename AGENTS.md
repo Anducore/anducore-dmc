@@ -1,0 +1,267 @@
+# AGENTS.md — Orientações persistentes do projeto
+
+Este arquivo orienta agentes de IA e colaboradores automatizados que trabalharem neste projeto. Leia este arquivo antes de atender a novas solicitações.
+
+## 1. Identidade do projeto
+
+- **Nome comercial do produto:** Anducore DMC
+- **Significado:** DMC = Device Management Center
+- **Nome interno do projeto:** DMC ou Device Management Center
+- **Marca/empresa:** Anducore
+- **Site oficial:** www.anducore.com
+- **Modelo:** software proprietário, fechado, self-hosted e single-tenant por instalação
+- **Público-alvo principal:** profissionais de TI, equipes de suporte e administradores de dispositivos empresariais
+
+Regra de nomenclatura:
+
+- Use **Anducore DMC** somente quando se referir ao nome comercial completo do produto.
+- Use **DMC** ou **Device Management Center** na documentação técnica, arquitetura, código, componentes, APIs, pacotes e demais artefatos internos.
+- Use a marca **Anducore** apenas como parte do nome comercial completo do produto e na identidade do site oficial **www.anducore.com**.
+- Não use nomes antigos ou provisórios, como “Remote Platform”.
+
+## 2. Mapa dos arquivos do projeto
+
+### `docs/product/ideia.md`
+
+Documento principal de visão geral do produto.
+
+Contém:
+
+- nome, marca e objetivo do projeto;
+- características gerais;
+- estratégia de desenvolvimento por etapas;
+- escopo funcional progressivo;
+- interface de gerenciamento;
+- acesso remoto;
+- gerenciamento de arquivos;
+- terminal remoto;
+- monitoramento;
+- administração do sistema operacional;
+- automação;
+- inteligência artificial;
+- diretrizes gerais dos agentes;
+- servidor e infraestrutura;
+- comunicação e conectividade;
+- segurança em nível conceitual;
+- usuários, grupos e permissões em nível conceitual;
+- licenciamento em nível conceitual;
+- backup, restauração e migração em nível conceitual;
+- requisitos gerais de desempenho, qualidade e desenvolvimento.
+
+Use este arquivo quando precisar entender **o que o produto deve fazer**, sua visão geral, prioridades, fases e restrições de escopo.
+
+### `docs/licensing/licenciamento.md`
+
+Documento de modelo de licenciamento e política comercial.
+
+Contém:
+
+- modelo de distribuição self-hosted;
+- conta comercial;
+- ativação obrigatória online;
+- licença gratuita;
+- comunicação com serviços de licenciamento;
+- período de tolerância offline;
+- definição e contagem de dispositivos;
+- adição, remoção, reinstalação e reaproveitamento de dispositivos;
+- regras de capacidade;
+- licenças individuais e pacotes;
+- assinaturas mensais/anuais;
+- upgrade, downgrade, cancelamento, expiração e inadimplência;
+- mecanismo criptográfico de licenciamento;
+- proteção contra bypass/fraude;
+- backup, restauração e migração de licenças;
+- política comercial da versão Beta;
+- decisões comerciais fechadas e validações externas.
+
+Use este arquivo quando precisar entender **como licenças são contadas, ativadas, renovadas, revogadas, migradas ou comercializadas**.
+
+### `docs/technical/especificacao-tecnica.md`
+
+Documento técnico detalhado do DMC.
+
+Contém:
+
+- visão arquitetural;
+- componentes do servidor, agentes e portal;
+- diretrizes de tecnologia;
+- fases técnicas de implementação;
+- matriz de capacidades por sistema operacional;
+- comunicação e conectividade;
+- identidade, enrollment e autenticação de agentes;
+- modelo de segurança;
+- usuários, grupos, papéis e permissões;
+- privacidade e proteção de dados;
+- monitoramento, dashboards e alertas;
+- automação e execução segura;
+- transferência de arquivos;
+- desktop remoto;
+- licenciamento técnico;
+- backup, restauração e migração;
+- requisitos de hardware, software e conectividade;
+- metas quantitativas de desempenho;
+- estratégia de versionamento;
+- suporte e ciclo de vida;
+- usabilidade e acessibilidade;
+- instalação e operação;
+- API e integrações;
+- requisitos não funcionais;
+- riscos técnicos;
+- decisões técnicas fechadas, validações externas e validações de engenharia.
+
+Use este arquivo quando precisar entender **como o sistema deve ser implementado tecnicamente**, restrições por plataforma, segurança, desempenho, arquitetura, operação e ciclo de vida.
+
+### `docs/portal/portal-comercial.md`
+
+Documento de especificação do portal comercial e serviço de licenciamento.
+
+Contém:
+
+- objetivo do portal em www.anducore.com;
+- perfis de usuários comerciais;
+- desenvolvimento do portal por etapas;
+- cadastro, autenticação e segurança da conta;
+- produtos e planos;
+- pagamentos e assinaturas;
+- instalações self-hosted;
+- API de licenciamento;
+- proteção contra fraude e abuso;
+- privacidade do portal;
+- e-mails e notificações;
+- auditoria comercial;
+- painel administrativo interno;
+- requisitos técnicos do portal;
+- integrações futuras;
+- critérios de aceite da primeira versão;
+- decisões fechadas e validações externas do portal.
+
+Use este arquivo quando precisar entender **como o site comercial, contas de clientes, compras, assinaturas, pagamentos, ativação e administração comercial devem funcionar**.
+
+### `AGENTS.md`
+
+Este arquivo.
+
+Contém:
+
+- orientações persistentes para agentes;
+- identidade e nomenclatura do projeto;
+- mapa dos demais arquivos e da estrutura de diretórios;
+- regras de manutenção da documentação;
+- decisões globais que não pertencem claramente a outro documento.
+
+Use este arquivo como ponto de partida antes de modificar qualquer outro documento ou iniciar implementação.
+
+## 3. Estrutura de diretórios do monorepo
+
+A raiz do repositório deve conter apenas arquivos globais de configuração/orientação e diretórios de alto nível. Não coloque código-fonte solto na raiz.
+
+Mapa de responsabilidades:
+
+- `apps/dmc-server/` — backend do servidor DMC self-hosted, incluindo comandos, lógica interna, migrações, configurações, empacotamento e testes específicos.
+- `apps/admin-web/` — interface web administrativa do servidor DMC.
+- `apps/portal-api/` — backend do portal comercial e serviço de licenciamento.
+- `apps/portal-web/` — frontend do portal comercial em www.anducore.com.
+- `agents/shared/` — código e abstrações compartilhados entre agentes de diferentes sistemas operacionais: transporte, protocolo, segurança, inventário, automação, transferência de arquivos, atualização e interfaces de plataforma.
+- `agents/windows/` — agente Windows, helper nativo, instalador MSI e testes específicos.
+- `agents/linux/` — agente Linux, helper nativo, empacotamento DEB/systemd e testes específicos.
+- `agents/macos/` — agente macOS futuro, helper nativo Swift, empacotamento e testes específicos.
+- `agents/android/` — aplicativo/agente Android futuro em Kotlin e testes específicos.
+- `agents/ios/` — componentes iOS/iPadOS futuros em Swift e testes específicos.
+- `packages/licensing/` — tipos, validação, regras compartilhadas e vetores de teste de licenciamento.
+- `packages/crypto/` — utilitários criptográficos compartilhados e vetores de teste.
+- `packages/protocol/` — bindings/código gerado ou adaptado de protocolo para Go e TypeScript.
+- `packages/ui/` — componentes, tema e assets compartilhados entre interfaces web.
+- `contracts/proto/` — definições Protocol Buffers versionadas do canal agente-servidor.
+- `contracts/openapi/` — especificações OpenAPI das APIs HTTP.
+- `contracts/jsonschema/` — esquemas JSON compartilhados.
+- `contracts/versioning/` — regras e metadados de compatibilidade/versionamento de protocolos e APIs.
+- `infra/portal/` — infraestrutura do portal físico inicial: Ansible, Docker, backups e monitoramento.
+- `infra/scripts/` — scripts operacionais de infraestrutura.
+- `infra/security/` — configurações e artefatos defensivos de hardening/segurança da infraestrutura.
+- `tests/` — testes de ponta a ponta, integração, carga e segurança que envolvem múltiplos componentes.
+- `tools/codegen/` — ferramentas de geração de código.
+- `tools/release/` — ferramentas de build, empacotamento e publicação.
+- `tools/signing/` — ferramentas e processos locais de assinatura de artefatos, sem armazenar chaves privadas no repositório.
+- `tools/migration/` — ferramentas de migração de dados e upgrade.
+- `docs/` — documentação permanente do projeto, incluindo visão, licenciamento, especificação técnica, portal, ADRs e runbooks.
+
+Regras estruturais:
+
+1. Código compartilhado entre agentes deve ficar em `agents/shared/`; código específico de sistema operacional deve ficar em `agents/<plataforma>/`.
+2. Não duplique contratos ou definições de protocolo; a fonte de verdade fica em `contracts/` e os bindings em `packages/protocol/`.
+3. Não coloque regras de licenciamento duplicadas em cada aplicação; o núcleo compartilhado fica em `packages/licensing/`.
+4. Componentes React compartilhados entre administração e portal devem ficar em `packages/ui/`, não copiados entre frontends.
+5. Scripts de uma única aplicação ficam dentro da pasta da aplicação; scripts operacionais globais ficam em `infra/scripts/` ou `tools/`.
+6. Novos diretórios estruturais devem ser registrados nesta seção antes ou junto com sua criação.
+
+## 4. Regras para manutenção do conhecimento do projeto
+
+1. Antes de responder ou modificar algo, verifique qual arquivo contém o assunto relevante.
+2. Ao alterar uma decisão de produto, arquitetura, licenciamento, segurança, operação ou portal, atualize também os demais arquivos impactados para manter consistência.
+3. Não deixe decisões importantes apenas no histórico da conversa.
+4. Qualquer informação relativamente importante deve ser incluída neste `AGENTS.md` quando não fizer parte do escopo dos demais arquivos já criados.
+5. Se a informação pertencer claramente ao escopo de outro arquivo, documente-a no arquivo apropriado e, se necessário, mencione aqui apenas onde encontrá-la.
+6. Se surgir uma nova categoria permanente de documentação, registre essa categoria e seu arquivo no mapa deste `AGENTS.md`.
+7. Se um documento novo for criado, adicione uma entrada explicando sua finalidade e quando ele deve ser consultado.
+8. Se um documento for renomeado, removido ou ter sua responsabilidade alterada, atualize este arquivo imediatamente.
+
+## 5. Decisões globais importantes
+
+- O projeto é **proprietário e fechado**, não Open Core.
+- Cada servidor self-hosted é **single-tenant**.
+- O público principal são profissionais de TI, mas outros públicos não estão excluídos.
+- O desenvolvimento deve ser progressivo por etapas; não assumir que todos os recursos descritos estarão na primeira versão.
+- O MVP prioriza agentes Windows e Linux; macOS e mobile são etapas posteriores.
+- Não haverá relay/NAT traversal dedicado na primeira versão.
+- A interface principal será web; um companion app desktop é uma possibilidade futura e opcional.
+- Agentes devem usar serviços/APIs nativos de cada sistema operacional e respeitar suas restrições.
+- O modelo de segurança deve seguir privilégio mínimo com elevação controlada e auditável.
+- Toda instalação exige ativação online; a franquia gratuita é ativada e atribuída pela conta comercial.
+- Dispositivos licenciados são registros de agentes/dispositivos cadastrados no servidor do cliente, estando online ou offline.
+- O administrador pode remover dispositivos cadastrados para liberar capacidade.
+- Reinstalações podem reaproveitar posições licenciadas quando corretamente vinculadas.
+- Backups devem ser completos e criptografados.
+- Migração por restauração de backup em outro servidor exige confirmação explícita e revogação/bloqueio da instalação anterior.
+- Proteção contra bypass de licenciamento deve ser em camadas, sem prometer proteção absoluta contra modificação de software self-hosted.
+- A franquia gratuita é de cinco dispositivos por conta comercial, atribuída a uma única instalação por vez.
+- Tolerância offline de licenciamento: até 30 dias contados da última validação online bem-sucedida.
+- Tolerância após falha de pagamento: 7 dias antes da remoção da capacidade comercial vencida.
+
+## 6. Baseline técnica definida para implementação inicial
+
+- Backend do servidor DMC em Go, monólito modular.
+- Interface administrativa em TypeScript, React e Vite.
+- Componentes web com Tailwind CSS e Radix UI/shadcn/ui.
+- SQLite em modo WAL como banco embutido inicial; PostgreSQL 16+ como perfil futuro para escala.
+- Agentes desktop com núcleo em Go e helpers nativos isolados em Rust/C++/Swift conforme plataforma.
+- Android futuro em Kotlin; iOS/macOS nativos em Swift quando aplicável.
+- API administrativa REST/JSON versionada em `/api/v1` e documentada por OpenAPI.
+- Canal persistente agente-servidor por WSS com Protocol Buffers versionados.
+- Desktop remoto planejado com WebRTC, H.264 inicial e Opus para áudio.
+- Licenças como JWS/JWT compactos assinados com Ed25519/EdDSA.
+- TLS 1.3 para agente-servidor e licenciamento.
+- Identidades de servidor e agentes baseadas em Ed25519.
+- Senhas e derivação de chaves por senha com Argon2id.
+- Backups com XChaCha20-Poly1305 em formato streaming/chunked.
+- Pacotes Windows MSI e Linux DEB/systemd na primeira versão.
+- Portal comercial em Go + React + PostgreSQL, inicialmente hospedado em servidor físico controlado pela Anducore.
+- Na fase física inicial, o portal usará Ubuntu 24.04, Docker Compose, Caddy e Ansible; AWS/cloud gerenciada será destino futuro quando maturidade, escala ou disponibilidade justificarem.
+- A chave privada de licenciamento deve permanecer protegida em KMS/HSM. AWS KMS é a opção preferencial mesmo na fase física, pois não exige servidor em nuvem; chave em arquivo de software é aceita somente para desenvolvimento interno.
+- Paddle como processador de pagamento principal e Postmark como provedor inicial de e-mail transacional.
+- Não há microsserviços, Redis, RabbitMQ, Kubernetes ou relay independente obrigatórios na primeira versão.
+
+## 7. Estado atual do projeto
+
+- O projeto ainda está em fase de especificação/documentação.
+- Nenhuma implementação de código foi iniciada.
+- Os documentos são rascunhos para revisão e aprovação antes da implementação.
+- As decisões técnicas estruturais foram fechadas e estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.
+
+## 8. Regras de trabalho para futuras alterações
+
+- Preserve os documentos em português, salvo solicitação explícita em contrário.
+- Mantenha consistência terminológica: **DMC** internamente e **Anducore DMC** como nome comercial.
+- Evite prometer capacidades que sistemas operacionais, navegadores ou plataformas mobile não permitem.
+- Antes de criar nova documentação, verifique se a informação pertence a um documento existente.
+- Ao criar código futuramente, utilize identificadores internos baseados em `dmc` ou `device-management-center`, não na marca corporativa, salvo quando o nome comercial completo for visível ao usuário.
+- Decisões importantes aprovadas pelo usuário devem ser incorporadas aos documentos antes de serem tratadas como definitivas.

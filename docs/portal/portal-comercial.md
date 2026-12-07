@@ -1,0 +1,621 @@
+# PORTAL COMERCIAL E SERVIÇO DE LICENCIAMENTO
+**Versão 0.4 — Baseline técnica/comercial para revisão e aprovação**
+
+Este documento define o site comercial oficial em **www.anducore.com**, a conta do cliente, aquisição de licenças, integração com pagamentos e os serviços de ativação/licenciamento usados pelos servidores self-hosted do DMC.
+
+---
+
+## 1. Objetivo
+
+O portal comercial do **Anducore DMC**, hospedado em **www.anducore.com**, será o ponto central para:
+
+- cadastro e autenticação de clientes;
+- ativação de instalações self-hosted;
+- concessão da licença gratuita;
+- compra e gerenciamento de licenças adicionais;
+- gerenciamento de assinaturas;
+- pagamentos, cobranças e faturas;
+- migração e revogação de servidores;
+- suporte comercial básico.
+
+O portal não deverá acessar nem armazenar dados operacionais dos dispositivos administrados pelos clientes.
+
+**Nomenclatura:** o nome comercial completo exibido no portal será **Anducore DMC**. A marca **Anducore** ficará restrita ao nome comercial completo do produto e à identidade do site **www.anducore.com**. Áreas técnicas, telas operacionais, documentação interna e identificadores do produto devem usar **DMC** ou **Device Management Center**.
+
+O portal também terá sessões destinadas a reportar atualizações de versão do software com as alterações implementadas, uma sessão para que os usuários possam se informar sobre as novidades e melhorias.
+O portal também terá uma área de contato para que os usuários possam entrar em contato com a equipe de suporte.
+O portal também deve ter uma página com a política de segurança dos dados, incluindo menções a LGPD e outros regulamentos aplicáveis.
+O portal deve ter uma página com os termos de uso e condições de serviço.
+A página inicial do portal deve conter informações sobre o Anducore DMC, seus benefícios e como funciona.
+
+## 2. Perfis de usuários comerciais
+
+### 2.1 Fase inicial
+
+Inicialmente poderá existir um único responsável pela conta comercial.
+
+### 2.2 Fases posteriores
+
+A conta comercial poderá suportar equipe com papéis como:
+
+| Papel | Capacidades |
+|---|---|
+| Account Owner | Controle total da conta, pagamentos, licenças e usuários |
+| Billing Manager | Gerenciar assinaturas, pagamentos, faturas e dados de cobrança |
+| License Manager | Gerenciar instalações, licenças e migrações, sem alterar pagamento |
+| Technical Contact | Receber comunicações técnicas e operar instalações |
+| Viewer | Consultar informações sem alterações |
+
+A conta comercial é separada das contas locais dos servidores self-hosted.
+
+## 3. Desenvolvimento por etapas
+
+### Etapa 1 — Portal básico funcional
+
+Objetivo: permitir venda e ativação mínima do DMC.
+
+Escopo:
+
+- Cadastro com e-mail e senha.
+- Confirmação de e-mail.
+- Login/logout.
+- Recuperação de senha.
+- MFA disponível desde a primeira versão e obrigatório para o Account Owner antes de operações sensíveis.
+- Perfil básico do cliente.
+- Concessão automática da franquia gratuita quando a primeira instalação elegível da conta for ativada, com reatribuição manual controlada em casos de suporte.
+- Listagem de instalações ativadas.
+- Fluxo de ativação de servidor.
+- Compra de licenças/pacotes.
+- Assinatura mensal e anual.
+- Integração com processador de pagamento.
+- Renovação automática.
+- Cancelamento de renovação.
+- Consulta de próximos vencimentos.
+- Emissão de recibos/faturas básicas pelo processador de pagamentos/merchant of record.
+- Notificações essenciais por e-mail.
+- Suporte a migração/revogação de instalação.
+
+### Etapa 2 — Operação comercial completa
+
+Objetivo: tornar o portal adequado para operação comercial recorrente.
+
+Escopo:
+
+- Usuários e papéis na conta comercial.
+- Alteração de quantidade/pacotes.
+- Upgrade e downgrade.
+- Cobrança proporcional/proration.
+- Créditos e ajustes.
+- Dados fiscais e endereço de cobrança.
+- Faturas mais completas.
+- Histórico detalhado de pagamentos.
+- Retentativa inteligente de cobrança.
+- Fluxo de inadimplência.
+- Notificações de vencimento e falha de pagamento.
+- Logs comerciais e auditoria da conta.
+- Exportação de dados da conta.
+- Exclusão/encerramento de conta conforme regras legais.
+
+### Etapa 3 — Expansão comercial
+
+Objetivo: atender mercados maiores e operações avançadas.
+
+Escopo:
+
+- Múltiplas moedas.
+- Métodos de pagamento regionais.
+- Impostos automáticos por jurisdição.
+- Notas fiscais conforme requisitos locais.
+- Cupons e descontos promocionais.
+- Programas para revendas/parceiros.
+- Contas corporativas com múltiplas instalações.
+- Fluxo de aprovação interno para mudanças de licença.
+- Contratos enterprise/offline licensing.
+- Relatórios comerciais.
+- Integração com CRM/helpdesk.
+
+## 4. Cadastro, autenticação e segurança da conta
+
+### 4.1 Requisitos básicos
+
+- E-mail único por conta.
+- Confirmação de e-mail.
+- Senha armazenada com Argon2id.
+- Proteção contra brute force.
+- Bloqueio progressivo/rate limiting.
+- MFA por TOTP inicialmente.
+- WebAuthn/passkeys em fase posterior.
+- Sessões seguras e revogáveis.
+- Registro de eventos importantes.
+
+### 4.2 Recuperação de conta
+
+A recuperação de senha deve:
+
+- usar token assinado/aleatório de uso único;
+- ter expiração curta;
+- invalidar sessões antigas quando apropriado;
+- exigir reconfiguração/verificação de MFA em casos sensíveis.
+
+Deve haver processo de recuperação de MFA com verificação adicional ou intervenção de suporte.
+
+### 4.3 Segurança do portal
+
+- HTTPS obrigatório.
+- Proteção contra XSS, CSRF, clickjacking e injection.
+- Cookies `Secure`, `HttpOnly`, `SameSite`.
+- Headers de segurança.
+- Rate limiting.
+- Logs de segurança.
+- Monitoramento de anomalias.
+- Segregação de dados de pagamento usando processador especializado.
+
+## 5. Produtos e planos
+
+### 5.1 Produtos iniciais
+
+- Franquia gratuita de 5 dispositivos por conta comercial.
+- Licença individual adicional.
+- Pacote 10.
+- Pacote 50.
+- Pacote 100.
+
+### 5.2 Capacidade total
+
+A capacidade total é calculada conforme `docs/licensing/licenciamento.md`:
+
+```text
+franquia_gratuita_atribuida (0 ou 5)
++ licenças individuais ativas
++ pacotes ativos
+```
+
+### 5.3 Combinações e franquia gratuita
+
+O sistema deve permitir combinações de licenças individuais e pacotes.
+
+Regras definidas:
+
+- qualquer cliente poderá adquirir qualquer pacote, sem requisito mínimo de dispositivos;
+- cada conta comercial terá apenas uma franquia gratuita de cinco dispositivos;
+- essa franquia poderá ser atribuída a uma única instalação por vez;
+- instalações sem a franquia gratuita dependerão exclusivamente de licenças pagas;
+- a capacidade efetiva de cada instalação será emitida no token de licença, evitando cálculo divergente no servidor self-hosted;
+- regras de compatibilidade, limites máximos e elegibilidade devem ser configuráveis e versionadas, pois a política Beta pode mudar antes do lançamento final.
+
+## 6. Pagamentos e assinaturas
+
+### 6.1 Processador de pagamento
+
+O processador selecionado para a primeira versão é **Paddle**, operando como merchant of record sempre que aplicável ao modelo contratado.
+
+Motivos da escolha:
+
+- foco em software/SaaS;
+- assinaturas mensais/anuais;
+- checkout hospedado e métodos de pagamento localizados;
+- webhooks de cobrança;
+- gestão de impostos de venda/VAT em muitos países;
+- redução do escopo PCI DSS no portal;
+- prevenção a fraude e gestão de chargebacks;
+- suporte a proration e alterações de assinatura;
+- possibilidade de vender internacionalmente sem construir inicialmente uma operação fiscal própria em cada jurisdição.
+
+O portal não armazenará dados completos de cartão. A integração usará checkout/hosted fields e webhooks assinados do Paddle. O catálogo interno será mantido em USD, com exibição/cobrança localizada conforme recursos do Paddle e política comercial.
+
+Se a conta Paddle não for aprovada ou houver impedimento contratual, **Stripe** será a alternativa técnica de contingência. Essa contingência não altera o modelo do produto, mas pode exigir revisão fiscal e de impostos.
+
+### 6.2 Estados da assinatura
+
+Estados mínimos:
+
+- ativa;
+- pendente;
+- pagamento falhou;
+- em tolerância;
+- cancelada ao fim do ciclo;
+- cancelada;
+- expirada;
+- suspensa.
+
+### 6.3 Webhooks
+
+O portal deve processar eventos como:
+
+- pagamento confirmado;
+- pagamento falhou;
+- assinatura criada;
+- assinatura renovada;
+- assinatura cancelada;
+- chargeback;
+- reembolso;
+- mudança de método de pagamento.
+
+Webhooks devem ser verificados por assinatura, processados idempotentemente e registrados para auditoria/reprocessamento.
+
+### 6.4 Falha de pagamento
+
+Fluxo definido:
+
+1. Registrar falha.
+2. Notificar cliente.
+3. Realizar retentativas conforme processador/política.
+4. Manter tolerância inicial conforme política comercial.
+5. Reduzir capacidade comercial somente após vencimento da tolerância.
+6. Preservar dados e permitir regularização.
+
+## 7. Instalações self-hosted
+
+### 7.1 Registro de instalação
+
+Cada servidor ativado deve possuir:
+
+- identificador único;
+- nome/label definido pelo cliente;
+- fingerprint/chave pública;
+- versão do servidor;
+- data de ativação;
+- última renovação;
+- estado da licença;
+- capacidade contratada;
+- capacidade utilizada informada em eventos de licenciamento;
+- estado operacional de licenciamento.
+
+### 7.2 Ativação
+
+A ativação usará fluxo de código curto semelhante a device authorization, evitando copiar tokens longos e evitando que a senha do portal seja digitada diretamente no servidor self-hosted.
+
+Fluxo definido:
+
+1. Usuário instala o servidor.
+2. Assistente inicial solicita ativação online.
+3. Servidor contata o serviço de licenciamento e recebe um código curto, expiração e URL de verificação.
+4. Usuário acessa a URL em qualquer navegador e autentica-se no portal.
+5. Usuário informa/confirma o código exibido pelo servidor.
+6. Portal exibe dados da instalação e solicita confirmação.
+7. Servidor prova posse de sua chave privada por assinatura de desafio.
+8. Portal associa licença à instalação.
+9. Servidor recebe token de licença assinado.
+
+O código curto deve:
+
+- usar 8 caracteres em Base32 estilo Crockford, agrupados em formato legível 4+4, totalizando aproximadamente 40 bits de entropia;
+- expirar em 10 minutos;
+- ser de uso único;
+- ser rate-limited;
+- não conceder acesso antes da confirmação autenticada;
+- exibir confirmação visual da instalação/conta.
+
+Um fluxo alternativo com login interativo poderá ser oferecido futuramente, mas o código curto será o método primário da primeira versão.
+
+### 7.3 Migração de servidor
+
+O portal deve permitir fluxo de migração iniciado pelo servidor restaurado:
+
+- exibir aviso claro de revogação da instalação anterior;
+- exigir confirmação do usuário autorizado com MFA/step-up authentication;
+- criar nova instância de ativação;
+- revogar instância antiga;
+- registrar motivo, data, usuário e endereço/IP de origem;
+- notificar o titular da conta por e-mail;
+- emitir novo token.
+
+### 7.4 Revogação manual
+
+O cliente deve poder revogar uma instalação em caso de:
+
+- servidor perdido;
+- comprometimento de segurança;
+- migração manual;
+- descomissionamento.
+
+A revogação deve exigir confirmação e ser auditada.
+
+## 8. API de licenciamento
+
+O serviço de licenciamento deve expor APIs internas para os servidores self-hosted.
+
+### 8.1 Operações conceituais
+
+- iniciar ativação;
+- concluir ativação;
+- renovar licença;
+- informar evento de dispositivo adicionado/removido/reinstalado;
+- consultar estado da licença;
+- iniciar migração;
+- concluir migração;
+- revogar instalação;
+- sincronizar estado pendente.
+
+### 8.2 Segurança da API
+
+- TLS 1.3.
+- Autenticação por credenciais de instalação.
+- Tokens de curta duração.
+- Assinatura de desafios.
+- Idempotência.
+- Proteção contra replay.
+- Rate limiting.
+- Logs de segurança.
+- Revogação por instalação/conta.
+
+### 8.3 Minimização de dados
+
+A API não deve receber:
+
+- nomes de usuários locais;
+- comandos;
+- conteúdo de arquivos;
+- métricas detalhadas;
+- telas;
+- credenciais de agentes;
+- caminhos internos desnecessários.
+
+Somente identificadores e contadores necessários ao licenciamento devem ser transmitidos.
+
+## 9. Proteção contra fraude e abuso
+
+Medidas definidas:
+
+- MFA na conta comercial;
+- monitoramento de múltiplas instalações;
+- alertas para padrões anormais;
+- apenas uma franquia gratuita ativa por conta comercial;
+- detecção de licença usada simultaneamente por múltiplas instâncias;
+- registros de migrações e revogações;
+- bloqueio manual em caso de abuso;
+- integração com antifraude do processador de pagamento;
+- análise de chargebacks;
+- validação de consistência de eventos de licenciamento.
+
+## 10. Privacidade e proteção de dados do portal
+
+### 10.1 Dados comerciais esperados
+
+- nome/razão social conforme tipo de cliente;
+- e-mail;
+- dados fiscais e endereço quando necessário;
+- métodos de pagamento tokenizados pelo processador;
+- histórico de compras;
+- assinaturas;
+- faturas/recibos;
+- instalações ativadas;
+- logs de acesso e segurança;
+- comunicações de suporte.
+
+### 10.2 Direitos do titular
+
+O portal deve permitir ou suportar operacionalmente:
+
+- acesso aos dados da conta;
+- correção de dados;
+- exportação;
+- exclusão quando legalmente permitido;
+- revogação de consentimentos opcionais;
+- histórico de comunicações importantes.
+
+Dados fiscais/contábeis podem precisar ser retidos por obrigação legal.
+
+### 10.3 Retenção
+
+A política de retenção deve definir prazos para:
+
+- logs de autenticação;
+- logs de licenciamento;
+- dados de pagamento;
+- faturas e obrigações fiscais;
+- contas encerradas;
+- registros de suporte.
+
+## 11. E-mails e notificações
+
+O provedor selecionado para e-mail transacional da primeira versão é **Postmark**, por seu foco em entregabilidade de e-mails transacionais, API simples e separação de fluxos. Caso haja impedimento contratual ou operacional, outro provedor SMTP/API equivalente poderá ser configurado sem alterar o modelo funcional.
+
+### 11.1 E-mails essenciais
+
+- confirmação de cadastro;
+- recuperação de senha;
+- alertas de segurança;
+- compra confirmada;
+- falha de pagamento;
+- renovação próxima;
+- assinatura cancelada/expirada;
+- alteração de preços/condições quando aplicável;
+- migração ou revogação de instalação;
+- alertas de licença próxima do limite.
+
+### 11.2 Boas práticas
+
+- Templates versionados.
+- Internacionalização.
+- Registro de entrega/falha.
+- Links seguros de ação.
+- Evitar incluir dados sensíveis no corpo do e-mail.
+
+## 12. Auditoria comercial
+
+Registrar:
+
+- login e eventos de autenticação;
+- alterações de perfil;
+- compras;
+- mudanças de assinatura;
+- cancelamentos;
+- reembolsos;
+- alterações de capacidade;
+- ativações;
+- migrações;
+- revogações;
+- alterações de usuários/papéis;
+- ações administrativas internas.
+
+## 13. Painel administrativo interno
+
+A empresa desenvolvedora precisará de interface interna separada para operação e suporte.
+
+Funcionalidades iniciais:
+
+- consultar conta por e-mail/ID;
+- consultar instalações e licenças;
+- ver estado de pagamentos/assinaturas;
+- reenviar e-mails ou instruções;
+- reprocessar webhook;
+- revogar instalação em caso de segurança;
+- registrar notas de suporte;
+- aplicar ajustes comerciais com trilha de auditoria.
+
+Ações internas privilegiadas devem exigir MFA, permissões restritas e auditoria obrigatória.
+
+## 14. Requisitos técnicos do portal
+
+### 14.1 Arquitetura
+
+O portal será implementado como aplicação separada do servidor self-hosted.
+
+Stack definida:
+
+- backend em Go;
+- frontend em TypeScript/React/Vite, compartilhando padrões visuais do DMC;
+- PostgreSQL como banco de dados comercial;
+- Paddle para pagamentos/assinaturas;
+- Postmark para e-mails transacionais;
+- API REST/JSON documentada por OpenAPI;
+- filas/jobs internos persistidos no banco na primeira versão;
+- logs estruturados e auditoria imutável/append-only sempre que viável.
+
+Componentes conceituais:
+
+- frontend web;
+- backend/API;
+- serviço de licenciamento;
+- banco de dados comercial;
+- integração com processador de pagamento;
+- serviço de e-mail;
+- logs/auditoria;
+- painel administrativo interno.
+
+### 14.2 Hospedagem e disponibilidade
+
+Na fase inicial, o portal e o serviço de licenciamento serão hospedados em um **servidor físico controlado pela Anducore**, sem contratação de servidor em nuvem. A migração para AWS/cloud gerenciada será reavaliada quando o projeto atingir maturidade, volume comercial ou requisitos de disponibilidade que justifiquem o investimento.
+
+Arquitetura inicial de referência no servidor físico:
+
+- Ubuntu Server 24.04 LTS;
+- backend Go e PostgreSQL 16+ em containers Docker controlados por Docker Compose;
+- systemd apenas para inicialização automática da stack;
+- frontend React compilado e servido como conteúdo estático;
+- Caddy como reverse proxy, terminação TLS e renovação automática de certificados Let's Encrypt;
+- firewall restrito, expondo publicamente somente as portas 80 e 443;
+- acesso administrativo por SSH com autenticação por chave, preferencialmente protegido por VPN/WireGuard ou restrição de origem;
+- provisionamento reproduzível com Ansible e Docker Compose;
+- logs e métricas locais, com alertas externos simples;
+- backups locais frequentes e cópia externa criptografada.
+
+Referência mínima para beta fechado:
+
+- 4 threads de CPU;
+- 8 GB de RAM;
+- 100 GB de armazenamento SSD/NVMe disponíveis para aplicação, banco, logs e backups locais;
+- IP público estático ou mecanismo de exposição estável formalmente validado;
+- conexão com pelo menos 50 Mbps de download e 10 Mbps de upload, com baixa perda e latência;
+- UPS/fonte estabilizada recomendado;
+- ambiente fisicamente controlado, com acesso restrito e proteção contra desligamento acidental.
+
+Política inicial de backup e recuperação:
+
+- backup do PostgreSQL pelo menos a cada hora;
+- cópia externa criptografada diariamente, preferencialmente com restic ou ferramenta equivalente;
+- retenção mínima de 30 dias;
+- teste de restauração pelo menos mensal;
+- RPO máximo de 24 horas durante a fase física inicial;
+- RTO máximo de 72 horas durante a fase física inicial.
+
+A tolerância offline de licenciamento de até 30 dias reduz o impacto de indisponibilidade curta para servidores de clientes já ativados. Entretanto, indisponibilidade do portal ainda afetará novas ativações, compras, renovações e operações administrativas. A topologia física é aceita para desenvolvimento, testes e beta inicial, mas deverá ser reavaliada antes de um lançamento comercial amplo.
+
+Arquitetura alvo futura em AWS/cloud, quando a migração for aprovada:
+
+- containers em ECS/Fargate ou equivalente;
+- PostgreSQL gerenciado em RDS ou equivalente;
+- CloudFront/CDN para distribuição estática/edge;
+- S3/object storage para artefatos, exports e backups;
+- KMS para proteção de chaves;
+- Secrets Manager ou equivalente para segredos operacionais;
+- CloudWatch ou equivalente para logs, métricas e alarmes;
+- WAF/proteção de borda conforme necessidade e orçamento.
+
+Terraform será o padrão de infraestrutura como código quando a arquitetura AWS/cloud for implantada. Na fase física inicial, o padrão será Ansible para configuração do servidor e Docker Compose para orquestração local dos serviços.
+
+### 14.3 Segurança operacional
+
+- Segredos nunca devem ser versionados em texto claro.
+- Segredos de automação poderão ser versionados somente criptografados com Ansible Vault.
+- Em runtime, segredos ficarão em arquivos fora do repositório, com permissão restrita a root/serviço responsável.
+- Menor privilégio em infraestrutura e contas de serviço.
+- Logs centralizados no servidor de produção, com retenção e exportação controlada.
+- Backups criptografados.
+- Testes de restauração.
+- Escaneamento de vulnerabilidades.
+- Gestão de dependências.
+- Chave privada de licenciamento em **AWS KMS** com chave Ed25519, embora a computação inicial do portal seja física. Isso não exige servidor em nuvem e mantém a chave privada fora do host físico.
+- Se houver restrição absoluta ao uso de qualquer serviço cloud para chaves, será exigido HSM/token hardware ou dispositivo de assinatura físico separado para beta pública ou produção.
+- Chave privada de licenciamento em arquivo de software será permitida somente para desenvolvimento interno e testes locais, nunca para beta pública ou produção.
+- A chave privada nunca deve ser exportada ou copiada para repositório, artefato de build ou máquina de desenvolvedor.
+- Assinaturas devem ser executadas por serviço dedicado com permissões mínimas e auditoria.
+- Ações internas privilegiadas devem exigir MFA, permissões restritas e auditoria obrigatória.
+
+## 15. Integrações futuras
+
+Possíveis integrações:
+
+- CRM;
+- helpdesk;
+- ferramentas contábeis/fiscais;
+- e-mail marketing transacional separado de e-mails essenciais;
+- analytics com consentimento;
+- sistemas de parceiros/revendas;
+- serviços corporativos de contratação.
+
+## 16. Critérios de aceite da primeira versão
+
+A primeira versão do portal deve permitir, no mínimo:
+
+1. Cliente criar conta e confirmar e-mail.
+2. Cliente fazer login com segurança.
+3. Cliente ativar uma instalação self-hosted.
+4. Instalação designada receber franquia gratuita válida.
+5. Cliente comprar capacidade adicional.
+6. Assinatura renovar automaticamente.
+7. Servidor renovar licença periodicamente.
+8. Cliente visualizar capacidade e instalações.
+9. Cliente cancelar renovação.
+10. Cliente migrar instalação com revogação do servidor anterior.
+11. Portal registrar eventos essenciais de segurança e billing.
+12. Falhas de pagamento seguirem fluxo definido.
+13. Nenhum dado operacional sensível ser enviado ao portal.
+
+## 17. Decisões fechadas e validações externas
+
+### 17.1 Decisões fechadas para implementação inicial
+
+1. Paddle como processador de pagamento principal.
+2. Postmark como provedor inicial de e-mail transacional.
+3. Servidor físico controlado pela Anducore como hospedagem inicial do portal e do serviço de licenciamento.
+4. Ativação de servidor por código curto estilo device authorization.
+5. Uma franquia gratuita de cinco dispositivos por conta comercial, atribuída a uma única instalação por vez.
+6. Catálogo interno em USD, com localização de cobrança conforme capacidade do Paddle.
+7. Upgrades imediatos com proration quando suportado; downgrades/cancelamentos no próximo ciclo.
+8. Chave privada de licenciamento protegida em KMS/HSM, nunca em repositório ou máquina de desenvolvedor.
+9. AWS/cloud gerenciada como destino futuro de migração quando o projeto atingir maturidade ou escala suficiente.
+
+### 17.2 Validações externas antes da operação pública
+
+1. Aprovação da conta Paddle e validação de taxas, payout e elegibilidade contratual.
+2. Revisão jurídica e contábil de impostos, notas fiscais, reembolsos e obrigações por jurisdição.
+3. Redação final dos termos de uso, política de privacidade, política de reembolso e contrato de assinatura.
+4. Contratação e configuração do domínio, DNS, certificados e provedores.
+5. Critérios, momento e orçamento para migração futura do portal para AWS/cloud antes de um lançamento comercial amplo.
+6. Definição de canais e SLA de suporte comercial.
+
+---
+
+**FIM DA ESPECIFICAÇÃO DO PORTAL COMERCIAL**
