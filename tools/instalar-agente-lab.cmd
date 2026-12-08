@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 
 rem Instalador assistido do Anducore DMC Agent para laboratorio.
 rem Copie este arquivo para a mesma pasta do MSI do agente.
@@ -64,7 +64,7 @@ if errorlevel 1 (
     if "%QUIET%"=="0" echo Elevacao de administrador necessaria. Solicitando UAC...
     set "ELEVATEARGS=%ENROLLMENTCODE%"
     if "%QUIET%"=="1" set "ELEVATEARGS=%ENROLLMENTCODE% /qn"
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -ArgumentList '%ELEVATEARGS%' -Verb RunAs"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -ArgumentList '!ELEVATEARGS!' -Verb RunAs"
     exit /b 0
 )
 

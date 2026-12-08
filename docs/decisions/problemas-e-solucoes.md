@@ -157,3 +157,23 @@ A exigência de digitar um código de uso único em cada computador inviabilizar
 ### Direção registrada
 
 Automação de implantação deve reduzir digitação sem remover os controles de admissão. Preferir credenciais de implantação com escopo, validade e limite de uso a autorregistro aberto ou aprovação automática implícita.
+
+## 2026-12-08 — Elevação do script auxiliar perdia o código de ativação
+
+### Problema
+
+Ao executar `instalar-agente-lab.cmd` sem privilégios administrativos, o script tentava se reexecutar com elevação UAC, mas o PowerShell falhava com `ArgumentList` nulo ou vazio. A elevação não era exibida e a instalação não prosseguia.
+
+### Causa identificada
+
+A variável `ELEVATEARGS` era atribuída e consumida dentro do mesmo bloco `if` do batch. O cmd.exe expande `%ELEVATEARGS%` ao analisar o bloco inteiro, antes da atribuição interna, portanto o PowerShell recebia a expansão antiga/vazia. O código embutido em `DEPLOYMENT_ENROLLMENTCODE` estava correto; a falha estava na reexecução elevada do script.
+
+### Solução aplicada
+
+- O script passou a habilitar `EnableDelayedExpansion`.
+- O comando de elevação passou a consumir `!ELEVATEARGS!`, preservando o código de ativação e a opção `/qn` na reexecução elevada.
+- Foi validado em um batch mínimo que a expansão atrasada produz o valor esperado antes de invocar o PowerShell.
+
+### Direção registrada
+
+Scripts batch que montam e consomem variáveis dentro de blocos `if`/`for` devem usar expansão atrasada ou evitar variáveis intermediárias. Falhas desse tipo podem aparecer apenas no caminho de autoelevação, mesmo quando a configuração informada pelo operador está correta.

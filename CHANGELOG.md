@@ -6,6 +6,10 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+### Corrigido
+
+- O script auxiliar `tools/instalar-agente-lab.cmd` passa a preservar o código de ativação ao reexecutar a si mesmo com elevação UAC; anteriormente a expansão de variável do batch dentro do bloco `if` fazia o PowerShell receber `ArgumentList` vazio.
+
 ## [0.1.5] — 2026-12-08
 
 ### Adicionado
