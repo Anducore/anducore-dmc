@@ -55,7 +55,7 @@ export default function MfaPage({ user, onComplete }: MfaPageProps) {
     try {
       await api(setupRequired ? "/auth/mfa/setup/verify" : "/auth/mfa/verify", {
         method: "POST",
-        body: { code: code.trim() },
+        body: { code: code.replace(/\s/g, "") },
       });
       onComplete({ ...user, totp_enabled: true });
     } catch (cause) {
@@ -105,6 +105,9 @@ export default function MfaPage({ user, onComplete }: MfaPageProps) {
             required
             autoFocus
           />
+          <p className="-mt-3 text-sm text-slate-400">
+            Digite apenas os números exibidos pelo autenticador; espaços são ignorados automaticamente.
+          </p>
           <PrimaryButton loading={submitting} type="submit" disabled={setupRequired && loadingSetup}>
             Confirmar MFA
           </PrimaryButton>
