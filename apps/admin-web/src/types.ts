@@ -19,6 +19,14 @@ export interface UserInterfacePreferencesResponse {
   };
 }
 
+export interface ServerSettings {
+  agent_auto_update: boolean;
+}
+
+export interface ServerSettingsResponse {
+  settings: ServerSettings;
+}
+
 export interface HealthResponse {
   status: "ok" | "unavailable";
   database: "ok" | "error";

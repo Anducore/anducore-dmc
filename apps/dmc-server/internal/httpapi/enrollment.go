@@ -315,6 +315,21 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 		Notice: &agentv1.ServerNotice{Severity: "info", Code: "device_approved", Message: "dispositivo aprovado"},
 	}})
 	s.audit(r.Context(), nullString(current.User.ID), "device.approved", "device", deviceID, nil, requestIP(r))
+	if s.agents.connected(deviceID) {
+		device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+		if err == nil {
+			hello := &agentv1.AgentHello{}
+			if device.OsType.Valid {
+				hello.OsType = device.OsType.String
+			}
+			if device.AgentVersion.Valid {
+				hello.AgentVersion = device.AgentVersion.String
+			}
+			s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
+		} else {
+			s.logger.Warn("consultar dispositivo aprovado para atualização automática", "device_id", deviceID, "error", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

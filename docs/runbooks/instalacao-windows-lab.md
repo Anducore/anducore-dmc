@@ -10,7 +10,7 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - use `ALLOWINSECUREHTTP=1` somente em laboratório isolado;
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
-- não há ainda licenciamento, backup automatizado, terminal remoto ou rollout automático/faseado de atualizações.
+- não há ainda licenciamento, backup automatizado, terminal remoto ou rollout faseado/agendado de atualizações.
 
 Não exponha esta versão diretamente à internet.
 
@@ -26,22 +26,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.12
+.\tools\dev.ps1 installer 0.1.13
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.12
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.13
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.12-x64.msi
-dist\Anducore-DMC-Server-0.1.12-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.12-x64.msi
-dist\Anducore-DMC-Agent-0.1.12-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.13-x64.msi
+dist\Anducore-DMC-Server-0.1.13-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.13-x64.msi
+dist\Anducore-DMC-Agent-0.1.13-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -49,7 +49,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.12-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.13-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -67,7 +67,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.12-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.13-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -101,7 +101,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.12"}
+{"database":"ok","status":"ok","version":"0.1.13"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -132,7 +132,7 @@ Por padrão, o código expira em 60 minutos e tem uso único. Para implantação
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.12-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.13-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -219,14 +219,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.12
+.\tools\dev.ps1 installer 0.1.13
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.12-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.12-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.13-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.13-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -240,17 +240,20 @@ Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um ag
 
 A partir da versão 0.1.4, o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto assinado com Ed25519. Quando o servidor é atualizado, a interface passa a oferecer atualização para agentes compatíveis e desatualizados.
 
-Requisitos para o botão aparecer em um dispositivo:
+A partir da versão 0.1.13, a página **Configurações** também possui a opção global `Atualização automática dos agentes`. Ela fica desativada por padrão em novas instalações e em instalações atualizadas que ainda não tenham essa configuração gravada. Quando um administrador a ativa, sempre que um agente Windows aprovado, compatível e desatualizado se conectar, o servidor envia automaticamente o comando de atualização pelo canal do agente. Se um autorregistro pendente já estiver conectado quando for aprovado, a mesma verificação automática é executada imediatamente após a aprovação. O botão manual por dispositivo continua disponível para intervenção pontual.
+
+Requisitos para atualização remota manual ou automática:
 
 - dispositivo aprovado, não pendente;
-- status `Online`;
 - sistema operacional Windows;
 - agente na versão 0.1.4 ou superior, porque versões anteriores não possuem receptor do comando remoto;
 - versão do agente inferior à versão do pacote embutido no servidor.
 
-Importante: um agente 0.1.3 ou anterior precisa ser atualizado manualmente uma vez com o MSI 0.1.4 ou superior. Depois disso, atualizações futuras podem ser solicitadas remotamente pela interface.
+Para o botão manual aparecer, o dispositivo também precisa estar `Online`. Na atualização automática, o comando é enviado logo após a autenticação da conexão do agente, sem depender do primeiro heartbeat dessa conexão.
 
-Fluxo operacional:
+Importante: um agente 0.1.3 ou anterior precisa ser atualizado manualmente uma vez com o MSI 0.1.4 ou superior. Depois disso, atualizações futuras podem ser solicitadas remotamente pela interface ou aplicadas automaticamente se a opção global estiver ativada.
+
+Fluxo operacional manual:
 
 1. instale/atualize o servidor com o MSI mais novo;
 2. abra o painel web;
@@ -259,6 +262,16 @@ Fluxo operacional:
 5. confirme a operação;
 6. aguarde o dispositivo ficar offline e retornar online;
 7. confirme que a coluna `Agente` passou a exibir a nova versão.
+
+Fluxo operacional automático:
+
+1. instale/atualize o servidor com o MSI mais novo;
+2. abra **Configurações** no painel web;
+3. marque `Atualização automática dos agentes` e aguarde a confirmação de salvamento;
+4. reinicie o serviço/agente ou aguarde a próxima reconexão natural de um agente desatualizado;
+5. aguarde o dispositivo ficar offline durante a instalação e retornar online;
+6. confirme que a coluna `Agente` passou a exibir a nova versão;
+7. se desejar manter o comportamento somente durante uma janela de atualização, desmarque a opção ao final.
 
 O agente executa as seguintes verificações antes de instalar:
 
@@ -276,9 +289,9 @@ C:\ProgramData\Anducore\DMC\Agent\updates\apply-agent-update.log
 
 Se a instalação falhar, o script auxiliar tenta reiniciar o serviço antigo `DMCAgent`. Verifique o log acima e o log normal do agente. A solicitação e os estados reportados também ficam na página Auditoria do servidor.
 
-Limitações desta primeira implementação:
+Limitações desta implementação:
 
-- a atualização é manual por dispositivo, ainda não há rollout faseado automático;
+- a atualização automática ocorre na conexão do agente ou imediatamente após aprovação de um agente já conectado, mas não possui agendamento, anéis, rollout faseado ou seleção de grupos;
 - não há rollback automático garantido para uma instalação MSI que falhe parcialmente;
 - o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode;
 - o fluxo foi projetado inicialmente para Windows x64.
@@ -288,8 +301,8 @@ Limitações desta primeira implementação:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.12-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.12-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.13-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.13-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

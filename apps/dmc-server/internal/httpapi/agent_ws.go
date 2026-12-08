@@ -71,6 +71,13 @@ func (h *agentHub) closeAll() {
 	}
 }
 
+func (h *agentHub) connected(deviceID string) bool {
+	h.mu.RLock()
+	_, connected := h.sessions[deviceID]
+	h.mu.RUnlock()
+	return connected
+}
+
 func (h *agentHub) send(deviceID string, envelope *agentv1.ServerEnvelope) error {
 	h.mu.RLock()
 	session := h.sessions[deviceID]
@@ -203,6 +210,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 
 	session := s.agents.register(device.ID, conn)
 	defer s.agents.unregister(device.ID, session)
+	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
 	connectedAsOnline := false

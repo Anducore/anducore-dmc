@@ -6,6 +6,20 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.13] — 2026-12-08
+
+### Adicionado
+
+- Configuração global `Atualização automática dos agentes` na página de configurações da interface administrativa, desativada por padrão em novas instalações e instalações atualizadas sem preferência gravada.
+- Endpoints administrativos `GET /api/v1/server-settings` e `PUT /api/v1/server-settings`, documentados no contrato OpenAPI, para leitura e alteração de configurações gerais da instalação.
+- Envio automático do comando de atualização quando um agente Windows aprovado, compatível e desatualizado se conecta ao servidor com a opção global ativada, ou quando um agente já conectado é aprovado.
+- Auditoria da alteração das configurações do servidor e dos envios/falhas de entrega de atualizações automáticas.
+
+### Alterado
+
+- A atualização manual por dispositivo permanece disponível e passou a compartilhar o mesmo comando assinado usado pela atualização automática.
+- A versão declarada do contrato OpenAPI foi atualizada para acompanhar a versão 0.1.13.
+
 ## [0.1.12] — 2026-12-08
 
 ### Adicionado

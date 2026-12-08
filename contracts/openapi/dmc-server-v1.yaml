@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.12
+  version: 0.1.13
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -10,6 +10,7 @@ tags:
   - name: bootstrap
   - name: auth
   - name: users
+  - name: settings
   - name: devices
   - name: agents
   - name: audit
@@ -301,6 +302,59 @@ paths:
                 properties:
                   preferences:
                     $ref: '#/components/schemas/UserInterfacePreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /server-settings:
+    get:
+      tags: [settings]
+      summary: Retorna configurações gerais da instalação do servidor
+      description: Disponível somente para administradores. Configurações ausentes em uma instalação nova usam os padrões seguros documentados.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Configurações atuais do servidor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    $ref: '#/components/schemas/ServerSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [settings]
+      summary: Substitui configurações gerais da instalação do servidor
+      description: Disponível somente para administradores. Quando a atualização automática está ativada, agentes Windows aprovados e compatíveis recebem o comando de atualização ao se conectarem, ou ao serem aprovados enquanto já estiverem conectados, se a versão instalada for anterior ao pacote distribuído pelo servidor.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerSettings'
+      responses:
+        '200':
+          description: Configurações salvas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    $ref: '#/components/schemas/ServerSettings'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1071,6 +1125,14 @@ components:
           type: string
           enum: [dark, light, system]
           description: Tema visual da interface administrativa.
+    ServerSettings:
+      type: object
+      required: [agent_auto_update]
+      properties:
+        agent_auto_update:
+          type: boolean
+          default: false
+          description: Quando verdadeiro, agentes Windows aprovados e compatíveis são atualizados automaticamente na conexão, ou na aprovação enquanto já estiverem conectados, se estiverem desatualizados. O padrão em novas instalações é falso.
     Device:
       type: object
       required: [id, name, status, created_at]

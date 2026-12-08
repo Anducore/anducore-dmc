@@ -182,6 +182,28 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 		t.Fatalf("preferences inválidas status=%d body=%s", response.Code, response.Body.String())
 	}
 
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/server-settings", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("server-settings padrão status=%d body=%s", response.Code, response.Body.String())
+	}
+	settings, ok := decodeResponse(t, response)["settings"].(map[string]any)
+	if !ok || settings["agent_auto_update"] != false {
+		t.Fatalf("configurações padrão inesperadas: %#v", settings)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/server-settings", []byte(`{"agent_auto_update":true}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("salvar server-settings status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/server-settings", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("ler server-settings salvas status=%d body=%s", response.Code, response.Body.String())
+	}
+	settings, ok = decodeResponse(t, response)["settings"].(map[string]any)
+	if !ok || settings["agent_auto_update"] != true {
+		t.Fatalf("configurações salvas inesperadas: %#v", settings)
+	}
+
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, secondCookie, false)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("segunda sessão sem verificação MFA status=%d body=%s", response.Code, response.Body.String())

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"github.com/superard/anducore-dmc/packages/updatemeta"
 )
@@ -63,6 +65,51 @@ func agentUpdateInfo(manifest updatemeta.Manifest) agentUpdateInfoResponse {
 		OSType: manifest.OSType, Arch: manifest.Arch, Version: manifest.Version,
 		SizeBytes: manifest.SizeBytes, SHA256: manifest.SHA256, MinimumAgentVersion: minimumRemoteUpdateAgentVersion,
 	}
+}
+
+func agentUpdateCommand(manifest updatemeta.Manifest) *agentv1.UpdateAgentCommand {
+	return &agentv1.UpdateAgentCommand{
+		Version: manifest.Version, DownloadPath: windowsX64AgentUpdateDownloadPath,
+		Sha256: manifest.SHA256, SizeBytes: manifest.SizeBytes, Signature: manifest.Signature,
+		OsType: manifest.OSType, Arch: manifest.Arch, FileName: manifest.FileName,
+	}
+}
+
+func (s *Server) sendAutomaticAgentUpdateIfNeeded(ctx context.Context, device storegen.Device, hello *agentv1.AgentHello) {
+	if !s.readServerSettings(ctx).AgentAutoUpdate || (device.Status != "offline" && device.Status != "online") {
+		return
+	}
+	osType := strings.ToLower(hello.OsType)
+	if osType == "" && device.OsType.Valid {
+		osType = strings.ToLower(device.OsType.String)
+	}
+	agentVersion := hello.AgentVersion
+	if agentVersion == "" && device.AgentVersion.Valid {
+		agentVersion = device.AgentVersion.String
+	}
+	if osType != "windows" || agentVersion == "" {
+		return
+	}
+	manifest, err := s.loadWindowsX64UpdateManifest()
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			s.logger.Warn("verificar atualização automática de agente", "device_id", device.ID, "error", err)
+		}
+		return
+	}
+	supportsRemoteUpdate, err := updatemeta.CompareVersions(agentVersion, minimumRemoteUpdateAgentVersion)
+	if err != nil || supportsRemoteUpdate < 0 || !updatemeta.IsNewer(manifest.Version, agentVersion) {
+		return
+	}
+
+	err = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_UpdateAgent{UpdateAgent: agentUpdateCommand(manifest)}})
+	metadata := map[string]any{"target_version": manifest.Version, "current_version": agentVersion, "automatic": true}
+	if err != nil {
+		s.logger.Warn("enviar atualização automática de agente", "device_id", device.ID, "error", err)
+		s.audit(ctx, sql.NullString{}, "device.agent_auto_update_failed", "device", device.ID, metadata, "")
+		return
+	}
+	s.audit(ctx, sql.NullString{}, "device.agent_auto_update_requested", "device", device.ID, metadata, "")
 }
 
 func (s *Server) handleGetCurrentAgentUpdate(w http.ResponseWriter, r *http.Request) {
@@ -135,11 +182,7 @@ func (s *Server) handleRequestAgentUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	command := &agentv1.UpdateAgentCommand{
-		Version: manifest.Version, DownloadPath: windowsX64AgentUpdateDownloadPath,
-		Sha256: manifest.SHA256, SizeBytes: manifest.SizeBytes, Signature: manifest.Signature,
-		OsType: manifest.OSType, Arch: manifest.Arch, FileName: manifest.FileName,
-	}
+	command := agentUpdateCommand(manifest)
 	err = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_UpdateAgent{UpdateAgent: command}})
 	metadata := map[string]any{"target_version": manifest.Version, "current_version": device.AgentVersion.String}
 	if err != nil {

@@ -169,4 +169,113 @@ func TestAgentUpdateCommandAndDownload(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente não encerrou")
 	}
+
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/server-settings", []byte(`{"agent_auto_update":true}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("habilitar atualização automática status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	commands = make(chan *agentv1.UpdateAgentCommand, 1)
+	agentDone = make(chan error, 1)
+	go func() {
+		agentDone <- agentcore.ConnectAndServeWithUpdateHandler(ctx2, agentcore.Config{
+			ServerURL: httpServer.URL, DeviceID: deviceID, PrivateKey: base64.RawURLEncoding.EncodeToString(devicePrivateKey),
+			PublicKey: base64.RawURLEncoding.EncodeToString(devicePublicKey), AllowInsecureHTTP: true,
+		}, agentcore.SystemInfo{Hostname: "lab-windows", OSType: "windows", OSVersion: "Windows 11"}, "0.1.4",
+			func(ctx context.Context, command *agentv1.UpdateAgentCommand, report agentcore.UpdateReporter) {
+				commands <- command
+				_ = report("received", "comando automático recebido no teste")
+			})
+	}()
+
+	select {
+	case command := <-commands:
+		if command.Version != "9.9.9" || command.FileName != "agent.msi" {
+			t.Fatalf("comando automático de atualização incorreto: %#v", command)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("atualização automática não foi enviada na conexão do agente desatualizado")
+	}
+
+	cancel2()
+	select {
+	case err := <-agentDone:
+		if err != nil {
+			t.Fatalf("segundo agente terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("segundo agente não encerrou")
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"update-approval","expires_in_minutes":60}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar segundo código status=%d body=%s", response.Code, response.Body.String())
+	}
+	code = decodeResponse(t, response)["code"].(string)
+	devicePublicKey, devicePrivateKey, err = ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollBody, _ = json.Marshal(map[string]string{
+		"code": code, "hostname": "lab-windows-pending", "os_type": "windows", "os_version": "Windows 11", "agent_version": "0.1.4",
+		"public_key": base64.RawURLEncoding.EncodeToString(devicePublicKey),
+	})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/agents/enroll", enrollBody, nil, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("segundo enroll status=%d body=%s", response.Code, response.Body.String())
+	}
+	pendingDeviceID := decodeResponse(t, response)["device_id"].(string)
+
+	ctx3, cancel3 := context.WithCancel(context.Background())
+	defer cancel3()
+	commands = make(chan *agentv1.UpdateAgentCommand, 1)
+	agentDone = make(chan error, 1)
+	go func() {
+		agentDone <- agentcore.ConnectAndServeWithUpdateHandler(ctx3, agentcore.Config{
+			ServerURL: httpServer.URL, DeviceID: pendingDeviceID, PrivateKey: base64.RawURLEncoding.EncodeToString(devicePrivateKey),
+			PublicKey: base64.RawURLEncoding.EncodeToString(devicePublicKey), AllowInsecureHTTP: true,
+		}, agentcore.SystemInfo{Hostname: "lab-windows-pending", OSType: "windows", OSVersion: "Windows 11"}, "0.1.4",
+			func(ctx context.Context, command *agentv1.UpdateAgentCommand, report agentcore.UpdateReporter) {
+				commands <- command
+				_ = report("received", "comando de aprovação recebido no teste")
+			})
+	}()
+
+	deadline = time.Now().Add(2 * time.Second)
+	for !server.agents.connected(pendingDeviceID) {
+		if time.Now().After(deadline) {
+			t.Fatal("agente pendente não se conectou")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	select {
+	case command := <-commands:
+		t.Fatalf("dispositivo pendente recebeu atualização indevidamente: %#v", command)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+pendingDeviceID+"/approve", nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("aprovar dispositivo conectado status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case command := <-commands:
+		if command.Version != "9.9.9" || command.FileName != "agent.msi" {
+			t.Fatalf("comando automático após aprovação incorreto: %#v", command)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("atualização automática não foi enviada ao aprovar agente conectado e desatualizado")
+	}
+
+	cancel3()
+	select {
+	case err := <-agentDone:
+		if err != nil {
+			t.Fatalf("terceiro agente terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("terceiro agente não encerrou")
+	}
 }

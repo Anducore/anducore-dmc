@@ -178,3 +178,12 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Interface administrativa passou a ter página de detalhes com sistema, inventário, CPU, memória, rede, gráficos de amostras, discos e interfaces.
 - Telemetria passou a ser habilitada imediatamente após aprovação de dispositivo conectado, mantendo dispositivos pendentes sem inventário ou métricas; o primeiro inventário persistido passou a ser registrado em auditoria.
 - Testes automatizados de coleta Windows, pipeline WebSocket/persistência e endpoint de detalhes executados com sucesso; testes Go completos, `go vet`, build de produção do frontend e validação ponta a ponta com servidor/agente Windows reais também concluídos. Instaladores 0.1.12 gerados com hashes e manifesto de atualização assinado validados.
+
+## 2026-12-08 — Atualização automática opcional de agentes
+
+- Página de configurações da interface administrativa passou a incluir a opção global `Atualização automática dos agentes`, desativada por padrão em novas instalações e instalações atualizadas sem preferência gravada.
+- Endpoints administrativos `GET/PUT /api/v1/server-settings` implementados e documentados no contrato OpenAPI 0.1.13.
+- Servidor passou a enviar automaticamente o comando assinado de atualização sempre que um agente Windows aprovado, compatível e desatualizado se conectar com a opção ativada, ou quando um agente já conectado é aprovado; dispositivos pendentes, plataformas sem pacote e agentes incompatíveis ou já atualizados continuam ignorados.
+- Alterações da configuração e envios/falhas de entrega automática passaram a ser registrados em auditoria.
+- Testes automatizados cobriram o padrão desativado, persistência da configuração, recebimento do comando automaticamente em uma conexão WebSocket real de agente desatualizado e envio imediato na aprovação de agente já conectado; testes Go completos, `go vet`, typecheck/build do frontend e validação do contrato OpenAPI executados com sucesso.
+- Instaladores Windows 0.1.13 gerados para servidor e agente; os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.13` e o manifesto Ed25519 do pacote de atualização foi verificado com a chave pública local de release.

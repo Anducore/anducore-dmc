@@ -247,7 +247,7 @@ export default function App() {
         ) : currentPage === "audit" ? (
           <AuditPage />
         ) : currentPage === "settings" ? (
-          <SettingsPage />
+          <SettingsPage isAdmin={user.role === "admin"} />
         ) : (
           <DashboardPage user={user} />
         )

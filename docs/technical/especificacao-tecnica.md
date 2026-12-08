@@ -606,7 +606,7 @@ Para desktop remoto e terminal:
 - Atualização em anel/fases: canário, pequeno grupo, ampla implantação.
 - Rollback ou modo de recuperação do agente.
 
-Implementação inicial na versão 0.1.4: o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto Ed25519 assinado; o administrador solicita a atualização por dispositivo na interface; o servidor envia o comando somente a dispositivos aprovados, online e compatíveis pelo canal WebSocket/Protobuf; o agente valida anti-rollback, assinatura, SHA-256 e tamanho antes de executar `msiexec` silencioso. Ainda não há rollout em anéis automatizado, agendamento, rollback completo ou assinatura Authenticode dos MSIs.
+Implementação inicial na versão 0.1.4: o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto Ed25519 assinado; o administrador solicita a atualização por dispositivo na interface; o servidor envia o comando somente a dispositivos aprovados, online e compatíveis pelo canal WebSocket/Protobuf; o agente valida anti-rollback, assinatura, SHA-256 e tamanho antes de executar `msiexec` silencioso. Na versão 0.1.13, foi adicionada configuração global opcional de atualização automática de agentes, desativada por padrão: quando ativada por um administrador, o servidor envia o mesmo comando automaticamente sempre que um agente Windows aprovado, compatível e desatualizado se conectar, ou quando um agente já conectado é aprovado. Ainda não há rollout em anéis automatizado, agendamento, rollback completo ou assinatura Authenticode dos MSIs.
 
 ### 7.8 Auditoria
 
@@ -1287,7 +1287,7 @@ Exemplo conceitual:
 
 - Pacotes assinados.
 - Verificação antes da instalação.
-- Atualização manual ou agendada.
+- Atualização manual, automática opcional ou agendada.
 - Grupos/anel de atualização.
 - Agente deve preservar conectividade sempre que possível.
 - Rollback/modo de recuperação deve existir para falhas críticas.

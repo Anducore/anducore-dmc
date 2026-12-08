@@ -124,6 +124,8 @@ Endpoints iniciais:
 - `GET /users/me` — usuário autenticado;
 - `GET /users/me/preferences` — preferências de interface do usuário autenticado;
 - `PUT /users/me/preferences` — salva idioma e tema de interface do usuário autenticado;
+- `GET /server-settings` — configurações gerais da instalação, restrito a administradores;
+- `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes, restrito a administradores;
 - `GET /devices` — lista dispositivos;
 - `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente e histórico curto de métricas;
 - `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
@@ -151,6 +153,12 @@ Agentes Windows 0.1.12 ou superior enviam inventário na conexão/aprovação e 
 Dispositivos pendentes não enviam inventário nem métricas. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
 
 O servidor persiste apenas o inventário atual e amostras de métricas das últimas 24 horas neste marco. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
+
+### Atualização automática de agentes
+
+A página **Configurações** possui a opção global `Atualização automática dos agentes`, persistida em `server_settings` e desativada por padrão em instalações novas ou atualizadas que ainda não tenham a chave gravada. Quando um administrador ativa a opção, o servidor verifica cada conexão autenticada de agente. Se o dispositivo já foi aprovado, é Windows, possui versão compatível com atualização remota e está abaixo da versão do pacote embutido no servidor, o comando assinado de atualização é enviado automaticamente pelo canal WebSocket/Protobuf, sem exigir clique manual no botão de atualização. Se um agente ainda pendente já estiver conectado no momento da aprovação, essa mesma verificação é executada imediatamente após a aprovação, evitando depender de uma nova conexão do serviço.
+
+Dispositivos pendentes, agentes de outras plataformas, versões sem receptor de atualização remota e agentes já na versão distribuída são ignorados. O envio automático e falhas de entrega são registrados em auditoria como `device.agent_auto_update_requested` e `device.agent_auto_update_failed`. A alteração da opção é registrada como `server.settings_updated`.
 
 ## 5. Cookies, CSRF e MFA
 
@@ -194,9 +202,9 @@ Eventos registrados neste marco inicial:
 - autorregistro de dispositivos;
 - aprovação e remoção/rejeição de dispositivos;
 - primeiro inventário recebido de um dispositivo;
-- solicitação de atualização remota de agentes e estados reportados pelos agentes;
+- solicitação manual/automática de atualização remota de agentes, falhas de entrega automática e estados reportados pelos agentes;
 - exportação, falha de exportação, verificação, falha de verificação, importação e falha de importação de backups;
-- atualização de preferências de interface do usuário;
+- atualização de preferências de interface do usuário e de configurações gerais do servidor;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
