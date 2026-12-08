@@ -63,6 +63,8 @@ msiexec /i Anducore-DMC-Server-0.1.2-x64.msi /qn /l*v dmc-server-install.log
 
 Para instalação interativa, execute o MSI sem `/qn`.
 
+Importante: copie o MSI para um disco local do computador, como `C:\Temp\AnducoreDMC`, antes de instalar. Não execute a partir de unidade mapeada ou compartilhamento de rede; a instalação é processada também no contexto `SYSTEM`, que não enxerga unidades mapeadas do usuário e pode falhar com erro 2/arquivo não encontrado.
+
 A instalação:
 
 - copia o servidor para `C:\Program Files\Anducore\DMC Server\`;
@@ -111,7 +113,7 @@ O código expira em 60 minutos e tem uso único. Para cada agente, gere um novo 
 
 ## 5. Instalar o agente Windows silenciosamente
 
-No computador gerenciado, execute em terminal elevado:
+Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
 msiexec /i Anducore-DMC-Agent-0.1.2-x64.msi /qn `
