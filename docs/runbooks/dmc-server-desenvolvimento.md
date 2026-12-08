@@ -8,6 +8,7 @@ Este runbook descreve como executar, testar e evoluir o backend inicial do servi
 - Go 1.27 ou superior;
 - sqlc 1.31.1 para regenerar o acesso ao banco após alterar SQL;
 - Node.js 22 ou superior e npm;
+- .NET 8 Runtime ou SDK para gerar MSIs;
 - Windows PowerShell para usar `tools/dev.ps1`.
 
 Instalação do sqlc como ferramenta Go:
@@ -28,9 +29,10 @@ Na raiz do repositório:
 .\tools\dev.ps1 sqlc    # regenera internal/store/sqlcgen
 .\tools\dev.ps1 vet     # executa go vet
 .\tools\dev.ps1 test    # executa testes
-.\tools\dev.ps1 build   # gera dist/dmc-server.exe
-.\tools\dev.ps1 check   # vet + test + build
-.\tools\dev.ps1 run     # executa o servidor com go run
+.\tools\dev.ps1 build      # gera dist/dmc-server.exe e dist/dmc-agent.exe
+.\tools\dev.ps1 check      # vet + test + build
+.\tools\dev.ps1 installer  # gera MSIs Windows; versão opcional, ex.: installer 0.1.0
+.\tools\dev.ps1 run        # executa o servidor com go run
 ```
 
 Também é possível passar argumentos ao servidor:
@@ -54,7 +56,9 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, visão geral de dispositivos e auditoria recente.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, geração de códigos de ativação, aprovação/rejeição de dispositivos e auditoria recente.
+
+Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
 Para testar manualmente em um banco descartável:
 
@@ -107,7 +111,12 @@ Endpoints iniciais:
 - `POST /auth/mfa/setup/verify` — confirma TOTP e marca a sessão como verificada;
 - `POST /auth/mfa/verify` — verifica uma sessão já existente usando o TOTP habilitado;
 - `GET /users/me` — usuário autenticado;
-- `GET /devices` — lista inicial de dispositivos;
+- `GET /devices` — lista dispositivos;
+- `POST /enrollment-codes` — cria código de ativação, restrito a administradores;
+- `POST /devices/{id}/approve` — aprova dispositivo pendente, restrito a administradores;
+- `DELETE /devices/{id}` — remove/rejeita dispositivo, restrito a administradores;
+- `POST /agents/enroll` — autorregistro público de agente por código de ativação;
+- `GET /agents/connect` — canal persistente WebSocket/Protobuf do agente;
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
@@ -150,6 +159,9 @@ Eventos registrados neste marco inicial:
 - falhas de login;
 - início, falha e conclusão da configuração MFA;
 - verificação MFA de sessões existentes;
+- criação de códigos de ativação;
+- autorregistro de dispositivos;
+- aprovação e remoção/rejeição de dispositivos;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
@@ -159,8 +171,7 @@ A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON,
 Este ainda não é um servidor pronto para produção. As próximas etapas devem tratar, entre outros pontos:
 
 - gerenciamento de usuários adicionais e permissões;
-- emissão e uso de códigos de enrollment;
-- canal persistente de agentes;
+- licenças e limites comerciais;
 - proteção adicional de segredos TOTP em repouso;
 - rate limiting por IP além do bloqueio por conta;
 - TLS terminado por proxy reverso ou pelo próprio servidor;

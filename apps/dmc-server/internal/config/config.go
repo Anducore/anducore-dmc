@@ -19,6 +19,7 @@ type Config struct {
 	PublicURL     string `json:"public_url"`
 	LogLevel      string `json:"log_level"`
 	SecureCookies bool   `json:"secure_cookies"`
+	WebRoot       string `json:"web_root"`
 }
 
 // Default retorna uma configuração segura para desenvolvimento local.
@@ -30,6 +31,7 @@ func Default() Config {
 		PublicURL:     "http://127.0.0.1:8080",
 		LogLevel:      "info",
 		SecureCookies: false,
+		WebRoot:       "apps/admin-web/dist",
 	}
 }
 
@@ -47,6 +49,7 @@ func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
+		data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 		decoder := json.NewDecoder(bytes.NewReader(data))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&cfg); err != nil {
@@ -68,6 +71,7 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.Environment, "DMC_ENVIRONMENT")
 	setString(&cfg.PublicURL, "DMC_PUBLIC_URL")
 	setString(&cfg.LogLevel, "DMC_LOG_LEVEL")
+	setString(&cfg.WebRoot, "DMC_WEB_ROOT")
 	if value := os.Getenv("DMC_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed

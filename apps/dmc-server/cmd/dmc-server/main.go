@@ -18,15 +18,30 @@ import (
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
+var version = "0.1.0-dev"
+
 func main() {
 	os.Exit(run())
 }
 
 func run() int {
+	if handled, code := runMaybeWindowsService(); handled {
+		return code
+	}
 	configPath := flag.String("config", "", "caminho do arquivo JSON de configuração")
+	showVersion := flag.Bool("version", false, "exibir versão")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return 0
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runServer(ctx, *configPath)
+}
 
-	cfg, err := config.Load(*configPath)
+func runServer(ctx context.Context, configPath string) int {
+	cfg, err := config.Load(configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "configuração inválida: %v\n", err)
 		return 1
@@ -39,9 +54,6 @@ func run() int {
 		return 1
 	}
 	defer db.Close()
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	if err := database.Migrate(ctx, db); err != nil {
 		logger.Error("aplicar migrações", "error", err)

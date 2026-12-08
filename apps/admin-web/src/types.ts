@@ -40,6 +40,14 @@ export interface DevicesResponse {
   devices: Device[];
 }
 
+export interface EnrollmentCodeResponse {
+  id: string;
+  code: string;
+  label: string;
+  expires_at: number;
+  max_uses: number;
+}
+
 export interface AuditEvent {
   id: string;
   actor_user_id?: string;

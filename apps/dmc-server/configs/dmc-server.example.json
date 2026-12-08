@@ -4,5 +4,6 @@
   "environment": "development",
   "public_url": "http://127.0.0.1:8080",
   "log_level": "info",
-  "secure_cookies": false
+  "secure_cookies": false,
+  "web_root": "apps/admin-web/dist"
 }

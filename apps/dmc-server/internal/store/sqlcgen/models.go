@@ -31,6 +31,10 @@ type Device struct {
 	LastSeenAt       sql.NullInt64  `json:"last_seen_at"`
 	CreatedAt        int64          `json:"created_at"`
 	UpdatedAt        int64          `json:"updated_at"`
+	PublicKey        sql.NullString `json:"public_key"`
+	Fingerprint      sql.NullString `json:"fingerprint"`
+	GroupKey         string         `json:"group_key"`
+	ApprovedAt       sql.NullInt64  `json:"approved_at"`
 }
 
 type EnrollmentCode struct {

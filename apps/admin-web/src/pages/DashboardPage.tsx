@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { AuditEvent, AuditEventsResponse, Device, DevicesResponse, User } from "../types";
-import { Alert, Card } from "../components/ui";
+import type { AuditEvent, AuditEventsResponse, Device, DevicesResponse, EnrollmentCodeResponse, User } from "../types";
+import { Alert, Card, PrimaryButton, TextField } from "../components/ui";
 
 interface DashboardPageProps {
   user: User;
@@ -16,7 +16,7 @@ function formatTimestamp(value?: number) {
 
 function statusLabel(status: Device["status"]) {
   return {
-    pending: "Pendente",
+    pending: "Aguardando autorização",
     online: "Online",
     offline: "Offline",
     disabled: "Desabilitado",
@@ -37,34 +37,99 @@ export default function DashboardPage({ user }: DashboardPageProps) {
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [label, setLabel] = useState("Instalação laboratório");
+  const [creatingCode, setCreatingCode] = useState(false);
+  const [enrollmentCode, setEnrollmentCode] = useState<EnrollmentCodeResponse | null>(null);
+  const [actionDeviceID, setActionDeviceID] = useState("");
+
+  async function loadData(showLoading = false) {
+    if (showLoading) {
+      setLoading(true);
+    }
+    try {
+      const [devicesResponse, auditResponse] = await Promise.all([
+        api<DevicesResponse>("/devices"),
+        api<AuditEventsResponse>("/audit-events"),
+      ]);
+      setDevices(devicesResponse.devices);
+      setAuditEvents(auditResponse.audit_events);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível carregar o painel.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
-
-    Promise.all([api<DevicesResponse>("/devices"), api<AuditEventsResponse>("/audit-events")])
-      .then(([devicesResponse, auditResponse]) => {
-        if (!cancelled) {
-          setDevices(devicesResponse.devices);
-          setAuditEvents(auditResponse.audit_events);
-        }
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : "Não foi possível carregar o painel.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
+    async function initialLoad() {
+      if (!cancelled) {
+        await loadData(true);
+      }
+    }
+    void initialLoad();
+    const interval = window.setInterval(() => {
+      if (!cancelled) {
+        void loadData(false);
+      }
+    }, 5000);
     return () => {
       cancelled = true;
+      window.clearInterval(interval);
     };
   }, []);
+
+  async function createEnrollmentCode(event: React.FormEvent) {
+    event.preventDefault();
+    setCreatingCode(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<EnrollmentCodeResponse>("/enrollment-codes", {
+        method: "POST",
+        body: { label, expires_in_minutes: 60 },
+      });
+      setEnrollmentCode(response);
+      setNotice("Código criado. Ele será exibido apenas nesta tela e expira em 60 minutos.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível criar o código de ativação.");
+    } finally {
+      setCreatingCode(false);
+    }
+  }
+
+  async function approveDevice(device: Device) {
+    setActionDeviceID(device.id);
+    setError("");
+    try {
+      await api(`/devices/${device.id}/approve`, { method: "POST" });
+      setNotice(`Dispositivo ${device.name} aprovado.`);
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível aprovar o dispositivo.");
+    } finally {
+      setActionDeviceID("");
+    }
+  }
+
+  async function removeDevice(device: Device) {
+    if (!window.confirm(`Remover/rejeitar o dispositivo ${device.name}?`)) {
+      return;
+    }
+    setActionDeviceID(device.id);
+    setError("");
+    try {
+      await api(`/devices/${device.id}`, { method: "DELETE" });
+      setNotice(`Dispositivo ${device.name} removido.`);
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível remover o dispositivo.");
+    } finally {
+      setActionDeviceID("");
+    }
+  }
 
   const onlineCount = devices.filter((device) => device.status === "online").length;
   const pendingCount = devices.filter((device) => device.status === "pending").length;
@@ -74,15 +139,16 @@ export default function DashboardPage({ user }: DashboardPageProps) {
       <div>
         <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">Visão geral</p>
         <h1 className="mt-3 text-3xl font-semibold">Bem-vindo, {user.display_name}</h1>
-        <p className="mt-2 text-slate-400">A base do console está operacional. O cadastro de agentes será implementado no próximo marco.</p>
+        <p className="mt-2 text-slate-400">Cadastre agentes Windows, autorize dispositivos e acompanhe o estado da conexão.</p>
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
+      {notice ? <Alert variant="success">{notice}</Alert> : null}
       {loading ? <Alert variant="info">Carregando dados do servidor...</Alert> : null}
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5">
-          <div className="text-sm text-slate-400">Dispositivos cadastrados</div>
+          <div className="text-sm text-slate-400">Dispositivos registrados</div>
           <div className="mt-2 text-3xl font-semibold">{devices.length}</div>
         </Card>
         <Card className="p-5">
@@ -90,18 +156,37 @@ export default function DashboardPage({ user }: DashboardPageProps) {
           <div className="mt-2 text-3xl font-semibold text-emerald-300">{onlineCount}</div>
         </Card>
         <Card className="p-5">
-          <div className="text-sm text-slate-400">Pendentes</div>
+          <div className="text-sm text-slate-400">Aguardando autorização</div>
           <div className="mt-2 text-3xl font-semibold text-amber-300">{pendingCount}</div>
         </Card>
       </div>
 
+      <Card className="p-6">
+        <h2 className="text-lg font-semibold">Gerar código de ativação</h2>
+        <p className="mt-1 text-sm text-slate-400">Use o código no instalador ou no comando de enrollment do agente. Cada código tem uso único.</p>
+        <form className="mt-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end" onSubmit={createEnrollmentCode}>
+          <TextField label="Identificação do código" value={label} onChange={(event) => setLabel(event.target.value)} maxLength={120} />
+          <PrimaryButton loading={creatingCode} className="md:w-56" type="submit">Gerar código</PrimaryButton>
+        </form>
+        {enrollmentCode ? (
+          <div className="mt-5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-4">
+            <div className="text-sm text-cyan-100">Código de ativação</div>
+            <code className="mt-2 block break-all rounded bg-slate-950 px-3 py-2 text-lg text-cyan-200">{enrollmentCode.code}</code>
+            <p className="mt-3 text-sm text-slate-300">Expira em {formatTimestamp(enrollmentCode.expires_at)}.</p>
+            <p className="mt-2 text-xs text-slate-400">
+              Exemplo manual: dmc-agent.exe enroll --server-url http://SERVIDOR:8080 --code {enrollmentCode.code} --allow-insecure-http
+            </p>
+          </div>
+        ) : null}
+      </Card>
+
       <Card className="overflow-hidden">
         <div className="border-b border-slate-800 px-6 py-4">
           <h2 className="text-lg font-semibold">Dispositivos</h2>
-          <p className="mt-1 text-sm text-slate-400">Nenhum agente foi cadastrado ainda. Enrollment e conexão WSS entram no próximo marco.</p>
+          <p className="mt-1 text-sm text-slate-400">Autorregistros silenciosos permanecem pendentes até aprovação e não contam como licença.</p>
         </div>
         {devices.length === 0 ? (
-          <div className="px-6 py-10 text-center text-slate-400">Nenhum dispositivo cadastrado.</div>
+          <div className="px-6 py-10 text-center text-slate-400">Nenhum dispositivo registrado.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -113,6 +198,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
                   <th className="px-6 py-3">Sistema</th>
                   <th className="px-6 py-3">Agente</th>
                   <th className="px-6 py-3">Último contato</th>
+                  <th className="px-6 py-3">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
@@ -126,6 +212,18 @@ export default function DashboardPage({ user }: DashboardPageProps) {
                     <td className="px-6 py-4 text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</td>
                     <td className="px-6 py-4 text-slate-300">{device.agent_version ?? "—"}</td>
                     <td className="px-6 py-4 text-slate-300">{formatTimestamp(device.last_seen_at)}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex gap-2">
+                        {device.status === "pending" ? (
+                          <button className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void approveDevice(device)}>
+                            Aprovar
+                          </button>
+                        ) : null}
+                        <button className="rounded bg-red-700/80 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
+                          {device.status === "pending" ? "Rejeitar" : "Remover"}
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

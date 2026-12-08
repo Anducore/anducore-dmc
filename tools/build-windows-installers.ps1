@@ -1,0 +1,123 @@
+param(
+    [Parameter(Position = 0)]
+    [ValidatePattern('^\d+\.\d+\.\d+$')]
+    [string]$Version = "0.1.0"
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $RepoRoot
+
+function Resolve-Executable {
+    param(
+        [string]$Name,
+        [string]$FallbackPath = ""
+    )
+    $command = Get-Command $Name -ErrorAction SilentlyContinue
+    if ($command) {
+        return $command.Source
+    }
+    if ($FallbackPath -and (Test-Path $FallbackPath)) {
+        return $FallbackPath
+    }
+    throw "$Name não encontrado no PATH."
+}
+
+function Invoke-Checked {
+    param(
+        [string]$Executable,
+        [string[]]$Arguments
+    )
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+}
+
+function Resolve-Wix {
+    $cacheRoot = Join-Path $RepoRoot "tools\cache\wix-6.0.2"
+    $wixDll = Join-Path $cacheRoot "tools\net6.0\any\wix.dll"
+    if (Test-Path $wixDll) {
+        return $wixDll
+    }
+
+    New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "tools\cache") | Out-Null
+    $nupkg = Join-Path $RepoRoot "tools\cache\wix.6.0.2.nupkg"
+    $zip = Join-Path $RepoRoot "tools\cache\wix.6.0.2.zip"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/wix/6.0.2" -OutFile $nupkg
+    Copy-Item $nupkg $zip -Force
+    Expand-Archive -Path $zip -DestinationPath $cacheRoot -Force
+    Remove-Item $zip -Force
+    if (-not (Test-Path $wixDll)) {
+        throw "Não foi possível preparar o WiX 6.0.2."
+    }
+    return $wixDll
+}
+
+$GoExe = Resolve-Executable "go" "C:\Program Files\Go\bin\go.exe"
+$NpmExe = Resolve-Executable "npm.cmd"
+$DotNetExe = Resolve-Executable "dotnet" "C:\Program Files\dotnet\dotnet.exe"
+$WixDll = Resolve-Wix
+
+Write-Host "Compilando interface administrativa..."
+Invoke-Checked $NpmExe @("run", "build:admin")
+
+Write-Host "Compilando servidor e agente Windows versão $Version..."
+New-Item -ItemType Directory -Force -Path dist | Out-Null
+Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
+Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
+
+$packagingRoot = Join-Path $RepoRoot "dist\packaging"
+$serverPayload = Join-Path $packagingRoot "server"
+$agentPayload = Join-Path $packagingRoot "agent"
+if (Test-Path $packagingRoot) {
+    Remove-Item $packagingRoot -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path (Join-Path $serverPayload "web") | Out-Null
+New-Item -ItemType Directory -Force -Path $agentPayload | Out-Null
+
+Copy-Item "dist\dmc-server.exe" $serverPayload
+Copy-Item "apps\admin-web\dist\*" (Join-Path $serverPayload "web") -Recurse
+Remove-Item (Join-Path $serverPayload "web\.gitkeep") -Force -ErrorAction SilentlyContinue
+Copy-Item "dist\dmc-agent.exe" $agentPayload
+
+$serverConfig = [ordered]@{
+    http_address   = "0.0.0.0:8080"
+    database_path  = "C:/ProgramData/Anducore/DMC/Server/dmc-server.db"
+    environment    = "production"
+    public_url     = "http://localhost:8080"
+    log_level      = "info"
+    secure_cookies = $false
+    web_root       = "C:/Program Files/Anducore/DMC Server/web"
+}
+$configJson = ($serverConfig | ConvertTo-Json) + [Environment]::NewLine
+[System.IO.File]::WriteAllText((Join-Path $serverPayload "dmc-server.json"), $configJson, [System.Text.UTF8Encoding]::new($false))
+
+Write-Host "Gerando MSIs com WiX..."
+$serverMsi = Join-Path $RepoRoot "dist\Anducore-DMC-Server-$Version-x64.msi"
+$agentMsi = Join-Path $RepoRoot "dist\Anducore-DMC-Agent-$Version-x64.msi"
+Invoke-Checked $DotNetExe @(
+    $WixDll, "build", "packaging\windows\server.wxs",
+    "-arch", "x64",
+    "-d", "ProductVersion=$Version",
+    "-d", "ServerPayload=$serverPayload",
+    "-out", $serverMsi
+)
+Invoke-Checked $DotNetExe @(
+    $WixDll, "build", "packaging\windows\agent.wxs",
+    "-arch", "x64",
+    "-d", "ProductVersion=$Version",
+    "-d", "AgentPayload=$agentPayload",
+    "-out", $agentMsi
+)
+
+foreach ($msi in @($serverMsi, $agentMsi)) {
+    $hash = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
+    [System.IO.File]::WriteAllText("$msi.sha256", "$hash  $(Split-Path $msi -Leaf)`n", [System.Text.UTF8Encoding]::new($false))
+}
+
+Write-Host ""
+Write-Host "Instaladores gerados:"
+Write-Host "  $serverMsi"
+Write-Host "  $agentMsi"

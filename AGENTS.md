@@ -153,6 +153,21 @@ Contém:
 
 Use este arquivo quando precisar executar, testar ou modificar o servidor DMC atual.
 
+### `docs/runbooks/instalacao-windows-lab.md`
+
+Runbook operacional dos instaladores Windows de laboratório.
+
+Contém:
+
+- geração dos MSIs de servidor e agente;
+- instalação silenciosa e interativa;
+- propriedades MSI de autorregistro do agente;
+- aprovação de dispositivos pendentes;
+- upgrade por MSI mais novo;
+- desinstalação, preservação de dados e diagnóstico.
+
+Use este arquivo quando precisar montar ou validar o laboratório Windows com servidor e agente instaláveis.
+
 ### `AGENTS.md`
 
 Este arquivo.
@@ -191,6 +206,7 @@ Mapa de responsabilidades:
 - `contracts/openapi/` — especificações OpenAPI das APIs HTTP.
 - `contracts/jsonschema/` — esquemas JSON compartilhados.
 - `contracts/versioning/` — regras e metadados de compatibilidade/versionamento de protocolos e APIs.
+- `packaging/windows/` — autoria WiX/MSI dos instaladores Windows de servidor e agente.
 - `infra/portal/` — infraestrutura do portal físico inicial: Ansible, Docker, backups e monitoramento.
 - `infra/scripts/` — scripts operacionais de infraestrutura.
 - `infra/security/` — configurações e artefatos defensivos de hardening/segurança da infraestrutura.
@@ -275,11 +291,13 @@ Regras estruturais:
 - O repositório Git foi inicializado na branch main.
 - Repositório remoto privado: https://github.com/Superard/anducore-dmc (origin).
 - Módulo Go raiz: `github.com/superard/anducore-dmc`, sempre em letras minúsculas.
-- Backend inicial implementado em `apps/dmc-server/` com configuração JSON/ambiente, logging estruturado, SQLite WAL, migrações embutidas, sqlc, API `/api/v1`, bootstrap do primeiro administrador, autenticação local por cookie, MFA TOTP obrigatório no primeiro acesso, listagem inicial de dispositivos e auditoria básica.
+- Backend inicial implementado em `apps/dmc-server/` com configuração JSON/ambiente, logging estruturado, SQLite WAL, migrações embutidas, sqlc, API `/api/v1`, bootstrap do primeiro administrador, autenticação local por cookie, MFA TOTP obrigatório no primeiro acesso, dispositivos, enrollment, aprovação/rejeição, canal de agentes e auditoria básica.
 - Contrato HTTP inicial em `contracts/openapi/dmc-server-v1.yaml`.
-- Interface administrativa inicial implementada em `apps/admin-web/` com React/Vite/TypeScript/Tailwind: primeiro acesso, login, configuração/verificação MFA com QR code, logout, dashboard inicial, lista vazia de dispositivos e auditoria recente.
-- Comandos de desenvolvimento Go centralizados em `tools/dev.ps1`; detalhes operacionais em `docs/runbooks/dmc-server-desenvolvimento.md`.
-- Portal comercial, agentes, enrollment, canal WSS/Protobuf e licenciamento ainda não foram implementados.
+- Interface administrativa inicial implementada em `apps/admin-web/` com React/Vite/TypeScript/Tailwind: primeiro acesso, login, configuração/verificação MFA com QR code, logout, dashboard, geração de código de ativação, aprovação/rejeição de dispositivos e auditoria recente.
+- Agente Windows inicial implementado em `agents/windows/` e núcleo compartilhado em `agents/shared/agentcore/`: autorregistro por código, identidade Ed25519, conexão WebSocket/Protobuf, heartbeat, execução como serviço e leitura de propriedades silenciosas no registro.
+- Instaladores MSI Windows implementados em `packaging/windows/` e gerados por `tools/build-windows-installers.ps1`; servidor e agente usam `MajorUpgrade`, serviços Windows e dados persistentes em `C:\ProgramData\Anducore\DMC\`.
+- Comandos de desenvolvimento Go centralizados em `tools/dev.ps1`; detalhes operacionais em `docs/runbooks/dmc-server-desenvolvimento.md` e instalação Windows em `docs/runbooks/instalacao-windows-lab.md`.
+- Portal comercial e licenciamento ainda não foram implementados.
 - As decisões técnicas estruturais estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.
 
 ## 8. Regras de trabalho para futuras alterações

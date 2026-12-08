@@ -23,16 +23,32 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 	return &Server{cfg: cfg, logger: logger, db: db, queries: queries}
 }
 
+func timeoutExcept(path string, duration time.Duration) func(http.Handler) http.Handler {
+	timeout := middleware.Timeout(duration)
+	return func(next http.Handler) http.Handler {
+		withTimeout := timeout(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == path {
+				next.ServeHTTP(w, r)
+				return
+			}
+			withTimeout.ServeHTTP(w, r)
+		})
+	}
+}
+
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(timeoutExcept("/api/v1/agents/connect", 30*time.Second))
 	r.Use(securityHeaders)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(csrfProtection)
 		r.Get("/health", s.handleHealth)
+		r.Post("/agents/enroll", s.handleAgentEnroll)
+		r.Get("/agents/connect", s.handleAgentConnect)
 
 		r.Get("/bootstrap/status", s.handleBootstrapStatus)
 		r.Post("/bootstrap/admin", s.handleBootstrapAdmin)
@@ -50,9 +66,12 @@ func (s *Server) Handler() http.Handler {
 			r.Use(s.requireSession(true))
 			r.Get("/users/me", s.handleUsersMe)
 			r.Get("/devices", s.handleListDevices)
+			r.With(s.requireRole("admin")).Post("/enrollment-codes", s.handleCreateEnrollmentCode)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/approve", s.handleApproveDevice)
+			r.With(s.requireRole("admin")).Delete("/devices/{id}", s.handleDeleteDevice)
 			r.With(s.requireRole("admin")).Get("/audit-events", s.handleListAuditEvents)
 		})
 	})
 
-	return r
+	return withWebUI(r, s.cfg.WebRoot)
 }

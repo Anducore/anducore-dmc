@@ -11,6 +11,7 @@ tags:
   - name: auth
   - name: users
   - name: devices
+  - name: agents
   - name: audit
 paths:
   /health:
@@ -285,6 +286,135 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /enrollment-codes:
+    post:
+      tags: [devices]
+      summary: Cria um código de ativação de uso único para autorregistro de um agente
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEnrollmentCodeRequest'
+      responses:
+        '201':
+          description: Código criado. O valor em claro é retornado apenas nesta resposta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentCodeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices/{id}/approve:
+    post:
+      tags: [devices]
+      summary: Aprova um dispositivo pendente como dispositivo administrado
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispositivo aprovado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /devices/{id}:
+    delete:
+      tags: [devices]
+      summary: Remove ou rejeita um dispositivo
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispositivo removido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /agents/enroll:
+    post:
+      tags: [agents]
+      summary: Autorregistra um agente usando código de ativação
+      description: Endpoint público usado por instaladores silenciosos e enrollment manual. O dispositivo é criado no grupo reservado PENDING_APPROVAL e não pode ser administrado até aprovação.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentEnrollRequest'
+      responses:
+        '201':
+          description: Agente registrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentEnrollResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /agents/connect:
+    get:
+      tags: [agents]
+      summary: Canal persistente WebSocket/Protobuf do agente
+      description: Este endpoint executa upgrade para WebSocket. As mensagens binárias usam os contratos Protocol Buffers em contracts/proto/dmc/agent/v1. A autenticação usa desafio assinado pela chave Ed25519 enrolada do dispositivo.
+      security: []
+      responses:
+        '101':
+          description: Upgrade para WebSocket aceito
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /audit-events:
     get:
       tags: [audit]
@@ -448,6 +578,68 @@ components:
       properties:
         code:
           type: string
+    CreateEnrollmentCodeRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 120
+        expires_in_minutes:
+          type: integer
+          format: int64
+          minimum: 5
+          maximum: 10080
+          default: 60
+    EnrollmentCodeResponse:
+      type: object
+      required: [id, code, label, expires_at, max_uses]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          description: Código em claro exibido uma única vez.
+        label:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
+        max_uses:
+          type: integer
+          format: int64
+    AgentEnrollRequest:
+      type: object
+      required: [code, hostname, os_type, os_version, agent_version, public_key]
+      properties:
+        code:
+          type: string
+        hostname:
+          type: string
+          maxLength: 120
+        os_type:
+          type: string
+          maxLength: 40
+        os_version:
+          type: string
+          maxLength: 120
+        agent_version:
+          type: string
+          maxLength: 40
+        public_key:
+          type: string
+          description: Chave pública Ed25519 em base64url sem padding.
+    AgentEnrollResponse:
+      type: object
+      required: [device_id, status, group_key]
+      properties:
+        device_id:
+          type: string
+        status:
+          type: string
+          enum: [pending, online, offline, disabled]
+        group_key:
+          type: string
+          example: PENDING_APPROVAL
     User:
       type: object
       required: [id, username, email, display_name, role, totp_enabled, created_at]

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Anducore DMC Server"
+           Manufacturer="Anducore"
+           Version="$(var.ProductVersion)"
+           Language="1046"
+           UpgradeCode="529831B8-FF4B-4D32-A9D6-F2B3808180AB"
+           Scope="perMachine"
+           Compressed="true">
+
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Uma versão mais recente do Anducore DMC Server já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="ANDUCOREFOLDER" Name="Anducore">
+        <Directory Id="INSTALLFOLDER" Name="DMC Server" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Anducore DMC Server" Level="1">
+      <ComponentRef Id="ServerExecutable" />
+      <ComponentRef Id="ServerConfig" />
+      <ComponentGroupRef Id="WebFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <CustomAction Id="RemoveDMCServerFirewallRuleBeforeInstall"
+                  Directory="System64Folder"
+                  ExeCommand='&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;Anducore DMC Server&quot;'
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="AddDMCServerFirewallRule"
+                  Directory="System64Folder"
+                  ExeCommand='&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;Anducore DMC Server&quot; dir=in action=allow protocol=TCP localport=8080 enable=yes'
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="RemoveDMCServerFirewallRuleUninstall"
+                  Directory="System64Folder"
+                  ExeCommand='&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;Anducore DMC Server&quot;'
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveDMCServerFirewallRuleBeforeInstall" Before="AddDMCServerFirewallRule" Condition='NOT REMOVE="ALL"' />
+      <Custom Action="AddDMCServerFirewallRule" After="InstallFiles" Condition='NOT REMOVE="ALL"' />
+      <Custom Action="RemoveDMCServerFirewallRuleUninstall" Before="RemoveFiles" Condition='REMOVE="ALL"' />
+    </InstallExecuteSequence>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="ServerExecutable" Guid="9EB4350F-93FF-47A6-8063-FD2793C295D9" Bitness="always64">
+        <File Id="DmcServerExe" Source="$(var.ServerPayload)\dmc-server.exe" KeyPath="yes" />
+        <ServiceInstall Id="DMCServerServiceInstall"
+                        Type="ownProcess"
+                        Name="DMCServer"
+                        DisplayName="Anducore DMC Server"
+                        Description="Servidor Device Management Center"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal"
+                        Arguments='-config "[INSTALLFOLDER]dmc-server.json"' />
+        <ServiceControl Id="DMCServerServiceControl"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Name="DMCServer"
+                        Wait="true" />
+        <RemoveFile Id="RemoveServerExtraFiles" Name="*.*" On="uninstall" />
+      </Component>
+      <Component Id="ServerConfig" Guid="F7F32476-896B-4FAC-810B-D15C5F811C16" Bitness="always64">
+        <File Id="DmcServerConfig" Source="$(var.ServerPayload)\dmc-server.json" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Directory Id="WebFolder" Name="web" />
+    </DirectoryRef>
+
+    <ComponentGroup Id="WebFiles" Directory="WebFolder">
+      <Files Include="$(var.ServerPayload)\web\**" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>
+

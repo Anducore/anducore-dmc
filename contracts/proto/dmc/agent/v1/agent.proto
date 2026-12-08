@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package dmc.agent.v1;
+
+option go_package = "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1";
+
+// ClientEnvelope é a mensagem de nível superior enviada pelo agente ao servidor.
+message ClientEnvelope {
+  oneof payload {
+    AgentHello hello = 1;
+    AuthResponse auth_response = 2;
+    Heartbeat heartbeat = 3;
+  }
+}
+
+// ServerEnvelope é a mensagem de nível superior enviada pelo servidor ao agente.
+message ServerEnvelope {
+  oneof payload {
+    AuthChallenge auth_challenge = 1;
+    AuthResult auth_result = 2;
+    ServerNotice notice = 3;
+  }
+}
+
+message AgentHello {
+  string device_id = 1;
+  string agent_version = 2;
+  string hostname = 3;
+  string os_type = 4;
+  string os_version = 5;
+}
+
+message AuthChallenge {
+  bytes nonce = 1;
+  int64 timestamp_ms = 2;
+}
+
+// A assinatura Ed25519 cobre o payload ASCII:
+// "dmc-agent-auth-v1\n" + device_id + "\n" + nonce.
+message AuthResponse {
+  bytes signature = 1;
+}
+
+message AuthResult {
+  bool accepted = 1;
+  string code = 2;
+  string message = 3;
+  string device_status = 4;
+}
+
+message Heartbeat {
+  int64 timestamp_ms = 1;
+}
+
+message ServerNotice {
+  string severity = 1;
+  string code = 2;
+  string message = 3;
+}

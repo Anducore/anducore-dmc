@@ -17,6 +17,7 @@ Pré-requisitos:
 - Go 1.27 ou superior;
 - sqlc 1.31.1 para regenerar o acesso a dados;
 - Node.js 22 ou superior e npm;
+- .NET 8 Runtime ou SDK para gerar os instaladores MSI;
 - SQLite embutido, sem serviço de banco externo para o servidor DMC.
 
 Comandos principais no Windows PowerShell:
@@ -25,6 +26,7 @@ Comandos principais no Windows PowerShell:
 .\tools\dev.ps1 fmt
 .\tools\dev.ps1 sqlc
 .\tools\dev.ps1 check
+.\tools\dev.ps1 installer 0.1.0
 .\tools\dev.ps1 run
 npm ci
 npm run typecheck
@@ -32,6 +34,6 @@ npm run build:admin
 npm run dev:admin
 ```
 
-O contrato inicial da API está em `contracts/openapi/dmc-server-v1.yaml`. O fluxo operacional detalhado está em `docs/runbooks/dmc-server-desenvolvimento.md`.
+O contrato inicial da API está em `contracts/openapi/dmc-server-v1.yaml`. O fluxo operacional detalhado está em `docs/runbooks/dmc-server-desenvolvimento.md`. A instalação Windows em laboratório, incluindo MSIs, autorregistro, aprovação e upgrade, está em `docs/runbooks/instalacao-windows-lab.md`.
 
 A estrutura detalhada dos diretórios está documentada em `AGENTS.md`.

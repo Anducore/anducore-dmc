@@ -7,7 +7,29 @@ package storegen
 
 import (
 	"context"
+	"database/sql"
 )
+
+const approveDevice = `-- name: ApproveDevice :execrows
+UPDATE devices
+SET status = 'offline', group_key = 'DEFAULT', approved_at = ?1, updated_at = ?2
+WHERE id = ?3
+  AND status = 'pending'
+`
+
+type ApproveDeviceParams struct {
+	ApprovedAt sql.NullInt64 `json:"approved_at"`
+	UpdatedAt  int64         `json:"updated_at"`
+	ID         string        `json:"id"`
+}
+
+func (q *Queries) ApproveDevice(ctx context.Context, arg ApproveDeviceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, approveDevice, arg.ApprovedAt, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
 
 const countDevices = `-- name: CountDevices :one
 SELECT COUNT(*) FROM devices
@@ -20,8 +42,115 @@ func (q *Queries) CountDevices(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const createDevice = `-- name: CreateDevice :one
+INSERT INTO devices (
+    id, name, status, hostname, os_type, os_version, agent_version,
+    enrollment_code_id, public_key, fingerprint, group_key, created_at, updated_at
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5,
+    ?6, ?7, ?8,
+    ?9, ?10, ?11, ?12, ?13
+)
+RETURNING id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at
+`
+
+type CreateDeviceParams struct {
+	ID               string         `json:"id"`
+	Name             string         `json:"name"`
+	Status           string         `json:"status"`
+	Hostname         sql.NullString `json:"hostname"`
+	OsType           sql.NullString `json:"os_type"`
+	OsVersion        sql.NullString `json:"os_version"`
+	AgentVersion     sql.NullString `json:"agent_version"`
+	EnrollmentCodeID sql.NullString `json:"enrollment_code_id"`
+	PublicKey        sql.NullString `json:"public_key"`
+	Fingerprint      sql.NullString `json:"fingerprint"`
+	GroupKey         string         `json:"group_key"`
+	CreatedAt        int64          `json:"created_at"`
+	UpdatedAt        int64          `json:"updated_at"`
+}
+
+func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error) {
+	row := q.db.QueryRowContext(ctx, createDevice,
+		arg.ID,
+		arg.Name,
+		arg.Status,
+		arg.Hostname,
+		arg.OsType,
+		arg.OsVersion,
+		arg.AgentVersion,
+		arg.EnrollmentCodeID,
+		arg.PublicKey,
+		arg.Fingerprint,
+		arg.GroupKey,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.Hostname,
+		&i.OsType,
+		&i.OsVersion,
+		&i.AgentVersion,
+		&i.EnrollmentCodeID,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PublicKey,
+		&i.Fingerprint,
+		&i.GroupKey,
+		&i.ApprovedAt,
+	)
+	return i, err
+}
+
+const deleteDevice = `-- name: DeleteDevice :execrows
+DELETE FROM devices
+WHERE id = ?1
+`
+
+func (q *Queries) DeleteDevice(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteDevice, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getDeviceByID = `-- name: GetDeviceByID :one
+SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at FROM devices
+WHERE id = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetDeviceByID(ctx context.Context, id string) (Device, error) {
+	row := q.db.QueryRowContext(ctx, getDeviceByID, id)
+	var i Device
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.Hostname,
+		&i.OsType,
+		&i.OsVersion,
+		&i.AgentVersion,
+		&i.EnrollmentCodeID,
+		&i.LastSeenAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PublicKey,
+		&i.Fingerprint,
+		&i.GroupKey,
+		&i.ApprovedAt,
+	)
+	return i, err
+}
+
 const listDevices = `-- name: ListDevices :many
-SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at FROM devices
+SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at FROM devices
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -47,6 +176,10 @@ func (q *Queries) ListDevices(ctx context.Context, limitCount int64) ([]Device, 
 			&i.LastSeenAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PublicKey,
+			&i.Fingerprint,
+			&i.GroupKey,
+			&i.ApprovedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -59,4 +192,90 @@ func (q *Queries) ListDevices(ctx context.Context, limitCount int64) ([]Device, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const markDeviceOffline = `-- name: MarkDeviceOffline :execrows
+UPDATE devices
+SET status = 'offline', updated_at = ?1
+WHERE id = ?2
+  AND status IN ('online', 'offline')
+`
+
+type MarkDeviceOfflineParams struct {
+	UpdatedAt int64  `json:"updated_at"`
+	ID        string `json:"id"`
+}
+
+func (q *Queries) MarkDeviceOffline(ctx context.Context, arg MarkDeviceOfflineParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markDeviceOffline, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markDeviceOnline = `-- name: MarkDeviceOnline :execrows
+UPDATE devices
+SET status = 'online', last_seen_at = ?1, updated_at = ?2
+WHERE id = ?3
+  AND status IN ('online', 'offline')
+`
+
+type MarkDeviceOnlineParams struct {
+	LastSeenAt sql.NullInt64 `json:"last_seen_at"`
+	UpdatedAt  int64         `json:"updated_at"`
+	ID         string        `json:"id"`
+}
+
+func (q *Queries) MarkDeviceOnline(ctx context.Context, arg MarkDeviceOnlineParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markDeviceOnline, arg.LastSeenAt, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateDeviceAgentInfo = `-- name: UpdateDeviceAgentInfo :exec
+UPDATE devices
+SET hostname = ?1, os_type = ?2, os_version = ?3,
+    agent_version = ?4, updated_at = ?5
+WHERE id = ?6
+`
+
+type UpdateDeviceAgentInfoParams struct {
+	Hostname     sql.NullString `json:"hostname"`
+	OsType       sql.NullString `json:"os_type"`
+	OsVersion    sql.NullString `json:"os_version"`
+	AgentVersion sql.NullString `json:"agent_version"`
+	UpdatedAt    int64          `json:"updated_at"`
+	ID           string         `json:"id"`
+}
+
+func (q *Queries) UpdateDeviceAgentInfo(ctx context.Context, arg UpdateDeviceAgentInfoParams) error {
+	_, err := q.db.ExecContext(ctx, updateDeviceAgentInfo,
+		arg.Hostname,
+		arg.OsType,
+		arg.OsVersion,
+		arg.AgentVersion,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateDeviceHeartbeat = `-- name: UpdateDeviceHeartbeat :exec
+UPDATE devices
+SET last_seen_at = ?1, updated_at = ?2
+WHERE id = ?3
+`
+
+type UpdateDeviceHeartbeatParams struct {
+	LastSeenAt sql.NullInt64 `json:"last_seen_at"`
+	UpdatedAt  int64         `json:"updated_at"`
+	ID         string        `json:"id"`
+}
+
+func (q *Queries) UpdateDeviceHeartbeat(ctx context.Context, arg UpdateDeviceHeartbeatParams) error {
+	_, err := q.db.ExecContext(ctx, updateDeviceHeartbeat, arg.LastSeenAt, arg.UpdatedAt, arg.ID)
+	return err
 }

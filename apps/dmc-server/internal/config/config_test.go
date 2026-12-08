@@ -31,3 +31,18 @@ func TestLoadRejectsUnknownField(t *testing.T) {
 		t.Fatal("campo desconhecido foi aceito")
 	}
 }
+
+func TestLoadAcceptsUTF8BOM(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dmc-server.json")
+	content := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"http_address":"127.0.0.1:18081"}`)...)
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatalf("gravar configuração de teste: %v", err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("carregar configuração com BOM: %v", err)
+	}
+	if cfg.HTTPAddress != "127.0.0.1:18081" {
+		t.Fatalf("http_address=%q", cfg.HTTPAddress)
+	}
+}

@@ -1,0 +1,175 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+var agentUpgrader = websocket.Upgrader{
+	ReadBufferSize:  4096,
+	WriteBufferSize: 4096,
+	CheckOrigin:     func(*http.Request) bool { return true },
+}
+
+func agentAuthPayload(deviceID string, nonce []byte) []byte {
+	payload := []byte("dmc-agent-auth-v1\n" + deviceID + "\n")
+	return append(payload, nonce...)
+}
+
+func writeAgentEnvelope(conn *websocket.Conn, envelope *agentv1.ServerEnvelope) error {
+	data, err := proto.Marshal(envelope)
+	if err != nil {
+		return err
+	}
+	return conn.WriteMessage(websocket.BinaryMessage, data)
+}
+
+func writeAuthFailure(conn *websocket.Conn, code, message string) {
+	_ = writeAgentEnvelope(conn, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_AuthResult{
+		AuthResult: &agentv1.AuthResult{Accepted: false, Code: code, Message: message},
+	}})
+}
+
+func readClientEnvelope(conn *websocket.Conn) (*agentv1.ClientEnvelope, error) {
+	messageType, data, err := conn.ReadMessage()
+	if err != nil {
+		return nil, err
+	}
+	if messageType != websocket.BinaryMessage {
+		return nil, errors.New("mensagem websocket deve ser protobuf binário")
+	}
+	var envelope agentv1.ClientEnvelope
+	if err := proto.Unmarshal(data, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope, nil
+}
+
+func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
+	conn, err := agentUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	conn.SetReadLimit(16 * 1024)
+	helloEnvelope, err := readClientEnvelope(conn)
+	if err != nil {
+		writeAuthFailure(conn, "invalid_hello", "falha ao ler identificação inicial do agente")
+		return
+	}
+	hello := helloEnvelope.GetHello()
+	if hello == nil || hello.DeviceId == "" {
+		writeAuthFailure(conn, "invalid_hello", "identificação inicial do agente inválida")
+		return
+	}
+
+	device, err := s.queries.GetDeviceByID(r.Context(), hello.DeviceId)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeAuthFailure(conn, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar dispositivo no websocket", "error", err)
+		writeAuthFailure(conn, "internal_error", "erro interno")
+		return
+	}
+	if device.Status == "disabled" || !device.PublicKey.Valid {
+		writeAuthFailure(conn, "device_disabled", "dispositivo desativado ou sem credencial")
+		return
+	}
+
+	nonce := make([]byte, 32)
+	if _, err := rand.Read(nonce); err != nil {
+		writeAuthFailure(conn, "internal_error", "erro interno")
+		return
+	}
+	if err := writeAgentEnvelope(conn, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_AuthChallenge{
+		AuthChallenge: &agentv1.AuthChallenge{Nonce: nonce, TimestampMs: time.Now().UnixMilli()},
+	}}); err != nil {
+		return
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	authEnvelope, err := readClientEnvelope(conn)
+	if err != nil {
+		writeAuthFailure(conn, "invalid_auth", "falha ao ler resposta de autenticação")
+		return
+	}
+	authResponse := authEnvelope.GetAuthResponse()
+	if authResponse == nil {
+		writeAuthFailure(conn, "invalid_auth", "resposta de autenticação ausente")
+		return
+	}
+	publicKeyBytes, err := base64.RawURLEncoding.DecodeString(device.PublicKey.String)
+	if err != nil || len(publicKeyBytes) != ed25519.PublicKeySize || !ed25519.Verify(ed25519.PublicKey(publicKeyBytes), agentAuthPayload(device.ID, nonce), authResponse.Signature) {
+		writeAuthFailure(conn, "invalid_signature", "assinatura do agente inválida")
+		return
+	}
+
+	if err := s.queries.UpdateDeviceAgentInfo(r.Context(), storegen.UpdateDeviceAgentInfoParams{
+		ID: device.ID, Hostname: nullString(hello.Hostname), OsType: nullString(strings.ToLower(hello.OsType)),
+		OsVersion: nullString(hello.OsVersion), AgentVersion: nullString(hello.AgentVersion), UpdatedAt: time.Now().UnixMilli(),
+	}); err != nil {
+		s.logger.Warn("atualizar inventário inicial do agente", "device_id", device.ID, "error", err)
+	}
+
+	if err := writeAgentEnvelope(conn, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_AuthResult{
+		AuthResult: &agentv1.AuthResult{Accepted: true, Code: "ok", Message: "agente autenticado", DeviceStatus: device.Status},
+	}}); err != nil {
+		return
+	}
+
+	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
+	connectedAsOnline := false
+	defer func() {
+		if connectedAsOnline {
+			now := time.Now().UnixMilli()
+			_, _ = s.queries.MarkDeviceOffline(context.Background(), storegen.MarkDeviceOfflineParams{ID: device.ID, UpdatedAt: now})
+		}
+		s.logger.Info("agente desconectado", "device_id", device.ID)
+	}()
+
+	for {
+		_ = conn.SetReadDeadline(time.Now().Add(75 * time.Second))
+		envelope, err := readClientEnvelope(conn)
+		if err != nil {
+			return
+		}
+		heartbeat := envelope.GetHeartbeat()
+		if heartbeat == nil {
+			continue
+		}
+		now := time.Now().UnixMilli()
+		currentDevice, err := s.queries.GetDeviceByID(context.Background(), device.ID)
+		if err != nil {
+			return
+		}
+		device = currentDevice
+		if device.Status == "pending" {
+			_ = s.queries.UpdateDeviceHeartbeat(context.Background(), storegen.UpdateDeviceHeartbeatParams{
+				ID: device.ID, LastSeenAt: nullInt64(now, true), UpdatedAt: now,
+			})
+			continue
+		}
+		updated, err := s.queries.MarkDeviceOnline(context.Background(), storegen.MarkDeviceOnlineParams{
+			ID: device.ID, LastSeenAt: nullInt64(now, true), UpdatedAt: now,
+		})
+		if err == nil && updated == 1 {
+			connectedAsOnline = true
+		}
+	}
+}

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Anducore DMC Agent"
+           Manufacturer="Anducore"
+           Version="$(var.ProductVersion)"
+           Language="1046"
+           UpgradeCode="48DEB274-9542-4628-8ABE-62250D18F22E"
+           Scope="perMachine"
+           Compressed="true">
+
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Uma versão mais recente do Anducore DMC Agent já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="ALLOWINSECUREHTTP" Value="0" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="ANDUCOREFOLDER" Name="Anducore">
+        <Directory Id="INSTALLFOLDER" Name="DMC Agent" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Anducore DMC Agent" Level="1">
+      <ComponentRef Id="AgentExecutable" />
+      <ComponentRef Id="AgentEnrollmentRegistry" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="AgentExecutable" Guid="4E956A99-344F-4595-9D8F-CF58CAED1AEC" Bitness="always64">
+        <File Id="DmcAgentExe" Source="$(var.AgentPayload)\dmc-agent.exe" KeyPath="yes" />
+        <ServiceInstall Id="DMCAgentServiceInstall"
+                        Type="ownProcess"
+                        Name="DMCAgent"
+                        DisplayName="Anducore DMC Agent"
+                        Description="Agente Device Management Center"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal"
+                        Arguments="run" />
+        <ServiceControl Id="DMCAgentServiceControl"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Name="DMCAgent"
+                        Wait="true" />
+      </Component>
+    </DirectoryRef>
+
+    <Component Id="AgentEnrollmentRegistry" Guid="74BF4434-6E37-4842-90E8-3A4E08F4F68E">
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Anducore\DMC\Agent">
+        <RegistryValue Name="ServerUrl" Value="[SERVERURL]" Type="string" KeyPath="yes" />
+        <RegistryValue Name="EnrollmentCode" Value="[ENROLLMENTCODE]" Type="string" />
+        <RegistryValue Name="AllowInsecureHTTP" Value="[ALLOWINSECUREHTTP]" Type="integer" />
+      </RegistryKey>
+    </Component>
+  </Fragment>
+</Wix>

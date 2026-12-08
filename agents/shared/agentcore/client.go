@@ -1,0 +1,164 @@
+package agentcore
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/gorilla/websocket"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"google.golang.org/protobuf/proto"
+)
+
+func authPayload(deviceID string, nonce []byte) []byte {
+	payload := []byte("dmc-agent-auth-v1\n" + deviceID + "\n")
+	return append(payload, nonce...)
+}
+
+func websocketURL(serverURL string) (string, error) {
+	parsed, err := url.Parse(serverURL)
+	if err != nil {
+		return "", err
+	}
+	switch parsed.Scheme {
+	case "http":
+		parsed.Scheme = "ws"
+	case "https":
+		parsed.Scheme = "wss"
+	default:
+		return "", fmt.Errorf("esquema de servidor não suportado: %s", parsed.Scheme)
+	}
+	parsed.Path = strings.TrimSuffix(parsed.Path, "/") + "/api/v1/agents/connect"
+	return parsed.String(), nil
+}
+
+func writeClientEnvelope(conn *websocket.Conn, envelope *agentv1.ClientEnvelope) error {
+	data, err := proto.Marshal(envelope)
+	if err != nil {
+		return err
+	}
+	return conn.WriteMessage(websocket.BinaryMessage, data)
+}
+
+func readServerEnvelope(conn *websocket.Conn) (*agentv1.ServerEnvelope, error) {
+	messageType, data, err := conn.ReadMessage()
+	if err != nil {
+		return nil, err
+	}
+	if messageType != websocket.BinaryMessage {
+		return nil, fmt.Errorf("mensagem websocket inesperada: %d", messageType)
+	}
+	var envelope agentv1.ServerEnvelope
+	if err := proto.Unmarshal(data, &envelope); err != nil {
+		return nil, err
+	}
+	return &envelope, nil
+}
+
+func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
+	privateKeyBytes, err := base64.RawURLEncoding.DecodeString(cfg.PrivateKey)
+	if err != nil || len(privateKeyBytes) != ed25519.PrivateKeySize {
+		return fmt.Errorf("chave privada do agente inválida")
+	}
+	endpoint, err := websocketURL(cfg.ServerURL)
+	if err != nil {
+		return err
+	}
+	dialer := websocket.Dialer{
+		HandshakeTimeout: 15 * time.Second,
+		Proxy:            http.ProxyFromEnvironment,
+	}
+	connectionCtx, cancelConnection := context.WithCancel(ctx)
+	defer cancelConnection()
+	conn, _, err := dialer.DialContext(connectionCtx, endpoint, nil)
+	if err != nil {
+		return fmt.Errorf("conectar ao servidor: %w", err)
+	}
+	defer conn.Close()
+	go func() {
+		<-connectionCtx.Done()
+		_ = conn.Close()
+	}()
+
+	if err := writeClientEnvelope(conn, &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Hello{
+		Hello: &agentv1.AgentHello{
+			DeviceId: cfg.DeviceID, AgentVersion: agentVersion, Hostname: info.Hostname, OsType: info.OSType, OsVersion: info.OSVersion,
+		},
+	}}); err != nil {
+		return err
+	}
+
+	challengeEnvelope, err := readServerEnvelope(conn)
+	if err != nil {
+		return fmt.Errorf("ler desafio de autenticação: %w", err)
+	}
+	challenge := challengeEnvelope.GetAuthChallenge()
+	if challenge == nil || len(challenge.Nonce) == 0 {
+		if failure := challengeEnvelope.GetAuthResult(); failure != nil {
+			return fmt.Errorf("autenticação recusada: %s", failure.Message)
+		}
+		return fmt.Errorf("desafio de autenticação ausente")
+	}
+	signature := ed25519.Sign(ed25519.PrivateKey(privateKeyBytes), authPayload(cfg.DeviceID, challenge.Nonce))
+	if err := writeClientEnvelope(conn, &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_AuthResponse{
+		AuthResponse: &agentv1.AuthResponse{Signature: signature},
+	}}); err != nil {
+		return err
+	}
+
+	resultEnvelope, err := readServerEnvelope(conn)
+	if err != nil {
+		return fmt.Errorf("ler resultado de autenticação: %w", err)
+	}
+	result := resultEnvelope.GetAuthResult()
+	if result == nil {
+		return fmt.Errorf("resultado de autenticação ausente")
+	}
+	if !result.Accepted {
+		return fmt.Errorf("autenticação recusada: %s", result.Message)
+	}
+
+	readErrors := make(chan error, 1)
+	go func() {
+		for {
+			if _, err := readServerEnvelope(conn); err != nil {
+				readErrors <- err
+				return
+			}
+		}
+	}()
+
+	ticker := time.NewTicker(20 * time.Second)
+	defer ticker.Stop()
+	sendHeartbeat := func() error {
+		return writeClientEnvelope(conn, &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Heartbeat{
+			Heartbeat: &agentv1.Heartbeat{TimestampMs: time.Now().UnixMilli()},
+		}})
+	}
+	if err := sendHeartbeat(); err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-readErrors:
+			if ctx.Err() != nil {
+				return nil
+			}
+			return fmt.Errorf("conexão com servidor encerrada: %w", err)
+		case <-ticker.C:
+			if err := sendHeartbeat(); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("enviar heartbeat: %w", err)
+			}
+		}
+	}
+}

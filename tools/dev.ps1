@@ -1,6 +1,6 @@
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("fmt", "tidy", "sqlc", "vet", "test", "build", "run", "check")]
+    [ValidateSet("fmt", "tidy", "sqlc", "vet", "test", "build", "run", "check", "installer")]
     [string]$Task = "check",
 
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -51,7 +51,7 @@ $GoExe = Resolve-Go
 switch ($Task) {
     "fmt" {
         $GoFmtExe = Join-Path (Split-Path -Parent $GoExe) "gofmt.exe"
-        $files = Get-ChildItem apps -Recurse -Filter *.go | ForEach-Object { $_.FullName }
+        $files = Get-ChildItem apps, agents, packages -Recurse -Filter *.go | ForEach-Object { $_.FullName }
         if ($files.Count -gt 0) {
             Invoke-Checked $GoFmtExe (@("-w") + $files)
         }
@@ -72,14 +72,20 @@ switch ($Task) {
     "build" {
         New-Item -ItemType Directory -Force -Path dist | Out-Null
         Invoke-Checked $GoExe @("build", "-o", "dist/dmc-server.exe", "./apps/dmc-server/cmd/dmc-server")
+        Invoke-Checked $GoExe @("build", "-o", "dist/dmc-agent.exe", "./agents/windows/cmd/dmc-agent")
     }
     "run" {
         Invoke-Checked $GoExe (@("run", "./apps/dmc-server/cmd/dmc-server") + $CommandArgs)
+    }
+    "installer" {
+        $script = Join-Path $RepoRoot "tools\build-windows-installers.ps1"
+        Invoke-Checked "powershell" (@("-ExecutionPolicy", "Bypass", "-File", $script) + $CommandArgs)
     }
     "check" {
         Invoke-Checked $GoExe @("vet", "./...")
         Invoke-Checked $GoExe @("test", "./...")
         New-Item -ItemType Directory -Force -Path dist | Out-Null
         Invoke-Checked $GoExe @("build", "-o", "dist/dmc-server.exe", "./apps/dmc-server/cmd/dmc-server")
+        Invoke-Checked $GoExe @("build", "-o", "dist/dmc-agent.exe", "./agents/windows/cmd/dmc-agent")
     }
 }
