@@ -251,3 +251,13 @@ Também verifique:
 - aguarde o código mudar e tente o novo código, se o anterior estiver quase expirando;
 - se o Microsoft Authenticator tiver criado uma conta de tipo incorreto, remova-a e cadastre manualmente como conta TOTP usando o segredo exibido na tela;
 - a conta deve usar SHA1, 6 dígitos e período de 30 segundos.
+
+Se `w32tm /resync` informar que não há dados de hora disponíveis, teste `w32tm /stripchart /computer:a.ntp.br /samples:2 /dataonly`. Quando o stripchart responde mas a sincronização falha, verifique `MaxAllowedPhaseOffset` em `w32tm /query /configuration`. Um valor muito baixo, como `1`, faz o Windows rejeitar correções maiores. Para laboratório, ajuste para 300 segundos e sincronize:
+
+```powershell
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\W32Time\Config" /v MaxAllowedPhaseOffset /t REG_DWORD /d 300 /f
+w32tm /config /update
+net stop w32time
+net start w32time
+w32tm /resync /rediscover
+```
