@@ -123,7 +123,7 @@ Endpoints iniciais:
 - `POST /auth/mfa/verify` — verifica uma sessão já existente usando o TOTP habilitado;
 - `GET /users/me` — usuário autenticado;
 - `GET /devices` — lista dispositivos;
-- `POST /enrollment-codes` — cria código de ativação, restrito a administradores;
+- `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
 - `POST /devices/{id}/approve` — aprova dispositivo pendente, restrito a administradores;
 - `DELETE /devices/{id}` — remove/rejeita dispositivo, restrito a administradores;
 - `POST /agents/enroll` — autorregistro público de agente por código de ativação;

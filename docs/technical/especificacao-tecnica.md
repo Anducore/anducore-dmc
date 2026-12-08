@@ -414,7 +414,7 @@ A identidade não dependerá exclusivamente de hostname, MAC address, serial de 
 
 ### 6.3 Enrollment
 
-O enrollment usará código de ativação de uso único.
+O enrollment usará código de ativação de uso controlado. O uso único continuará sendo o padrão, mas códigos reutilizáveis com quantidade máxima de usos poderão ser emitidos para implantação silenciosa em lote.
 
 Formato e política:
 
@@ -422,6 +422,8 @@ Formato e política:
 - codificação em Base32 estilo Crockford, sem caracteres ambíguos e com agrupamento legível;
 - validade padrão de 60 minutos;
 - validade máxima configurável de 7 dias;
+- quantidade máxima de usos configurável, com uso único como padrão;
+- cada autorregistro bem-sucedido consumirá permanentemente um uso, sem restauração automática se o dispositivo pendente for removido;
 - revogável antes do uso;
 - escopo opcional de grupo/perfil inicial;
 - rate limiting e proteção contra enumeração;
@@ -442,7 +444,7 @@ Regras obrigatórias para esse grupo temporário:
 - um usuário com permissão específica deverá aprovar o dispositivo como administrado ou removê-lo/rejeitá-lo;
 - na aprovação, o servidor validará a capacidade licenciada disponível antes de ativar o dispositivo; se não houver capacidade, a aprovação deverá falhar com erro claro;
 - após aprovação, o dispositivo passará a contar para o licenciamento e será movido para o grupo `DEFAULT` ou para o grupo/perfil autorizado;
-- na remoção/rejeição, as credenciais associadas serão revogadas, o código de ativação não poderá ser reutilizado e o registro temporário será removido, preservando apenas o evento de auditoria;
+- na remoção/rejeição, as credenciais associadas serão revogadas e o registro temporário será removido, preservando apenas o evento de auditoria; o uso já consumido do código de ativação não será restaurado automaticamente;
 - dispositivos pendentes não contarão como ocupantes de licença;
 - como não consomem licença, registros pendentes deverão estar sujeitos a limites de taxa, retenção, expiração e/ou limpeza configurável para evitar acúmulo abusivo ou negação de serviço.
 
@@ -457,7 +459,7 @@ Fluxo definido:
 5. O agente gera seu par de chaves Ed25519.
 6. O agente envia chave pública e metadados mínimos.
 7. O servidor registra o dispositivo como ativo/administrado ou como aguardando autorização, conforme o modo de enrollment, e emite credenciais/configuração inicial restritas ao estado registrado.
-8. O código é invalidado.
+8. Um uso do código é consumido; quando o limite configurado for atingido, o código deixará de aceitar novos autorregistros.
 9. O evento é auditado; a sincronização de licenciamento ocorre quando o dispositivo é efetivamente aprovado/ativado como administrado ou quando um dispositivo licenciado é removido.
 
 ### 6.4 Autenticação após enrollment

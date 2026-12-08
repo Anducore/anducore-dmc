@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.4
+  version: 0.1.5
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -289,7 +289,7 @@ paths:
   /enrollment-codes:
     post:
       tags: [devices]
-      summary: Cria um código de ativação de uso único para autorregistro de um agente
+      summary: Cria um código de ativação para autorregistro de agentes, com validade e número máximo de usos configuráveis
       security:
         - sessionCookie: []
       parameters:
@@ -669,6 +669,13 @@ components:
           minimum: 5
           maximum: 10080
           default: 60
+        max_uses:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+          default: 1
+          description: Quantidade máxima de autorregistros aceitos com este código. Valores maiores que 1 permitem implantação silenciosa em lote, mantendo os dispositivos pendentes de aprovação.
     EnrollmentCodeResponse:
       type: object
       required: [id, code, label, expires_at, max_uses]

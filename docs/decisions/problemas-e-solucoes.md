@@ -140,3 +140,20 @@ Não havia nenhum mecanismo remoto de execução ou atualização nas versões a
 ### Direção registrada
 
 Novas capacidades dependentes de código no agente precisam declarar compatibilidade mínima e falhar de forma explícita no servidor/interface. Não se deve presumir que comandos ignorados por versões antigas foram executados.
+
+## 2026-12-08 — Implantação em massa sem autorregistro aberto
+
+### Problema
+
+A exigência de digitar um código de uso único em cada computador inviabilizaria instalações silenciosas em escala por GPO ou ferramentas de implantação. Ao mesmo tempo, remover completamente o código permitiria que qualquer pessoa capaz de alcançar o servidor criasse autorregistros pendentes falsos ou em volume abusivo.
+
+### Solução aplicada
+
+- Os códigos de ativação passaram a ter quantidade máxima de usos configurável, mantendo uso único como padrão.
+- Para implantação em massa, um código reutilizável pode ser embutido em script/GPO e consumido por vários computadores até o limite definido.
+- Os dispositivos continuam entrando como aguardando autorização; a aprovação manual permanece obrigatória.
+- A aprovação automática baseada apenas no código foi rejeitada neste momento porque um código vazado poderia registrar dispositivos já administráveis.
+
+### Direção registrada
+
+Automação de implantação deve reduzir digitação sem remover os controles de admissão. Preferir credenciais de implantação com escopo, validade e limite de uso a autorregistro aberto ou aprovação automática implícita.

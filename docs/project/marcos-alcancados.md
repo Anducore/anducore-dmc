@@ -97,3 +97,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Agente Windows passou a validar anti-rollback, assinatura, SHA-256 e tamanho antes de executar atualização silenciosa.
 - Testes automatizados de assinatura, download verificado, entrega WebSocket do comando e download do pacote implementados e executados com sucesso.
 - Instaladores 0.1.4 gerados com pacote de atualização embutido no servidor.
+
+## 2026-12-08 — Códigos reutilizáveis para implantação em massa
+
+- Códigos de ativação passaram a permitir limite máximo de usos configurável, mantendo uso único como padrão.
+- Interface administrativa passou a permitir configurar validade e número de usos do código gerado.
+- Script de instalação do agente passou a aceitar modo totalmente silencioso para GPO e implantação automatizada.
+- A autorização manual de dispositivos foi preservada como regra de segurança mesmo para códigos reutilizáveis.

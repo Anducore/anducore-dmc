@@ -272,6 +272,7 @@ Regras estruturais:
 - Toda instalação exige ativação online; a franquia gratuita é ativada e atribuída pela conta comercial.
 - Dispositivos licenciados são registros de agentes/dispositivos aprovados como administrados no servidor do cliente, estando online ou offline.
 - Instaladores de agente devem permitir instalação silenciosa por parâmetros ou arquivo de configuração com os dados de autorregistro no servidor.
+- Códigos de ativação têm uso controlado: uso único é o padrão, mas códigos reutilizáveis com limite máximo de usos podem ser emitidos para implantação silenciosa em lote; mesmo esses autorregistros continuam exigindo aprovação manual.
 - Autorregistros provenientes de instalação silenciosa devem permanecer em grupo temporário de autorização até que um usuário autorizado aprove o dispositivo como administrado ou o remova/rejeite.
 - Dispositivos aguardando autorização não podem ser administrados e não consomem licença; passam a consumir capacidade somente após aprovação, se houver licença disponível.
 - O administrador pode remover dispositivos administrados para liberar capacidade.
@@ -316,7 +317,7 @@ Regras estruturais:
 - Módulo Go raiz: `github.com/superard/anducore-dmc`, sempre em letras minúsculas.
 - Backend inicial implementado em `apps/dmc-server/` com configuração JSON/ambiente, logging estruturado, SQLite WAL, migrações embutidas, sqlc, API `/api/v1`, bootstrap do primeiro administrador, autenticação local por cookie, MFA TOTP obrigatório no primeiro acesso, dispositivos, enrollment, aprovação/rejeição, canal de agentes e auditoria básica.
 - Contrato HTTP inicial em `contracts/openapi/dmc-server-v1.yaml`.
-- Interface administrativa inicial implementada em `apps/admin-web/` com React/Vite/TypeScript/Tailwind: primeiro acesso, login, configuração/verificação MFA com QR code, logout, dashboard, geração de código de ativação, aprovação/rejeição de dispositivos e auditoria recente.
+- Interface administrativa inicial implementada em `apps/admin-web/` com React/Vite/TypeScript/Tailwind: primeiro acesso, login, configuração/verificação MFA com QR code, logout, dashboard, geração de código de ativação com validade e limite de usos, aprovação/rejeição de dispositivos e auditoria recente.
 - Agente Windows inicial implementado em `agents/windows/` e núcleo compartilhado em `agents/shared/agentcore/`: autorregistro por código, identidade Ed25519, conexão WebSocket/Protobuf, heartbeat, execução como serviço, leitura de propriedades silenciosas no registro, releitura dessas configurações durante novas tentativas de enrollment e backoff progressivo após falhas.
 - Instaladores MSI Windows implementados em `packaging/windows/` e gerados por `tools/build-windows-installers.ps1`; servidor e agente usam `MajorUpgrade`, serviços Windows e dados persistentes em `C:\ProgramData\Anducore\DMC\`.
 - Atualização remota de agentes Windows implementada: o MSI do servidor embute o MSI atual do agente e um manifesto Ed25519 assinado; administradores podem solicitar atualização pela interface para dispositivos Windows online, aprovados e com agente compatível. A versão 0.1.3 ou anterior precisa ser atualizada manualmente para uma versão compatível antes desse fluxo.

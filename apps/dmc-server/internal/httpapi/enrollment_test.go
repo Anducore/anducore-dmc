@@ -115,3 +115,45 @@ func TestEnrollmentApprovalAndAgentWebsocket(t *testing.T) {
 		t.Fatal("last_seen_at não foi registrado")
 	}
 }
+
+func TestReusableEnrollmentCode(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"inválido","max_uses":10001}`), cookie, true)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("max_uses acima do limite deveria ser rejeitado, status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"implantação em massa","expires_in_minutes":10080,"max_uses":2}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar código reutilizável status=%d body=%s", response.Code, response.Body.String())
+	}
+	enrollment := decodeResponse(t, response)
+	code, _ := enrollment["code"].(string)
+	if enrollment["max_uses"].(float64) != 2 {
+		t.Fatalf("max_uses retornado incorreto: %#v", enrollment["max_uses"])
+	}
+
+	enrollDevice := func(hostname string) *httptest.ResponseRecorder {
+		publicKey, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatalf("gerar chave: %v", err)
+		}
+		body, _ := json.Marshal(map[string]string{
+			"code": code, "hostname": hostname, "os_type": "windows", "os_version": "Windows 11",
+			"agent_version": "test-enroll", "public_key": base64.RawURLEncoding.EncodeToString(publicKey),
+		})
+		return performJSONRequest(t, handler, http.MethodPost, "/api/v1/agents/enroll", body, nil, true)
+	}
+
+	if response := enrollDevice("computador-1"); response.Code != http.StatusCreated {
+		t.Fatalf("primeiro enrollment status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := enrollDevice("computador-2"); response.Code != http.StatusCreated {
+		t.Fatalf("segundo enrollment status=%d body=%s", response.Code, response.Body.String())
+	}
+	if response := enrollDevice("computador-3"); response.Code != http.StatusUnauthorized {
+		t.Fatalf("terceiro enrollment deveria esgotar o código, status=%d body=%s", response.Code, response.Body.String())
+	}
+}

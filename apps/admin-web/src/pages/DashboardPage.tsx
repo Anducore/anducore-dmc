@@ -75,6 +75,8 @@ export default function DashboardPage({ user }: DashboardPageProps) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [label, setLabel] = useState("Instalação laboratório");
+  const [expiresInMinutes, setExpiresInMinutes] = useState("60");
+  const [maxUses, setMaxUses] = useState("1");
   const [creatingCode, setCreatingCode] = useState(false);
   const [enrollmentCode, setEnrollmentCode] = useState<EnrollmentCodeResponse | null>(null);
   const [actionDeviceID, setActionDeviceID] = useState("");
@@ -124,13 +126,20 @@ export default function DashboardPage({ user }: DashboardPageProps) {
     setCreatingCode(true);
     setError("");
     setNotice("");
+    const expires = Number.parseInt(expiresInMinutes, 10);
+    const uses = Number.parseInt(maxUses, 10);
+    if (!Number.isFinite(expires) || expires < 5 || expires > 10080 || !Number.isFinite(uses) || uses < 1 || uses > 10000) {
+      setError("Informe uma validade entre 5 e 10080 minutos e um número de usos entre 1 e 10000.");
+      setCreatingCode(false);
+      return;
+    }
     try {
       const response = await api<EnrollmentCodeResponse>("/enrollment-codes", {
         method: "POST",
-        body: { label, expires_in_minutes: 60 },
+        body: { label, expires_in_minutes: expires, max_uses: uses },
       });
       setEnrollmentCode(response);
-      setNotice("Código criado. Ele será exibido apenas nesta tela e expira em 60 minutos.");
+      setNotice(`Código criado para ${uses} uso(s). Ele será exibido apenas nesta tela.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível criar o código de ativação.");
     } finally {
@@ -218,16 +227,18 @@ export default function DashboardPage({ user }: DashboardPageProps) {
 
       <Card className="p-6">
         <h2 className="text-lg font-semibold">Gerar código de ativação</h2>
-        <p className="mt-1 text-sm text-slate-400">Use o código no instalador ou no comando de enrollment do agente. Cada código tem uso único.</p>
-        <form className="mt-5 grid gap-4 md:grid-cols-[1fr_auto] md:items-end" onSubmit={createEnrollmentCode}>
+        <p className="mt-1 text-sm text-slate-400">Use o código no instalador ou no comando de enrollment do agente. Para implantação em massa, gere um código reutilizável e distribua-o com o script/GPO.</p>
+        <form className="mt-5 grid gap-4 md:grid-cols-[1fr_11rem_10rem_auto] md:items-end" onSubmit={createEnrollmentCode}>
           <TextField label="Identificação do código" value={label} onChange={(event) => setLabel(event.target.value)} maxLength={120} />
+          <TextField label="Validade (minutos)" type="number" min={5} max={10080} inputMode="numeric" value={expiresInMinutes} onChange={(event) => setExpiresInMinutes(event.target.value)} hint="60 = 1h; 10080 = 7 dias" />
+          <TextField label="Número de usos" type="number" min={1} max={10000} inputMode="numeric" value={maxUses} onChange={(event) => setMaxUses(event.target.value)} hint="1 a 10000" />
           <PrimaryButton loading={creatingCode} className="md:w-56" type="submit">Gerar código</PrimaryButton>
         </form>
         {enrollmentCode ? (
           <div className="mt-5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-4">
             <div className="text-sm text-cyan-100">Código de ativação</div>
             <code className="mt-2 block break-all rounded bg-slate-950 px-3 py-2 text-lg text-cyan-200">{enrollmentCode.code}</code>
-            <p className="mt-3 text-sm text-slate-300">Expira em {formatTimestamp(enrollmentCode.expires_at)}.</p>
+            <p className="mt-3 text-sm text-slate-300">Expira em {formatTimestamp(enrollmentCode.expires_at)} e pode ser usado em até {enrollmentCode.max_uses} dispositivo(s).</p>
             <p className="mt-2 text-xs text-slate-400">
               Exemplo manual: dmc-agent.exe enroll --server-url http://SERVIDOR:8080 --code {enrollmentCode.code} --allow-insecure-http
             </p>

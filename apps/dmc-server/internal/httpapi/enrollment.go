@@ -19,6 +19,7 @@ import (
 type createEnrollmentCodeRequest struct {
 	Label            string `json:"label"`
 	ExpiresInMinutes int64  `json:"expires_in_minutes"`
+	MaxUses          int64  `json:"max_uses"`
 }
 
 func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +36,13 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 	}
 	if request.ExpiresInMinutes < 5 || request.ExpiresInMinutes > 7*24*60 {
 		writeError(w, http.StatusBadRequest, "invalid_expiration", "validade deve ficar entre 5 minutos e 7 dias")
+		return
+	}
+	if request.MaxUses == 0 {
+		request.MaxUses = 1
+	}
+	if request.MaxUses < 1 || request.MaxUses > 10000 {
+		writeError(w, http.StatusBadRequest, "invalid_max_uses", "o número de usos deve ficar entre 1 e 10000")
 		return
 	}
 
@@ -56,7 +64,7 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 		CodeHash:  auth.HashToken(auth.NormalizeEnrollmentCode(code)),
 		Label:     nullString(strings.TrimSpace(request.Label)),
 		ExpiresAt: now.Add(time.Duration(request.ExpiresInMinutes) * time.Minute).UnixMilli(),
-		MaxUses:   1,
+		MaxUses:   request.MaxUses,
 		CreatedBy: nullString(current.User.ID),
 		CreatedAt: now.UnixMilli(),
 	})
@@ -69,6 +77,7 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 	s.audit(r.Context(), nullString(current.User.ID), "enrollment.code_created", "enrollment_code", record.ID, map[string]any{
 		"label":      request.Label,
 		"expires_at": record.ExpiresAt,
+		"max_uses":   record.MaxUses,
 	}, requestIP(r))
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":         record.ID,

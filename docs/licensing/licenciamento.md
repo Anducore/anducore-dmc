@@ -228,7 +228,7 @@ Essa abordagem controla capacidade simultânea de dispositivos administrados, e 
 
 Mesmo permitindo remoção e substituição legítima de dispositivos, o sistema adotará proteções operacionais:
 
-- códigos de ativação de uso único;
+- códigos de ativação de uso controlado, com uso único como padrão e limite de usos configurável para implantação em lote;
 - expiração de códigos de ativação;
 - registro de eventos de criação, uso, reinstalação e revogação;
 - detecção de volume anormal de reinstalações;
@@ -417,7 +417,7 @@ A central de administração do servidor poderá gerar códigos de ativação de
 
 Características definidas:
 
-- código de uso único;
+- código de uso controlado, com uso único como padrão e quantidade máxima de usos configurável para implantação silenciosa em lote;
 - entropia mínima de 128 bits antes da codificação;
 - codificação Base32 estilo Crockford, sem caracteres ambíguos;
 - validade padrão de 60 minutos;
@@ -453,7 +453,7 @@ Medidas definidas:
 3. Verificação anti-rollback de licenças.
 4. Vinculação à identidade criptográfica da instalação.
 5. Sincronização obrigatória e reconciliação de eventos de ativação de dispositivos, com limites antifraude para ativações offline.
-6. Códigos de ativação de uso único e curta validade.
+6. Códigos de ativação de uso controlado, curta validade e limite de usos configurável.
 7. Credenciais individuais para cada agente.
 8. Validação pelo agente de credenciais e licença/servidor autorizado.
 9. Binários de servidor e agentes assinados digitalmente.

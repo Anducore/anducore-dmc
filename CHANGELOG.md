@@ -6,9 +6,19 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.5] — 2026-12-08
+
 ### Adicionado
 
+- Códigos de ativação reutilizáveis com limite máximo de usos configurável entre 1 e 10000, mantendo uso único como padrão.
+- Campos de validade e número máximo de usos na geração de códigos pela interface administrativa.
 - Script auxiliar `tools/instalar-agente-lab.cmd` para instalação assistida do agente Windows no laboratório, com servidor, versão do MSI e propriedades silenciosas já configuradas.
+- Modo totalmente silencioso `instalar-agente-lab.cmd CODIGO /qn` e suporte às variáveis `DEPLOYMENT_ENROLLMENTCODE` e `DMC_ENROLLMENT_CODE` para implantação por GPO/script.
+
+### Alterado
+
+- Autorregistros criados com códigos reutilizáveis continuam entrando como aguardando autorização; a aprovação manual permanece obrigatória antes da administração do dispositivo.
+- Cada autorregistro bem-sucedido consome permanentemente um uso do código, sem restauração automática em caso de rejeição/remoção do dispositivo pendente.
 
 ## [0.1.4] — 2026-12-08
 
