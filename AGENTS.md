@@ -168,6 +168,24 @@ Contém:
 
 Use este arquivo quando precisar montar ou validar o laboratório Windows com servidor e agente instaláveis.
 
+### `docs/project/marcos-alcancados.md`
+
+Registro cronológico dos marcos efetivamente alcançados no projeto.
+
+Contém somente avanços concluídos e validados, sem narrativa de falhas ou contornos. Use este arquivo para entender rapidamente o que já está pronto e qual foi a evolução objetiva do projeto.
+
+### `CHANGELOG.md`
+
+Registro das alterações de cada versão, inclusive versões menores, correções e mudanças operacionais relevantes.
+
+Use este arquivo para saber o que mudou entre versões dos instaláveis, servidor, agente, interface e demais componentes versionados.
+
+### `docs/decisions/problemas-e-solucoes.md`
+
+Registro de falhas, problemas, contornos e soluções aplicadas, com contexto suficiente para explicar decisões futuras.
+
+Use este arquivo quando investigar por que certa abordagem operacional ou técnica foi adotada depois de um problema real.
+
 ### `AGENTS.md`
 
 Este arquivo.
@@ -215,7 +233,7 @@ Mapa de responsabilidades:
 - `tools/release/` — ferramentas de build, empacotamento e publicação.
 - `tools/signing/` — ferramentas e processos locais de assinatura de artefatos, sem armazenar chaves privadas no repositório.
 - `tools/migration/` — ferramentas de migração de dados e upgrade.
-- `docs/` — documentação permanente do projeto, incluindo visão, licenciamento, especificação técnica, portal, ADRs e runbooks.
+- `docs/` — documentação permanente do projeto, incluindo visão, licenciamento, especificação técnica, portal, marcos alcançados, decisões/problemas solucionados, ADRs e runbooks.
 
 Regras estruturais:
 
@@ -309,3 +327,6 @@ Regras estruturais:
 - Ao criar código futuramente, utilize identificadores internos baseados em `dmc` ou `device-management-center`, não na marca corporativa, salvo quando o nome comercial completo for visível ao usuário.
 - Decisões importantes aprovadas pelo usuário devem ser incorporadas aos documentos antes de serem tratadas como definitivas.
 - O usuário autorizou push para o repositório remoto sempre que houver commits prontos; não é necessário pedir autorização individual a cada push.
+- Atualize `docs/project/marcos-alcancados.md` sempre que um novo avanço ou marco do projeto for concluído; registre apenas o que deu certo.
+- Atualize `CHANGELOG.md` sempre que uma nova versão for criada, inclusive versões menores, correções e mudanças operacionais relevantes.
+- Atualize `docs/decisions/problemas-e-solucoes.md` sempre que uma falha, problema, contorno ou solução relevante for identificado/aplicado, preservando o motivo da direção escolhida.

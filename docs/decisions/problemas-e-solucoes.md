@@ -1,0 +1,121 @@
+# Problemas, contornos e soluções — Anducore DMC
+
+Este arquivo registra falhas, problemas operacionais, limitações encontradas e soluções aplicadas. O objetivo é preservar o contexto de decisões futuras: deve ser possível entender por que uma direção foi escolhida em vez de outra.
+
+Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
+
+## 2026-12-07 — Código MFA rejeitado apesar de aparentemente correto
+
+### Problema
+
+Na primeira configuração real em homologação, o Microsoft Authenticator gerava códigos que o servidor rejeitava.
+
+### Causas identificadas
+
+Foram encontradas duas causas independentes ou potenciais:
+
+1. o relógio do servidor NEON estava aproximadamente 67 segundos adiantado, além da tolerância TOTP;
+2. havia problemas de robustez na experiência de configuração: espaços exibidos pelo autenticador não eram normalizados e o QR code regenerado para um segredo já existente não declarava explicitamente SHA1, 6 dígitos e período de 30 segundos.
+
+### Solução aplicada
+
+- Backend e frontend passaram a remover espaços/quebras de linha do código TOTP antes da validação.
+- A URL otpauth passou a declarar explicitamente algoritmo SHA1, 6 dígitos e período de 30 segundos.
+- Testes automatizados foram adicionados.
+- O relógio do servidor foi corrigido inicialmente usando data/hora obtida por HTTPS.
+- A sincronização NTP foi diagnosticada e documentada.
+
+### Direção registrada
+
+TOTP continuará sendo o MFA inicial, mas a operação deve documentar claramente a dependência de relógio correto. Problemas de sincronização de tempo devem ser tratados como causa prioritária quando códigos TOTP válidos forem rejeitados.
+
+## 2026-12-07 — Windows Time não sincronizava mesmo com servidores NTP acessíveis
+
+### Problema
+
+O comando `w32tm /resync` retornava que não havia dados de hora disponíveis, embora `w32tm /stripchart` conseguisse consultar normalmente `a.ntp.br`, `time.windows.com` e `pool.ntp.org`.
+
+### Causa identificada
+
+A configuração `MaxAllowedPhaseOffset` estava em `1` segundo. Como o desvio era de aproximadamente 67 segundos, o Windows Time rejeitava a correção por considerá-la grande demais.
+
+### Solução aplicada
+
+- O horário foi corrigido imediatamente por script usando a data de um servidor HTTPS.
+- Foi preparada correção permanente aumentando `MaxAllowedPhaseOffset` para 300 segundos.
+- O procedimento foi documentado no runbook de instalação/laboratório.
+
+### Direção registrada
+
+Em servidores de homologação ou produção, não basta verificar se o serviço `w32time` está iniciado. É necessário validar fonte NTP, resposta do stripchart, última sincronização e limites de correção de fase.
+
+## 2026-12-07 — MSI falhou ao ser executado de unidade mapeada
+
+### Problema
+
+A instalação do servidor falhou rapidamente com erro 2/arquivo não encontrado quando o MSI foi executado a partir de `R:\FILES\temp`.
+
+### Causa identificada
+
+Unidades mapeadas existem no contexto do usuário interativo, mas a instalação MSI também executa partes no contexto `SYSTEM`, que não enxerga esses mapeamentos.
+
+### Solução aplicada
+
+- O MSI passou a ser copiado para disco local, como `C:\Temp\AnducoreDMC`, antes da instalação.
+- O runbook passou a orientar expressamente que servidor e agente não sejam instalados diretamente de unidade mapeada ou compartilhamento de rede.
+
+### Direção registrada
+
+Instalações MSI devem sempre usar caminho local no computador de destino. Compartilhamentos de rede podem ser usados para copiar artefatos, não como local de execução da instalação.
+
+## 2026-12-07 — Primeiro autorregistro silencioso não concluiu com o código inicial
+
+### Problema
+
+O agente foi instalado e o serviço `DMCAgent` ficou em execução, mas o dispositivo não apareceu inicialmente como registrado.
+
+### Causa identificada
+
+O mecanismo silencioso funcionou até o ponto de contatar o servidor, mas o código de ativação informado estava inválido. O serviço continuou tentando com o código original lido na inicialização. A recuperação exigia intervenção manual ou reinício para aplicar um código corrigido.
+
+### Solução aplicada
+
+- Um novo código foi gerado e o enrollment manual foi concluído com sucesso.
+- Na versão 0.1.3, o agente passou a reler arquivo de configuração e registro durante as tentativas de autorregistro.
+- O agente passou a usar backoff progressivo até 60 segundos, evitando repetição fixa a cada 10 segundos.
+- O runbook passou a explicar que MSI instalado não significa enrollment concluído; o enrollment é assíncrono e deve ser verificado pelo log/interface.
+
+### Direção registrada
+
+A instalação silenciosa deve permanecer assíncrona e resiliente: o instalador não deve falhar apenas porque o servidor está temporariamente indisponível. O agente deve continuar tentando e permitir correção operacional posterior sem reinstalação.
+
+## 2026-12-07 — Middleware de timeout interferia no WebSocket do agente
+
+### Problema
+
+O middleware HTTP de timeout tentava escrever resposta depois que a conexão WebSocket já tinha sido hijackeada, causando erro/pânico relacionado a `response.WriteHeader on hijacked connection`.
+
+### Solução aplicada
+
+- O endpoint `/api/v1/agents/connect` passou a ser excluído do middleware de timeout.
+- O canal WebSocket passou a ser testado em integração real com agente.
+
+### Direção registrada
+
+Endpoints que usam hijacking, streaming ou conexões persistentes precisam ser explicitamente excluídos de middlewares que assumem ciclo curto de requisição/resposta HTTP.
+
+## 2026-12-07 — Arquivos JSON com BOM eram rejeitados
+
+### Problema
+
+Arquivos de configuração JSON gravados por PowerShell 5.1 podiam conter BOM UTF-8, fazendo o decoder JSON do Go rejeitar a configuração.
+
+### Solução aplicada
+
+- Servidor e agente passaram a remover BOM UTF-8 antes de decodificar configuração.
+- O script de build passou a gravar payload JSON sem BOM.
+- Testes foram adicionados.
+
+### Direção registrada
+
+Arquivos operacionais gerados ou editados em Windows/PowerShell devem ser tratados como potencialmente contendo BOM. Scripts de build devem escrever UTF-8 sem BOM.

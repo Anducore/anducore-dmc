@@ -1,0 +1,90 @@
+# Marcos alcançados — Anducore DMC
+
+Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
+
+## 2026-12-07 — Fundação documental e técnica do produto
+
+- Visão de produto, licenciamento, arquitetura, portal comercial e regras de desenvolvimento consolidadas em documentação estruturada.
+- Decisões técnicas estruturais definidas para backend, frontend, agentes, banco de dados, protocolos, criptografia, empacotamento e hospedagem inicial.
+- Regra comercial e operacional definida para autorregistro silencioso com aprovação manual antes de o dispositivo se tornar administrado ou consumir licença.
+
+## 2026-12-07 — Monorepo organizado e versionado
+
+- Estrutura inicial do monorepo criada com separação entre aplicações, agentes, pacotes compartilhados, contratos, infraestrutura, ferramentas, testes e documentação.
+- Repositório Git inicializado na branch `main`.
+- Repositório privado configurado no GitHub: `https://github.com/Superard/anducore-dmc`.
+- Fluxo de trabalho estabelecido com commits e push contínuo para `origin/main`.
+
+## 2026-12-07 — Servidor DMC executável
+
+- Backend inicial em Go implementado como aplicação executável.
+- Configuração por JSON e variáveis de ambiente implementada.
+- SQLite em modo WAL integrado com migrações embutidas e consultas sqlc.
+- API inicial `/api/v1` implementada.
+- Bootstrap do primeiro administrador implementado.
+- Autenticação local por sessão/cookie implementada.
+- MFA TOTP obrigatório no primeiro acesso implementado.
+- Senhas protegidas com Argon2id.
+- Auditoria inicial de autenticação, bootstrap, MFA, enrollment e dispositivos implementada.
+- Health check implementado.
+
+## 2026-12-07 — Interface administrativa funcional
+
+- Interface web inicial em React/Vite/TypeScript/Tailwind implementada.
+- Fluxo visual de criação do primeiro administrador implementado.
+- Login, configuração MFA com QR code, verificação MFA, logout e dashboard implementados.
+- Listagem inicial de dispositivos e auditoria implementada.
+- Geração de códigos de ativação implementada.
+- Aprovação, rejeição e remoção de dispositivos implementadas.
+- Versão do servidor passou a ser exibida no cabeçalho da interface.
+
+## 2026-12-07 — Enrollment e canal agente-servidor
+
+- Códigos de enrollment de uso único implementados.
+- Autorregistro de agentes implementado.
+- Grupo inicial `PENDING_APPROVAL` implementado para dispositivos aguardando autorização.
+- Dispositivos pendentes impedidos de administração e excluídos da contagem de licenças conforme regra do produto.
+- Canal persistente WebSocket implementado entre agente e servidor.
+- Protocol Buffers adotados no canal agente-servidor.
+- Autenticação do agente por desafio criptográfico Ed25519 implementada.
+- Heartbeat implementado.
+- Marcação online/offline implementada.
+- Atualização de hostname, sistema operacional e versão do agente no servidor implementada.
+
+## 2026-12-07 — Agente Windows executável e serviço
+
+- Agente Windows implementado com núcleo compartilhado em Go.
+- Autorregistro por código implementado no agente.
+- Identidade criptográfica Ed25519 do agente implementada.
+- Execução como serviço Windows `DMCAgent` implementada.
+- Suporte a propriedades de instalação silenciosa por MSI implementado.
+- Recuperação do autorregistro aprimorada com releitura de configuração/registro e backoff progressivo.
+
+## 2026-12-07 — Instaladores Windows MSI
+
+- Instalador MSI do servidor Windows implementado.
+- Instalador MSI do agente Windows implementado.
+- Serviços Windows `DMCServer` e `DMCAgent` configurados pelos instaladores.
+- Dados persistentes em `C:\ProgramData\Anducore\DMC\` definidos e preservados em upgrades.
+- Regra de firewall para o servidor implementada.
+- `UpgradeCode` estável e `MajorUpgrade` implementados para atualização por MSI mais novo.
+- Hashes SHA-256 passaram a ser gerados junto dos instaladores.
+- Interface web passou a ser servida pelo próprio servidor instalado.
+
+## 2026-12-07 — Validação em ambiente de homologação Windows
+
+- Servidor instalado em ambiente Windows de homologação.
+- Upgrade do servidor validado com MSI mais novo.
+- Bootstrap do administrador validado em instalação real.
+- Configuração MFA com Microsoft Authenticator validada.
+- Login, logout e novo login com MFA validados.
+- Agente Windows instalado como serviço no ambiente de homologação.
+- Autorregistro do agente concluído com código de ativação válido.
+- Comunicação HTTP da interface e health check validados remotamente.
+
+## 2026-12-07 — Governança de acompanhamento do projeto
+
+- Registro de marcos alcançados estabelecido em `docs/project/marcos-alcancados.md`.
+- Registro de alterações por versão estabelecido em `CHANGELOG.md`.
+- Registro de falhas, problemas, contornos e soluções estabelecido em `docs/decisions/problemas-e-solucoes.md`.
+- `AGENTS.md` passou a exigir atualização desses arquivos em avanços, versões e soluções relevantes.

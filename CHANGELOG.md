@@ -1,0 +1,65 @@
+# Changelog — Anducore DMC
+
+Todas as alterações relevantes de cada versão devem ser registradas neste arquivo, inclusive versões menores e correções.
+
+O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
+
+## [Não lançado]
+
+## [0.1.3] — 2026-12-07
+
+### Alterado
+
+- O agente Windows passou a reler arquivo de configuração e registro durante novas tentativas de autorregistro.
+- O agente passou a perceber automaticamente enrollment manual concluído depois que o serviço já estava em execução.
+- O intervalo entre falhas de autorregistro passou a usar backoff progressivo de 10 segundos até o limite de 60 segundos.
+- O log de falha do autorregistro passou a informar o tempo até a próxima tentativa.
+- O runbook de instalação passou a explicar o comportamento assíncrono do enrollment e a correção de código inválido.
+
+### Corrigido
+
+- Melhorada a recuperação de instalações silenciosas quando o código de ativação inicial informado está incorreto.
+
+## [0.1.2] — 2026-12-07
+
+### Adicionado
+
+- A API `/api/v1/health` passou a retornar a versão do servidor.
+- A interface administrativa passou a exibir a versão do servidor no cabeçalho.
+- Teste automatizado para verificar a versão exposta pelo health check.
+- Orientação de instalação MSI a partir de disco local em vez de unidade mapeada.
+- Orientação de diagnóstico e correção de sincronização NTP quando `MaxAllowedPhaseOffset` impede a correção do relógio.
+
+## [0.1.1] — 2026-12-07
+
+### Corrigido
+
+- Códigos TOTP passaram a ser validados ignorando espaços e quebras de linha de formatação.
+- A interface passou a remover espaços do código MFA antes do envio.
+- O QR code/URL otpauth passou a declarar explicitamente SHA1, 6 dígitos e período de 30 segundos ao reutilizar um segredo MFA pendente.
+- Adicionados testes de compatibilidade e parsing de URL TOTP.
+- O runbook passou a documentar verificação de relógio, tipo de conta TOTP e parâmetros esperados pelo autenticador.
+
+## [0.1.0] — 2026-12-07
+
+### Adicionado
+
+- Primeira versão instalável de laboratório do servidor DMC para Windows.
+- Primeira versão instalável de laboratório do agente DMC para Windows.
+- Backend Go com configuração, logging estruturado, SQLite WAL, migrações embutidas e sqlc.
+- API `/api/v1` com bootstrap, autenticação local, sessões, MFA TOTP, dispositivos, enrollment e auditoria.
+- Interface administrativa React/Vite/TypeScript/Tailwind com primeiro acesso, login, MFA, dashboard, dispositivos e auditoria.
+- Criação de códigos de ativação de uso único.
+- Autorregistro de agentes com entrada inicial em `PENDING_APPROVAL`.
+- Aprovação, rejeição e remoção de dispositivos pela interface web.
+- Canal persistente WebSocket com Protocol Buffers.
+- Autenticação de agente por desafio Ed25519.
+- Heartbeat e marcação online/offline.
+- Agente Windows executável como serviço `DMCAgent`.
+- Servidor Windows executável como serviço `DMCServer`.
+- Instaladores MSI `per-machine` com `UpgradeCode` estável e `MajorUpgrade`.
+- Instalação silenciosa do agente usando propriedades MSI `SERVERURL`, `ENROLLMENTCODE` e `ALLOWINSECUREHTTP`.
+- Persistência de dados em `C:\ProgramData\Anducore\DMC\`.
+- Interface web servida pelo próprio servidor instalado.
+- Regra de firewall para a porta TCP 8080 do servidor.
+- Hashes SHA-256 dos instaladores.
