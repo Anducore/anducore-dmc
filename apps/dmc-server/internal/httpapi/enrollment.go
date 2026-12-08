@@ -88,6 +88,102 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+type enrollmentCodeResponse struct {
+	ID        string `json:"id"`
+	Label     string `json:"label,omitempty"`
+	ExpiresAt int64  `json:"expires_at"`
+	MaxUses   int64  `json:"max_uses"`
+	UseCount  int64  `json:"use_count"`
+	RevokedAt int64  `json:"revoked_at,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+func newEnrollmentCodeResponse(code storegen.EnrollmentCode) enrollmentCodeResponse {
+	response := enrollmentCodeResponse{
+		ID:        code.ID,
+		ExpiresAt: code.ExpiresAt,
+		MaxUses:   code.MaxUses,
+		UseCount:  code.UseCount,
+		CreatedAt: code.CreatedAt,
+	}
+	if code.Label.Valid {
+		response.Label = code.Label.String
+	}
+	if code.RevokedAt.Valid {
+		response.RevokedAt = code.RevokedAt.Int64
+	}
+	return response
+}
+
+func (s *Server) handleListEnrollmentCodes(w http.ResponseWriter, r *http.Request) {
+	codes, err := s.queries.ListEnrollmentCodes(r.Context(), queryLimit(r, 100, 500))
+	if err != nil {
+		s.logger.Error("listar códigos de ativação", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	response := make([]enrollmentCodeResponse, 0, len(codes))
+	for _, code := range codes {
+		response = append(response, newEnrollmentCodeResponse(code))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enrollment_codes": response})
+}
+
+func (s *Server) handleRevokeEnrollmentCode(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	codeID := chi.URLParam(r, "id")
+	updated, err := s.queries.RevokeEnrollmentCode(r.Context(), storegen.RevokeEnrollmentCodeParams{
+		ID:        codeID,
+		RevokedAt: nullInt64(time.Now().UnixMilli(), true),
+	})
+	if err != nil {
+		s.logger.Error("revogar código de ativação", "enrollment_code_id", codeID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if updated != 1 {
+		writeError(w, http.StatusConflict, "enrollment_code_not_active", "código de ativação não encontrado ou já revogado")
+		return
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "enrollment.code_revoked", "enrollment_code", codeID, nil, requestIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type extendEnrollmentCodeRequest struct {
+	ExpiresInMinutes int64 `json:"expires_in_minutes"`
+}
+
+func (s *Server) handleExtendEnrollmentCode(w http.ResponseWriter, r *http.Request) {
+	var request extendEnrollmentCodeRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.ExpiresInMinutes < 5 || request.ExpiresInMinutes > 7*24*60 {
+		writeError(w, http.StatusBadRequest, "invalid_expiration", "validade deve ficar entre 5 minutos e 7 dias")
+		return
+	}
+	current, _ := currentAuth(r)
+	codeID := chi.URLParam(r, "id")
+	expiresAt := time.Now().Add(time.Duration(request.ExpiresInMinutes) * time.Minute).UnixMilli()
+	updated, err := s.queries.ExtendEnrollmentCodeExpiry(r.Context(), storegen.ExtendEnrollmentCodeExpiryParams{
+		ID:        codeID,
+		ExpiresAt: expiresAt,
+	})
+	if err != nil {
+		s.logger.Error("estender código de ativação", "enrollment_code_id", codeID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if updated != 1 {
+		writeError(w, http.StatusNotFound, "enrollment_code_not_found", "código de ativação não encontrado ou revogado")
+		return
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "enrollment.code_extended", "enrollment_code", codeID, map[string]any{
+		"expires_at": expiresAt,
+	}, requestIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "expires_at": expiresAt})
+}
+
 type agentEnrollRequest struct {
 	Code         string `json:"code"`
 	Hostname     string `json:"hostname"`

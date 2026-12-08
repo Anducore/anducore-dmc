@@ -54,6 +54,20 @@ export interface EnrollmentCodeResponse {
   max_uses: number;
 }
 
+export interface EnrollmentCode {
+  id: string;
+  label?: string;
+  expires_at: number;
+  max_uses: number;
+  use_count: number;
+  revoked_at?: number;
+  created_at: number;
+}
+
+export interface EnrollmentCodesResponse {
+  enrollment_codes: EnrollmentCode[];
+}
+
 export interface AuditEvent {
   id: string;
   actor_user_id?: string;

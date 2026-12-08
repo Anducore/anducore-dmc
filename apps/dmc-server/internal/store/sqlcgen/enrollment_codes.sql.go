@@ -55,6 +55,26 @@ func (q *Queries) CreateEnrollmentCode(ctx context.Context, arg CreateEnrollment
 	return i, err
 }
 
+const extendEnrollmentCodeExpiry = `-- name: ExtendEnrollmentCodeExpiry :execrows
+UPDATE enrollment_codes
+SET expires_at = ?1
+WHERE id = ?2
+  AND revoked_at IS NULL
+`
+
+type ExtendEnrollmentCodeExpiryParams struct {
+	ExpiresAt int64  `json:"expires_at"`
+	ID        string `json:"id"`
+}
+
+func (q *Queries) ExtendEnrollmentCodeExpiry(ctx context.Context, arg ExtendEnrollmentCodeExpiryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, extendEnrollmentCodeExpiry, arg.ExpiresAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getEnrollmentCodeByHash = `-- name: GetEnrollmentCodeByHash :one
 SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at FROM enrollment_codes
 WHERE code_hash = ?1
@@ -94,6 +114,65 @@ type IncrementEnrollmentCodeUseParams struct {
 
 func (q *Queries) IncrementEnrollmentCodeUse(ctx context.Context, arg IncrementEnrollmentCodeUseParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, incrementEnrollmentCodeUse, arg.ID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const listEnrollmentCodes = `-- name: ListEnrollmentCodes :many
+SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at FROM enrollment_codes
+ORDER BY created_at DESC
+LIMIT ?1
+`
+
+func (q *Queries) ListEnrollmentCodes(ctx context.Context, limit int64) ([]EnrollmentCode, error) {
+	rows, err := q.db.QueryContext(ctx, listEnrollmentCodes, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EnrollmentCode{}
+	for rows.Next() {
+		var i EnrollmentCode
+		if err := rows.Scan(
+			&i.ID,
+			&i.CodeHash,
+			&i.Label,
+			&i.ExpiresAt,
+			&i.MaxUses,
+			&i.UseCount,
+			&i.RevokedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeEnrollmentCode = `-- name: RevokeEnrollmentCode :execrows
+UPDATE enrollment_codes
+SET revoked_at = ?1
+WHERE id = ?2
+  AND revoked_at IS NULL
+`
+
+type RevokeEnrollmentCodeParams struct {
+	RevokedAt sql.NullInt64 `json:"revoked_at"`
+	ID        string        `json:"id"`
+}
+
+func (q *Queries) RevokeEnrollmentCode(ctx context.Context, arg RevokeEnrollmentCodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, revokeEnrollmentCode, arg.RevokedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}

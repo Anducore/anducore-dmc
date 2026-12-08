@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.6
+  version: 0.1.7
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -288,6 +288,28 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /enrollment-codes:
+    get:
+      tags: [devices]
+      summary: Lista códigos de ativação criados, incluindo uso, expiração e revogação. O código em claro e seu hash nunca são expostos.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Lista de códigos de ativação
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enrollment_codes]
+                properties:
+                  enrollment_codes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EnrollmentCodeInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     post:
       tags: [devices]
       summary: Cria um código de ativação para autorregistro de agentes, com validade e número máximo de usos configuráveis
@@ -314,6 +336,76 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /enrollment-codes/{id}:
+    delete:
+      tags: [devices]
+      summary: Revoga um código de ativação, tornando-o imediatamente inutilizável para novos autorregistros
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Código revogado
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Código não encontrado ou já revogado
+  /enrollment-codes/{id}/extend:
+    post:
+      tags: [devices]
+      summary: Estende o prazo de validade de um código de ativação a partir do momento da solicitação
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expires_in_minutes]
+              properties:
+                expires_in_minutes:
+                  type: integer
+                  format: int64
+                  minimum: 5
+                  maximum: 10080
+      responses:
+        '200':
+          description: Validade estendida
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, expires_at]
+                properties:
+                  ok:
+                    type: boolean
+                  expires_at:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Código não encontrado ou revogado
   /agent-updates/current:
     get:
       tags: [agents]
@@ -759,6 +851,29 @@ components:
           type: integer
           format: int64
         max_uses:
+          type: integer
+          format: int64
+    EnrollmentCodeInfo:
+      type: object
+      required: [id, expires_at, max_uses, use_count, created_at]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
+        max_uses:
+          type: integer
+          format: int64
+        use_count:
+          type: integer
+          format: int64
+        revoked_at:
+          type: integer
+          format: int64
+        created_at:
           type: integer
           format: int64
     AgentEnrollRequest:

@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração de códigos de ativação, aprovação/rejeição de dispositivos e página separada de auditoria.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos e página separada de auditoria.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
@@ -124,6 +124,9 @@ Endpoints iniciais:
 - `GET /users/me` — usuário autenticado;
 - `GET /devices` — lista dispositivos;
 - `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
+- `GET /enrollment-codes` — lista códigos de ativação com uso, validade e revogação, sem expor código em claro nem hash, restrito a administradores;
+- `DELETE /enrollment-codes/{id}` — revoga um código de ativação, tornando-o inutilizável para novos autorregistros, restrito a administradores;
+- `POST /enrollment-codes/{id}/extend` — estende a validade de um código a partir do momento da solicitação (5 minutos a 7 dias), restrito a administradores;
 - `POST /devices/{id}/approve` — aprova dispositivo pendente, restrito a administradores;
 - `DELETE /devices/{id}` — remove/rejeita dispositivo, restrito a administradores;
 - `POST /agents/enroll` — autorregistro público de agente por código de ativação;

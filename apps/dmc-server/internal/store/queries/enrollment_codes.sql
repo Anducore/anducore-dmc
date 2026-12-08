@@ -19,3 +19,20 @@ WHERE id = sqlc.arg(id)
   AND use_count < max_uses
   AND revoked_at IS NULL
   AND expires_at > sqlc.arg(now);
+
+-- name: ListEnrollmentCodes :many
+SELECT * FROM enrollment_codes
+ORDER BY created_at DESC
+LIMIT sqlc.arg(limit);
+
+-- name: RevokeEnrollmentCode :execrows
+UPDATE enrollment_codes
+SET revoked_at = sqlc.arg(revoked_at)
+WHERE id = sqlc.arg(id)
+  AND revoked_at IS NULL;
+
+-- name: ExtendEnrollmentCodeExpiry :execrows
+UPDATE enrollment_codes
+SET expires_at = sqlc.arg(expires_at)
+WHERE id = sqlc.arg(id)
+  AND revoked_at IS NULL;

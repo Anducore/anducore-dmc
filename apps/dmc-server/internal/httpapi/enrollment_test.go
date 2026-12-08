@@ -157,3 +157,89 @@ func TestReusableEnrollmentCode(t *testing.T) {
 		t.Fatalf("terceiro enrollment deveria esgotar o código, status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+func TestEnrollmentCodeManagement(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"gerenciável","expires_in_minutes":60}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar código status=%d body=%s", response.Code, response.Body.String())
+	}
+	created := decodeResponse(t, response)
+	codeID, _ := created["id"].(string)
+	code, _ := created["code"].(string)
+	if codeID == "" || code == "" {
+		t.Fatalf("resposta de criação incompleta: %#v", created)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/enrollment-codes", nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("listar códigos status=%d body=%s", response.Code, response.Body.String())
+	}
+	list := decodeResponse(t, response)
+	codes, _ := list["enrollment_codes"].([]any)
+	if len(codes) != 1 {
+		t.Fatalf("esperava 1 código, veio %#v", list)
+	}
+	entry, _ := codes[0].(map[string]any)
+	if entry["id"] != codeID {
+		t.Fatalf("id listado divergente: %#v", entry)
+	}
+	if _, exists := entry["code"]; exists {
+		t.Fatal("listagem não deve expor o código em texto claro")
+	}
+	if _, exists := entry["code_hash"]; exists {
+		t.Fatal("listagem não deve expor o hash do código")
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes/"+codeID+"/extend", []byte(`{"expires_in_minutes":1}`), cookie, true)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("extensão abaixo do mínimo deveria ser rejeitada, status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	before := time.Now().Add(24 * time.Hour).UnixMilli()
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes/"+codeID+"/extend", []byte(`{"expires_in_minutes":1440}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("estender código status=%d body=%s", response.Code, response.Body.String())
+	}
+	extended := decodeResponse(t, response)
+	expiresAt, _ := extended["expires_at"].(float64)
+	if int64(expiresAt) < before {
+		t.Fatalf("expires_at estendido inconsistente: %#v", extended)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodDelete, "/api/v1/enrollment-codes/"+codeID, nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("revogar código status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodDelete, "/api/v1/enrollment-codes/"+codeID, nil, cookie, true)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("segunda revogação deveria falhar, status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes/"+codeID+"/extend", []byte(`{"expires_in_minutes":60}`), cookie, true)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("extensão de código revogado deveria falhar, status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("gerar chave: %v", err)
+	}
+	enrollBody, _ := json.Marshal(map[string]string{
+		"code": code, "hostname": "lab-revogado", "os_type": "windows", "os_version": "Windows 11",
+		"agent_version": "test-enroll", "public_key": base64.RawURLEncoding.EncodeToString(publicKey),
+	})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/agents/enroll", enrollBody, nil, true)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("enrollment com código revogado deveria falhar, status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/enrollment-codes", nil, cookie, true)
+	list = decodeResponse(t, response)
+	codes, _ = list["enrollment_codes"].([]any)
+	entry, _ = codes[0].(map[string]any)
+	if _, exists := entry["revoked_at"]; !exists {
+		t.Fatalf("código revogado deveria expor revoked_at: %#v", entry)
+	}
+}
