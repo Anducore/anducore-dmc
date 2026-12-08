@@ -177,3 +177,22 @@ A variável `ELEVATEARGS` era atribuída e consumida dentro do mesmo bloco `if` 
 ### Direção registrada
 
 Scripts batch que montam e consomem variáveis dentro de blocos `if`/`for` devem usar expansão atrasada ou evitar variáveis intermediárias. Falhas desse tipo podem aparecer apenas no caminho de autoelevação, mesmo quando a configuração informada pelo operador está correta.
+
+## 2026-12-08 — Script auxiliar de instalação ficou com versão de MSI desatualizada
+
+### Problema
+
+O arquivo `tools/instalar-agente-lab.cmd` continuava procurando o MSI do agente 0.1.7 mesmo depois da geração de instaladores mais novos. Como ele é copiado para `dist/` junto dos pacotes, o assistente poderia falhar por não encontrar o MSI da versão atual.
+
+### Causa identificada
+
+A versão do agente era um valor fixo editado manualmente no batch, sem vínculo obrigatório com a versão passada ao script de build.
+
+### Solução aplicada
+
+- O script de build passou a substituir automaticamente `AGENT_VERSION` pela versão que está sendo empacotada antes de copiar o assistente para `dist/`.
+- O valor-fonte foi atualizado para a versão vigente, mas deixou de ser a única proteção contra divergência.
+
+### Direção registrada
+
+Artefatos auxiliares que dependem da versão do pacote devem ser gerados ou parametrizados pelo próprio build sempre que possível. Valores fixos duplicados em scripts tendem a ficar obsoletos mesmo quando o instalador principal está correto.

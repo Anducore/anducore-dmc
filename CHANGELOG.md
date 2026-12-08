@@ -6,6 +6,8 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.9] — 2026-12-08
+
 ### Adicionado
 
 - Importação e restauração manual de backup pela interface administrativa, com upload de `.dmcbackup`, senha e confirmação textual obrigatória `RESTAURAR`.
@@ -16,6 +18,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 ### Alterado
 
 - O script `tools/build-windows-installers.ps1` passou a mover automaticamente MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist/` para `dist/versoes-anteriores/` no início de cada build, mantendo o histórico de pacotes sem acumular arquivos na pasta dos instaladores finais.
+- O script auxiliar `tools/instalar-agente-lab.cmd` passou a ter sua versão de MSI substituída automaticamente durante o build, evitando que o arquivo copiado para `dist/` procure uma versão antiga do agente.
 
 ## [0.1.8] — 2026-12-08
 

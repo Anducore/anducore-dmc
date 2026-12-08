@@ -335,6 +335,7 @@ Regras estruturais:
 - Ao criar código futuramente, utilize identificadores internos baseados em `dmc` ou `device-management-center`, não na marca corporativa, salvo quando o nome comercial completo for visível ao usuário.
 - Decisões importantes aprovadas pelo usuário devem ser incorporadas aos documentos antes de serem tratadas como definitivas.
 - O usuário autorizou push para o repositório remoto sempre que houver commits prontos; não é necessário pedir autorização individual a cada push.
+- Sempre que uma alteração exigir atualização do servidor ou do agente para passar a vigorar, gere novos instaladores Windows correspondentes, registre a versão no `CHANGELOG.md` e deixe os artefatos atuais disponíveis em `dist/`; não é necessário pedir uma solicitação adicional para isso.
 - Atualize `docs/project/marcos-alcancados.md` sempre que um novo avanço ou marco do projeto for concluído; registre apenas o que deu certo.
 - Atualize `CHANGELOG.md` sempre que uma nova versão for criada, inclusive versões menores, correções e mudanças operacionais relevantes.
 - Atualize `docs/decisions/problemas-e-solucoes.md` sempre que uma falha, problema, contorno ou solução relevante for identificado/aplicado, preservando o motivo da direção escolhida.

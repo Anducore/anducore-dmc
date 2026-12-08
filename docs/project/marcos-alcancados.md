@@ -142,3 +142,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Agentes conectados passaram a ser desconectados após restauração para reautenticarem contra as identidades recuperadas.
 - Auditoria de importação passou a ser registrada no banco restaurado, sem registrar a senha do backup.
 - Testes automatizados de substituição do banco, rollback em falha de migração, compatibilidade de migrações, confirmação obrigatória e endpoint HTTP executados com sucesso.
+
+## 2026-12-08 — Instaladores 0.1.9 com restauração de backups
+
+- Instaladores Windows 0.1.9 gerados para servidor e agente; o servidor inclui a interface e o endpoint de importação/restauração manual de backups.
+- O pacote de atualização do agente 0.1.9 foi embutido no servidor com manifesto Ed25519 assinado e SHA-256 correspondente ao MSI gerado.
+- O assistente `instalar-agente-lab.cmd` copiado para `dist/` passou a receber automaticamente a versão empacotada, evitando divergência com o MSI do agente.
+- Hashes SHA-256 dos MSIs conferidos com os arquivos `.sha256`; `dmc-server.exe -version` e `dmc-agent.exe --version` retornaram `0.1.9`.
