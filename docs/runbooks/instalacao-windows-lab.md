@@ -22,7 +22,7 @@ Pré-requisitos na máquina de build:
 - Go;
 - Node.js/npm;
 - .NET 8 Runtime ou SDK;
-- acesso à internet na primeira execução, para baixar o WiX 6.0.2 do NuGet.
+- acesso à internet na primeira execução, para baixar o WiX 6.0.2 e as extensões WiX UI/Util do NuGet.
 
 Na raiz do repositório:
 
@@ -71,7 +71,13 @@ Execute em um terminal elevado, no computador que será o servidor do laboratór
 msiexec /i Anducore-DMC-Server-0.1.9-x64.msi /qn /l*v dmc-server-install.log
 ```
 
-Para instalação interativa, execute o MSI sem `/qn`.
+Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
+
+- uma tela inicial explicando os componentes instalados, a porta liberada no firewall e os diretórios de dados;
+- uma barra de progresso com o status das etapas do Windows Installer;
+- uma tela final explícita de conclusão, com a opção marcada por padrão para abrir `http://localhost:8080` no navegador.
+
+A tela final de sucesso só aparece quando o Windows Installer conclui a instalação sem erro. Se preferir não abrir o navegador, desmarque a opção antes de clicar em `Concluir`. Instalações com `/qn` continuam totalmente silenciosas e não abrem navegador.
 
 Importante: copie o MSI para um disco local do computador, como `C:\Temp\AnducoreDMC`, antes de instalar. Não execute a partir de unidade mapeada ou compartilhamento de rede; a instalação é processada também no contexto `SYSTEM`, que não enxerga unidades mapeadas do usuário e pode falhar com erro 2/arquivo não encontrado.
 

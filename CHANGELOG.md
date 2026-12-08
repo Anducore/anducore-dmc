@@ -6,6 +6,15 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+### Adicionado
+
+- Assistente interativo em português no MSI do servidor Windows, com tela inicial de informações operacionais, progresso visível durante a instalação e tela final explícita de sucesso.
+- Opção final marcada por padrão para abrir a interface administrativa `http://localhost:8080` no navegador após uma instalação interativa bem-sucedida.
+
+### Alterado
+
+- O build Windows passou a baixar e usar as extensões WiX UI/Util 6.0.2 no cache local `.wix/`, mantendo instalações `/qn` silenciosas e sem abertura de navegador.
+
 ## [0.1.9] — 2026-12-08
 
 ### Adicionado

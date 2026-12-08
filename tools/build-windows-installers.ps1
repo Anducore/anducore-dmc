@@ -55,6 +55,22 @@ function Resolve-Wix {
     return $wixDll
 }
 
+function Ensure-WixExtension {
+    param(
+        [string]$Id,
+        [string]$Version
+    )
+    $extensionDll = Join-Path $RepoRoot ".wix\extensions\$Id\$Version\wixext6\$Id.dll"
+    if (Test-Path $extensionDll) {
+        return
+    }
+
+    Invoke-Checked $DotNetExe @($WixDll, "extension", "add", "$Id/$Version")
+    if (-not (Test-Path $extensionDll)) {
+        throw "Não foi possível preparar a extensão WiX $Id $Version."
+    }
+}
+
 $distRoot = Join-Path $RepoRoot "dist"
 $archiveRoot = Join-Path $distRoot "versoes-anteriores"
 if (Test-Path $distRoot) {
@@ -74,6 +90,8 @@ $GoExe = Resolve-Executable "go" "C:\Program Files\Go\bin\go.exe"
 $NpmExe = Resolve-Executable "npm.cmd"
 $DotNetExe = Resolve-Executable "dotnet" "C:\Program Files\dotnet\dotnet.exe"
 $WixDll = Resolve-Wix
+Ensure-WixExtension "WixToolset.UI.wixext" "6.0.2"
+Ensure-WixExtension "WixToolset.Util.wixext" "6.0.2"
 
 $SigningKeyPath = Join-Path $env:LOCALAPPDATA "Anducore\DMC\release-signing-key.json"
 Write-Host "Preparando chave Ed25519 local de assinatura de atualizações..."
@@ -151,6 +169,10 @@ Invoke-Checked $GoExe @(
 Write-Host "Gerando MSI do servidor com WiX..."
 Invoke-Checked $DotNetExe @(
     $WixDll, "build", "packaging\windows\server.wxs",
+    "-ext", "WixToolset.UI.wixext",
+    "-ext", "WixToolset.Util.wixext",
+    "-culture", "pt-BR",
+    "-loc", "packaging\windows\server.pt-BR.wxl",
     "-arch", "x64",
     "-d", "ProductVersion=$Version",
     "-d", "ServerPayload=$serverPayload",

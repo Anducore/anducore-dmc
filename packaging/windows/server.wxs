@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Anducore DMC Server"
            Manufacturer="Anducore"
            Version="$(var.ProductVersion)"
@@ -16,6 +17,28 @@
         <Directory Id="INSTALLFOLDER" Name="DMC Server" />
       </Directory>
     </StandardDirectory>
+
+    <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\server-installation-notes.rtf" />
+    <ui:WixUI Id="WixUI_Minimal" />
+
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="O serviço DMCServer foi configurado para iniciar automaticamente. Interface administrativa: http://localhost:8080" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Abrir a interface administrativa no navegador" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="http://localhost:8080" />
+
+    <CustomAction Id="OpenDMCServerAdmin"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixShellExec"
+                  Impersonate="yes"
+                  Return="ignore" />
+
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="OpenDMCServerAdmin"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
 
     <Feature Id="Main" Title="Anducore DMC Server" Level="1">
       <ComponentRef Id="ServerExecutable" />

@@ -25,6 +25,7 @@ bin/
 dist/
 build/
 tools/cache/
+.wix/
 out/
 coverage/
 *.log
