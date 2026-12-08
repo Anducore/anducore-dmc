@@ -118,6 +118,8 @@ Stack definida:
 
 A interface deve ser construída com internacionalização desde o início. Português e inglês devem ser os idiomas iniciais, sendo português o idioma prioritário de documentação e inglês necessário para alcance comercial internacional.
 
+Preferências de idioma e aparência são individuais por usuário e persistidas no servidor, separadas das configurações gerais da instalação. A interface administrativa deve permitir português (Brasil) ou inglês e tema claro, escuro ou acompanhamento do sistema operacional.
+
 ### 2.4 Agentes desktop
 
 O núcleo dos agentes Windows e Linux será implementado em Go. O núcleo concentrará:

@@ -155,6 +155,33 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 		t.Fatalf("users/me com MFA status=%d body=%s", response.Code, response.Body.String())
 	}
 
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me/preferences", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("preferences padrão status=%d body=%s", response.Code, response.Body.String())
+	}
+	preferences, ok := decodeResponse(t, response)["preferences"].(map[string]any)
+	if !ok || preferences["language"] != "pt-BR" || preferences["theme"] != "dark" {
+		t.Fatalf("preferências padrão inesperadas: %#v", preferences)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/users/me/preferences", []byte(`{"language":"en","theme":"system"}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("salvar preferences status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me/preferences", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("ler preferences salvas status=%d body=%s", response.Code, response.Body.String())
+	}
+	preferences, ok = decodeResponse(t, response)["preferences"].(map[string]any)
+	if !ok || preferences["language"] != "en" || preferences["theme"] != "system" {
+		t.Fatalf("preferências salvas inesperadas: %#v", preferences)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/users/me/preferences", []byte(`{"language":"es","theme":"system"}`), cookie, true)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("preferences inválidas status=%d body=%s", response.Code, response.Body.String())
+	}
+
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, secondCookie, false)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("segunda sessão sem verificação MFA status=%d body=%s", response.Code, response.Body.String())

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Shell, { type NavigationItem } from "./components/Shell";
 import { Alert, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
+import { defaultUserInterfacePreferences, translate, translateDocumentLanguage, type UserInterfacePreferences } from "./lib/i18n";
+import { PreferencesContext } from "./lib/preferences";
 import AdvancedPage from "./pages/AdvancedPage";
 import AuditPage from "./pages/AuditPage";
 import BootstrapPage from "./pages/BootstrapPage";
@@ -10,10 +12,11 @@ import DashboardPage from "./pages/DashboardPage";
 import DevicesPage from "./pages/DevicesPage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
-import type { BootstrapStatus, HealthResponse, SessionResponse, User } from "./types";
+import SettingsPage from "./pages/SettingsPage";
+import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "codes" | "advanced" | "audit";
+type AppPage = "overview" | "devices" | "codes" | "advanced" | "audit" | "settings";
 
 const pageHashes: Record<AppPage, string> = {
   overview: "#/",
@@ -21,6 +24,7 @@ const pageHashes: Record<AppPage, string> = {
   codes: "#/codigos",
   advanced: "#/avancado",
   audit: "#/auditoria",
+  settings: "#/configuracoes",
 };
 
 function pageFromHash(hash: string): AppPage {
@@ -34,6 +38,8 @@ function pageFromHash(hash: string): AppPage {
       return "advanced";
     case pageHashes.audit:
       return "audit";
+    case pageHashes.settings:
+      return "settings";
     default:
       return "overview";
   }
@@ -46,6 +52,7 @@ function messageFrom(cause: unknown, fallback: string) {
 export default function App() {
   const [view, setView] = useState<View>("loading");
   const [user, setUser] = useState<User | null>(null);
+  const [preferences, setPreferences] = useState<UserInterfacePreferences>(defaultUserInterfacePreferences);
   const [notice, setNotice] = useState("");
   const [startupError, setStartupError] = useState("");
   const [serverVersion, setServerVersion] = useState("");
@@ -89,7 +96,7 @@ export default function App() {
         throw cause;
       }
     } catch (cause) {
-      setStartupError(messageFrom(cause, "Não foi possível inicializar o console."));
+      setStartupError(messageFrom(cause, translateDocumentLanguage("Não foi possível inicializar o console.")));
       setView("startup-error");
     }
   }, []);
@@ -98,8 +105,48 @@ export default function App() {
     void initialize();
   }, [initialize]);
 
+  useEffect(() => {
+    if (!user || view !== "dashboard") {
+      setPreferences(defaultUserInterfacePreferences);
+      return;
+    }
+    let cancelled = false;
+    api<UserInterfacePreferencesResponse>("/users/me/preferences")
+      .then((response) => {
+        if (!cancelled) {
+          setPreferences(response.preferences);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user, view]);
+
+  useEffect(() => {
+    document.documentElement.lang = preferences.language;
+    const lightMedia = window.matchMedia("(prefers-color-scheme: light)");
+    const applyTheme = () => {
+      const resolvedTheme = preferences.theme === "system" ? (lightMedia.matches ? "light" : "dark") : preferences.theme;
+      document.documentElement.dataset.theme = resolvedTheme;
+      document.documentElement.dataset.themePreference = preferences.theme;
+    };
+    applyTheme();
+    if (preferences.theme !== "system") {
+      return;
+    }
+    lightMedia.addEventListener("change", applyTheme);
+    return () => lightMedia.removeEventListener("change", applyTheme);
+  }, [preferences]);
+
+  const t = useCallback((message: string, replacements?: Record<string, string | number>) => {
+    return translate(preferences.language, message, replacements);
+  }, [preferences.language]);
+
+  const preferencesValue = useMemo(() => ({ preferences, setPreferences, t }), [preferences, t]);
+
   function handleBootstrapComplete() {
-    setNotice("Administrador criado com sucesso. Faça login para continuar.");
+    setNotice(translateDocumentLanguage("Administrador criado com sucesso. Faça login para continuar."));
     setView("login");
   }
 
@@ -117,17 +164,18 @@ export default function App() {
   async function handleLogout() {
     await api("/auth/logout", { method: "POST" }).catch(() => undefined);
     setUser(null);
-    setNotice("Sessão encerrada.");
+    setNotice(translateDocumentLanguage("Sessão encerrada."));
     setView("login");
   }
 
   const navigationItems: NavigationItem[] = view === "dashboard"
     ? [
-        { id: "overview", label: "Visão geral", href: pageHashes.overview, active: currentPage === "overview" },
-        { id: "devices", label: "Dispositivos", href: pageHashes.devices, active: currentPage === "devices" },
-        { id: "codes", label: "Gerenciamento de códigos", href: pageHashes.codes, active: currentPage === "codes" },
-        { id: "advanced", label: "Avançado", href: pageHashes.advanced, active: currentPage === "advanced" },
-        { id: "audit", label: "Auditoria", href: pageHashes.audit, active: currentPage === "audit" },
+        { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview" },
+        { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" },
+        { id: "codes", label: t("Gerenciamento de códigos"), href: pageHashes.codes, active: currentPage === "codes" },
+        { id: "advanced", label: t("Avançado"), href: pageHashes.advanced, active: currentPage === "advanced" },
+        { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit" },
+        { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings" },
       ]
     : [];
 
@@ -136,8 +184,8 @@ export default function App() {
     case "loading":
       content = (
         <Card className="p-8 text-center">
-          <div className="text-lg font-medium">Inicializando console...</div>
-          <div className="mt-2 text-sm text-slate-400">Verificando estado da instalação e sessão.</div>
+          <div className="text-lg font-medium">{t("Inicializando console...")}</div>
+          <div className="mt-2 text-sm text-slate-400">{t("Verificando estado da instalação e sessão.")}</div>
         </Card>
       );
       break;
@@ -150,7 +198,7 @@ export default function App() {
             type="button"
             onClick={() => void initialize()}
           >
-            Tentar novamente
+            {t("Tentar novamente")}
           </button>
         </Card>
       );
@@ -174,6 +222,8 @@ export default function App() {
           <AdvancedPage />
         ) : currentPage === "audit" ? (
           <AuditPage />
+        ) : currentPage === "settings" ? (
+          <SettingsPage />
         ) : (
           <DashboardPage user={user} />
         )
@@ -182,8 +232,10 @@ export default function App() {
   }
 
   return (
-    <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationItems}>
-      {content}
-    </Shell>
+    <PreferencesContext.Provider value={preferencesValue}>
+      <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationItems}>
+        {content}
+      </Shell>
+    </PreferencesContext.Provider>
   );
 }

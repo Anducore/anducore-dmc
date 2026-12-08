@@ -1,3 +1,5 @@
+import { translateDocumentLanguage } from "./i18n";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -22,12 +24,12 @@ async function responseError(response: Response): Promise<ApiError> {
     try {
       data = JSON.parse(text);
     } catch {
-      return new ApiError(response.status, "invalid_response", "O servidor retornou uma resposta inválida.");
+      return new ApiError(response.status, "invalid_response", translateDocumentLanguage("O servidor retornou uma resposta inválida."));
     }
   }
   const error = typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
   const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "request_failed";
-  const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : "A requisição falhou.";
+  const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : translateDocumentLanguage("A requisição falhou.");
   return new ApiError(response.status, code, message);
 }
 
@@ -51,7 +53,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
       credentials: "same-origin",
     });
   } catch {
-    throw new ApiError(0, "network_error", "Não foi possível conectar ao servidor DMC.");
+    throw new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC."));
   }
 
   if (!response.ok) {
@@ -64,7 +66,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new ApiError(response.status, "invalid_response", "O servidor retornou uma resposta inválida.");
+    throw new ApiError(response.status, "invalid_response", translateDocumentLanguage("O servidor retornou uma resposta inválida."));
   }
 }
 
@@ -86,7 +88,7 @@ export async function downloadBackupExport(passphrase: string) {
       credentials: "same-origin",
     });
   } catch {
-    throw new ApiError(0, "network_error", "Não foi possível conectar ao servidor DMC.");
+    throw new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC."));
   }
   if (!response.ok) {
     throw await responseError(response);
@@ -113,7 +115,7 @@ async function uploadBackupFile<T>(path: string, passphrase: string, file: File,
       credentials: "same-origin",
     });
   } catch {
-    throw new ApiError(0, "network_error", "Não foi possível conectar ao servidor DMC.");
+    throw new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC."));
   }
   if (!response.ok) {
     throw await responseError(response);
@@ -121,7 +123,7 @@ async function uploadBackupFile<T>(path: string, passphrase: string, file: File,
   try {
     return (await response.json()) as T;
   } catch {
-    throw new ApiError(response.status, "invalid_response", "O servidor retornou uma resposta inválida.");
+    throw new ApiError(response.status, "invalid_response", translateDocumentLanguage("O servidor retornou uma resposta inválida."));
   }
 }
 

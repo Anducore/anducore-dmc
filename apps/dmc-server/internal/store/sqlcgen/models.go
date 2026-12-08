@@ -83,3 +83,10 @@ type User struct {
 	CreatedAt           int64          `json:"created_at"`
 	UpdatedAt           int64          `json:"updated_at"`
 }
+
+type UserSetting struct {
+	UserID    string `json:"user_id"`
+	Key       string `json:"key"`
+	ValueJson string `json:"value_json"`
+	UpdatedAt int64  `json:"updated_at"`
+}

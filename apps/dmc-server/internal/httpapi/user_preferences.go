@@ -1,0 +1,85 @@
+package httpapi
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+)
+
+const interfacePreferencesSettingKey = "interface_preferences"
+
+type userInterfacePreferences struct {
+	Language string `json:"language"`
+	Theme    string `json:"theme"`
+}
+
+func defaultUserInterfacePreferences() userInterfacePreferences {
+	return userInterfacePreferences{Language: "pt-BR", Theme: "dark"}
+}
+
+func validUserInterfacePreferences(preferences userInterfacePreferences) bool {
+	validLanguage := preferences.Language == "pt-BR" || preferences.Language == "en"
+	validTheme := preferences.Theme == "dark" || preferences.Theme == "light" || preferences.Theme == "system"
+	return validLanguage && validTheme
+}
+
+func (s *Server) readUserInterfacePreferences(r *http.Request, userID string) userInterfacePreferences {
+	preferences := defaultUserInterfacePreferences()
+	setting, err := s.queries.GetUserSetting(r.Context(), storegen.GetUserSettingParams{
+		UserID: userID,
+		Key:    interfacePreferencesSettingKey,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return preferences
+	}
+	if err != nil {
+		s.logger.Error("ler preferências de interface do usuário", "error", err)
+		return preferences
+	}
+	if err := json.Unmarshal([]byte(setting.ValueJson), &preferences); err != nil || !validUserInterfacePreferences(preferences) {
+		s.logger.Warn("preferências de interface inválidas no banco", "user_id", userID)
+		return defaultUserInterfacePreferences()
+	}
+	return preferences
+}
+
+func (s *Server) handleGetUserInterfacePreferences(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	writeJSON(w, http.StatusOK, map[string]any{"preferences": s.readUserInterfacePreferences(r, current.User.ID)})
+}
+
+func (s *Server) handlePutUserInterfacePreferences(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	var preferences userInterfacePreferences
+	if !decodeJSON(w, r, &preferences) {
+		return
+	}
+	if !validUserInterfacePreferences(preferences) {
+		writeError(w, http.StatusBadRequest, "invalid_preferences", "idioma ou tema de interface inválido")
+		return
+	}
+	encoded, err := json.Marshal(preferences)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if err := s.queries.UpsertUserSetting(r.Context(), storegen.UpsertUserSettingParams{
+		UserID:    current.User.ID,
+		Key:       interfacePreferencesSettingKey,
+		ValueJson: string(encoded),
+		UpdatedAt: time.Now().UnixMilli(),
+	}); err != nil {
+		s.logger.Error("salvar preferências de interface do usuário", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "user.interface_preferences_updated", "user", current.User.ID, map[string]any{
+		"language": preferences.Language,
+		"theme":    preferences.Theme,
+	}, requestIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"preferences": preferences})
+}

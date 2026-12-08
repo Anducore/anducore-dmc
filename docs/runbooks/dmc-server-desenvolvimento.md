@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos e página separada de auditoria.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página separada de auditoria e página de configurações com idioma e tema por usuário.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
@@ -122,6 +122,8 @@ Endpoints iniciais:
 - `POST /auth/mfa/setup/verify` — confirma TOTP e marca a sessão como verificada;
 - `POST /auth/mfa/verify` — verifica uma sessão já existente usando o TOTP habilitado;
 - `GET /users/me` — usuário autenticado;
+- `GET /users/me/preferences` — preferências de interface do usuário autenticado;
+- `PUT /users/me/preferences` — salva idioma e tema de interface do usuário autenticado;
 - `GET /devices` — lista dispositivos;
 - `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
 - `GET /enrollment-codes` — lista códigos de ativação com uso, validade e revogação, sem expor código em claro nem hash, restrito a administradores;
@@ -184,6 +186,7 @@ Eventos registrados neste marco inicial:
 - aprovação e remoção/rejeição de dispositivos;
 - solicitação de atualização remota de agentes e estados reportados pelos agentes;
 - exportação, falha de exportação, verificação, falha de verificação, importação e falha de importação de backups;
+- atualização de preferências de interface do usuário;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.

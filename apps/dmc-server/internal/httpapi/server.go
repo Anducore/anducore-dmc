@@ -78,6 +78,8 @@ func (s *Server) Handler() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireSession(true))
 			r.Get("/users/me", s.handleUsersMe)
+			r.Get("/users/me/preferences", s.handleGetUserInterfacePreferences)
+			r.Put("/users/me/preferences", s.handlePutUserInterfacePreferences)
 			r.Get("/devices", s.handleListDevices)
 			r.With(s.requireRole("admin")).Post("/enrollment-codes", s.handleCreateEnrollmentCode)
 			r.With(s.requireRole("admin")).Get("/enrollment-codes", s.handleListEnrollmentCodes)

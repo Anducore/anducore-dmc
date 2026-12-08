@@ -2,5 +2,6 @@ export function formatTimestamp(value?: number) {
   if (!value) {
     return "—";
   }
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
+  const language = document.documentElement.lang || "pt-BR";
+  return new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
 }

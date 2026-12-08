@@ -12,6 +12,13 @@ export interface BootstrapStatus {
   needs_setup: boolean;
 }
 
+export interface UserInterfacePreferencesResponse {
+  preferences: {
+    language: "pt-BR" | "en";
+    theme: "dark" | "light" | "system";
+  };
+}
+
 export interface HealthResponse {
   status: "ok" | "unavailable";
   database: "ok" | "error";

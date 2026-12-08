@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
+import { usePreferences } from "../lib/preferences";
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -27,13 +28,14 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function PrimaryButton({ loading, children, disabled, ...props }: ButtonProps) {
+  const { t } = usePreferences();
   return (
     <button
-      className="inline-flex w-full items-center justify-center rounded-lg bg-cyan-500 px-4 py-2.5 font-semibold text-slate-950 transition hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex w-full items-center justify-center rounded-lg bg-cyan-500 px-4 py-2.5 font-semibold text-[#020617] transition hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-60"
       disabled={disabled || loading}
       {...props}
     >
-      {loading ? "Aguarde..." : children}
+      {loading ? t("Aguarde...") : children}
     </button>
   );
 }

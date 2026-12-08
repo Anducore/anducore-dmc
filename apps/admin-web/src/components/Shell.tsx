@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { usePreferences } from "../lib/preferences";
 import type { User } from "../types";
 
 export interface NavigationItem {
@@ -17,6 +18,7 @@ interface ShellProps {
 }
 
 export default function Shell({ children, user, onLogout, serverVersion, navigation = [] }: ShellProps) {
+  const { t } = usePreferences();
   const hasNavigation = navigation.length > 0;
 
   return (
@@ -27,7 +29,7 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
             <div className="text-lg font-semibold tracking-wide">Anducore DMC</div>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.25em] text-slate-500">
               <span>Device Management Center</span>
-              {serverVersion ? <span className="rounded-full border border-slate-700 px-2 py-0.5 tracking-normal text-slate-400">servidor v{serverVersion}</span> : null}
+              {serverVersion ? <span className="rounded-full border border-slate-700 px-2 py-0.5 tracking-normal text-slate-400">{t("servidor v{version}", { version: serverVersion })}</span> : null}
             </div>
           </div>
           {user ? (
@@ -42,7 +44,7 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
                   onClick={onLogout}
                   type="button"
                 >
-                  Sair
+                  {t("Sair")}
                 </button>
               ) : null}
             </div>
@@ -54,7 +56,7 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:flex-row lg:gap-8">
           <aside className="lg:w-56 lg:shrink-0">
             <nav
-              aria-label="Navegação principal"
+              aria-label={t("Navegação principal")}
               className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:flex-col lg:overflow-visible lg:pb-0"
             >
               {navigation.map((item) => (

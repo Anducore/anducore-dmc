@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.7
+  version: 0.1.11
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -252,6 +252,57 @@ paths:
                 properties:
                   user:
                     $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/preferences:
+    get:
+      tags: [users]
+      summary: Retorna as preferências de interface do usuário autenticado
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Preferências atuais do usuário
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preferences]
+                properties:
+                  preferences:
+                    $ref: '#/components/schemas/UserInterfacePreferences'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [users]
+      summary: Substitui as preferências de interface do usuário autenticado
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInterfacePreferences'
+      responses:
+        '200':
+          description: Preferências salvas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preferences]
+                properties:
+                  preferences:
+                    $ref: '#/components/schemas/UserInterfacePreferences'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -972,6 +1023,18 @@ components:
         created_at:
           type: integer
           format: int64
+    UserInterfacePreferences:
+      type: object
+      required: [language, theme]
+      properties:
+        language:
+          type: string
+          enum: [pt-BR, en]
+          description: Idioma da interface administrativa.
+        theme:
+          type: string
+          enum: [dark, light, system]
+          description: Tema visual da interface administrativa.
     Device:
       type: object
       required: [id, name, status, created_at]

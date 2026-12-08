@@ -157,3 +157,14 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A tela final passou a informar a disponibilidade do serviço `DMCServer` e a oferecer, marcada por padrão, a abertura da interface administrativa em `http://localhost:8080`; instalações `/qn` permanecem silenciosas e sem abertura de navegador.
 - O pacote de atualização do agente 0.1.10 foi embutido no servidor com manifesto Ed25519 assinado e SHA-256 correspondente ao MSI gerado.
 - Ambos os MSIs passaram pela validação ICE do Windows Installer; hashes SHA-256 conferiram com os arquivos `.sha256`; `dmc-server.exe -version` e `dmc-agent.exe --version` retornaram `0.1.10`.
+
+## 2026-12-08 — Configurações de interface por usuário e filtros operacionais
+
+- Página de configurações adicionada à interface administrativa com separação entre preferências do usuário logado e futuras configurações gerais do servidor.
+- Preferências de idioma e tema passaram a ser persistidas no servidor por usuário, com português (Brasil)/inglês e tema claro/escuro/sistema.
+- Infraestrutura inicial de internacionalização implementada com tradução da interface administrativa para inglês.
+- Tema claro/escuro/sistema passou a ser aplicado imediatamente à interface.
+- Listagem de dispositivos passou a permitir filtros por texto, status e sistema operacional; listagem de códigos passou a exibir inicialmente apenas códigos ativos e permitir consultar demais status.
+- Migração `000003_user_settings.sql`, endpoints de preferências, contrato OpenAPI e testes automatizados implementados e validados.
+- Fluxo real validado no navegador: interface em português por padrão, troca imediata para inglês, persistência das preferências no servidor e aplicação dos temas claro e sistema.
+- Instaladores Windows 0.1.11 gerados para servidor e agente; ambos os MSIs passaram pela validação ICE, os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.11` e o manifesto de atualização do agente foi assinado com o SHA-256 do MSI correspondente.

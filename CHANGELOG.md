@@ -6,6 +6,24 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.11] — 2026-12-08
+
+### Adicionado
+
+- Página **Configurações** (`#/configuracoes`) na interface administrativa, separando preferências do usuário logado de futuras configurações gerais do servidor.
+- Preferências de interface por usuário persistidas no servidor: idioma em português (Brasil) ou inglês e tema claro, escuro ou acompanhando o sistema operacional.
+- Endpoints `GET /api/v1/users/me/preferences` e `PUT /api/v1/users/me/preferences`, documentados no contrato OpenAPI, com validação e auditoria de alterações.
+- Migração `000003_user_settings.sql` com armazenamento genérico de configurações por usuário para expansão futura.
+- Infraestrutura inicial de internacionalização da interface administrativa e tradução para inglês.
+- Filtros na listagem de dispositivos por texto, status e sistema operacional, com limpeza de filtros e contador de resultados.
+- Filtro por status na listagem de códigos de ativação, exibindo inicialmente apenas códigos ativos e permitindo consultar todos, expirados, revogados ou esgotados.
+
+### Alterado
+
+- A interface administrativa passou a aplicar imediatamente o tema claro/escuro/sistema escolhido pelo usuário.
+- Datas e números da interface passaram a usar o idioma selecionado nas preferências do usuário.
+- A versão declarada do contrato OpenAPI foi atualizada para acompanhar a versão 0.1.11.
+
 ## [0.1.10] — 2026-12-08
 
 ### Adicionado

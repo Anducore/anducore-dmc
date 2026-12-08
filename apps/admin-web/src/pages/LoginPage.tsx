@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../lib/api";
+import { usePreferences } from "../lib/preferences";
 import type { SessionResponse } from "../types";
 import { Alert, Card, PrimaryButton, TextField } from "../components/ui";
 
@@ -9,6 +10,7 @@ interface LoginPageProps {
 }
 
 export default function LoginPage({ notice, onAuthenticated }: LoginPageProps) {
+  const { t } = usePreferences();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -30,7 +32,7 @@ export default function LoginPage({ notice, onAuthenticated }: LoginPageProps) {
       });
       onAuthenticated(session);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível autenticar.");
+      setError(cause instanceof Error ? cause.message : t("Não foi possível autenticar."));
     } finally {
       setSubmitting(false);
     }
@@ -38,17 +40,17 @@ export default function LoginPage({ notice, onAuthenticated }: LoginPageProps) {
 
   return (
     <Card className="p-8">
-      <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">Acesso ao console</p>
-      <h1 className="mt-4 text-3xl font-semibold">Entrar</h1>
-      <p className="mt-3 leading-7 text-slate-300">Autentique-se para administrar esta instalação do DMC.</p>
+      <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">{t("Acesso ao console")}</p>
+      <h1 className="mt-4 text-3xl font-semibold">{t("Entrar")}</h1>
+      <p className="mt-3 leading-7 text-slate-300">{t("Autentique-se para administrar esta instalação do DMC.")}</p>
 
       <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
         {notice ? <Alert variant="success">{notice}</Alert> : null}
         {error ? <Alert variant="error">{error}</Alert> : null}
-        <TextField label="Usuário" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required autoFocus />
-        <TextField label="Senha" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
-        <TextField label="Código MFA" value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="Obrigatório se MFA estiver habilitado" />
-        <PrimaryButton loading={submitting} type="submit">Entrar</PrimaryButton>
+        <TextField label={t("Usuário")} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required autoFocus />
+        <TextField label={t("Senha")} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
+        <TextField label={t("Código MFA")} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder={t("Obrigatório se MFA estiver habilitado")} />
+        <PrimaryButton loading={submitting} type="submit">{t("Entrar")}</PrimaryButton>
       </form>
     </Card>
   );
