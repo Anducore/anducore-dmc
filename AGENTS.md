@@ -308,3 +308,4 @@ Regras estruturais:
 - Antes de criar nova documentação, verifique se a informação pertence a um documento existente.
 - Ao criar código futuramente, utilize identificadores internos baseados em `dmc` ou `device-management-center`, não na marca corporativa, salvo quando o nome comercial completo for visível ao usuário.
 - Decisões importantes aprovadas pelo usuário devem ser incorporadas aos documentos antes de serem tratadas como definitivas.
+- O usuário autorizou push para o repositório remoto sempre que houver commits prontos; não é necessário pedir autorização individual a cada push.
