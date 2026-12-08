@@ -6,6 +6,8 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.10] — 2026-12-08
+
 ### Adicionado
 
 - Assistente interativo em português no MSI do servidor Windows, com tela inicial de informações operacionais, progresso visível durante a instalação e tela final explícita de sucesso.

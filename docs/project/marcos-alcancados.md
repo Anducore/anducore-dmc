@@ -149,3 +149,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O pacote de atualização do agente 0.1.9 foi embutido no servidor com manifesto Ed25519 assinado e SHA-256 correspondente ao MSI gerado.
 - O assistente `instalar-agente-lab.cmd` copiado para `dist/` passou a receber automaticamente a versão empacotada, evitando divergência com o MSI do agente.
 - Hashes SHA-256 dos MSIs conferidos com os arquivos `.sha256`; `dmc-server.exe -version` e `dmc-agent.exe --version` retornaram `0.1.9`.
+
+## 2026-12-08 — Instaladores 0.1.10 com assistente interativo do servidor
+
+- Instaladores Windows 0.1.10 gerados para servidor e agente.
+- O MSI do servidor passou a exibir assistente interativo em português com informações operacionais antes da instalação, progresso visível durante o processo e tela final explícita de sucesso.
+- A tela final passou a informar a disponibilidade do serviço `DMCServer` e a oferecer, marcada por padrão, a abertura da interface administrativa em `http://localhost:8080`; instalações `/qn` permanecem silenciosas e sem abertura de navegador.
+- O pacote de atualização do agente 0.1.10 foi embutido no servidor com manifesto Ed25519 assinado e SHA-256 correspondente ao MSI gerado.
+- Ambos os MSIs passaram pela validação ICE do Windows Installer; hashes SHA-256 conferiram com os arquivos `.sha256`; `dmc-server.exe -version` e `dmc-agent.exe --version` retornaram `0.1.10`.
