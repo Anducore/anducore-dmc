@@ -60,7 +60,7 @@ func runServer(ctx context.Context, configPath string) int {
 		return 1
 	}
 
-	api := httpapi.NewServer(cfg, logger, db, storegen.New(db))
+	api := httpapi.NewServer(cfg, logger, db, storegen.New(db), version)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
 		Handler:           api.Handler(),

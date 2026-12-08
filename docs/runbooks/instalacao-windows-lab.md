@@ -27,28 +27,28 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.1
+.\tools\dev.ps1 installer 0.1.2
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.1
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.2
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.1-x64.msi
-dist\Anducore-DMC-Server-0.1.1-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.1-x64.msi
-dist\Anducore-DMC-Agent-0.1.1-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.2-x64.msi
+dist\Anducore-DMC-Server-0.1.2-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.2-x64.msi
+dist\Anducore-DMC-Agent-0.1.2-x64.msi.sha256
 ```
 
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.1-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.2-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -58,7 +58,7 @@ A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1`
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.1-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.2-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`.
@@ -83,8 +83,10 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok"}
+{"database":"ok","status":"ok","version":"0.1.2"}
 ```
+
+A versão do servidor também deve aparecer no cabeçalho da interface web.
 
 ## 4. Configurar o administrador e gerar código de ativação
 
@@ -112,7 +114,7 @@ O código expira em 60 minutos e tem uso único. Para cada agente, gere um novo 
 No computador gerenciado, execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.1-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.2-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -169,14 +171,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.2
+.\tools\dev.ps1 installer 0.1.3
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.2-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.2-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.3-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.3-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -191,8 +193,8 @@ Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um ag
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.1-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.1-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.2-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.2-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

@@ -12,6 +12,12 @@ export interface BootstrapStatus {
   needs_setup: boolean;
 }
 
+export interface HealthResponse {
+  status: "ok" | "unavailable";
+  database: "ok" | "error";
+  version: string;
+}
+
 export interface SessionResponse {
   user: User;
   mfa_verified: boolean;

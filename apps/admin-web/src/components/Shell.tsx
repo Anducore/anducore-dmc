@@ -6,16 +6,20 @@ interface ShellProps {
   user?: User | null;
   onLogout?: () => void;
   wide?: boolean;
+  serverVersion?: string;
 }
 
-export default function Shell({ children, user, onLogout, wide = false }: ShellProps) {
+export default function Shell({ children, user, onLogout, wide = false, serverVersion }: ShellProps) {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800 bg-slate-950/90">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
           <div>
             <div className="text-lg font-semibold tracking-wide">Anducore DMC</div>
-            <div className="text-xs uppercase tracking-[0.25em] text-slate-500">Device Management Center</div>
+            <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.25em] text-slate-500">
+              <span>Device Management Center</span>
+              {serverVersion ? <span className="rounded-full border border-slate-700 px-2 py-0.5 tracking-normal text-slate-400">servidor v{serverVersion}</span> : null}
+            </div>
           </div>
           {user ? (
             <div className="flex items-center gap-4">

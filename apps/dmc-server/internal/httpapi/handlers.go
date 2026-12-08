@@ -12,12 +12,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"status":   "unavailable",
 			"database": "error",
+			"version":  s.version,
 		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":   "ok",
 		"database": "ok",
+		"version":  s.version,
 	})
 }
 

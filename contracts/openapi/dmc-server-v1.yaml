@@ -501,7 +501,7 @@ components:
               type: string
     HealthResponse:
       type: object
-      required: [status, database]
+      required: [status, database, version]
       properties:
         status:
           type: string
@@ -509,6 +509,9 @@ components:
         database:
           type: string
           enum: [ok, error]
+        version:
+          type: string
+          description: Versão do executável do servidor DMC
     BootstrapAdminRequest:
       type: object
       required: [username, email, display_name, password]

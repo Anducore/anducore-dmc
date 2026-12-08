@@ -29,7 +29,7 @@ func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
 	}
 	cfg := config.Default()
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	server := NewServer(cfg, logger, db, storegen.New(db))
+	server := NewServer(cfg, logger, db, storegen.New(db), "test-version")
 	return server.Handler(), db
 }
 
@@ -76,6 +76,9 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 	response := performJSONRequest(t, handler, http.MethodGet, "/api/v1/health", nil, nil, false)
 	if response.Code != http.StatusOK {
 		t.Fatalf("health status=%d body=%s", response.Code, response.Body.String())
+	}
+	if got := decodeResponse(t, response)["version"]; got != "test-version" {
+		t.Fatalf("versão do health inesperada: %#v", got)
 	}
 
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/bootstrap/status", nil, nil, false)

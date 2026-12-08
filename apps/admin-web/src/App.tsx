@@ -6,7 +6,7 @@ import BootstrapPage from "./pages/BootstrapPage";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
-import type { BootstrapStatus, SessionResponse, User } from "./types";
+import type { BootstrapStatus, HealthResponse, SessionResponse, User } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
 
@@ -19,13 +19,18 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [notice, setNotice] = useState("");
   const [startupError, setStartupError] = useState("");
+  const [serverVersion, setServerVersion] = useState("");
 
   const initialize = useCallback(async () => {
     setView("loading");
     setStartupError("");
 
     try {
-      const bootstrap = await api<BootstrapStatus>("/bootstrap/status");
+      const [health, bootstrap] = await Promise.all([
+        api<HealthResponse>("/health"),
+        api<BootstrapStatus>("/bootstrap/status"),
+      ]);
+      setServerVersion(health.version);
       if (bootstrap.needs_setup) {
         setUser(null);
         setView("bootstrap");
@@ -116,7 +121,7 @@ export default function App() {
   }
 
   return (
-    <Shell user={user} onLogout={user ? handleLogout : undefined} wide={view === "dashboard"}>
+    <Shell user={user} onLogout={user ? handleLogout : undefined} wide={view === "dashboard"} serverVersion={serverVersion}>
       {content}
     </Shell>
   );

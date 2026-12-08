@@ -17,10 +17,14 @@ type Server struct {
 	logger  *slog.Logger
 	db      *sql.DB
 	queries *storegen.Queries
+	version string
 }
 
-func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries) *Server {
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries}
+func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
+	if version == "" {
+		version = "dev"
+	}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version}
 }
 
 func timeoutExcept(path string, duration time.Duration) func(http.Handler) http.Handler {
