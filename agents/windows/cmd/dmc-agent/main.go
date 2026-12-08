@@ -89,13 +89,18 @@ func loadOrInitialConfig(path string) agentcore.Config {
 	return agentcore.Config{}
 }
 
-func runAgent(ctx context.Context, configPath string) error {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+func loadServiceConfig(configPath string) (agentcore.Config, error) {
 	cfg, err := agentcore.LoadConfig(configPath)
 	if err != nil {
 		cfg = agentcore.Config{}
 	}
 	applyRegistryEnrollment(&cfg)
+	return cfg, err
+}
+
+func runAgent(ctx context.Context, configPath string) error {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg, err := loadServiceConfig(configPath)
 	if cfg.ServerURL == "" {
 		if err != nil {
 			return fmt.Errorf("ler configuração do agente: %w", err)
@@ -107,7 +112,11 @@ func runAgent(ctx context.Context, configPath string) error {
 		return err
 	}
 
+	enrollmentRetryDelay := 10 * time.Second
 	for {
+		if cfg.DeviceID == "" {
+			cfg, err = loadServiceConfig(configPath)
+		}
 		if cfg.DeviceID == "" {
 			if cfg.EnrollmentCode == "" {
 				return errors.New("agente não registrado; execute enrollment ou configure enrollment_code")
@@ -117,17 +126,22 @@ func runAgent(ctx context.Context, configPath string) error {
 			cfg, result, err = agentcore.Enroll(enrollCtx, configPath, cfg, info, version)
 			cancel()
 			if err != nil {
-				logger.Warn("autorregistro falhou; nova tentativa em breve", "error", err)
+				logger.Warn("autorregistro falhou; nova tentativa em breve", "error", err, "retry_in", enrollmentRetryDelay.String())
 				select {
 				case <-ctx.Done():
 					return ctx.Err()
-				case <-time.After(10 * time.Second):
+				case <-time.After(enrollmentRetryDelay):
+				}
+				enrollmentRetryDelay *= 2
+				if enrollmentRetryDelay > time.Minute {
+					enrollmentRetryDelay = time.Minute
 				}
 				continue
 			}
+			enrollmentRetryDelay = 10 * time.Second
 			logger.Info("autorregistro concluído", "device_id", result.DeviceID, "status", result.Status)
-			clearRegistryEnrollment()
 		}
+		clearRegistryEnrollment()
 
 		err := agentcore.ConnectAndServe(ctx, cfg, info, version)
 		if ctx.Err() != nil {
