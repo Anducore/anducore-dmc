@@ -136,6 +136,7 @@ Endpoints iniciais:
 - `POST /devices/{id}/update-agent` — solicita atualização remota imediata de agente Windows compatível, restrito a administradores;
 - `POST /backups/export` — exporta backup manual criptografado do SQLite e da configuração efetiva, restrito a administradores;
 - `POST /backups/verify` — verifica senha, autenticidade, checksums e integridade SQLite de um arquivo `.dmcbackup`, restrito a administradores;
+- `POST /backups/import` — importa e restaura um backup validado no banco do servidor após confirmação textual `RESTAURAR`, restrito a administradores;
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
@@ -182,7 +183,7 @@ Eventos registrados neste marco inicial:
 - autorregistro de dispositivos;
 - aprovação e remoção/rejeição de dispositivos;
 - solicitação de atualização remota de agentes e estados reportados pelos agentes;
-- exportação, falha de exportação, verificação e falha de verificação de backups;
+- exportação, falha de exportação, verificação, falha de verificação, importação e falha de importação de backups;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
@@ -197,7 +198,13 @@ Cada chunk autentica o cabeçalho de KDF, seu índice e sua marca de finalizaç�
 - `database/dmc-server.db` como snapshot online consistente obtido por `VACUUM INTO` do SQLite;
 - `config/server-effective.json` com a configuração efetiva conhecida pelo processo do servidor.
 
-A verificação descriptografa todos os chunks, exige chunk final autenticado, rejeita entradas inesperadas, confere SHA-256/tamanho do banco e da configuração e executa `PRAGMA integrity_check` no SQLite extraído em diretório temporário. O upload de verificação está limitado nesta etapa a 1 GiB.
+A verificação descriptografa todos os chunks, exige chunk final autenticado, rejeita entradas inesperadas, confere SHA-256/tamanho do banco e da configuração e executa `PRAGMA integrity_check` e `PRAGMA foreign_key_check` no SQLite extraído em diretório temporário. Os uploads de verificação e importação estão limitados nesta etapa a 1 GiB.
+
+A importação exige que o administrador digite `RESTAURAR` na interface e envie o arquivo com a senha. Antes de substituir dados, o servidor valida novamente o backup e verifica se as migrações registradas são um prefixo exato das migrações suportadas pela versão em execução; backups de linhas desconhecidas ou mais novas são rejeitados. Um snapshot temporário do estado atual é criado para rollback automático. A cópia usa a API online de backup/restauração do SQLite enquanto a conexão única do pool é mantida exclusiva, bloqueando consultas concorrentes durante a operação. Depois da cópia, os PRAGMAs operacionais são reaplicados, migrações pendentes da versão atual são executadas e `PRAGMA integrity_check` e `PRAGMA foreign_key_check` são repetidos. Se cópia, migração ou verificação falharem, o servidor tenta restaurar automaticamente o snapshot anterior.
+
+Quando a importação é concluída, os agentes conectados são desconectados para reautenticarem contra as identidades restauradas. Sessões administrativas presentes no backup continuam válidas; sessões ausentes deixam de autenticar, então o administrador pode precisar entrar novamente usando credenciais existentes no backup. A auditoria de importação é gravada no banco restaurado. A configuração efetiva incluída no backup é validada, mas não é aplicada automaticamente nesta etapa, porque caminhos, endereço HTTP e URL pública podem ser específicos da instalação de origem; ajuste manual da configuração continua necessário em migrações.
+
+Em uma instalação nova usada para recuperação, ainda é necessário concluir temporariamente o bootstrap e o MFA do primeiro administrador local para autenticar a importação. Esses dados temporários serão substituídos pelo conteúdo do backup. Após a restauração, entre com um usuário existente no backup e revise manualmente `dmc-server.json`/variáveis de ambiente antes de colocar a instância em produção.
 
 Para validar manualmente:
 
@@ -205,7 +212,9 @@ Para validar manualmente:
 2. Em **Backup criptografado**, informe e confirme uma senha forte exclusiva;
 3. Baixe o arquivo `.dmcbackup` e guarde-o fora do servidor;
 4. Envie o mesmo arquivo e senha em **Verificar arquivo de backup**;
-5. Confirme que a interface informa validade, data, versão do servidor, tamanho e SHA-256 do banco.
+5. Confirme que a interface informa validade, data, versão do servidor, tamanho e SHA-256 do banco;
+6. Para testar restauração em ambiente descartável, exporte primeiro um backup do estado atual, envie arquivo e senha em **Importar e restaurar backup**, digite `RESTAURAR` e confirme que alterações posteriores ao backup desaparecem;
+7. Verifique na auditoria do banco restaurado o evento `backup.imported` e reconecte/faça login novamente se a sessão anterior não existir no backup.
 
 A senha do backup é irrecuperável. Se ela for perdida, o conteúdo do backup também estará perdido. O snapshot SQLite temporário existe apenas no disco local do servidor durante a montagem e é removido; ele não é transmitido em claro.
 
@@ -220,7 +229,7 @@ Este ainda não é um servidor pronto para produção. As próximas etapas devem
 - TLS terminado por proxy reverso ou pelo próprio servidor;
 - limpeza periódica de sessões expiradas;
 - rollout faseado/automático de atualizações e rollback recuperável;
-- restauração assistida, backup agendado, retenção configurável, teste periódico automatizado e licenciamento;
+- assistente de migração/restauração de configuração, backup agendado, retenção configurável, teste periódico automatizado e licenciamento;
 - inclusão de identidade do servidor, certificados e credenciais futuras no backup quando esses componentes existirem.
 
 Não expor esta versão diretamente à internet.

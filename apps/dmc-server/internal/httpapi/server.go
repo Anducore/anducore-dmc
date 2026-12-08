@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -13,12 +14,13 @@ import (
 )
 
 type Server struct {
-	cfg     config.Config
-	logger  *slog.Logger
-	db      *sql.DB
-	queries *storegen.Queries
-	version string
-	agents  *agentHub
+	cfg            config.Config
+	logger         *slog.Logger
+	db             *sql.DB
+	queries        *storegen.Queries
+	version        string
+	agents         *agentHub
+	backupImportMu sync.Mutex
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
@@ -51,7 +53,7 @@ func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
-	r.Use(timeoutExcept(30*time.Second, "/api/v1/agents/connect", "/api/v1/backups/export", "/api/v1/backups/verify"))
+	r.Use(timeoutExcept(30*time.Second, "/api/v1/agents/connect", "/api/v1/backups/export", "/api/v1/backups/verify", "/api/v1/backups/import"))
 	r.Use(securityHeaders)
 
 	r.Route("/api/v1", func(r chi.Router) {
@@ -78,15 +80,16 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users/me", s.handleUsersMe)
 			r.Get("/devices", s.handleListDevices)
 			r.With(s.requireRole("admin")).Post("/enrollment-codes", s.handleCreateEnrollmentCode)
-		r.With(s.requireRole("admin")).Get("/enrollment-codes", s.handleListEnrollmentCodes)
-		r.With(s.requireRole("admin")).Delete("/enrollment-codes/{id}", s.handleRevokeEnrollmentCode)
-		r.With(s.requireRole("admin")).Post("/enrollment-codes/{id}/extend", s.handleExtendEnrollmentCode)
+			r.With(s.requireRole("admin")).Get("/enrollment-codes", s.handleListEnrollmentCodes)
+			r.With(s.requireRole("admin")).Delete("/enrollment-codes/{id}", s.handleRevokeEnrollmentCode)
+			r.With(s.requireRole("admin")).Post("/enrollment-codes/{id}/extend", s.handleExtendEnrollmentCode)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/approve", s.handleApproveDevice)
 			r.With(s.requireRole("admin")).Delete("/devices/{id}", s.handleDeleteDevice)
 			r.With(s.requireRole("admin")).Get("/agent-updates/current", s.handleGetCurrentAgentUpdate)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/update-agent", s.handleRequestAgentUpdate)
 			r.With(s.requireRole("admin")).Post("/backups/export", s.handleExportBackup)
 			r.With(s.requireRole("admin")).Post("/backups/verify", s.handleVerifyBackup)
+			r.With(s.requireRole("admin")).Post("/backups/import", s.handleImportBackup)
 			r.With(s.requireRole("admin")).Get("/audit-events", s.handleListAuditEvents)
 		})
 	})

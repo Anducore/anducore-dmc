@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { downloadBackupExport, verifyBackupFile } from "../lib/api";
-import type { BackupVerificationResponse } from "../types";
+import { downloadBackupExport, importBackupFile, verifyBackupFile } from "../lib/api";
+import type { BackupImportResponse, BackupVerificationResponse } from "../types";
 import { Alert, Card, PrimaryButton, TextField } from "../components/ui";
 import { formatTimestamp } from "../lib/format";
 
@@ -18,6 +18,11 @@ export default function AdvancedPage() {
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [verifyingBackup, setVerifyingBackup] = useState(false);
   const [backupVerification, setBackupVerification] = useState<BackupVerificationResponse | null>(null);
+  const [importPassphrase, setImportPassphrase] = useState("");
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importConfirmation, setImportConfirmation] = useState("");
+  const [importingBackup, setImportingBackup] = useState(false);
+  const [backupImport, setBackupImport] = useState<BackupImportResponse | null>(null);
 
   async function exportBackup(event: React.FormEvent) {
     event.preventDefault();
@@ -78,6 +83,37 @@ export default function AdvancedPage() {
     }
   }
 
+  async function importBackup(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setBackupImport(null);
+    if (!importFile) {
+      setError("Selecione um arquivo .dmcbackup para importar.");
+      return;
+    }
+    if (!validBackupPassphrase(importPassphrase)) {
+      setError("Informe a senha do backup com 12 a 128 caracteres.");
+      return;
+    }
+    if (importConfirmation !== "RESTAURAR") {
+      setError("Digite RESTAURAR para confirmar a substituição do banco atual.");
+      return;
+    }
+    setImportingBackup(true);
+    try {
+      const result = await importBackupFile<BackupImportResponse>(importPassphrase, importFile, importConfirmation);
+      setBackupImport(result);
+      setImportPassphrase("");
+      setImportConfirmation("");
+      setNotice("Backup importado e banco restaurado. Agentes conectados foram desconectados para reautenticação; se a sessão atual não existir no backup, faça login novamente com as credenciais restauradas.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível importar o backup.");
+    } finally {
+      setImportingBackup(false);
+    }
+  }
+
   return (
     <div className="space-y-6 sm:space-y-8">
       <div>
@@ -129,6 +165,43 @@ export default function AdvancedPage() {
             ) : null}
           </form>
         </div>
+
+        <form className="mt-6 space-y-4 rounded-xl border border-red-500/30 bg-red-950/20 p-4" onSubmit={importBackup}>
+          <div>
+            <h3 className="font-semibold text-red-100">Importar e restaurar backup</h3>
+            <p className="mt-1 text-sm text-red-100/80">
+              Esta operação substitui o banco atual pelo conteúdo do backup. Alterações posteriores ao backup serão perdidas, agentes conectados serão desconectados e a sessão administrativa poderá deixar de existir. Exporte um backup atual antes de continuar.
+            </p>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-slate-200">Arquivo .dmcbackup</span>
+              <input
+                type="file"
+                accept=".dmcbackup,application/octet-stream"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-red-700 file:px-3 file:py-1.5 file:text-white"
+                onChange={(event) => {
+                  setImportFile(event.target.files?.[0] ?? null);
+                  setBackupImport(null);
+                }}
+                required
+              />
+            </label>
+            <TextField label="Senha do backup" type="password" value={importPassphrase} onChange={(event) => setImportPassphrase(event.target.value)} autoComplete="off" minLength={12} maxLength={128} required />
+            <TextField label="Confirmação" type="text" value={importConfirmation} onChange={(event) => setImportConfirmation(event.target.value)} autoComplete="off" required hint="Digite RESTAURAR em letras maiúsculas." />
+          </div>
+          <button className="inline-flex w-full items-center justify-center rounded-lg bg-red-500 px-4 py-2.5 font-semibold text-white transition hover:bg-red-400 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-60" disabled={importingBackup} type="submit">
+            {importingBackup ? "Restaurando..." : "Importar e substituir banco atual"}
+          </button>
+          {backupImport ? (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-100">
+              <div>Restaurado • backup criado em {formatTimestamp(backupImport.created_at)} • servidor {backupImport.server_version}</div>
+              <div className="mt-1 text-emerald-200/80">Banco: {(backupImport.database_size_bytes / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} KiB • agentes desconectados para reautenticação</div>
+              <code className="mt-2 block break-all text-xs text-emerald-100/80">SHA-256 do banco: {backupImport.database_sha256}</code>
+              <p className="mt-2 text-xs text-amber-200/90">A configuração efetiva incluída no backup foi validada, mas não é aplicada automaticamente nesta etapa porque caminhos e endereços podem ser específicos da instalação de origem.</p>
+            </div>
+          ) : null}
+        </form>
       </Card>
     </div>
   );

@@ -6,6 +6,13 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+### Adicionado
+
+- Importação e restauração manual de backup pela interface administrativa, com upload de `.dmcbackup`, senha e confirmação textual obrigatória `RESTAURAR`.
+- Restauração online do SQLite com validação criptográfica e estrutural, verificação de checksums, integridade física e chaves estrangeiras, checagem de compatibilidade de migrações, aplicação de migrações pendentes e snapshot temporário para rollback automático se a operação falhar.
+- Endpoint administrativo `POST /api/v1/backups/import`, documentado no contrato OpenAPI, com auditoria de importação e falhas sem registrar a senha.
+- Desconexão de agentes ativos após restauração para forçar reautenticação contra as identidades recuperadas.
+
 ### Alterado
 
 - O script `tools/build-windows-installers.ps1` passou a mover automaticamente MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist/` para `dist/versoes-anteriores/` no início de cada build, mantendo o histórico de pacotes sem acumular arquivos na pasta dos instaladores finais.

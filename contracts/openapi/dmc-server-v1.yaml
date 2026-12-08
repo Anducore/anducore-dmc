@@ -617,7 +617,7 @@ paths:
     post:
       tags: [backup]
       summary: Verifica senha, autenticidade, checksums e integridade SQLite de um backup
-      description: Recebe arquivo `.dmcbackup` por multipart/form-data nos campos `passphrase` e `backup`. A verificação descriptografa chunks autenticados, valida manifesto, SHA-256/tamanho do banco e da configuração e executa `PRAGMA integrity_check`. O limite inicial de upload é 1 GiB. Restrito a administradores.
+      description: Recebe arquivo `.dmcbackup` por multipart/form-data nos campos `passphrase` e `backup`. A verificação descriptografa chunks autenticados, valida manifesto, SHA-256/tamanho do banco e da configuração e executa `PRAGMA integrity_check` e `PRAGMA foreign_key_check`. O limite inicial de upload é 1 GiB. Restrito a administradores.
       security:
         - sessionCookie: []
       parameters:
@@ -651,6 +651,49 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /backups/import:
+    post:
+      tags: [backup]
+      summary: Importa e restaura backup criptografado no banco do servidor
+      description: Recebe arquivo `.dmcbackup` por multipart/form-data nos campos `passphrase`, `confirmation` e `backup`. A importação exige confirmação exata `RESTAURAR`, valida senha, autenticidade, manifesto, checksums, integridade física e chaves estrangeiras do SQLite e compatibilidade das migrações, cria snapshot temporário para rollback automático em falha e substitui o conteúdo do banco pela API online de backup do SQLite. Migrações mais novas ausentes no backup são aplicadas quando forem prefixo suportado pela versão atual. Agentes conectados são desconectados para reautenticação. A configuração efetiva incluída no backup é validada, mas não é aplicada automaticamente nesta etapa porque caminhos e endereços podem ser específicos da instalação de origem. Restrito a administradores.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [passphrase, confirmation, backup]
+              properties:
+                passphrase:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                  format: password
+                confirmation:
+                  type: string
+                  enum: [RESTAURAR]
+                backup:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Backup importado e banco restaurado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupImportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /audit-events:
     get:
       tags: [audit]
@@ -1022,6 +1065,32 @@ components:
           type: array
           items:
             type: string
+    BackupImportResponse:
+      type: object
+      required: [restored, created_at, server_version, database_size_bytes, database_sha256, schema_migrations, config_applied, agents_disconnected]
+      properties:
+        restored:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        server_version:
+          type: string
+        database_size_bytes:
+          type: integer
+          format: int64
+        database_sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        schema_migrations:
+          type: array
+          items:
+            type: string
+        config_applied:
+          type: boolean
+          description: Nesta etapa sempre falso; a configuração do backup é validada, mas não aplicada automaticamente.
+        agents_disconnected:
+          type: boolean
     AuditEvent:
       type: object
       required: [id, action, metadata_json, created_at]

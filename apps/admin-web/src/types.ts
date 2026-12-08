@@ -110,3 +110,14 @@ export interface BackupVerificationResponse {
   database_sha256: string;
   schema_migrations: string[];
 }
+
+export interface BackupImportResponse {
+  restored: boolean;
+  created_at: number;
+  server_version: string;
+  database_size_bytes: number;
+  database_sha256: string;
+  schema_migrations: string[];
+  config_applied: boolean;
+  agents_disconnected: boolean;
+}

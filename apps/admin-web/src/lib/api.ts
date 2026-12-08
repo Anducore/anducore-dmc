@@ -97,13 +97,16 @@ export async function downloadBackupExport(passphrase: string) {
   };
 }
 
-export async function verifyBackupFile<T>(passphrase: string, file: File): Promise<T> {
+async function uploadBackupFile<T>(path: string, passphrase: string, file: File, fields: Record<string, string> = {}): Promise<T> {
   const formData = new FormData();
   formData.append("passphrase", passphrase);
+  for (const [name, value] of Object.entries(fields)) {
+    formData.append(name, value);
+  }
   formData.append("backup", file);
   let response: Response;
   try {
-    response = await fetch("/api/v1/backups/verify", {
+    response = await fetch(path, {
       method: "POST",
       headers: { "X-DMC-Requested-With": "XMLHttpRequest" },
       body: formData,
@@ -120,4 +123,12 @@ export async function verifyBackupFile<T>(passphrase: string, file: File): Promi
   } catch {
     throw new ApiError(response.status, "invalid_response", "O servidor retornou uma resposta inválida.");
   }
+}
+
+export async function verifyBackupFile<T>(passphrase: string, file: File): Promise<T> {
+  return uploadBackupFile<T>("/api/v1/backups/verify", passphrase, file);
+}
+
+export async function importBackupFile<T>(passphrase: string, file: File, confirmation: string): Promise<T> {
+  return uploadBackupFile<T>("/api/v1/backups/import", passphrase, file, { confirmation });
 }

@@ -51,6 +51,27 @@ func Open(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+func migrationNames() ([]string, error) {
+	entries, err := fs.ReadDir(migrations.FS, ".")
+	if err != nil {
+		return nil, fmt.Errorf("listar migrações embutidas: %w", err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// KnownMigrationVersions retorna os identificadores das migrações embutidas na
+// versão atual do servidor, em ordem de aplicação.
+func KnownMigrationVersions() ([]string, error) {
+	return migrationNames()
+}
+
 // Migrate aplica arquivos .sql embutidos em ordem lexicográfica.
 func Migrate(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -60,17 +81,10 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("criar schema_migrations: %w", err)
 	}
 
-	entries, err := fs.ReadDir(migrations.FS, ".")
+	names, err := migrationNames()
 	if err != nil {
-		return fmt.Errorf("listar migrações embutidas: %w", err)
+		return err
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
 
 	for _, name := range names {
 		applied, err := migrationApplied(ctx, db, name)

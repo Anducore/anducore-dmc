@@ -106,7 +106,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
         </a>
         <a href="#/avancado" className="block rounded-xl border border-slate-800 bg-slate-900/40 p-5 transition hover:border-slate-600 hover:bg-slate-900">
           <h2 className="font-semibold text-slate-100">Avançado</h2>
-          <p className="mt-2 text-sm text-slate-400">Exporte backups criptografados e verifique a integridade de arquivos de backup.</p>
+          <p className="mt-2 text-sm text-slate-400">Exporte backups criptografados, verifique integridade e restaure o banco do servidor.</p>
         </a>
       </div>
     </div>

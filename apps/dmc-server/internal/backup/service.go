@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite"
 )
 
 const (
@@ -290,31 +290,8 @@ func validateManifest(manifest Manifest) error {
 	return nil
 }
 
-func verifySQLiteIntegrity(path string) error {
-	file, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	header := make([]byte, 16)
-	_, readErr := io.ReadFull(file, header)
-	closeErr := file.Close()
-	if readErr != nil {
-		return errors.New("banco extraído é pequeno demais para ser SQLite")
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if string(header) != "SQLite format 3\x00" {
-		return errors.New("arquivo extraído não possui cabeçalho SQLite válido")
-	}
-
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	rows, err := db.Query("PRAGMA integrity_check")
+func checkSQLiteIntegrity(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, "PRAGMA integrity_check")
 	if err != nil {
 		return fmt.Errorf("executar verificação de integridade SQLite: %w", err)
 	}
@@ -338,9 +315,68 @@ func verifySQLiteIntegrity(path string) error {
 	return nil
 }
 
-// Verify descriptografa, valida autenticidade, estrutura, checksums do tar e
-// integridade básica do SQLite sem extrair qualquer caminho controlado pelo arquivo.
-func Verify(passphrase string, source io.Reader) (*Verification, error) {
+func checkSQLiteForeignKeys(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return fmt.Errorf("executar verificação de chaves estrangeiras SQLite: %w", err)
+	}
+	defer rows.Close()
+	violations := 0
+	for rows.Next() {
+		violations++
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if violations > 0 {
+		return fmt.Errorf("verificação de chaves estrangeiras SQLite encontrou %d violações", violations)
+	}
+	return nil
+}
+
+func validateSQLiteDatabase(ctx context.Context, db *sql.DB) error {
+	if err := checkSQLiteIntegrity(ctx, db); err != nil {
+		return err
+	}
+	return checkSQLiteForeignKeys(ctx, db)
+}
+
+func verifySQLiteIntegrity(ctx context.Context, path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	header := make([]byte, 16)
+	_, readErr := io.ReadFull(file, header)
+	closeErr := file.Close()
+	if readErr != nil {
+		return errors.New("banco extraído é pequeno demais para ser SQLite")
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if string(header) != "SQLite format 3\x00" {
+		return errors.New("arquivo extraído não possui cabeçalho SQLite válido")
+	}
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	return validateSQLiteDatabase(ctx, db)
+}
+
+// extractedBackup aponta para os arquivos validados de um backup dentro de um
+// diretório temporário controlado pelo chamador.
+type extractedBackup struct {
+	Verification Verification
+	DatabasePath string
+	ConfigPath   string
+}
+
+func extractVerified(passphrase string, source io.Reader, tempDir string) (*extractedBackup, error) {
 	if err := ValidatePassphrase(passphrase); err != nil {
 		return nil, err
 	}
@@ -348,12 +384,8 @@ func Verify(passphrase string, source io.Reader) (*Verification, error) {
 	if err != nil {
 		return nil, err
 	}
-	tempDir, err := os.MkdirTemp("", "dmc-backup-verify-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tempDir)
 	databasePath := filepath.Join(tempDir, "dmc-server.db")
+	configPath := filepath.Join(tempDir, "server-effective.json")
 
 	tarReader := tar.NewReader(decrypted)
 	var manifest *Manifest
@@ -411,6 +443,9 @@ func Verify(passphrase string, source io.Reader) (*Verification, error) {
 			var decodedConfig any
 			if err := json.Unmarshal(content, &decodedConfig); err != nil {
 				return nil, errors.New("configuração do backup não é JSON válido")
+			}
+			if err := os.WriteFile(configPath, content, 0o600); err != nil {
+				return nil, fmt.Errorf("extrair configuração do backup: %w", err)
 			}
 			configSeen = true
 			configSize = header.Size
@@ -472,8 +507,175 @@ func Verify(passphrase string, source io.Reader) (*Verification, error) {
 	if configSize != manifest.Config.SizeBytes {
 		return nil, errors.New("tamanho da configuração diverge do manifesto")
 	}
-	if err := verifySQLiteIntegrity(databasePath); err != nil {
+	if err := verifySQLiteIntegrity(context.Background(), databasePath); err != nil {
 		return nil, err
 	}
-	return &Verification{Manifest: *manifest, DatabaseSizeBytes: databaseSize, DatabaseSHA256: digest}, nil
+	verification := Verification{Manifest: *manifest, DatabaseSizeBytes: databaseSize, DatabaseSHA256: digest}
+	return &extractedBackup{Verification: verification, DatabasePath: databasePath, ConfigPath: configPath}, nil
+}
+
+// Verify descriptografa, valida autenticidade, estrutura, checksums do tar e
+// integridade básica do SQLite sem extrair qualquer caminho controlado pelo arquivo.
+func Verify(passphrase string, source io.Reader) (*Verification, error) {
+	tempDir, err := os.MkdirTemp("", "dmc-backup-verify-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tempDir)
+	extracted, err := extractVerified(passphrase, source, tempDir)
+	if err != nil {
+		return nil, err
+	}
+	return &extracted.Verification, nil
+}
+
+// InvalidBackupError indica que a senha ou o conteúdo do arquivo não passou na
+// validação criptográfica/estrutural antes da restauração.
+type InvalidBackupError struct {
+	Err error
+}
+
+func (e *InvalidBackupError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *InvalidBackupError) Unwrap() error {
+	return e.Err
+}
+
+// MigrationCompatibilityError indica que o backup foi criado por uma linha de
+// migrações desconhecida ou mais nova que a versão atual do servidor.
+type MigrationCompatibilityError struct {
+	Applied   []string
+	Supported []string
+}
+
+func (e *MigrationCompatibilityError) Error() string {
+	return "as migrações do backup não são um prefixo compatível das migrações suportadas por este servidor"
+}
+
+func validateMigrationCompatibility(applied, supported []string) error {
+	if len(applied) == 0 || len(applied) > len(supported) {
+		return &MigrationCompatibilityError{Applied: append([]string(nil), applied...), Supported: append([]string(nil), supported...)}
+	}
+	for index, version := range applied {
+		if supported[index] != version {
+			return &MigrationCompatibilityError{Applied: append([]string(nil), applied...), Supported: append([]string(nil), supported...)}
+		}
+	}
+	return nil
+}
+
+type sqliteRestorer interface {
+	NewRestore(string) (*sqlite.Backup, error)
+}
+
+func restoreDatabase(ctx context.Context, db *sql.DB, sourcePath string) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("obter conexão exclusiva para restauração: %w", err)
+	}
+	defer conn.Close()
+
+	return conn.Raw(func(driverConn any) error {
+		restorer, ok := driverConn.(sqliteRestorer)
+		if !ok {
+			return errors.New("driver SQLite não suporta restauração online")
+		}
+		restore, err := restorer.NewRestore(sourcePath)
+		if err != nil {
+			return fmt.Errorf("iniciar restauração SQLite: %w", err)
+		}
+		var stepErr error
+		for {
+			if err := ctx.Err(); err != nil {
+				stepErr = err
+				break
+			}
+			more, err := restore.Step(256)
+			if err != nil {
+				stepErr = err
+				break
+			}
+			if !more {
+				break
+			}
+		}
+		finishErr := restore.Finish()
+		if stepErr != nil {
+			return fmt.Errorf("copiar páginas da restauração SQLite: %w", stepErr)
+		}
+		if finishErr != nil {
+			return fmt.Errorf("finalizar restauração SQLite: %w", finishErr)
+		}
+		return nil
+	})
+}
+
+func reapplyRuntimePragmas(ctx context.Context, db *sql.DB) error {
+	pragmas := []string{
+		"PRAGMA foreign_keys=ON",
+		"PRAGMA busy_timeout=5000",
+		"PRAGMA journal_mode=WAL",
+		"PRAGMA synchronous=NORMAL",
+	}
+	for _, pragma := range pragmas {
+		if _, err := db.ExecContext(ctx, pragma); err != nil {
+			return fmt.Errorf("reaplicar %s após restauração: %w", pragma, err)
+		}
+	}
+	return nil
+}
+
+func restoreAndPrepare(ctx context.Context, db *sql.DB, sourcePath string, applyMigrations func(context.Context, *sql.DB) error) error {
+	if err := restoreDatabase(ctx, db, sourcePath); err != nil {
+		return err
+	}
+	if err := reapplyRuntimePragmas(ctx, db); err != nil {
+		return err
+	}
+	if err := applyMigrations(ctx, db); err != nil {
+		return fmt.Errorf("aplicar migrações pendentes após restauração: %w", err)
+	}
+	if err := validateSQLiteDatabase(ctx, db); err != nil {
+		return fmt.Errorf("verificar banco restaurado: %w", err)
+	}
+	return nil
+}
+
+// Restore valida um backup criptografado e substitui o conteúdo do banco atual
+// pelo snapshot validado usando a API online de backup do SQLite. Um snapshot
+// temporário do estado anterior é criado para rollback automático se a cópia,
+// as migrações ou a verificação final falharem.
+func Restore(ctx context.Context, db *sql.DB, passphrase string, source io.Reader, supportedMigrations []string, applyMigrations func(context.Context, *sql.DB) error) (*Verification, error) {
+	if applyMigrations == nil {
+		return nil, errors.New("função de migração é obrigatória para restauração")
+	}
+	tempDir, err := os.MkdirTemp("", "dmc-backup-restore-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tempDir)
+
+	extracted, err := extractVerified(passphrase, source, tempDir)
+	if err != nil {
+		return nil, &InvalidBackupError{Err: err}
+	}
+	if err := validateMigrationCompatibility(extracted.Verification.Manifest.SchemaMigrations, supportedMigrations); err != nil {
+		return nil, err
+	}
+
+	safetyPath := filepath.Join(tempDir, "pre-restore.db")
+	if err := snapshotDatabase(ctx, db, safetyPath); err != nil {
+		return nil, fmt.Errorf("criar snapshot de segurança antes da restauração: %w", err)
+	}
+
+	if err := restoreAndPrepare(ctx, db, extracted.DatabasePath, applyMigrations); err != nil {
+		rollbackErr := restoreAndPrepare(ctx, db, safetyPath, applyMigrations)
+		if rollbackErr != nil {
+			return nil, fmt.Errorf("restauração falhou (%v) e o rollback automático também falhou: %w", err, rollbackErr)
+		}
+		return nil, fmt.Errorf("restauração revertida automaticamente após falha: %w", err)
+	}
+	return &extracted.Verification, nil
 }

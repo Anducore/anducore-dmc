@@ -58,6 +58,19 @@ func (h *agentHub) unregister(deviceID string, session *agentSession) {
 	}
 }
 
+func (h *agentHub) closeAll() {
+	h.mu.Lock()
+	sessions := make([]*agentSession, 0, len(h.sessions))
+	for deviceID, session := range h.sessions {
+		sessions = append(sessions, session)
+		delete(h.sessions, deviceID)
+	}
+	h.mu.Unlock()
+	for _, session := range sessions {
+		_ = session.conn.Close()
+	}
+}
+
 func (h *agentHub) send(deviceID string, envelope *agentv1.ServerEnvelope) error {
 	h.mu.RLock()
 	session := h.sessions[deviceID]

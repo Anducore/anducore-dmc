@@ -134,3 +134,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - As operações foram separadas em páginas dedicadas com navegação por hash: Dispositivos (`#/dispositivos`), Gerenciamento de códigos (`#/codigos`) e Avançado (`#/avancado`, backup e verificação); auditoria permanece em `#/auditoria`.
 - O build de instaladores passou a arquivar automaticamente artefatos de versões anteriores em `dist/versoes-anteriores/`, mantendo `dist/` somente com a versão mais recente.
 - Instaladores 0.1.8 gerados com a interface reorganizada; build de produção do frontend validado com TypeScript e Vite.
+
+## 2026-12-08 — Importação e restauração manual de backups
+
+- Importação de backup `.dmcbackup` implementada na interface administrativa com senha, upload e confirmação textual explícita `RESTAURAR`.
+- Restauração online do SQLite implementada com validação criptográfica, manifesto, checksums, integridade, compatibilidade de migrações, aplicação de migrações pendentes e snapshot temporário para rollback automático em falha.
+- Agentes conectados passaram a ser desconectados após restauração para reautenticarem contra as identidades recuperadas.
+- Auditoria de importação passou a ser registrada no banco restaurado, sem registrar a senha do backup.
+- Testes automatizados de substituição do banco, rollback em falha de migração, compatibilidade de migrações, confirmação obrigatória e endpoint HTTP executados com sucesso.
