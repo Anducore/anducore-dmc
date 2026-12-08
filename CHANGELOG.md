@@ -6,6 +6,10 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+### Adicionado
+
+- Script auxiliar `tools/instalar-agente-lab.cmd` para instalação assistida do agente Windows no laboratório, com servidor, versão do MSI e propriedades silenciosas já configuradas.
+
 ## [0.1.4] — 2026-12-08
 
 ### Adicionado

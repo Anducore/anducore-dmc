@@ -132,6 +132,12 @@ msiexec /i Anducore-DMC-Agent-0.1.4-x64.msi /qn `
   /l*v dmc-agent-install.log
 ```
 
+Para evitar redigitar as propriedades no laboratório atual, copie `tools\instalar-agente-lab.cmd` para a mesma pasta do MSI do agente e execute-o. O script solicita elevação quando necessário, usa `http://198.51.100.10:8080` como servidor e pergunta o código de ativação. Também é possível passar o código como primeiro argumento:
+
+```cmd
+instalar-agente-lab.cmd COLE-O-CODIGO-AQUI
+```
+
 Observações:
 
 - substitua `SERVIDOR` pelo IP ou nome DNS do servidor do laboratório;
