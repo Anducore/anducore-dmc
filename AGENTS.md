@@ -164,6 +164,8 @@ Contém:
 - propriedades MSI de autorregistro do agente;
 - aprovação de dispositivos pendentes;
 - upgrade por MSI mais novo;
+- assinatura de pacotes de atualização de agentes;
+- atualização remota de agentes Windows compatíveis pela interface;
 - desinstalação, preservação de dados e diagnóstico.
 
 Use este arquivo quando precisar montar ou validar o laboratório Windows com servidor e agente instaláveis.
@@ -219,6 +221,7 @@ Mapa de responsabilidades:
 - `packages/licensing/` — tipos, validação, regras compartilhadas e vetores de teste de licenciamento.
 - `packages/crypto/` — utilitários criptográficos compartilhados e vetores de teste.
 - `packages/protocol/` — bindings/código gerado ou adaptado de protocolo para Go e TypeScript.
+- `packages/updatemeta/` — formato, validação, assinatura e comparação de versões dos metadados assinados de atualização de agentes.
 - `packages/ui/` — componentes, tema e assets compartilhados entre interfaces web.
 - `contracts/proto/` — definições Protocol Buffers versionadas do canal agente-servidor.
 - `contracts/openapi/` — especificações OpenAPI das APIs HTTP.
@@ -274,6 +277,8 @@ Regras estruturais:
 - O administrador pode remover dispositivos administrados para liberar capacidade.
 - Reinstalações podem reaproveitar posições licenciadas quando corretamente vinculadas; por não criarem novo cadastro, não exigem nova aprovação por padrão.
 - Backups devem ser completos e criptografados.
+- Pacotes de atualização de agentes devem ter metadados assinados com Ed25519 e verificação de SHA-256/tamanho no agente; chaves privadas de assinatura nunca devem ser commitadas no repositório.
+- Agentes sem suporte ao receptor de atualização remota precisam ser atualizados manualmente uma vez antes de participarem desse fluxo.
 - Migração por restauração de backup em outro servidor exige confirmação explícita e revogação/bloqueio da instalação anterior.
 - Proteção contra bypass de licenciamento deve ser em camadas, sem prometer proteção absoluta contra modificação de software self-hosted.
 - A franquia gratuita é de cinco dispositivos por conta comercial, atribuída a uma única instalação por vez.
@@ -314,6 +319,7 @@ Regras estruturais:
 - Interface administrativa inicial implementada em `apps/admin-web/` com React/Vite/TypeScript/Tailwind: primeiro acesso, login, configuração/verificação MFA com QR code, logout, dashboard, geração de código de ativação, aprovação/rejeição de dispositivos e auditoria recente.
 - Agente Windows inicial implementado em `agents/windows/` e núcleo compartilhado em `agents/shared/agentcore/`: autorregistro por código, identidade Ed25519, conexão WebSocket/Protobuf, heartbeat, execução como serviço, leitura de propriedades silenciosas no registro, releitura dessas configurações durante novas tentativas de enrollment e backoff progressivo após falhas.
 - Instaladores MSI Windows implementados em `packaging/windows/` e gerados por `tools/build-windows-installers.ps1`; servidor e agente usam `MajorUpgrade`, serviços Windows e dados persistentes em `C:\ProgramData\Anducore\DMC\`.
+- Atualização remota de agentes Windows implementada: o MSI do servidor embute o MSI atual do agente e um manifesto Ed25519 assinado; administradores podem solicitar atualização pela interface para dispositivos Windows online, aprovados e com agente compatível. A versão 0.1.3 ou anterior precisa ser atualizada manualmente para uma versão compatível antes desse fluxo.
 - Comandos de desenvolvimento Go centralizados em `tools/dev.ps1`; detalhes operacionais em `docs/runbooks/dmc-server-desenvolvimento.md` e instalação Windows em `docs/runbooks/instalacao-windows-lab.md`.
 - Portal comercial e licenciamento ainda não foram implementados.
 - As decisões técnicas estruturais estão consolidadas em `docs/technical/especificacao-tecnica.md`. Permanecem validações jurídicas, comerciais, contratuais e de escopo de release, além de benchmarks/testes obrigatórios.

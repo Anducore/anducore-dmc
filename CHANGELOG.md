@@ -6,6 +6,34 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.4] — 2026-12-08
+
+### Adicionado
+
+- Atualização remota de agentes Windows compatíveis solicitada manualmente pela interface administrativa.
+- Botão de atualização exibido somente para dispositivos Windows online, aprovados, com versão de agente compatível e inferior ao pacote distribuído pelo servidor.
+- Endpoints `/api/v1/agent-updates/current` e `/api/v1/agent-updates/windows/x64/download`.
+- Endpoint administrativo `POST /api/v1/devices/{id}/update-agent` para entrega imediata do comando pelo canal WebSocket.
+- Novas mensagens Protocol Buffers `UpdateAgentCommand` e `UpdateAgentStatus` no canal agente-servidor.
+- Hub interno de sessões de agentes no servidor para envio autenticado de comandos a dispositivos conectados.
+- Manifesto de atualização assinado com Ed25519, contendo versão, plataforma, arquitetura, nome do arquivo, tamanho e SHA-256.
+- JSON Schema do manifesto em `contracts/jsonschema/agent-update-manifest.schema.json`.
+- Pacote MSI do agente embutido no instalador do servidor para distribuição controlada de atualizações.
+- Ferramenta local `dmc-update-sign` para gerar/chamar a chave Ed25519 de desenvolvimento e assinar manifestos sem armazenar chave privada no repositório.
+- Arquivos `*-signing-key.json` passaram a ser ignorados pelo Git como proteção adicional contra commit acidental de chaves.
+- Verificação no agente de anti-rollback, assinatura Ed25519, SHA-256, tamanho e origem relativa ao servidor configurado antes de instalar o MSI.
+- Execução silenciosa desacoplada do MSI de atualização no Windows, com tentativa de reiniciar o serviço antigo se a instalação falhar.
+- Registro de auditoria para solicitação de atualização e estados reportados pelo agente.
+- Teste de integração cobrindo manifesto, comando WebSocket e download do pacote.
+- Teste de download verificado do pacote no núcleo do agente.
+
+### Alterado
+
+- O contrato OpenAPI passou a documentar os endpoints de atualização de agentes.
+- O build Windows passou a assinar o pacote de atualização e embutir o pacote mais recente do agente no MSI do servidor.
+- O botão de atualização não é exibido para agentes 0.1.3 ou anteriores, porque essas versões não possuem receptor do comando remoto; elas precisam ser atualizadas manualmente uma vez.
+- Quando `update_root` está ausente em configurações antigas, o servidor passa a procurar o diretório `updates` ao lado do executável, preservando a capacidade de atualização após upgrade MSI.
+
 ## [0.1.3] — 2026-12-07
 
 ### Alterado

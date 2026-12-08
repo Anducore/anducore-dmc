@@ -10,6 +10,7 @@ message ClientEnvelope {
     AgentHello hello = 1;
     AuthResponse auth_response = 2;
     Heartbeat heartbeat = 3;
+    UpdateAgentStatus update_agent_status = 4;
   }
 }
 
@@ -19,6 +20,7 @@ message ServerEnvelope {
     AuthChallenge auth_challenge = 1;
     AuthResult auth_result = 2;
     ServerNotice notice = 3;
+    UpdateAgentCommand update_agent = 4;
   }
 }
 
@@ -50,6 +52,24 @@ message AuthResult {
 
 message Heartbeat {
   int64 timestamp_ms = 1;
+}
+
+message UpdateAgentCommand {
+  string version = 1;
+  string download_path = 2;
+  string sha256 = 3;
+  uint64 size_bytes = 4;
+  string signature = 5;
+  string os_type = 6;
+  string arch = 7;
+  string file_name = 8;
+}
+
+message UpdateAgentStatus {
+  string state = 1;
+  string message = 2;
+  string version = 3;
+  int64 timestamp_ms = 4;
 }
 
 message ServerNotice {

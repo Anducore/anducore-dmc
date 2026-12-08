@@ -1,0 +1,172 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/updatemeta"
+)
+
+func TestAgentUpdateCommandAndDownload(t *testing.T) {
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+
+	updateRoot := t.TempDir()
+	packageDir := filepath.Join(updateRoot, "windows", "x64")
+	if err := os.MkdirAll(packageDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("msi-de-teste")
+	if err := os.WriteFile(filepath.Join(packageDir, "agent.msi"), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(payload)
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := updatemeta.Manifest{
+		Schema: updatemeta.Schema, OSType: "windows", Arch: "x64", Version: "9.9.9",
+		FileName: "agent.msi", SizeBytes: uint64(len(payload)), SHA256: hex.EncodeToString(sum[:]),
+	}
+	manifest.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, updatemeta.CanonicalPayload(manifest)))
+	manifestJSON, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(packageDir, "agent-update.json"), manifestJSON, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.UpdateRoot = updateRoot
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	server := NewServer(cfg, logger, db, storegen.New(db), "test-version")
+	handler := server.Handler()
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodGet, "/api/v1/agent-updates/current", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("current update status=%d body=%s", response.Code, response.Body.String())
+	}
+	if decodeResponse(t, response)["update"].(map[string]any)["version"] != "9.9.9" {
+		t.Fatalf("manifesto retornado incorreto: %s", response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"update","expires_in_minutes":60}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar código status=%d body=%s", response.Code, response.Body.String())
+	}
+	code := decodeResponse(t, response)["code"].(string)
+	devicePublicKey, devicePrivateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollBody, _ := json.Marshal(map[string]string{
+		"code": code, "hostname": "lab-windows", "os_type": "windows", "os_version": "Windows 11", "agent_version": "0.1.4",
+		"public_key": base64.RawURLEncoding.EncodeToString(devicePublicKey),
+	})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/agents/enroll", enrollBody, nil, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("enroll status=%d body=%s", response.Code, response.Body.String())
+	}
+	deviceID := decodeResponse(t, response)["device_id"].(string)
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/approve", nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("approve status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	commands := make(chan *agentv1.UpdateAgentCommand, 1)
+	agentDone := make(chan error, 1)
+	go func() {
+		agentDone <- agentcore.ConnectAndServeWithUpdateHandler(ctx, agentcore.Config{
+			ServerURL: httpServer.URL, DeviceID: deviceID, PrivateKey: base64.RawURLEncoding.EncodeToString(devicePrivateKey),
+			PublicKey: base64.RawURLEncoding.EncodeToString(devicePublicKey), AllowInsecureHTTP: true,
+		}, agentcore.SystemInfo{Hostname: "lab-windows", OSType: "windows", OSVersion: "Windows 11"}, "0.1.4",
+			func(ctx context.Context, command *agentv1.UpdateAgentCommand, report agentcore.UpdateReporter) {
+				commands <- command
+				_ = report("received", "comando recebido no teste")
+			})
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		device, err := storegen.New(db).GetDeviceByID(context.Background(), deviceID)
+		if err == nil && device.Status == "online" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("agente não ficou online")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/update-agent", nil, cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("update-agent status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case command := <-commands:
+		if command.Version != "9.9.9" || command.FileName != "agent.msi" || command.DownloadPath != windowsX64AgentUpdateDownloadPath {
+			t.Fatalf("comando de atualização incorreto: %#v", command)
+		}
+		if command.Signature != manifest.Signature || command.Sha256 != manifest.SHA256 || command.SizeBytes != manifest.SizeBytes {
+			t.Fatal("metadados assinados não foram propagados corretamente")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("comando de atualização não chegou ao agente")
+	}
+
+	downloadResponse, err := http.Get(httpServer.URL + windowsX64AgentUpdateDownloadPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer downloadResponse.Body.Close()
+	if downloadResponse.StatusCode != http.StatusOK {
+		t.Fatalf("download status=%d", downloadResponse.StatusCode)
+	}
+	downloaded, err := io.ReadAll(downloadResponse.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(downloaded) != string(payload) {
+		t.Fatal("conteúdo do pacote baixado diverge")
+	}
+
+	cancel()
+	select {
+	case err := <-agentDone:
+		if err != nil {
+			t.Fatalf("agente terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não encerrou")
+	}
+}

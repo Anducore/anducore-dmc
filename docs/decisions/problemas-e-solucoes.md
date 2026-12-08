@@ -119,3 +119,24 @@ Arquivos de configuração JSON gravados por PowerShell 5.1 podiam conter BOM UT
 ### Direção registrada
 
 Arquivos operacionais gerados ou editados em Windows/PowerShell devem ser tratados como potencialmente contendo BOM. Scripts de build devem escrever UTF-8 sem BOM.
+
+## 2026-12-07 — Agentes antigos não podem receber a primeira atualização remota
+
+### Problema
+
+O comando de atualização remota foi introduzido no canal agente-servidor somente na versão 0.1.4. Agentes 0.1.3 ou anteriores não possuem código receptor para essa mensagem; ao receberem um campo protobuf desconhecido, simplesmente não executam ação. Se a interface permitisse clicar em atualizar esses agentes, a operação pareceria aceita, mas nada aconteceria no dispositivo.
+
+### Causa identificada
+
+Não havia nenhum mecanismo remoto de execução ou atualização nas versões anteriores. É uma limitação de bootstrap da própria capacidade: a primeira versão compatível precisa ser instalada por meio já existente antes que versões futuras possam ser distribuídas remotamente.
+
+### Solução aplicada
+
+- O servidor passou a considerar 0.1.4 como versão mínima compatível com atualização remota.
+- O endpoint administrativo retorna conflito `remote_update_unsupported` para agentes anteriores.
+- A interface passou a ocultar o botão de atualização para agentes incompatíveis.
+- O runbook passou a orientar uma atualização manual inicial para 0.1.4 antes do uso do fluxo remoto.
+
+### Direção registrada
+
+Novas capacidades dependentes de código no agente precisam declarar compatibilidade mínima e falhar de forma explícita no servidor/interface. Não se deve presumir que comandos ignorados por versões antigas foram executados.

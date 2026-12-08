@@ -9,6 +9,7 @@ Este runbook descreve como executar, testar e evoluir o backend inicial do servi
 - sqlc 1.31.1 para regenerar o acesso ao banco após alterar SQL;
 - Node.js 22 ou superior e npm;
 - .NET 8 Runtime ou SDK para gerar MSIs;
+- `protoc` e `protoc-gen-go` para regenerar bindings Protocol Buffers;
 - Windows PowerShell para usar `tools/dev.ps1`.
 
 Instalação do sqlc como ferramenta Go:
@@ -47,6 +48,12 @@ Execução direta equivalente:
 go run ./apps/dmc-server/cmd/dmc-server -config apps/dmc-server/configs/dmc-server.example.json
 ```
 
+Regeneração dos bindings Go depois de alterar `contracts/proto/dmc/agent/v1/agent.proto`:
+
+```powershell
+protoc --go_out=packages/protocol/gen/go --go_opt=paths=source_relative -I contracts/proto contracts/proto/dmc/agent/v1/agent.proto
+```
+
 Comandos da interface administrativa inicial:
 
 ```powershell
@@ -81,7 +88,9 @@ Modelo em `apps/dmc-server/configs/dmc-server.example.json`:
 - `environment`: ambiente lógico;
 - `public_url`: URL pública futura da instalação;
 - `log_level`: `debug`, `info`, `warn` ou `error`;
-- `secure_cookies`: deve ser `true` quando o servidor estiver atrás de HTTPS.
+- `secure_cookies`: deve ser `true` quando o servidor estiver atrás de HTTPS;
+- `web_root`: diretório da interface web compilada;
+- `update_root`: diretório contendo os pacotes e manifestos assinados de atualização de agentes. Se omitido, o servidor usa o diretório `updates` ao lado do executável, o que preserva upgrades MSI mesmo com configurações antigas.
 
 Overrides por ambiente:
 
@@ -92,6 +101,8 @@ Overrides por ambiente:
 - `DMC_PUBLIC_URL`
 - `DMC_LOG_LEVEL`
 - `DMC_SECURE_COOKIES`
+- `DMC_WEB_ROOT`
+- `DMC_UPDATE_ROOT`
 
 O caminho padrão `data/dmc-server.db` é local e está ignorado pelo Git.
 
@@ -117,6 +128,9 @@ Endpoints iniciais:
 - `DELETE /devices/{id}` — remove/rejeita dispositivo, restrito a administradores;
 - `POST /agents/enroll` — autorregistro público de agente por código de ativação;
 - `GET /agents/connect` — canal persistente WebSocket/Protobuf do agente;
+- `GET /agent-updates/current` — metadados do pacote de atualização distribuído pelo servidor, restrito a administradores;
+- `GET /agent-updates/windows/x64/download` — download público do pacote MSI de atualização usado por agentes após comando autorizado;
+- `POST /devices/{id}/update-agent` — solicita atualização remota imediata de agente Windows compatível, restrito a administradores;
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
@@ -162,6 +176,7 @@ Eventos registrados neste marco inicial:
 - criação de códigos de ativação;
 - autorregistro de dispositivos;
 - aprovação e remoção/rejeição de dispositivos;
+- solicitação de atualização remota de agentes e estados reportados pelos agentes;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
@@ -176,6 +191,7 @@ Este ainda não é um servidor pronto para produção. As próximas etapas devem
 - rate limiting por IP além do bloqueio por conta;
 - TLS terminado por proxy reverso ou pelo próprio servidor;
 - limpeza periódica de sessões expiradas;
+- rollout faseado/automático de atualizações e rollback recuperável;
 - backup, restauração e licenciamento.
 
 Não expor esta versão diretamente à internet.

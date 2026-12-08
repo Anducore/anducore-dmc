@@ -67,3 +67,23 @@ export interface AuditEvent {
 export interface AuditEventsResponse {
   audit_events: AuditEvent[];
 }
+
+export interface AgentUpdateInfo {
+  os_type: string;
+  arch: string;
+  version: string;
+  size_bytes: number;
+  sha256: string;
+  minimum_agent_version: string;
+}
+
+export interface CurrentAgentUpdateResponse {
+  update: AgentUpdateInfo | null;
+}
+
+export interface AgentUpdateRequestResponse {
+  status: string;
+  device_id: string;
+  target_version: string;
+  requested_at: number;
+}

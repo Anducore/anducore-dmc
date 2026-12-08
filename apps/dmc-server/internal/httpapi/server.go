@@ -18,13 +18,15 @@ type Server struct {
 	db      *sql.DB
 	queries *storegen.Queries
 	version string
+	agents  *agentHub
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
 	if version == "" {
 		version = "dev"
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version}
+	cfg.UpdateRoot = cfg.EffectiveUpdateRoot()
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub()}
 }
 
 func timeoutExcept(path string, duration time.Duration) func(http.Handler) http.Handler {
@@ -53,6 +55,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/health", s.handleHealth)
 		r.Post("/agents/enroll", s.handleAgentEnroll)
 		r.Get("/agents/connect", s.handleAgentConnect)
+		r.Get("/agent-updates/windows/x64/download", s.handleDownloadWindowsX64AgentUpdate)
 
 		r.Get("/bootstrap/status", s.handleBootstrapStatus)
 		r.Post("/bootstrap/admin", s.handleBootstrapAdmin)
@@ -73,6 +76,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Post("/enrollment-codes", s.handleCreateEnrollmentCode)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/approve", s.handleApproveDevice)
 			r.With(s.requireRole("admin")).Delete("/devices/{id}", s.handleDeleteDevice)
+			r.With(s.requireRole("admin")).Get("/agent-updates/current", s.handleGetCurrentAgentUpdate)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/update-agent", s.handleRequestAgentUpdate)
 			r.With(s.requireRole("admin")).Get("/audit-events", s.handleListAuditEvents)
 		})
 	})

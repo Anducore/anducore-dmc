@@ -88,3 +88,12 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Registro de alterações por versão estabelecido em `CHANGELOG.md`.
 - Registro de falhas, problemas, contornos e soluções estabelecido em `docs/decisions/problemas-e-solucoes.md`.
 - `AGENTS.md` passou a exigir atualização desses arquivos em avanços, versões e soluções relevantes.
+
+## 2026-12-08 — Atualização remota de agentes Windows
+
+- Protocolo agente-servidor estendido com comando e status de atualização.
+- Servidor passou a distribuir pacote MSI de agente e manifesto de atualização assinado com Ed25519.
+- Interface administrativa passou a exibir ação de atualização apenas para dispositivos Windows online, aprovados e compatíveis.
+- Agente Windows passou a validar anti-rollback, assinatura, SHA-256 e tamanho antes de executar atualização silenciosa.
+- Testes automatizados de assinatura, download verificado, entrega WebSocket do comando e download do pacote implementados e executados com sucesso.
+- Instaladores 0.1.4 gerados com pacote de atualização embutido no servidor.

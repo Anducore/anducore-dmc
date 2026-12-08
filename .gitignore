@@ -17,6 +17,7 @@ desktop.ini
 *.key
 secrets/
 secret.*
+*-signing-key.json
 
 # Artefatos gerais de build
 bin/

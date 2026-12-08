@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { AuditEvent, AuditEventsResponse, Device, DevicesResponse, EnrollmentCodeResponse, User } from "../types";
+import type { AgentUpdateInfo, AuditEvent, AuditEventsResponse, CurrentAgentUpdateResponse, Device, DevicesResponse, EnrollmentCodeResponse, User } from "../types";
 import { Alert, Card, PrimaryButton, TextField } from "../components/ui";
 
 interface DashboardPageProps {
@@ -32,8 +32,44 @@ function statusClasses(status: Device["status"]) {
   }[status];
 }
 
+function parseVersion(value: string) {
+  return value.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10) || 0);
+}
+
+function isNewerVersion(candidate: string, current?: string) {
+  if (!current) {
+    return false;
+  }
+  const left = parseVersion(candidate);
+  const right = parseVersion(current);
+  for (let index = 0; index < 3; index += 1) {
+    const a = left[index] ?? 0;
+    const b = right[index] ?? 0;
+    if (a > b) {
+      return true;
+    }
+    if (a < b) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function agentUpdateAvailable(device: Device, update: AgentUpdateInfo | null) {
+  return Boolean(
+    update &&
+      device.status === "online" &&
+      device.os_type?.toLowerCase() === "windows" &&
+      update.os_type === "windows" &&
+      update.arch === "x64" &&
+      !isNewerVersion(update.minimum_agent_version, device.agent_version) &&
+      isNewerVersion(update.version, device.agent_version),
+  );
+}
+
 export default function DashboardPage({ user }: DashboardPageProps) {
   const [devices, setDevices] = useState<Device[]>([]);
+  const [agentUpdate, setAgentUpdate] = useState<AgentUpdateInfo | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -48,12 +84,14 @@ export default function DashboardPage({ user }: DashboardPageProps) {
       setLoading(true);
     }
     try {
-      const [devicesResponse, auditResponse] = await Promise.all([
+      const [devicesResponse, auditResponse, updateResponse] = await Promise.all([
         api<DevicesResponse>("/devices"),
         api<AuditEventsResponse>("/audit-events"),
+        api<CurrentAgentUpdateResponse>("/agent-updates/current"),
       ]);
       setDevices(devicesResponse.devices);
       setAuditEvents(auditResponse.audit_events);
+      setAgentUpdate(updateResponse.update);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível carregar o painel.");
@@ -109,6 +147,23 @@ export default function DashboardPage({ user }: DashboardPageProps) {
       await loadData(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível aprovar o dispositivo.");
+    } finally {
+      setActionDeviceID("");
+    }
+  }
+
+  async function updateAgent(device: Device) {
+    if (!agentUpdate || !window.confirm(`Atualizar o agente de ${device.name} para a versão ${agentUpdate.version}? O dispositivo ficará offline por alguns instantes.`)) {
+      return;
+    }
+    setActionDeviceID(device.id);
+    setError("");
+    try {
+      await api(`/devices/${device.id}/update-agent`, { method: "POST" });
+      setNotice(`Atualização do agente de ${device.name} solicitada para a versão ${agentUpdate.version}.`);
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível solicitar a atualização do agente.");
     } finally {
       setActionDeviceID("");
     }
@@ -217,6 +272,11 @@ export default function DashboardPage({ user }: DashboardPageProps) {
                         {device.status === "pending" ? (
                           <button className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void approveDevice(device)}>
                             Aprovar
+                          </button>
+                        ) : null}
+                        {agentUpdateAvailable(device, agentUpdate) ? (
+                          <button className="rounded bg-cyan-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void updateAgent(device)}>
+                            Atualizar para {agentUpdate?.version}
                           </button>
                         ) : null}
                         <button className="rounded bg-red-700/80 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>

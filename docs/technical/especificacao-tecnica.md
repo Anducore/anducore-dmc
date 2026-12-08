@@ -602,6 +602,8 @@ Para desktop remoto e terminal:
 - Atualização em anel/fases: canário, pequeno grupo, ampla implantação.
 - Rollback ou modo de recuperação do agente.
 
+Implementação inicial na versão 0.1.4: o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto Ed25519 assinado; o administrador solicita a atualização por dispositivo na interface; o servidor envia o comando somente a dispositivos aprovados, online e compatíveis pelo canal WebSocket/Protobuf; o agente valida anti-rollback, assinatura, SHA-256 e tamanho antes de executar `msiexec` silencioso. Ainda não há rollout em anéis automatizado, agendamento, rollback completo ou assinatura Authenticode dos MSIs.
+
 ### 7.8 Auditoria
 
 Registrar pelo menos:

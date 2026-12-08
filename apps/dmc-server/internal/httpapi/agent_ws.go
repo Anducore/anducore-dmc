@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -21,6 +22,60 @@ var agentUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
 	CheckOrigin:     func(*http.Request) bool { return true },
+}
+
+type agentSession struct {
+	conn    *websocket.Conn
+	writeMu sync.Mutex
+}
+
+type agentHub struct {
+	mu       sync.RWMutex
+	sessions map[string]*agentSession
+}
+
+func newAgentHub() *agentHub {
+	return &agentHub{sessions: map[string]*agentSession{}}
+}
+
+func (h *agentHub) register(deviceID string, conn *websocket.Conn) *agentSession {
+	session := &agentSession{conn: conn}
+	h.mu.Lock()
+	previous := h.sessions[deviceID]
+	h.sessions[deviceID] = session
+	h.mu.Unlock()
+	if previous != nil {
+		_ = previous.conn.Close()
+	}
+	return session
+}
+
+func (h *agentHub) unregister(deviceID string, session *agentSession) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.sessions[deviceID] == session {
+		delete(h.sessions, deviceID)
+	}
+}
+
+func (h *agentHub) send(deviceID string, envelope *agentv1.ServerEnvelope) error {
+	h.mu.RLock()
+	session := h.sessions[deviceID]
+	h.mu.RUnlock()
+	if session == nil {
+		return errors.New("agente não está conectado")
+	}
+	return session.write(envelope)
+}
+
+func (s *agentSession) write(envelope *agentv1.ServerEnvelope) error {
+	data, err := proto.Marshal(envelope)
+	if err != nil {
+		return err
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.conn.WriteMessage(websocket.BinaryMessage, data)
 }
 
 func agentAuthPayload(deviceID string, nonce []byte) []byte {
@@ -133,6 +188,9 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	session := s.agents.register(device.ID, conn)
+	defer s.agents.unregister(device.ID, session)
+
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
 	connectedAsOnline := false
 	defer func() {
@@ -148,6 +206,12 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		envelope, err := readClientEnvelope(conn)
 		if err != nil {
 			return
+		}
+		if updateStatus := envelope.GetUpdateAgentStatus(); updateStatus != nil {
+			s.audit(context.Background(), sql.NullString{}, "device.agent_update_status", "device", device.ID, map[string]any{
+				"state": updateStatus.State, "message": updateStatus.Message, "version": updateStatus.Version,
+			}, "")
+			continue
 		}
 		heartbeat := envelope.GetHeartbeat()
 		if heartbeat == nil {

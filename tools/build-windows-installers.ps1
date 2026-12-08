@@ -60,13 +60,24 @@ $NpmExe = Resolve-Executable "npm.cmd"
 $DotNetExe = Resolve-Executable "dotnet" "C:\Program Files\dotnet\dotnet.exe"
 $WixDll = Resolve-Wix
 
+$SigningKeyPath = Join-Path $env:LOCALAPPDATA "Anducore\DMC\release-signing-key.json"
+Write-Host "Preparando chave Ed25519 local de assinatura de atualizações..."
+$signingKeyOutput = & $GoExe run .\tools\signing\cmd\dmc-update-sign -key $SigningKeyPath -ensure-key
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+$UpdatePublicKey = ($signingKeyOutput | Select-Object -Last 1).ToString().Trim()
+if ($UpdatePublicKey -eq "") {
+    throw "Não foi possível obter a chave pública de assinatura de atualizações."
+}
+
 Write-Host "Compilando interface administrativa..."
 Invoke-Checked $NpmExe @("run", "build:admin")
 
 Write-Host "Compilando servidor e agente Windows versão $Version..."
 New-Item -ItemType Directory -Force -Path dist | Out-Null
 Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
-Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
+Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
 
 $packagingRoot = Join-Path $RepoRoot "dist\packaging"
 $serverPayload = Join-Path $packagingRoot "server"
@@ -90,26 +101,45 @@ $serverConfig = [ordered]@{
     log_level      = "info"
     secure_cookies = $false
     web_root       = "C:/Program Files/Anducore/DMC Server/web"
+    update_root    = "C:/Program Files/Anducore/DMC Server/updates"
 }
 $configJson = ($serverConfig | ConvertTo-Json) + [Environment]::NewLine
 [System.IO.File]::WriteAllText((Join-Path $serverPayload "dmc-server.json"), $configJson, [System.Text.UTF8Encoding]::new($false))
 
-Write-Host "Gerando MSIs com WiX..."
+Write-Host "Gerando MSI do agente com WiX..."
 $serverMsi = Join-Path $RepoRoot "dist\Anducore-DMC-Server-$Version-x64.msi"
 $agentMsi = Join-Path $RepoRoot "dist\Anducore-DMC-Agent-$Version-x64.msi"
-Invoke-Checked $DotNetExe @(
-    $WixDll, "build", "packaging\windows\server.wxs",
-    "-arch", "x64",
-    "-d", "ProductVersion=$Version",
-    "-d", "ServerPayload=$serverPayload",
-    "-out", $serverMsi
-)
 Invoke-Checked $DotNetExe @(
     $WixDll, "build", "packaging\windows\agent.wxs",
     "-arch", "x64",
     "-d", "ProductVersion=$Version",
     "-d", "AgentPayload=$agentPayload",
     "-out", $agentMsi
+)
+
+Write-Host "Assinando pacote de atualização do agente..."
+$agentUpdatePayload = Join-Path $serverPayload "updates\windows\x64"
+New-Item -ItemType Directory -Force -Path $agentUpdatePayload | Out-Null
+Copy-Item $agentMsi $agentUpdatePayload -Force
+$updatePackagePath = Join-Path $agentUpdatePayload (Split-Path $agentMsi -Leaf)
+$updateManifestPath = Join-Path $agentUpdatePayload "agent-update.json"
+Invoke-Checked $GoExe @(
+    "run", ".\tools\signing\cmd\dmc-update-sign",
+    "-key", $SigningKeyPath,
+    "-package", $updatePackagePath,
+    "-version", $Version,
+    "-os", "windows",
+    "-arch", "x64",
+    "-out", $updateManifestPath
+)
+
+Write-Host "Gerando MSI do servidor com WiX..."
+Invoke-Checked $DotNetExe @(
+    $WixDll, "build", "packaging\windows\server.wxs",
+    "-arch", "x64",
+    "-d", "ProductVersion=$Version",
+    "-d", "ServerPayload=$serverPayload",
+    "-out", $serverMsi
 )
 
 foreach ($msi in @($serverMsi, $agentMsi)) {

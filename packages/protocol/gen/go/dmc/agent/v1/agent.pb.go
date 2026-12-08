@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.10
 // 	protoc        v7.36.2
-// source: contracts/proto/dmc/agent/v1/agent.proto
+// source: dmc/agent/v1/agent.proto
 
 package agentv1
 
@@ -29,6 +29,7 @@ type ClientEnvelope struct {
 	//	*ClientEnvelope_Hello
 	//	*ClientEnvelope_AuthResponse
 	//	*ClientEnvelope_Heartbeat
+	//	*ClientEnvelope_UpdateAgentStatus
 	Payload       isClientEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -36,7 +37,7 @@ type ClientEnvelope struct {
 
 func (x *ClientEnvelope) Reset() {
 	*x = ClientEnvelope{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[0]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48,7 +49,7 @@ func (x *ClientEnvelope) String() string {
 func (*ClientEnvelope) ProtoMessage() {}
 
 func (x *ClientEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[0]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -61,7 +62,7 @@ func (x *ClientEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientEnvelope.ProtoReflect.Descriptor instead.
 func (*ClientEnvelope) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{0}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *ClientEnvelope) GetPayload() isClientEnvelope_Payload {
@@ -98,6 +99,15 @@ func (x *ClientEnvelope) GetHeartbeat() *Heartbeat {
 	return nil
 }
 
+func (x *ClientEnvelope) GetUpdateAgentStatus() *UpdateAgentStatus {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_UpdateAgentStatus); ok {
+			return x.UpdateAgentStatus
+		}
+	}
+	return nil
+}
+
 type isClientEnvelope_Payload interface {
 	isClientEnvelope_Payload()
 }
@@ -114,11 +124,17 @@ type ClientEnvelope_Heartbeat struct {
 	Heartbeat *Heartbeat `protobuf:"bytes,3,opt,name=heartbeat,proto3,oneof"`
 }
 
+type ClientEnvelope_UpdateAgentStatus struct {
+	UpdateAgentStatus *UpdateAgentStatus `protobuf:"bytes,4,opt,name=update_agent_status,json=updateAgentStatus,proto3,oneof"`
+}
+
 func (*ClientEnvelope_Hello) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_AuthResponse) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_Heartbeat) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_UpdateAgentStatus) isClientEnvelope_Payload() {}
 
 // ServerEnvelope é a mensagem de nível superior enviada pelo servidor ao agente.
 type ServerEnvelope struct {
@@ -128,6 +144,7 @@ type ServerEnvelope struct {
 	//	*ServerEnvelope_AuthChallenge
 	//	*ServerEnvelope_AuthResult
 	//	*ServerEnvelope_Notice
+	//	*ServerEnvelope_UpdateAgent
 	Payload       isServerEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -135,7 +152,7 @@ type ServerEnvelope struct {
 
 func (x *ServerEnvelope) Reset() {
 	*x = ServerEnvelope{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -147,7 +164,7 @@ func (x *ServerEnvelope) String() string {
 func (*ServerEnvelope) ProtoMessage() {}
 
 func (x *ServerEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[1]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -160,7 +177,7 @@ func (x *ServerEnvelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerEnvelope.ProtoReflect.Descriptor instead.
 func (*ServerEnvelope) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{1}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ServerEnvelope) GetPayload() isServerEnvelope_Payload {
@@ -197,6 +214,15 @@ func (x *ServerEnvelope) GetNotice() *ServerNotice {
 	return nil
 }
 
+func (x *ServerEnvelope) GetUpdateAgent() *UpdateAgentCommand {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_UpdateAgent); ok {
+			return x.UpdateAgent
+		}
+	}
+	return nil
+}
+
 type isServerEnvelope_Payload interface {
 	isServerEnvelope_Payload()
 }
@@ -213,11 +239,17 @@ type ServerEnvelope_Notice struct {
 	Notice *ServerNotice `protobuf:"bytes,3,opt,name=notice,proto3,oneof"`
 }
 
+type ServerEnvelope_UpdateAgent struct {
+	UpdateAgent *UpdateAgentCommand `protobuf:"bytes,4,opt,name=update_agent,json=updateAgent,proto3,oneof"`
+}
+
 func (*ServerEnvelope_AuthChallenge) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_AuthResult) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_Notice) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_UpdateAgent) isServerEnvelope_Payload() {}
 
 type AgentHello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -232,7 +264,7 @@ type AgentHello struct {
 
 func (x *AgentHello) Reset() {
 	*x = AgentHello{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -244,7 +276,7 @@ func (x *AgentHello) String() string {
 func (*AgentHello) ProtoMessage() {}
 
 func (x *AgentHello) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[2]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -257,7 +289,7 @@ func (x *AgentHello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentHello.ProtoReflect.Descriptor instead.
 func (*AgentHello) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{2}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *AgentHello) GetDeviceId() string {
@@ -305,7 +337,7 @@ type AuthChallenge struct {
 
 func (x *AuthChallenge) Reset() {
 	*x = AuthChallenge{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -317,7 +349,7 @@ func (x *AuthChallenge) String() string {
 func (*AuthChallenge) ProtoMessage() {}
 
 func (x *AuthChallenge) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[3]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -330,7 +362,7 @@ func (x *AuthChallenge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthChallenge.ProtoReflect.Descriptor instead.
 func (*AuthChallenge) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{3}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AuthChallenge) GetNonce() []byte {
@@ -358,7 +390,7 @@ type AuthResponse struct {
 
 func (x *AuthResponse) Reset() {
 	*x = AuthResponse{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -370,7 +402,7 @@ func (x *AuthResponse) String() string {
 func (*AuthResponse) ProtoMessage() {}
 
 func (x *AuthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[4]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -383,7 +415,7 @@ func (x *AuthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthResponse.ProtoReflect.Descriptor instead.
 func (*AuthResponse) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{4}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AuthResponse) GetSignature() []byte {
@@ -405,7 +437,7 @@ type AuthResult struct {
 
 func (x *AuthResult) Reset() {
 	*x = AuthResult{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[5]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -417,7 +449,7 @@ func (x *AuthResult) String() string {
 func (*AuthResult) ProtoMessage() {}
 
 func (x *AuthResult) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[5]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -430,7 +462,7 @@ func (x *AuthResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthResult.ProtoReflect.Descriptor instead.
 func (*AuthResult) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{5}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AuthResult) GetAccepted() bool {
@@ -470,7 +502,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[6]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -482,7 +514,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[6]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -495,10 +527,178 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{6}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Heartbeat) GetTimestampMs() int64 {
+	if x != nil {
+		return x.TimestampMs
+	}
+	return 0
+}
+
+type UpdateAgentCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	DownloadPath  string                 `protobuf:"bytes,2,opt,name=download_path,json=downloadPath,proto3" json:"download_path,omitempty"`
+	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Signature     string                 `protobuf:"bytes,5,opt,name=signature,proto3" json:"signature,omitempty"`
+	OsType        string                 `protobuf:"bytes,6,opt,name=os_type,json=osType,proto3" json:"os_type,omitempty"`
+	Arch          string                 `protobuf:"bytes,7,opt,name=arch,proto3" json:"arch,omitempty"`
+	FileName      string                 `protobuf:"bytes,8,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAgentCommand) Reset() {
+	*x = UpdateAgentCommand{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAgentCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAgentCommand) ProtoMessage() {}
+
+func (x *UpdateAgentCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAgentCommand.ProtoReflect.Descriptor instead.
+func (*UpdateAgentCommand) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *UpdateAgentCommand) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *UpdateAgentCommand) GetDownloadPath() string {
+	if x != nil {
+		return x.DownloadPath
+	}
+	return ""
+}
+
+func (x *UpdateAgentCommand) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *UpdateAgentCommand) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *UpdateAgentCommand) GetSignature() string {
+	if x != nil {
+		return x.Signature
+	}
+	return ""
+}
+
+func (x *UpdateAgentCommand) GetOsType() string {
+	if x != nil {
+		return x.OsType
+	}
+	return ""
+}
+
+func (x *UpdateAgentCommand) GetArch() string {
+	if x != nil {
+		return x.Arch
+	}
+	return ""
+}
+
+func (x *UpdateAgentCommand) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+type UpdateAgentStatus struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	TimestampMs   int64                  `protobuf:"varint,4,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAgentStatus) Reset() {
+	*x = UpdateAgentStatus{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAgentStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAgentStatus) ProtoMessage() {}
+
+func (x *UpdateAgentStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAgentStatus.ProtoReflect.Descriptor instead.
+func (*UpdateAgentStatus) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *UpdateAgentStatus) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *UpdateAgentStatus) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *UpdateAgentStatus) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *UpdateAgentStatus) GetTimestampMs() int64 {
 	if x != nil {
 		return x.TimestampMs
 	}
@@ -516,7 +716,7 @@ type ServerNotice struct {
 
 func (x *ServerNotice) Reset() {
 	*x = ServerNotice{}
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -528,7 +728,7 @@ func (x *ServerNotice) String() string {
 func (*ServerNotice) ProtoMessage() {}
 
 func (x *ServerNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -541,7 +741,7 @@ func (x *ServerNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerNotice.ProtoReflect.Descriptor instead.
 func (*ServerNotice) Descriptor() ([]byte, []int) {
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ServerNotice) GetSeverity() string {
@@ -565,21 +765,23 @@ func (x *ServerNotice) GetMessage() string {
 	return ""
 }
 
-var File_contracts_proto_dmc_agent_v1_agent_proto protoreflect.FileDescriptor
+var File_dmc_agent_v1_agent_proto protoreflect.FileDescriptor
 
-const file_contracts_proto_dmc_agent_v1_agent_proto_rawDesc = "" +
+const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"(contracts/proto/dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\xc9\x01\n" +
+	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\x9c\x02\n" +
 	"\x0eClientEnvelope\x120\n" +
 	"\x05hello\x18\x01 \x01(\v2\x18.dmc.agent.v1.AgentHelloH\x00R\x05hello\x12A\n" +
 	"\rauth_response\x18\x02 \x01(\v2\x1a.dmc.agent.v1.AuthResponseH\x00R\fauthResponse\x127\n" +
-	"\theartbeat\x18\x03 \x01(\v2\x17.dmc.agent.v1.HeartbeatH\x00R\theartbeatB\t\n" +
-	"\apayload\"\xd4\x01\n" +
+	"\theartbeat\x18\x03 \x01(\v2\x17.dmc.agent.v1.HeartbeatH\x00R\theartbeat\x12Q\n" +
+	"\x13update_agent_status\x18\x04 \x01(\v2\x1f.dmc.agent.v1.UpdateAgentStatusH\x00R\x11updateAgentStatusB\t\n" +
+	"\apayload\"\x9b\x02\n" +
 	"\x0eServerEnvelope\x12D\n" +
 	"\x0eauth_challenge\x18\x01 \x01(\v2\x1b.dmc.agent.v1.AuthChallengeH\x00R\rauthChallenge\x12;\n" +
 	"\vauth_result\x18\x02 \x01(\v2\x18.dmc.agent.v1.AuthResultH\x00R\n" +
 	"authResult\x124\n" +
-	"\x06notice\x18\x03 \x01(\v2\x1a.dmc.agent.v1.ServerNoticeH\x00R\x06noticeB\t\n" +
+	"\x06notice\x18\x03 \x01(\v2\x1a.dmc.agent.v1.ServerNoticeH\x00R\x06notice\x12E\n" +
+	"\fupdate_agent\x18\x04 \x01(\v2 .dmc.agent.v1.UpdateAgentCommandH\x00R\vupdateAgentB\t\n" +
 	"\apayload\"\xa2\x01\n" +
 	"\n" +
 	"AgentHello\x12\x1b\n" +
@@ -601,79 +803,100 @@ const file_contracts_proto_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12#\n" +
 	"\rdevice_status\x18\x04 \x01(\tR\fdeviceStatus\".\n" +
 	"\tHeartbeat\x12!\n" +
-	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\"X\n" +
+	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\"\xf2\x01\n" +
+	"\x12UpdateAgentCommand\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12#\n" +
+	"\rdownload_path\x18\x02 \x01(\tR\fdownloadPath\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytes\x12\x1c\n" +
+	"\tsignature\x18\x05 \x01(\tR\tsignature\x12\x17\n" +
+	"\aos_type\x18\x06 \x01(\tR\x06osType\x12\x12\n" +
+	"\x04arch\x18\a \x01(\tR\x04arch\x12\x1b\n" +
+	"\tfile_name\x18\b \x01(\tR\bfileName\"\x80\x01\n" +
+	"\x11UpdateAgentStatus\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12!\n" +
+	"\ftimestamp_ms\x18\x04 \x01(\x03R\vtimestampMs\"X\n" +
 	"\fServerNotice\x12\x1a\n" +
 	"\bseverity\x18\x01 \x01(\tR\bseverity\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessageBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
 
 var (
-	file_contracts_proto_dmc_agent_v1_agent_proto_rawDescOnce sync.Once
-	file_contracts_proto_dmc_agent_v1_agent_proto_rawDescData []byte
+	file_dmc_agent_v1_agent_proto_rawDescOnce sync.Once
+	file_dmc_agent_v1_agent_proto_rawDescData []byte
 )
 
-func file_contracts_proto_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
-	file_contracts_proto_dmc_agent_v1_agent_proto_rawDescOnce.Do(func() {
-		file_contracts_proto_dmc_agent_v1_agent_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_contracts_proto_dmc_agent_v1_agent_proto_rawDesc), len(file_contracts_proto_dmc_agent_v1_agent_proto_rawDesc)))
+func file_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
+	file_dmc_agent_v1_agent_proto_rawDescOnce.Do(func() {
+		file_dmc_agent_v1_agent_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)))
 	})
-	return file_contracts_proto_dmc_agent_v1_agent_proto_rawDescData
+	return file_dmc_agent_v1_agent_proto_rawDescData
 }
 
-var file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
-var file_contracts_proto_dmc_agent_v1_agent_proto_goTypes = []any{
-	(*ClientEnvelope)(nil), // 0: dmc.agent.v1.ClientEnvelope
-	(*ServerEnvelope)(nil), // 1: dmc.agent.v1.ServerEnvelope
-	(*AgentHello)(nil),     // 2: dmc.agent.v1.AgentHello
-	(*AuthChallenge)(nil),  // 3: dmc.agent.v1.AuthChallenge
-	(*AuthResponse)(nil),   // 4: dmc.agent.v1.AuthResponse
-	(*AuthResult)(nil),     // 5: dmc.agent.v1.AuthResult
-	(*Heartbeat)(nil),      // 6: dmc.agent.v1.Heartbeat
-	(*ServerNotice)(nil),   // 7: dmc.agent.v1.ServerNotice
+var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_dmc_agent_v1_agent_proto_goTypes = []any{
+	(*ClientEnvelope)(nil),     // 0: dmc.agent.v1.ClientEnvelope
+	(*ServerEnvelope)(nil),     // 1: dmc.agent.v1.ServerEnvelope
+	(*AgentHello)(nil),         // 2: dmc.agent.v1.AgentHello
+	(*AuthChallenge)(nil),      // 3: dmc.agent.v1.AuthChallenge
+	(*AuthResponse)(nil),       // 4: dmc.agent.v1.AuthResponse
+	(*AuthResult)(nil),         // 5: dmc.agent.v1.AuthResult
+	(*Heartbeat)(nil),          // 6: dmc.agent.v1.Heartbeat
+	(*UpdateAgentCommand)(nil), // 7: dmc.agent.v1.UpdateAgentCommand
+	(*UpdateAgentStatus)(nil),  // 8: dmc.agent.v1.UpdateAgentStatus
+	(*ServerNotice)(nil),       // 9: dmc.agent.v1.ServerNotice
 }
-var file_contracts_proto_dmc_agent_v1_agent_proto_depIdxs = []int32{
+var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	2, // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
 	4, // 1: dmc.agent.v1.ClientEnvelope.auth_response:type_name -> dmc.agent.v1.AuthResponse
 	6, // 2: dmc.agent.v1.ClientEnvelope.heartbeat:type_name -> dmc.agent.v1.Heartbeat
-	3, // 3: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
-	5, // 4: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
-	7, // 5: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	8, // 3: dmc.agent.v1.ClientEnvelope.update_agent_status:type_name -> dmc.agent.v1.UpdateAgentStatus
+	3, // 4: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
+	5, // 5: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
+	9, // 6: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
+	7, // 7: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
-func init() { file_contracts_proto_dmc_agent_v1_agent_proto_init() }
-func file_contracts_proto_dmc_agent_v1_agent_proto_init() {
-	if File_contracts_proto_dmc_agent_v1_agent_proto != nil {
+func init() { file_dmc_agent_v1_agent_proto_init() }
+func file_dmc_agent_v1_agent_proto_init() {
+	if File_dmc_agent_v1_agent_proto != nil {
 		return
 	}
-	file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[0].OneofWrappers = []any{
+	file_dmc_agent_v1_agent_proto_msgTypes[0].OneofWrappers = []any{
 		(*ClientEnvelope_Hello)(nil),
 		(*ClientEnvelope_AuthResponse)(nil),
 		(*ClientEnvelope_Heartbeat)(nil),
+		(*ClientEnvelope_UpdateAgentStatus)(nil),
 	}
-	file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
+	file_dmc_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerEnvelope_AuthChallenge)(nil),
 		(*ServerEnvelope_AuthResult)(nil),
 		(*ServerEnvelope_Notice)(nil),
+		(*ServerEnvelope_UpdateAgent)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_contracts_proto_dmc_agent_v1_agent_proto_rawDesc), len(file_contracts_proto_dmc_agent_v1_agent_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_contracts_proto_dmc_agent_v1_agent_proto_goTypes,
-		DependencyIndexes: file_contracts_proto_dmc_agent_v1_agent_proto_depIdxs,
-		MessageInfos:      file_contracts_proto_dmc_agent_v1_agent_proto_msgTypes,
+		GoTypes:           file_dmc_agent_v1_agent_proto_goTypes,
+		DependencyIndexes: file_dmc_agent_v1_agent_proto_depIdxs,
+		MessageInfos:      file_dmc_agent_v1_agent_proto_msgTypes,
 	}.Build()
-	File_contracts_proto_dmc_agent_v1_agent_proto = out.File
-	file_contracts_proto_dmc_agent_v1_agent_proto_goTypes = nil
-	file_contracts_proto_dmc_agent_v1_agent_proto_depIdxs = nil
+	File_dmc_agent_v1_agent_proto = out.File
+	file_dmc_agent_v1_agent_proto_goTypes = nil
+	file_dmc_agent_v1_agent_proto_depIdxs = nil
 }

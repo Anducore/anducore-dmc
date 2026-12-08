@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -37,12 +38,19 @@ func websocketURL(serverURL string) (string, error) {
 	return parsed.String(), nil
 }
 
-func writeClientEnvelope(conn *websocket.Conn, envelope *agentv1.ClientEnvelope) error {
+type clientEnvelopeWriter struct {
+	mu   sync.Mutex
+	conn *websocket.Conn
+}
+
+func (w *clientEnvelopeWriter) write(envelope *agentv1.ClientEnvelope) error {
 	data, err := proto.Marshal(envelope)
 	if err != nil {
 		return err
 	}
-	return conn.WriteMessage(websocket.BinaryMessage, data)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.conn.WriteMessage(websocket.BinaryMessage, data)
 }
 
 func readServerEnvelope(conn *websocket.Conn) (*agentv1.ServerEnvelope, error) {
@@ -60,7 +68,18 @@ func readServerEnvelope(conn *websocket.Conn) (*agentv1.ServerEnvelope, error) {
 	return &envelope, nil
 }
 
+// UpdateReporter publica o andamento de uma atualização no canal do agente.
+type UpdateReporter func(state, message string) error
+
+// UpdateHandler processa um comando de atualização. Implementações devem ser assíncronas
+// quando a instalação encerrar o próprio processo do agente.
+type UpdateHandler func(ctx context.Context, command *agentv1.UpdateAgentCommand, report UpdateReporter)
+
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
+	return ConnectAndServeWithUpdateHandler(ctx, cfg, info, agentVersion, nil)
+}
+
+func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info SystemInfo, agentVersion string, updateHandler UpdateHandler) error {
 	privateKeyBytes, err := base64.RawURLEncoding.DecodeString(cfg.PrivateKey)
 	if err != nil || len(privateKeyBytes) != ed25519.PrivateKeySize {
 		return fmt.Errorf("chave privada do agente inválida")
@@ -84,8 +103,9 @@ func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVers
 		<-connectionCtx.Done()
 		_ = conn.Close()
 	}()
+	writer := &clientEnvelopeWriter{conn: conn}
 
-	if err := writeClientEnvelope(conn, &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Hello{
+	if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Hello{
 		Hello: &agentv1.AgentHello{
 			DeviceId: cfg.DeviceID, AgentVersion: agentVersion, Hostname: info.Hostname, OsType: info.OSType, OsVersion: info.OSVersion,
 		},
@@ -105,7 +125,7 @@ func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVers
 		return fmt.Errorf("desafio de autenticação ausente")
 	}
 	signature := ed25519.Sign(ed25519.PrivateKey(privateKeyBytes), authPayload(cfg.DeviceID, challenge.Nonce))
-	if err := writeClientEnvelope(conn, &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_AuthResponse{
+	if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_AuthResponse{
 		AuthResponse: &agentv1.AuthResponse{Signature: signature},
 	}}); err != nil {
 		return err
@@ -126,17 +146,34 @@ func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVers
 	readErrors := make(chan error, 1)
 	go func() {
 		for {
-			if _, err := readServerEnvelope(conn); err != nil {
+			envelope, err := readServerEnvelope(conn)
+			if err != nil {
 				readErrors <- err
 				return
 			}
+			command := envelope.GetUpdateAgent()
+			if command == nil {
+				continue
+			}
+			reporter := func(state, message string) error {
+				return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_UpdateAgentStatus{
+					UpdateAgentStatus: &agentv1.UpdateAgentStatus{
+						State: state, Message: message, Version: command.Version, TimestampMs: time.Now().UnixMilli(),
+					},
+				}})
+			}
+			if updateHandler == nil {
+				_ = reporter("unsupported", "este agente não suporta atualização remota")
+				continue
+			}
+			go updateHandler(connectionCtx, command, reporter)
 		}
 	}()
 
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 	sendHeartbeat := func() error {
-		return writeClientEnvelope(conn, &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Heartbeat{
+		return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Heartbeat{
 			Heartbeat: &agentv1.Heartbeat{TimestampMs: time.Now().UnixMilli()},
 		}})
 	}

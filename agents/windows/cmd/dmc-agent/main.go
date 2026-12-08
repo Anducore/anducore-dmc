@@ -16,6 +16,7 @@ import (
 )
 
 var version = "0.1.0-dev"
+var updatePublicKey = ""
 
 func main() {
 	if handled, code := runMaybeWindowsService(); handled {
@@ -143,7 +144,7 @@ func runAgent(ctx context.Context, configPath string) error {
 		}
 		clearRegistryEnrollment()
 
-		err := agentcore.ConnectAndServe(ctx, cfg, info, version)
+		err := agentcore.ConnectAndServeWithUpdateHandler(ctx, cfg, info, version, newPlatformUpdateHandler(cfg))
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.0
+  version: 0.1.4
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -313,6 +313,82 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /agent-updates/current:
+    get:
+      tags: [agents]
+      summary: Retorna o pacote de atualização de agente atualmente distribuído pelo servidor
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Pacote disponível ou nulo quando não houver pacote instalado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [update]
+                properties:
+                  update:
+                    oneOf:
+                      - $ref: '#/components/schemas/AgentUpdateInfo'
+                      - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /agent-updates/windows/x64/download:
+    get:
+      tags: [agents]
+      summary: Baixa o pacote MSI de atualização do agente Windows x64
+      description: Endpoint público usado pelo agente depois que o servidor entrega um comando assinado no canal WebSocket. A integridade e autenticidade são garantidas por hash e assinatura Ed25519 verificados no agente.
+      security: []
+      responses:
+        '200':
+          description: Pacote MSI
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Pacote indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/update-agent:
+    post:
+      tags: [devices, agents]
+      summary: Solicita atualização remota imediata do agente de um dispositivo online
+      description: Disponível somente para administradores. Dispositivos pendentes nunca recebem comandos de atualização. O agente valida anti-rollback, assinatura Ed25519 do manifesto, SHA-256 e tamanho antes de executar o MSI silenciosamente.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Comando entregue ao agente conectado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentUpdateRequestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo ou pacote de atualização não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /devices/{id}/approve:
     post:
       tags: [devices]
@@ -686,6 +762,43 @@ components:
           type: integer
           format: int64
         created_at:
+          type: integer
+          format: int64
+    AgentUpdateInfo:
+      type: object
+      required: [os_type, arch, version, size_bytes, sha256, minimum_agent_version]
+      properties:
+        os_type:
+          type: string
+          example: windows
+        arch:
+          type: string
+          example: x64
+        version:
+          type: string
+          example: 0.1.4
+        size_bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        minimum_agent_version:
+          type: string
+          description: Versão mínima do agente que possui receptor do comando de atualização remota.
+          example: 0.1.4
+    AgentUpdateRequestResponse:
+      type: object
+      required: [status, device_id, target_version, requested_at]
+      properties:
+        status:
+          type: string
+          example: update_requested
+        device_id:
+          type: string
+        target_version:
+          type: string
+        requested_at:
           type: integer
           format: int64
     AuditEvent:

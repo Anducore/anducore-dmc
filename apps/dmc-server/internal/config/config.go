@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 )
 
@@ -20,6 +21,7 @@ type Config struct {
 	LogLevel      string `json:"log_level"`
 	SecureCookies bool   `json:"secure_cookies"`
 	WebRoot       string `json:"web_root"`
+	UpdateRoot    string `json:"update_root"`
 }
 
 // Default retorna uma configuração segura para desenvolvimento local.
@@ -32,6 +34,7 @@ func Default() Config {
 		LogLevel:      "info",
 		SecureCookies: false,
 		WebRoot:       "apps/admin-web/dist",
+		UpdateRoot:    "",
 	}
 }
 
@@ -72,6 +75,7 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.PublicURL, "DMC_PUBLIC_URL")
 	setString(&cfg.LogLevel, "DMC_LOG_LEVEL")
 	setString(&cfg.WebRoot, "DMC_WEB_ROOT")
+	setString(&cfg.UpdateRoot, "DMC_UPDATE_ROOT")
 	if value := os.Getenv("DMC_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed
@@ -97,4 +101,18 @@ func (c Config) Validate() error {
 		return errors.New("environment não pode ser vazio")
 	}
 	return nil
+}
+
+// EffectiveUpdateRoot usa configuração explícita quando presente. Sem ela, assume o
+// diretório updates ao lado do executável, o que preserva upgrades instalados por MSI
+// mesmo quando uma configuração antiga não possui o campo update_root.
+func (c Config) EffectiveUpdateRoot() string {
+	if c.UpdateRoot != "" {
+		return c.UpdateRoot
+	}
+	executable, err := os.Executable()
+	if err == nil {
+		return filepath.Join(filepath.Dir(executable), "updates")
+	}
+	return "updates"
 }
