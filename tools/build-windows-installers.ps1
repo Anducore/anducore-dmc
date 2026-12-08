@@ -55,6 +55,21 @@ function Resolve-Wix {
     return $wixDll
 }
 
+$distRoot = Join-Path $RepoRoot "dist"
+$archiveRoot = Join-Path $distRoot "versoes-anteriores"
+if (Test-Path $distRoot) {
+    $oldArtifacts = Get-ChildItem $distRoot -File | Where-Object {
+        $_.Name -match '^Anducore-DMC-.*\.(msi|wixpdb)$' -or $_.Name -match '^Anducore-DMC-.*\.msi\.sha256$'
+    }
+    if ($oldArtifacts.Count -gt 0) {
+        New-Item -ItemType Directory -Force -Path $archiveRoot | Out-Null
+        foreach ($artifact in $oldArtifacts) {
+            Move-Item $artifact.FullName (Join-Path $archiveRoot $artifact.Name) -Force
+        }
+        Write-Host "Instaladores anteriores movidos para $archiveRoot"
+    }
+}
+
 $GoExe = Resolve-Executable "go" "C:\Program Files\Go\bin\go.exe"
 $NpmExe = Resolve-Executable "npm.cmd"
 $DotNetExe = Resolve-Executable "dotnet" "C:\Program Files\dotnet\dotnet.exe"

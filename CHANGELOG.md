@@ -6,6 +6,24 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+### Alterado
+
+- O script `tools/build-windows-installers.ps1` passou a mover automaticamente MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist/` para `dist/versoes-anteriores/` no início de cada build, mantendo o histórico de pacotes sem acumular arquivos na pasta dos instaladores finais.
+
+## [0.1.8] — 2026-12-08
+
+### Alterado
+
+- A interface administrativa foi reorganizada em páginas especializadas: a visão geral passou a ser um dashboard resumido com contadores e atalhos, e as operações foram movidas para as páginas dedicadas **Dispositivos** (`#/dispositivos`), **Gerenciamento de códigos** (`#/codigos`) e **Avançado** (`#/avancado`, backup e verificação). A página de auditoria permanece em `#/auditoria`.
+
+## [0.1.7] — 2026-12-08
+
+### Adicionado
+
+- Gerenciamento de códigos de ativação na interface administrativa: listagem de códigos criados com status (ativo, expirado, esgotado ou revogado), contagem de usos, validade e data de criação, sem nunca expor o código em claro nem seu hash.
+- Endpoints administrativos `GET /api/v1/enrollment-codes`, `DELETE /api/v1/enrollment-codes/{id}` (revogação) e `POST /api/v1/enrollment-codes/{id}/extend` (extensão de validade), documentados no contrato OpenAPI.
+- Auditoria de revogação e extensão de códigos de ativação.
+
 ## [0.1.6] — 2026-12-08
 
 ### Adicionado

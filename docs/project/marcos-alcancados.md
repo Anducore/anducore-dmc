@@ -120,3 +120,17 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Auditoria foi removida da visão geral e passou a ter página própria em `#/auditoria`, com atualização automática e apresentação em cartões em telas estreitas.
 - Cabeçalho, espaçamentos e listagem de dispositivos receberam ajustes responsivos; dispositivos e eventos usam cartões no mobile e tabelas em telas maiores.
 - Build de produção do frontend validado com TypeScript e Vite.
+
+## 2026-12-08 — Gerenciamento de códigos de ativação
+
+- Interface administrativa passou a listar todos os códigos de ativação criados com status, uso, validade e data de criação, em cartões no mobile e tabela em telas maiores.
+- Administradores podem revogar códigos não utilizados, tornando-os imediatamente inválidos para novos autorregistros, e estender a validade de códigos ainda necessários.
+- A listagem nunca expõe o código em claro nem seu hash; revogação e extensão são registradas em auditoria.
+- Endpoints de listagem, revogação e extensão documentados no contrato OpenAPI e validados por testes automatizados.
+
+## 2026-12-08 — Interface reorganizada em páginas especializadas
+
+- A visão geral passou a ser um dashboard resumido com contadores de dispositivos, status online, pendências de autorização e códigos ativos, além de atalhos para cada área e alerta com link quando há dispositivos aguardando aprovação.
+- As operações foram separadas em páginas dedicadas com navegação por hash: Dispositivos (`#/dispositivos`), Gerenciamento de códigos (`#/codigos`) e Avançado (`#/avancado`, backup e verificação); auditoria permanece em `#/auditoria`.
+- O build de instaladores passou a arquivar automaticamente artefatos de versões anteriores em `dist/versoes-anteriores/`, mantendo `dist/` somente com a versão mais recente.
+- Instaladores 0.1.8 gerados com a interface reorganizada; build de produção do frontend validado com TypeScript e Vite.
