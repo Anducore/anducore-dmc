@@ -37,6 +37,20 @@ type Device struct {
 	ApprovedAt       sql.NullInt64  `json:"approved_at"`
 }
 
+type DeviceInventory struct {
+	DeviceID   string `json:"device_id"`
+	ReportJson string `json:"report_json"`
+	CreatedAt  int64  `json:"created_at"`
+	UpdatedAt  int64  `json:"updated_at"`
+}
+
+type DeviceMetricsSample struct {
+	ID         string `json:"id"`
+	DeviceID   string `json:"device_id"`
+	ReportJson string `json:"report_json"`
+	CreatedAt  int64  `json:"created_at"`
+}
+
 type EnrollmentCode struct {
 	ID        string         `json:"id"`
 	CodeHash  string         `json:"code_hash"`

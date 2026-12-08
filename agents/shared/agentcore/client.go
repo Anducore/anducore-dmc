@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -79,7 +80,16 @@ func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVers
 	return ConnectAndServeWithUpdateHandler(ctx, cfg, info, agentVersion, nil)
 }
 
+type TelemetryCollector interface {
+	CollectInventory(ctx context.Context) (*agentv1.InventoryReport, error)
+	CollectMetrics(ctx context.Context) (*agentv1.MetricsReport, error)
+}
+
 func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info SystemInfo, agentVersion string, updateHandler UpdateHandler) error {
+	return ConnectAndServeWithTelemetry(ctx, cfg, info, agentVersion, updateHandler, nil)
+}
+
+func ConnectAndServeWithTelemetry(ctx context.Context, cfg Config, info SystemInfo, agentVersion string, updateHandler UpdateHandler, telemetryCollector TelemetryCollector) error {
 	privateKeyBytes, err := base64.RawURLEncoding.DecodeString(cfg.PrivateKey)
 	if err != nil || len(privateKeyBytes) != ed25519.PrivateKeySize {
 		return fmt.Errorf("chave privada do agente inválida")
@@ -142,6 +152,9 @@ func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info Syst
 	if !result.Accepted {
 		return fmt.Errorf("autenticação recusada: %s", result.Message)
 	}
+	telemetryEnabled := atomic.Bool{}
+	telemetryEnabled.Store(result.DeviceStatus != "pending" && result.DeviceStatus != "disabled")
+	telemetryNow := make(chan struct{}, 1)
 
 	readErrors := make(chan error, 1)
 	go func() {
@@ -150,6 +163,16 @@ func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info Syst
 			if err != nil {
 				readErrors <- err
 				return
+			}
+			if notice := envelope.GetNotice(); notice != nil {
+				if notice.Code == "device_approved" {
+					telemetryEnabled.Store(true)
+					select {
+					case telemetryNow <- struct{}{}:
+					default:
+					}
+				}
+				continue
 			}
 			command := envelope.GetUpdateAgent()
 			if command == nil {
@@ -170,8 +193,34 @@ func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info Syst
 		}
 	}()
 
+	sendTelemetry := func(includeInventory bool) error {
+		if telemetryCollector == nil || !telemetryEnabled.Load() {
+			return nil
+		}
+		if includeInventory {
+			report, err := telemetryCollector.CollectInventory(connectionCtx)
+			if err == nil && report != nil {
+				if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_InventoryReport{InventoryReport: report}}); err != nil {
+					return err
+				}
+			}
+		}
+		report, err := telemetryCollector.CollectMetrics(connectionCtx)
+		if err != nil || report == nil {
+			return nil
+		}
+		return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_MetricsReport{MetricsReport: report}})
+	}
+	if err := sendTelemetry(true); err != nil {
+		return err
+	}
+
 	ticker := time.NewTicker(20 * time.Second)
 	defer ticker.Stop()
+	inventoryTicker := time.NewTicker(15 * time.Minute)
+	defer inventoryTicker.Stop()
+	metricsTicker := time.NewTicker(time.Minute)
+	defer metricsTicker.Stop()
 	sendHeartbeat := func() error {
 		return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Heartbeat{
 			Heartbeat: &agentv1.Heartbeat{TimestampMs: time.Now().UnixMilli()},
@@ -189,6 +238,27 @@ func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info Syst
 				return nil
 			}
 			return fmt.Errorf("conexão com servidor encerrada: %w", err)
+		case <-telemetryNow:
+			if err := sendTelemetry(true); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("enviar telemetria: %w", err)
+			}
+		case <-inventoryTicker.C:
+			if err := sendTelemetry(true); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("enviar inventário: %w", err)
+			}
+		case <-metricsTicker.C:
+			if err := sendTelemetry(false); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return fmt.Errorf("enviar métricas: %w", err)
+			}
 		case <-ticker.C:
 			if err := sendHeartbeat(); err != nil {
 				if ctx.Err() != nil {

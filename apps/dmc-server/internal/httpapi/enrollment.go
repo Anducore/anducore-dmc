@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 type createEnrollmentCodeRequest struct {
@@ -310,6 +311,9 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "device_not_pending", "o dispositivo não está aguardando autorização")
 		return
 	}
+	_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_Notice{
+		Notice: &agentv1.ServerNotice{Severity: "info", Code: "device_approved", Message: "dispositivo aprovado"},
+	}})
 	s.audit(r.Context(), nullString(current.User.ID), "device.approved", "device", deviceID, nil, requestIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

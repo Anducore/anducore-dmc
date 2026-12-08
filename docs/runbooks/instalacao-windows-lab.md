@@ -10,8 +10,7 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - use `ALLOWINSECUREHTTP=1` somente em laboratório isolado;
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
-- não há ainda licenciamento, backup automatizado, terminal remoto ou atualização automática;
-- não há ainda revogação ou gerenciamento avançado de códigos de ativação pela interface.
+- não há ainda licenciamento, backup automatizado, terminal remoto ou rollout automático/faseado de atualizações.
 
 Não exponha esta versão diretamente à internet.
 
@@ -27,22 +26,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.10
+.\tools\dev.ps1 installer 0.1.12
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.10
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.12
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.10-x64.msi
-dist\Anducore-DMC-Server-0.1.10-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.10-x64.msi
-dist\Anducore-DMC-Agent-0.1.10-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.12-x64.msi
+dist\Anducore-DMC-Server-0.1.12-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.12-x64.msi
+dist\Anducore-DMC-Agent-0.1.12-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -50,7 +49,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.10-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.12-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -68,7 +67,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.10-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.12-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -102,7 +101,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.10"}
+{"database":"ok","status":"ok","version":"0.1.12"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -133,7 +132,7 @@ Por padrão, o código expira em 60 minutos e tem uso único. Para implantação
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.10-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.12-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -206,7 +205,10 @@ Enquanto estiver pendente, o dispositivo não é administrado e não deve consum
 1. localize o dispositivo na lista;
 2. clique em `Aprovar`;
 3. aguarde até aproximadamente 20 segundos, intervalo máximo do próximo heartbeat;
-4. o status deve mudar para `Online`.
+4. o status deve mudar para `Online`;
+5. abra o nome do dispositivo para ver a página de detalhes.
+
+Em agentes 0.1.12 ou superior, a aprovação também habilita imediatamente inventário e métricas pelo canal já conectado. A página de detalhes deve passar a exibir processador, memória, tempo de atividade, discos, interfaces de rede e amostras de uso. Agentes mais antigos continuam com heartbeat e atualização remota quando compatíveis, mas precisam ser atualizados para 0.1.12 ou superior antes de enviar inventário/métricas.
 
 Se o agente for encerrado, o servidor deve marcá-lo como `Offline`.
 
@@ -217,14 +219,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.10
+.\tools\dev.ps1 installer 0.1.12
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.10-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.10-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.12-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.12-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -286,8 +288,8 @@ Limitações desta primeira implementação:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.10-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.10-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.12-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.12-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

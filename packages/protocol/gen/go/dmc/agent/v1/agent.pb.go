@@ -30,6 +30,8 @@ type ClientEnvelope struct {
 	//	*ClientEnvelope_AuthResponse
 	//	*ClientEnvelope_Heartbeat
 	//	*ClientEnvelope_UpdateAgentStatus
+	//	*ClientEnvelope_InventoryReport
+	//	*ClientEnvelope_MetricsReport
 	Payload       isClientEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -108,6 +110,24 @@ func (x *ClientEnvelope) GetUpdateAgentStatus() *UpdateAgentStatus {
 	return nil
 }
 
+func (x *ClientEnvelope) GetInventoryReport() *InventoryReport {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_InventoryReport); ok {
+			return x.InventoryReport
+		}
+	}
+	return nil
+}
+
+func (x *ClientEnvelope) GetMetricsReport() *MetricsReport {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_MetricsReport); ok {
+			return x.MetricsReport
+		}
+	}
+	return nil
+}
+
 type isClientEnvelope_Payload interface {
 	isClientEnvelope_Payload()
 }
@@ -128,6 +148,14 @@ type ClientEnvelope_UpdateAgentStatus struct {
 	UpdateAgentStatus *UpdateAgentStatus `protobuf:"bytes,4,opt,name=update_agent_status,json=updateAgentStatus,proto3,oneof"`
 }
 
+type ClientEnvelope_InventoryReport struct {
+	InventoryReport *InventoryReport `protobuf:"bytes,5,opt,name=inventory_report,json=inventoryReport,proto3,oneof"`
+}
+
+type ClientEnvelope_MetricsReport struct {
+	MetricsReport *MetricsReport `protobuf:"bytes,6,opt,name=metrics_report,json=metricsReport,proto3,oneof"`
+}
+
 func (*ClientEnvelope_Hello) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_AuthResponse) isClientEnvelope_Payload() {}
@@ -135,6 +163,10 @@ func (*ClientEnvelope_AuthResponse) isClientEnvelope_Payload() {}
 func (*ClientEnvelope_Heartbeat) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_UpdateAgentStatus) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_InventoryReport) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_MetricsReport) isClientEnvelope_Payload() {}
 
 // ServerEnvelope é a mensagem de nível superior enviada pelo servidor ao agente.
 type ServerEnvelope struct {
@@ -537,6 +569,426 @@ func (x *Heartbeat) GetTimestampMs() int64 {
 	return 0
 }
 
+type InventoryReport struct {
+	state             protoimpl.MessageState       `protogen:"open.v1"`
+	TimestampMs       int64                        `protobuf:"varint,1,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	Architecture      string                       `protobuf:"bytes,2,opt,name=architecture,proto3" json:"architecture,omitempty"`
+	CpuModel          string                       `protobuf:"bytes,3,opt,name=cpu_model,json=cpuModel,proto3" json:"cpu_model,omitempty"`
+	CpuLogicalCores   uint32                       `protobuf:"varint,4,opt,name=cpu_logical_cores,json=cpuLogicalCores,proto3" json:"cpu_logical_cores,omitempty"`
+	MemoryTotalBytes  uint64                       `protobuf:"varint,5,opt,name=memory_total_bytes,json=memoryTotalBytes,proto3" json:"memory_total_bytes,omitempty"`
+	UptimeSeconds     uint64                       `protobuf:"varint,6,opt,name=uptime_seconds,json=uptimeSeconds,proto3" json:"uptime_seconds,omitempty"`
+	Disks             []*DiskInventory             `protobuf:"bytes,7,rep,name=disks,proto3" json:"disks,omitempty"`
+	NetworkInterfaces []*NetworkInterfaceInventory `protobuf:"bytes,8,rep,name=network_interfaces,json=networkInterfaces,proto3" json:"network_interfaces,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *InventoryReport) Reset() {
+	*x = InventoryReport{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InventoryReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InventoryReport) ProtoMessage() {}
+
+func (x *InventoryReport) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InventoryReport.ProtoReflect.Descriptor instead.
+func (*InventoryReport) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *InventoryReport) GetTimestampMs() int64 {
+	if x != nil {
+		return x.TimestampMs
+	}
+	return 0
+}
+
+func (x *InventoryReport) GetArchitecture() string {
+	if x != nil {
+		return x.Architecture
+	}
+	return ""
+}
+
+func (x *InventoryReport) GetCpuModel() string {
+	if x != nil {
+		return x.CpuModel
+	}
+	return ""
+}
+
+func (x *InventoryReport) GetCpuLogicalCores() uint32 {
+	if x != nil {
+		return x.CpuLogicalCores
+	}
+	return 0
+}
+
+func (x *InventoryReport) GetMemoryTotalBytes() uint64 {
+	if x != nil {
+		return x.MemoryTotalBytes
+	}
+	return 0
+}
+
+func (x *InventoryReport) GetUptimeSeconds() uint64 {
+	if x != nil {
+		return x.UptimeSeconds
+	}
+	return 0
+}
+
+func (x *InventoryReport) GetDisks() []*DiskInventory {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+func (x *InventoryReport) GetNetworkInterfaces() []*NetworkInterfaceInventory {
+	if x != nil {
+		return x.NetworkInterfaces
+	}
+	return nil
+}
+
+type DiskInventory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	MountPoint    string                 `protobuf:"bytes,2,opt,name=mount_point,json=mountPoint,proto3" json:"mount_point,omitempty"`
+	FileSystem    string                 `protobuf:"bytes,3,opt,name=file_system,json=fileSystem,proto3" json:"file_system,omitempty"`
+	TotalBytes    uint64                 `protobuf:"varint,4,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	FreeBytes     uint64                 `protobuf:"varint,5,opt,name=free_bytes,json=freeBytes,proto3" json:"free_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiskInventory) Reset() {
+	*x = DiskInventory{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiskInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiskInventory) ProtoMessage() {}
+
+func (x *DiskInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiskInventory.ProtoReflect.Descriptor instead.
+func (*DiskInventory) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DiskInventory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DiskInventory) GetMountPoint() string {
+	if x != nil {
+		return x.MountPoint
+	}
+	return ""
+}
+
+func (x *DiskInventory) GetFileSystem() string {
+	if x != nil {
+		return x.FileSystem
+	}
+	return ""
+}
+
+func (x *DiskInventory) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *DiskInventory) GetFreeBytes() uint64 {
+	if x != nil {
+		return x.FreeBytes
+	}
+	return 0
+}
+
+type NetworkInterfaceInventory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	MacAddress    string                 `protobuf:"bytes,2,opt,name=mac_address,json=macAddress,proto3" json:"mac_address,omitempty"`
+	Mtu           uint32                 `protobuf:"varint,3,opt,name=mtu,proto3" json:"mtu,omitempty"`
+	IsUp          bool                   `protobuf:"varint,4,opt,name=is_up,json=isUp,proto3" json:"is_up,omitempty"`
+	Addresses     []string               `protobuf:"bytes,5,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NetworkInterfaceInventory) Reset() {
+	*x = NetworkInterfaceInventory{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NetworkInterfaceInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NetworkInterfaceInventory) ProtoMessage() {}
+
+func (x *NetworkInterfaceInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NetworkInterfaceInventory.ProtoReflect.Descriptor instead.
+func (*NetworkInterfaceInventory) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *NetworkInterfaceInventory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *NetworkInterfaceInventory) GetMacAddress() string {
+	if x != nil {
+		return x.MacAddress
+	}
+	return ""
+}
+
+func (x *NetworkInterfaceInventory) GetMtu() uint32 {
+	if x != nil {
+		return x.Mtu
+	}
+	return 0
+}
+
+func (x *NetworkInterfaceInventory) GetIsUp() bool {
+	if x != nil {
+		return x.IsUp
+	}
+	return false
+}
+
+func (x *NetworkInterfaceInventory) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
+type MetricsReport struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	TimestampMs          int64                  `protobuf:"varint,1,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	CpuUsagePercent      float64                `protobuf:"fixed64,2,opt,name=cpu_usage_percent,json=cpuUsagePercent,proto3" json:"cpu_usage_percent,omitempty"`
+	MemoryTotalBytes     uint64                 `protobuf:"varint,3,opt,name=memory_total_bytes,json=memoryTotalBytes,proto3" json:"memory_total_bytes,omitempty"`
+	MemoryUsedBytes      uint64                 `protobuf:"varint,4,opt,name=memory_used_bytes,json=memoryUsedBytes,proto3" json:"memory_used_bytes,omitempty"`
+	MemoryUsedPercent    float64                `protobuf:"fixed64,5,opt,name=memory_used_percent,json=memoryUsedPercent,proto3" json:"memory_used_percent,omitempty"`
+	Disks                []*DiskUsageMetrics    `protobuf:"bytes,6,rep,name=disks,proto3" json:"disks,omitempty"`
+	NetworkRxBytesPerSec uint64                 `protobuf:"varint,7,opt,name=network_rx_bytes_per_sec,json=networkRxBytesPerSec,proto3" json:"network_rx_bytes_per_sec,omitempty"`
+	NetworkTxBytesPerSec uint64                 `protobuf:"varint,8,opt,name=network_tx_bytes_per_sec,json=networkTxBytesPerSec,proto3" json:"network_tx_bytes_per_sec,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *MetricsReport) Reset() {
+	*x = MetricsReport{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MetricsReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MetricsReport) ProtoMessage() {}
+
+func (x *MetricsReport) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MetricsReport.ProtoReflect.Descriptor instead.
+func (*MetricsReport) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *MetricsReport) GetTimestampMs() int64 {
+	if x != nil {
+		return x.TimestampMs
+	}
+	return 0
+}
+
+func (x *MetricsReport) GetCpuUsagePercent() float64 {
+	if x != nil {
+		return x.CpuUsagePercent
+	}
+	return 0
+}
+
+func (x *MetricsReport) GetMemoryTotalBytes() uint64 {
+	if x != nil {
+		return x.MemoryTotalBytes
+	}
+	return 0
+}
+
+func (x *MetricsReport) GetMemoryUsedBytes() uint64 {
+	if x != nil {
+		return x.MemoryUsedBytes
+	}
+	return 0
+}
+
+func (x *MetricsReport) GetMemoryUsedPercent() float64 {
+	if x != nil {
+		return x.MemoryUsedPercent
+	}
+	return 0
+}
+
+func (x *MetricsReport) GetDisks() []*DiskUsageMetrics {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+func (x *MetricsReport) GetNetworkRxBytesPerSec() uint64 {
+	if x != nil {
+		return x.NetworkRxBytesPerSec
+	}
+	return 0
+}
+
+func (x *MetricsReport) GetNetworkTxBytesPerSec() uint64 {
+	if x != nil {
+		return x.NetworkTxBytesPerSec
+	}
+	return 0
+}
+
+type DiskUsageMetrics struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MountPoint    string                 `protobuf:"bytes,1,opt,name=mount_point,json=mountPoint,proto3" json:"mount_point,omitempty"`
+	TotalBytes    uint64                 `protobuf:"varint,2,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	FreeBytes     uint64                 `protobuf:"varint,3,opt,name=free_bytes,json=freeBytes,proto3" json:"free_bytes,omitempty"`
+	UsedPercent   float64                `protobuf:"fixed64,4,opt,name=used_percent,json=usedPercent,proto3" json:"used_percent,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiskUsageMetrics) Reset() {
+	*x = DiskUsageMetrics{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiskUsageMetrics) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiskUsageMetrics) ProtoMessage() {}
+
+func (x *DiskUsageMetrics) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiskUsageMetrics.ProtoReflect.Descriptor instead.
+func (*DiskUsageMetrics) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DiskUsageMetrics) GetMountPoint() string {
+	if x != nil {
+		return x.MountPoint
+	}
+	return ""
+}
+
+func (x *DiskUsageMetrics) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *DiskUsageMetrics) GetFreeBytes() uint64 {
+	if x != nil {
+		return x.FreeBytes
+	}
+	return 0
+}
+
+func (x *DiskUsageMetrics) GetUsedPercent() float64 {
+	if x != nil {
+		return x.UsedPercent
+	}
+	return 0
+}
+
 type UpdateAgentCommand struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
@@ -553,7 +1005,7 @@ type UpdateAgentCommand struct {
 
 func (x *UpdateAgentCommand) Reset() {
 	*x = UpdateAgentCommand{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -565,7 +1017,7 @@ func (x *UpdateAgentCommand) String() string {
 func (*UpdateAgentCommand) ProtoMessage() {}
 
 func (x *UpdateAgentCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[7]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -578,7 +1030,7 @@ func (x *UpdateAgentCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentCommand.ProtoReflect.Descriptor instead.
 func (*UpdateAgentCommand) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{7}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpdateAgentCommand) GetVersion() string {
@@ -649,7 +1101,7 @@ type UpdateAgentStatus struct {
 
 func (x *UpdateAgentStatus) Reset() {
 	*x = UpdateAgentStatus{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -661,7 +1113,7 @@ func (x *UpdateAgentStatus) String() string {
 func (*UpdateAgentStatus) ProtoMessage() {}
 
 func (x *UpdateAgentStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +1126,7 @@ func (x *UpdateAgentStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentStatus.ProtoReflect.Descriptor instead.
 func (*UpdateAgentStatus) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UpdateAgentStatus) GetState() string {
@@ -716,7 +1168,7 @@ type ServerNotice struct {
 
 func (x *ServerNotice) Reset() {
 	*x = ServerNotice{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +1180,7 @@ func (x *ServerNotice) String() string {
 func (*ServerNotice) ProtoMessage() {}
 
 func (x *ServerNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -741,7 +1193,7 @@ func (x *ServerNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerNotice.ProtoReflect.Descriptor instead.
 func (*ServerNotice) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ServerNotice) GetSeverity() string {
@@ -769,12 +1221,14 @@ var File_dmc_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\x9c\x02\n" +
+	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\xae\x03\n" +
 	"\x0eClientEnvelope\x120\n" +
 	"\x05hello\x18\x01 \x01(\v2\x18.dmc.agent.v1.AgentHelloH\x00R\x05hello\x12A\n" +
 	"\rauth_response\x18\x02 \x01(\v2\x1a.dmc.agent.v1.AuthResponseH\x00R\fauthResponse\x127\n" +
 	"\theartbeat\x18\x03 \x01(\v2\x17.dmc.agent.v1.HeartbeatH\x00R\theartbeat\x12Q\n" +
-	"\x13update_agent_status\x18\x04 \x01(\v2\x1f.dmc.agent.v1.UpdateAgentStatusH\x00R\x11updateAgentStatusB\t\n" +
+	"\x13update_agent_status\x18\x04 \x01(\v2\x1f.dmc.agent.v1.UpdateAgentStatusH\x00R\x11updateAgentStatus\x12J\n" +
+	"\x10inventory_report\x18\x05 \x01(\v2\x1d.dmc.agent.v1.InventoryReportH\x00R\x0finventoryReport\x12D\n" +
+	"\x0emetrics_report\x18\x06 \x01(\v2\x1b.dmc.agent.v1.MetricsReportH\x00R\rmetricsReportB\t\n" +
 	"\apayload\"\x9b\x02\n" +
 	"\x0eServerEnvelope\x12D\n" +
 	"\x0eauth_challenge\x18\x01 \x01(\v2\x1b.dmc.agent.v1.AuthChallengeH\x00R\rauthChallenge\x12;\n" +
@@ -803,7 +1257,50 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12#\n" +
 	"\rdevice_status\x18\x04 \x01(\tR\fdeviceStatus\".\n" +
 	"\tHeartbeat\x12!\n" +
-	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\"\xf2\x01\n" +
+	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\"\x81\x03\n" +
+	"\x0fInventoryReport\x12!\n" +
+	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\x12\"\n" +
+	"\farchitecture\x18\x02 \x01(\tR\farchitecture\x12\x1b\n" +
+	"\tcpu_model\x18\x03 \x01(\tR\bcpuModel\x12*\n" +
+	"\x11cpu_logical_cores\x18\x04 \x01(\rR\x0fcpuLogicalCores\x12,\n" +
+	"\x12memory_total_bytes\x18\x05 \x01(\x04R\x10memoryTotalBytes\x12%\n" +
+	"\x0euptime_seconds\x18\x06 \x01(\x04R\ruptimeSeconds\x121\n" +
+	"\x05disks\x18\a \x03(\v2\x1b.dmc.agent.v1.DiskInventoryR\x05disks\x12V\n" +
+	"\x12network_interfaces\x18\b \x03(\v2'.dmc.agent.v1.NetworkInterfaceInventoryR\x11networkInterfaces\"\xa5\x01\n" +
+	"\rDiskInventory\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
+	"\vmount_point\x18\x02 \x01(\tR\n" +
+	"mountPoint\x12\x1f\n" +
+	"\vfile_system\x18\x03 \x01(\tR\n" +
+	"fileSystem\x12\x1f\n" +
+	"\vtotal_bytes\x18\x04 \x01(\x04R\n" +
+	"totalBytes\x12\x1d\n" +
+	"\n" +
+	"free_bytes\x18\x05 \x01(\x04R\tfreeBytes\"\x95\x01\n" +
+	"\x19NetworkInterfaceInventory\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
+	"\vmac_address\x18\x02 \x01(\tR\n" +
+	"macAddress\x12\x10\n" +
+	"\x03mtu\x18\x03 \x01(\rR\x03mtu\x12\x13\n" +
+	"\x05is_up\x18\x04 \x01(\bR\x04isUp\x12\x1c\n" +
+	"\taddresses\x18\x05 \x03(\tR\taddresses\"\x8e\x03\n" +
+	"\rMetricsReport\x12!\n" +
+	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\x12*\n" +
+	"\x11cpu_usage_percent\x18\x02 \x01(\x01R\x0fcpuUsagePercent\x12,\n" +
+	"\x12memory_total_bytes\x18\x03 \x01(\x04R\x10memoryTotalBytes\x12*\n" +
+	"\x11memory_used_bytes\x18\x04 \x01(\x04R\x0fmemoryUsedBytes\x12.\n" +
+	"\x13memory_used_percent\x18\x05 \x01(\x01R\x11memoryUsedPercent\x124\n" +
+	"\x05disks\x18\x06 \x03(\v2\x1e.dmc.agent.v1.DiskUsageMetricsR\x05disks\x126\n" +
+	"\x18network_rx_bytes_per_sec\x18\a \x01(\x04R\x14networkRxBytesPerSec\x126\n" +
+	"\x18network_tx_bytes_per_sec\x18\b \x01(\x04R\x14networkTxBytesPerSec\"\x96\x01\n" +
+	"\x10DiskUsageMetrics\x12\x1f\n" +
+	"\vmount_point\x18\x01 \x01(\tR\n" +
+	"mountPoint\x12\x1f\n" +
+	"\vtotal_bytes\x18\x02 \x01(\x04R\n" +
+	"totalBytes\x12\x1d\n" +
+	"\n" +
+	"free_bytes\x18\x03 \x01(\x04R\tfreeBytes\x12!\n" +
+	"\fused_percent\x18\x04 \x01(\x01R\vusedPercent\"\xf2\x01\n" +
 	"\x12UpdateAgentCommand\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12#\n" +
 	"\rdownload_path\x18\x02 \x01(\tR\fdownloadPath\x12\x16\n" +
@@ -836,33 +1333,43 @@ func file_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_dmc_agent_v1_agent_proto_rawDescData
 }
 
-var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_dmc_agent_v1_agent_proto_goTypes = []any{
-	(*ClientEnvelope)(nil),     // 0: dmc.agent.v1.ClientEnvelope
-	(*ServerEnvelope)(nil),     // 1: dmc.agent.v1.ServerEnvelope
-	(*AgentHello)(nil),         // 2: dmc.agent.v1.AgentHello
-	(*AuthChallenge)(nil),      // 3: dmc.agent.v1.AuthChallenge
-	(*AuthResponse)(nil),       // 4: dmc.agent.v1.AuthResponse
-	(*AuthResult)(nil),         // 5: dmc.agent.v1.AuthResult
-	(*Heartbeat)(nil),          // 6: dmc.agent.v1.Heartbeat
-	(*UpdateAgentCommand)(nil), // 7: dmc.agent.v1.UpdateAgentCommand
-	(*UpdateAgentStatus)(nil),  // 8: dmc.agent.v1.UpdateAgentStatus
-	(*ServerNotice)(nil),       // 9: dmc.agent.v1.ServerNotice
+	(*ClientEnvelope)(nil),            // 0: dmc.agent.v1.ClientEnvelope
+	(*ServerEnvelope)(nil),            // 1: dmc.agent.v1.ServerEnvelope
+	(*AgentHello)(nil),                // 2: dmc.agent.v1.AgentHello
+	(*AuthChallenge)(nil),             // 3: dmc.agent.v1.AuthChallenge
+	(*AuthResponse)(nil),              // 4: dmc.agent.v1.AuthResponse
+	(*AuthResult)(nil),                // 5: dmc.agent.v1.AuthResult
+	(*Heartbeat)(nil),                 // 6: dmc.agent.v1.Heartbeat
+	(*InventoryReport)(nil),           // 7: dmc.agent.v1.InventoryReport
+	(*DiskInventory)(nil),             // 8: dmc.agent.v1.DiskInventory
+	(*NetworkInterfaceInventory)(nil), // 9: dmc.agent.v1.NetworkInterfaceInventory
+	(*MetricsReport)(nil),             // 10: dmc.agent.v1.MetricsReport
+	(*DiskUsageMetrics)(nil),          // 11: dmc.agent.v1.DiskUsageMetrics
+	(*UpdateAgentCommand)(nil),        // 12: dmc.agent.v1.UpdateAgentCommand
+	(*UpdateAgentStatus)(nil),         // 13: dmc.agent.v1.UpdateAgentStatus
+	(*ServerNotice)(nil),              // 14: dmc.agent.v1.ServerNotice
 }
 var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
-	2, // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
-	4, // 1: dmc.agent.v1.ClientEnvelope.auth_response:type_name -> dmc.agent.v1.AuthResponse
-	6, // 2: dmc.agent.v1.ClientEnvelope.heartbeat:type_name -> dmc.agent.v1.Heartbeat
-	8, // 3: dmc.agent.v1.ClientEnvelope.update_agent_status:type_name -> dmc.agent.v1.UpdateAgentStatus
-	3, // 4: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
-	5, // 5: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
-	9, // 6: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
-	7, // 7: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	2,  // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
+	4,  // 1: dmc.agent.v1.ClientEnvelope.auth_response:type_name -> dmc.agent.v1.AuthResponse
+	6,  // 2: dmc.agent.v1.ClientEnvelope.heartbeat:type_name -> dmc.agent.v1.Heartbeat
+	13, // 3: dmc.agent.v1.ClientEnvelope.update_agent_status:type_name -> dmc.agent.v1.UpdateAgentStatus
+	7,  // 4: dmc.agent.v1.ClientEnvelope.inventory_report:type_name -> dmc.agent.v1.InventoryReport
+	10, // 5: dmc.agent.v1.ClientEnvelope.metrics_report:type_name -> dmc.agent.v1.MetricsReport
+	3,  // 6: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
+	5,  // 7: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
+	14, // 8: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
+	12, // 9: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
+	8,  // 10: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
+	9,  // 11: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
+	11, // 12: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_dmc_agent_v1_agent_proto_init() }
@@ -875,6 +1382,8 @@ func file_dmc_agent_v1_agent_proto_init() {
 		(*ClientEnvelope_AuthResponse)(nil),
 		(*ClientEnvelope_Heartbeat)(nil),
 		(*ClientEnvelope_UpdateAgentStatus)(nil),
+		(*ClientEnvelope_InventoryReport)(nil),
+		(*ClientEnvelope_MetricsReport)(nil),
 	}
 	file_dmc_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerEnvelope_AuthChallenge)(nil),
@@ -888,7 +1397,7 @@ func file_dmc_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -297,7 +297,7 @@ export default function DevicesPage() {
                 <article key={device.id} className="space-y-4 px-4 py-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="truncate font-medium text-slate-100">{device.name}</h3>
+                      <h3 className="truncate font-medium text-slate-100"><a className="transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a></h3>
                       <p className="mt-1 truncate text-xs text-slate-500">{device.hostname ?? t("Hostname não informado")}</p>
                     </div>
                     <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${statusClasses(device.status)}`}>{statusLabel(device.status, t)}</span>
@@ -336,7 +336,7 @@ export default function DevicesPage() {
               <tbody className="divide-y divide-slate-800">
                 {filteredDevices.map((device) => (
                   <tr key={device.id}>
-                    <td className="px-4 sm:px-6 py-4 font-medium">{device.name}</td>
+                    <td className="px-4 sm:px-6 py-4 font-medium"><a className="transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a></td>
                     <td className="px-4 sm:px-6 py-4">
                       <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs ${statusClasses(device.status)}`}>{statusLabel(device.status, t)}</span>
                     </td>

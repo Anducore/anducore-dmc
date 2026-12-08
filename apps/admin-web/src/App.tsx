@@ -9,6 +9,7 @@ import AuditPage from "./pages/AuditPage";
 import BootstrapPage from "./pages/BootstrapPage";
 import CodesPage from "./pages/CodesPage";
 import DashboardPage from "./pages/DashboardPage";
+import DeviceDetailPage from "./pages/DeviceDetailPage";
 import DevicesPage from "./pages/DevicesPage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
@@ -16,9 +17,14 @@ import SettingsPage from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "codes" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "device-detail" | "codes" | "advanced" | "audit" | "settings";
 
-const pageHashes: Record<AppPage, string> = {
+interface AppRoute {
+  page: AppPage;
+  deviceId?: string;
+}
+
+const pageHashes: Record<Exclude<AppPage, "device-detail">, string> = {
   overview: "#/",
   devices: "#/dispositivos",
   codes: "#/codigos",
@@ -27,21 +33,36 @@ const pageHashes: Record<AppPage, string> = {
   settings: "#/configuracoes",
 };
 
-function pageFromHash(hash: string): AppPage {
+function decodeHashComponent(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function routeFromHash(hash: string): AppRoute {
   const normalizedHash = hash.length > 2 && hash.endsWith("/") ? hash.slice(0, -1) : hash;
+  const devicePrefix = `${pageHashes.devices}/`;
+  if (normalizedHash.startsWith(devicePrefix)) {
+    const encodedId = normalizedHash.slice(devicePrefix.length);
+    if (encodedId) {
+      return { page: "device-detail", deviceId: decodeHashComponent(encodedId) };
+    }
+  }
   switch (normalizedHash) {
     case pageHashes.devices:
-      return "devices";
+      return { page: "devices" };
     case pageHashes.codes:
-      return "codes";
+      return { page: "codes" };
     case pageHashes.advanced:
-      return "advanced";
+      return { page: "advanced" };
     case pageHashes.audit:
-      return "audit";
+      return { page: "audit" };
     case pageHashes.settings:
-      return "settings";
+      return { page: "settings" };
     default:
-      return "overview";
+      return { page: "overview" };
   }
 }
 
@@ -56,11 +77,12 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [startupError, setStartupError] = useState("");
   const [serverVersion, setServerVersion] = useState("");
-  const [currentPage, setCurrentPage] = useState<AppPage>(() => pageFromHash(window.location.hash));
+  const [currentRoute, setCurrentRoute] = useState<AppRoute>(() => routeFromHash(window.location.hash));
+  const currentPage = currentRoute.page;
 
   useEffect(() => {
     function handleHashChange() {
-      setCurrentPage(pageFromHash(window.location.hash));
+      setCurrentRoute(routeFromHash(window.location.hash));
     }
 
     window.addEventListener("hashchange", handleHashChange);
@@ -171,7 +193,7 @@ export default function App() {
   const navigationItems: NavigationItem[] = view === "dashboard"
     ? [
         { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview" },
-        { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" },
+        { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail" },
         { id: "codes", label: t("Gerenciamento de códigos"), href: pageHashes.codes, active: currentPage === "codes" },
         { id: "advanced", label: t("Avançado"), href: pageHashes.advanced, active: currentPage === "advanced" },
         { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit" },
@@ -214,7 +236,9 @@ export default function App() {
       break;
     case "dashboard":
       content = user ? (
-        currentPage === "devices" ? (
+        currentPage === "device-detail" && currentRoute.deviceId ? (
+          <DeviceDetailPage deviceId={currentRoute.deviceId} />
+        ) : currentPage === "devices" ? (
           <DevicesPage />
         ) : currentPage === "codes" ? (
           <CodesPage />

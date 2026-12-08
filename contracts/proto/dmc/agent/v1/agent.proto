@@ -11,6 +11,8 @@ message ClientEnvelope {
     AuthResponse auth_response = 2;
     Heartbeat heartbeat = 3;
     UpdateAgentStatus update_agent_status = 4;
+    InventoryReport inventory_report = 5;
+    MetricsReport metrics_report = 6;
   }
 }
 
@@ -52,6 +54,51 @@ message AuthResult {
 
 message Heartbeat {
   int64 timestamp_ms = 1;
+}
+
+message InventoryReport {
+  int64 timestamp_ms = 1;
+  string architecture = 2;
+  string cpu_model = 3;
+  uint32 cpu_logical_cores = 4;
+  uint64 memory_total_bytes = 5;
+  uint64 uptime_seconds = 6;
+  repeated DiskInventory disks = 7;
+  repeated NetworkInterfaceInventory network_interfaces = 8;
+}
+
+message DiskInventory {
+  string name = 1;
+  string mount_point = 2;
+  string file_system = 3;
+  uint64 total_bytes = 4;
+  uint64 free_bytes = 5;
+}
+
+message NetworkInterfaceInventory {
+  string name = 1;
+  string mac_address = 2;
+  uint32 mtu = 3;
+  bool is_up = 4;
+  repeated string addresses = 5;
+}
+
+message MetricsReport {
+  int64 timestamp_ms = 1;
+  double cpu_usage_percent = 2;
+  uint64 memory_total_bytes = 3;
+  uint64 memory_used_bytes = 4;
+  double memory_used_percent = 5;
+  repeated DiskUsageMetrics disks = 6;
+  uint64 network_rx_bytes_per_sec = 7;
+  uint64 network_tx_bytes_per_sec = 8;
+}
+
+message DiskUsageMetrics {
+  string mount_point = 1;
+  uint64 total_bytes = 2;
+  uint64 free_bytes = 3;
+  double used_percent = 4;
 }
 
 message UpdateAgentCommand {

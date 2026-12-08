@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.11
+  version: 0.1.12
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -564,6 +564,42 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
   /devices/{id}:
+    get:
+      tags: [devices]
+      summary: Retorna detalhes, inventário atual e amostras recentes de métricas de um dispositivo
+      description: Inventário e métricas são enviados pelo agente somente após aprovação do dispositivo. Campos inteiros de 64 bits originados do protocolo protobuf são representados como strings JSON para evitar perda de precisão. As amostras são retornadas da mais recente para a mais antiga e retidas inicialmente por até 24 horas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 480
+            default: 120
+      responses:
+        '200':
+          description: Detalhes do dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       tags: [devices]
       summary: Remove ou rejeita um dispositivo
@@ -1060,6 +1096,117 @@ components:
         created_at:
           type: integer
           format: int64
+    Int64JSON:
+      type: string
+      pattern: '^-?[0-9]+$'
+      description: Inteiro assinado de 64 bits serializado pelo protobuf JSON como string para evitar perda de precisão em clientes JavaScript.
+    UInt64JSON:
+      type: string
+      pattern: '^[0-9]+$'
+      description: Inteiro de 64 bits serializado pelo protobuf JSON como string para evitar perda de precisão em clientes JavaScript.
+    DeviceInventoryDisk:
+      type: object
+      properties:
+        name:
+          type: string
+        mountPoint:
+          type: string
+        fileSystem:
+          type: string
+        totalBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        freeBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+    DeviceNetworkInterface:
+      type: object
+      properties:
+        name:
+          type: string
+        macAddress:
+          type: string
+        mtu:
+          type: integer
+        isUp:
+          type: boolean
+        addresses:
+          type: array
+          items:
+            type: string
+    DeviceInventory:
+      type: object
+      properties:
+        timestampMs:
+          $ref: '#/components/schemas/Int64JSON'
+        architecture:
+          type: string
+        cpuModel:
+          type: string
+        cpuLogicalCores:
+          type: integer
+        memoryTotalBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        uptimeSeconds:
+          $ref: '#/components/schemas/UInt64JSON'
+        disks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceInventoryDisk'
+        networkInterfaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceNetworkInterface'
+    DeviceDiskUsage:
+      type: object
+      properties:
+        mountPoint:
+          type: string
+        totalBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        freeBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        usedPercent:
+          type: number
+    DeviceMetrics:
+      type: object
+      properties:
+        timestampMs:
+          $ref: '#/components/schemas/Int64JSON'
+        cpuUsagePercent:
+          type: number
+        memoryTotalBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        memoryUsedBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        memoryUsedPercent:
+          type: number
+        disks:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceDiskUsage'
+        networkRxBytesPerSec:
+          $ref: '#/components/schemas/UInt64JSON'
+        networkTxBytesPerSec:
+          $ref: '#/components/schemas/UInt64JSON'
+    DeviceDetailResponse:
+      type: object
+      required: [device, inventory, latest_metrics, metrics]
+      properties:
+        device:
+          $ref: '#/components/schemas/Device'
+        inventory:
+          oneOf:
+            - $ref: '#/components/schemas/DeviceInventory'
+            - type: "null"
+          description: Inventário atual; null quando ainda não recebido.
+        latest_metrics:
+          oneOf:
+            - $ref: '#/components/schemas/DeviceMetrics'
+            - type: "null"
+          description: Métrica mais recente; null quando ainda não recebida.
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceMetrics'
     AgentUpdateInfo:
       type: object
       required: [os_type, arch, version, size_bytes, sha256, minimum_agent_version]

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/superard/anducore-dmc/agents/shared/inventory"
 )
 
 var version = "0.1.0-dev"
@@ -109,6 +110,7 @@ func runAgent(ctx context.Context, configPath string) error {
 		return errors.New("server_url não configurado")
 	}
 	info := currentSystemInfo()
+	telemetryCollector := inventory.NewCollector()
 	if _, err := agentcore.ValidateServerURL(cfg.ServerURL, cfg.AllowInsecureHTTP); err != nil {
 		return err
 	}
@@ -144,7 +146,7 @@ func runAgent(ctx context.Context, configPath string) error {
 		}
 		clearRegistryEnrollment()
 
-		err := agentcore.ConnectAndServeWithUpdateHandler(ctx, cfg, info, version, newPlatformUpdateHandler(cfg))
+		err := agentcore.ConnectAndServeWithTelemetry(ctx, cfg, info, version, newPlatformUpdateHandler(cfg), telemetryCollector)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

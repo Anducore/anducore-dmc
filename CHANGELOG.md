@@ -6,6 +6,24 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.12] — 2026-12-08
+
+### Adicionado
+
+- Inventário de hardware e sistema operacional no agente Windows: arquitetura, modelo e núcleos lógicos de CPU, memória total, tempo de atividade, volumes fixos e interfaces/endereços de rede.
+- Monitoramento básico no agente Windows com uso de CPU, memória, uso dos volumes fixos e taxas de recepção/transmissão de rede.
+- Mensagens protobuf `InventoryReport` e `MetricsReport` no canal agente-servidor, com inventário inicial/atualizações periódicas e métricas aproximadamente a cada minuto.
+- Persistência do inventário atual e das amostras recentes de métricas no SQLite, com retenção inicial de 24 horas, limite de 2880 amostras por dispositivo e limitação mínima de frequência no servidor para reduzir abuso ou crescimento excessivo.
+- Endpoint `GET /api/v1/devices/{id}` com detalhes do dispositivo, inventário atual, métrica mais recente e histórico curto, documentado no contrato OpenAPI.
+- Página de detalhes do dispositivo na interface administrativa, acessível pelo nome do dispositivo na listagem, com sistema/inventário, indicadores de CPU/memória/rede, gráficos de amostras recentes, discos e interfaces de rede.
+- Aviso de aprovação enviado pelo canal do agente para habilitar imediatamente a telemetria quando um dispositivo conectado é aprovado.
+- Evento de auditoria `device.inventory_received` quando o primeiro inventário de um dispositivo é persistido.
+
+### Alterado
+
+- Dispositivos pendentes continuam sem enviar inventário ou métricas; a coleta é habilitada somente após aprovação administrativa.
+- A versão declarada do contrato OpenAPI foi atualizada para acompanhar a versão 0.1.12.
+
 ## [0.1.11] — 2026-12-08
 
 ### Adicionado

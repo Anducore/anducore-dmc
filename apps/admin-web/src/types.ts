@@ -53,6 +53,61 @@ export interface DevicesResponse {
   devices: Device[];
 }
 
+
+export type UInt64JSON = number | string;
+
+export interface DeviceInventoryDisk {
+  name?: string;
+  mountPoint?: string;
+  fileSystem?: string;
+  totalBytes?: UInt64JSON;
+  freeBytes?: UInt64JSON;
+}
+
+export interface DeviceNetworkInterface {
+  name?: string;
+  macAddress?: string;
+  mtu?: number;
+  isUp?: boolean;
+  addresses?: string[];
+}
+
+export interface DeviceInventory {
+  timestampMs?: UInt64JSON;
+  architecture?: string;
+  cpuModel?: string;
+  cpuLogicalCores?: number;
+  memoryTotalBytes?: UInt64JSON;
+  uptimeSeconds?: UInt64JSON;
+  disks?: DeviceInventoryDisk[];
+  networkInterfaces?: DeviceNetworkInterface[];
+}
+
+export interface DeviceDiskUsage {
+  mountPoint?: string;
+  totalBytes?: UInt64JSON;
+  freeBytes?: UInt64JSON;
+  usedPercent?: number;
+}
+
+export interface DeviceMetrics {
+  timestampMs?: UInt64JSON;
+  cpuUsagePercent?: number;
+  memoryTotalBytes?: UInt64JSON;
+  memoryUsedBytes?: UInt64JSON;
+  memoryUsedPercent?: number;
+  disks?: DeviceDiskUsage[];
+  networkRxBytesPerSec?: UInt64JSON;
+  networkTxBytesPerSec?: UInt64JSON;
+}
+
+export interface DeviceDetailResponse {
+  device: Device;
+  inventory: DeviceInventory | null;
+  latest_metrics: DeviceMetrics | null;
+  metrics: DeviceMetrics[];
+}
+
 export interface EnrollmentCodeResponse {
   id: string;
   code: string;

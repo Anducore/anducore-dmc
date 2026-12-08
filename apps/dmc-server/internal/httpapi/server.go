@@ -81,6 +81,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/users/me/preferences", s.handleGetUserInterfacePreferences)
 			r.Put("/users/me/preferences", s.handlePutUserInterfacePreferences)
 			r.Get("/devices", s.handleListDevices)
+			r.Get("/devices/{id}", s.handleGetDeviceDetail)
 			r.With(s.requireRole("admin")).Post("/enrollment-codes", s.handleCreateEnrollmentCode)
 			r.With(s.requireRole("admin")).Get("/enrollment-codes", s.handleListEnrollmentCodes)
 			r.With(s.requireRole("admin")).Delete("/enrollment-codes/{id}", s.handleRevokeEnrollmentCode)

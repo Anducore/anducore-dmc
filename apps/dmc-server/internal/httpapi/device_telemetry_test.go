@@ -1,0 +1,185 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+)
+
+type staticTelemetryCollector struct{}
+
+func (staticTelemetryCollector) CollectInventory(context.Context) (*agentv1.InventoryReport, error) {
+	return &agentv1.InventoryReport{
+		TimestampMs: time.Now().UnixMilli(), Architecture: "amd64", CpuModel: "CPU de teste", CpuLogicalCores: 8,
+		MemoryTotalBytes: 17179869184, UptimeSeconds: 3600,
+		Disks:             []*agentv1.DiskInventory{{Name: "Sistema", MountPoint: `C:\`, FileSystem: "NTFS", TotalBytes: 1000, FreeBytes: 400}},
+		NetworkInterfaces: []*agentv1.NetworkInterfaceInventory{{Name: "Ethernet", MacAddress: "00:11:22:33:44:55", Mtu: 1500, IsUp: true, Addresses: []string{"192.168.1.10/24"}}},
+	}, nil
+}
+
+func (staticTelemetryCollector) CollectMetrics(context.Context) (*agentv1.MetricsReport, error) {
+	return &agentv1.MetricsReport{
+		TimestampMs: time.Now().UnixMilli(), CpuUsagePercent: 25.5, MemoryTotalBytes: 17179869184, MemoryUsedBytes: 8589934592,
+		MemoryUsedPercent: 50, Disks: []*agentv1.DiskUsageMetrics{{MountPoint: `C:\`, TotalBytes: 1000, FreeBytes: 400, UsedPercent: 60}},
+		NetworkRxBytesPerSec: 1024, NetworkTxBytesPerSec: 2048,
+	}, nil
+}
+
+func TestDeviceTelemetryPipelineAndDetailEndpoint(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"telemetria","expires_in_minutes":60}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar código status=%d body=%s", response.Code, response.Body.String())
+	}
+	code := decodeResponse(t, response)["code"].(string)
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollBody, _ := json.Marshal(map[string]string{
+		"code": code, "hostname": "lab-telemetria", "os_type": "windows", "os_version": "Windows 11", "agent_version": "test-telemetry",
+		"public_key": base64.RawURLEncoding.EncodeToString(publicKey),
+	})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/agents/enroll", enrollBody, nil, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("enroll status=%d body=%s", response.Code, response.Body.String())
+	}
+	deviceID := decodeResponse(t, response)["device_id"].(string)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	agentDone := make(chan error, 1)
+	go func() {
+		agentDone <- agentcore.ConnectAndServeWithTelemetry(ctx, agentcore.Config{
+			ServerURL: httpServer.URL, DeviceID: deviceID, PrivateKey: base64.RawURLEncoding.EncodeToString(privateKey),
+			PublicKey: base64.RawURLEncoding.EncodeToString(publicKey), AllowInsecureHTTP: true,
+		}, agentcore.SystemInfo{Hostname: "lab-telemetria", OSType: "windows", OSVersion: "Windows 11"}, "test-telemetry", nil, staticTelemetryCollector{})
+	}()
+	queries := storegen.New(db)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		device, err := queries.GetDeviceByID(context.Background(), deviceID)
+		if err == nil && device.LastSeenAt.Valid {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("agente pendente não estabeleceu heartbeat")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := queries.GetDeviceInventory(context.Background(), deviceID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("inventário não deveria existir antes da aprovação: %v", err)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/approve", nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("aprovar status=%d body=%s", response.Code, response.Body.String())
+	}
+	if err := <-agentDone; err != nil {
+		t.Fatalf("conexão do agente: %v", err)
+	}
+
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		_, err := queries.GetDeviceInventory(context.Background(), deviceID)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("consultar inventário: %v", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("inventário não foi persistido")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	metrics, err := queries.ListDeviceMetricsSamples(context.Background(), storegen.ListDeviceMetricsSamplesParams{DeviceID: deviceID, LimitCount: 10})
+	if err != nil || len(metrics) == 0 {
+		t.Fatalf("métricas não persistidas: len=%d err=%v", len(metrics), err)
+	}
+	var inventoryAuditEvents int
+	if err := db.QueryRow("SELECT COUNT(*) FROM audit_events WHERE action = 'device.inventory_received' AND target_id = ?", deviceID).Scan(&inventoryAuditEvents); err != nil {
+		t.Fatalf("consultar auditoria de inventário: %v", err)
+	}
+	if inventoryAuditEvents != 1 {
+		t.Fatalf("eventos de auditoria de inventário=%d, esperado 1", inventoryAuditEvents)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/"+deviceID, nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("detalhe status=%d body=%s", response.Code, response.Body.String())
+	}
+	detail := decodeResponse(t, response)
+	inventory, ok := detail["inventory"].(map[string]any)
+	if !ok || inventory["cpuModel"] != "CPU de teste" {
+		t.Fatalf("inventário retornado incorreto: %#v", detail["inventory"])
+	}
+	latestMetrics, ok := detail["latest_metrics"].(map[string]any)
+	if !ok || latestMetrics["cpuUsagePercent"] != 25.5 {
+		t.Fatalf("métricas retornadas incorretas: %#v", detail["latest_metrics"])
+	}
+	if _, ok := latestMetrics["timestampMs"].(string); !ok {
+		t.Fatalf("timestampMs deveria ser string protobuf JSON: %#v", latestMetrics["timestampMs"])
+	}
+	if _, ok := latestMetrics["memoryTotalBytes"].(string); !ok {
+		t.Fatalf("memoryTotalBytes deveria ser string protobuf JSON: %#v", latestMetrics["memoryTotalBytes"])
+	}
+	if items, ok := detail["metrics"].([]any); !ok || len(items) == 0 {
+		t.Fatalf("histórico de métricas ausente: %#v", detail["metrics"])
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/dev-inexistente", nil, cookie, false)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("dispositivo inexistente status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDeviceMetricsRetentionQueries(t *testing.T) {
+	_, db := newTestHandler(t)
+	queries := storegen.New(db)
+	if _, err := db.Exec("INSERT INTO devices (id, name, status, created_at, updated_at) VALUES ('dev-retention', 'retenção', 'online', 1, 1)"); err != nil {
+		t.Fatalf("criar dispositivo de retenção: %v", err)
+	}
+	for _, sample := range []struct {
+		id        string
+		createdAt int64
+	}{
+		{"met-oldest", 100},
+		{"met-middle", 200},
+		{"met-newest", 300},
+	} {
+		if err := queries.InsertDeviceMetricsSample(context.Background(), storegen.InsertDeviceMetricsSampleParams{
+			ID: sample.id, DeviceID: "dev-retention", ReportJson: `{}`, CreatedAt: sample.createdAt,
+		}); err != nil {
+			t.Fatalf("inserir amostra %s: %v", sample.id, err)
+		}
+	}
+	if err := queries.DeleteExcessDeviceMetricsSamples(context.Background(), storegen.DeleteExcessDeviceMetricsSamplesParams{
+		DeviceID: "dev-retention", KeepCount: 2,
+	}); err != nil {
+		t.Fatalf("limpar excesso de métricas: %v", err)
+	}
+	samples, err := queries.ListDeviceMetricsSamples(context.Background(), storegen.ListDeviceMetricsSamplesParams{DeviceID: "dev-retention", LimitCount: 10})
+	if err != nil {
+		t.Fatalf("listar métricas retidas: %v", err)
+	}
+	if len(samples) != 2 || samples[0].ID != "met-newest" || samples[1].ID != "met-middle" {
+		t.Fatalf("amostras retidas incorretas: %#v", samples)
+	}
+}

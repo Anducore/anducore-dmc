@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página separada de auditoria e página de configurações com idioma e tema por usuário.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de detalhes com inventário/monitoramento, página separada de auditoria e página de configurações com idioma e tema por usuário.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
@@ -125,6 +125,7 @@ Endpoints iniciais:
 - `GET /users/me/preferences` — preferências de interface do usuário autenticado;
 - `PUT /users/me/preferences` — salva idioma e tema de interface do usuário autenticado;
 - `GET /devices` — lista dispositivos;
+- `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente e histórico curto de métricas;
 - `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
 - `GET /enrollment-codes` — lista códigos de ativação com uso, validade e revogação, sem expor código em claro nem hash, restrito a administradores;
 - `DELETE /enrollment-codes/{id}` — revoga um código de ativação, tornando-o inutilizável para novos autorregistros, restrito a administradores;
@@ -142,6 +143,14 @@ Endpoints iniciais:
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
+
+### Inventário e monitoramento de agentes
+
+Agentes Windows 0.1.12 ou superior enviam inventário na conexão/aprovação e em intervalos de aproximadamente 15 minutos, além de métricas de CPU, memória, discos e rede aproximadamente a cada minuto. O inventário contém arquitetura, modelo/núcleos lógicos de CPU, memória total, tempo de atividade, volumes fixos e interfaces/endereços de rede.
+
+Dispositivos pendentes não enviam inventário nem métricas. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
+
+O servidor persiste apenas o inventário atual e amostras de métricas das últimas 24 horas neste marco. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
 
 ## 5. Cookies, CSRF e MFA
 
@@ -184,6 +193,7 @@ Eventos registrados neste marco inicial:
 - criação de códigos de ativação;
 - autorregistro de dispositivos;
 - aprovação e remoção/rejeição de dispositivos;
+- primeiro inventário recebido de um dispositivo;
 - solicitação de atualização remota de agentes e estados reportados pelos agentes;
 - exportação, falha de exportação, verificação, falha de verificação, importação e falha de importação de backups;
 - atualização de preferências de interface do usuário;

@@ -133,7 +133,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	conn.SetReadLimit(16 * 1024)
+	conn.SetReadLimit(64 * 1024)
 	helloEnvelope, err := readClientEnvelope(conn)
 	if err != nil {
 		writeAuthFailure(conn, "invalid_hello", "falha ao ler identificação inicial do agente")
@@ -219,6 +219,14 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		envelope, err := readClientEnvelope(conn)
 		if err != nil {
 			return
+		}
+		if inventoryReport := envelope.GetInventoryReport(); inventoryReport != nil {
+			s.storeAgentInventory(context.Background(), device.ID, inventoryReport)
+			continue
+		}
+		if metricsReport := envelope.GetMetricsReport(); metricsReport != nil {
+			s.storeAgentMetrics(context.Background(), device.ID, metricsReport)
+			continue
 		}
 		if updateStatus := envelope.GetUpdateAgentStatus(); updateStatus != nil {
 			s.audit(context.Background(), sql.NullString{}, "device.agent_update_status", "device", device.ID, map[string]any{

@@ -196,3 +196,22 @@ A versão do agente era um valor fixo editado manualmente no batch, sem vínculo
 ### Direção registrada
 
 Artefatos auxiliares que dependem da versão do pacote devem ser gerados ou parametrizados pelo próprio build sempre que possível. Valores fixos duplicados em scripts tendem a ficar obsoletos mesmo quando o instalador principal está correto.
+## 2026-12-08 — `go test -race` indisponível no ambiente Windows sem CGO
+
+### Problema
+
+A validação do marco de inventário/monitoramento falhou ao executar `go test -race ./...` no ambiente Windows local com a mensagem `go: -race requires cgo; enable cgo by setting CGO_ENABLED=1`. Isso poderia ser interpretado incorretamente como falha dos testes ou do código implementado.
+
+### Causa identificada
+
+O detector de concorrência do Go depende de CGO. O ambiente local estava com CGO indisponível/desabilitado, então o próprio toolchain recusou a execução antes de compilar ou executar os testes.
+
+### Solução aplicada
+
+- A limitação foi separada dos resultados reais de validação.
+- `go test ./...`, `go vet ./...`, testes de integração do canal/persistência e build TypeScript de produção foram executados com sucesso.
+- A validação com race detector fica pendente para ambiente com CGO habilitado ou pipeline Linux/Windows adequado.
+
+### Direção registrada
+
+Não tratar indisponibilidade de ferramenta como reprovação funcional. Quando race detector for exigido, provisionar toolchain compatível com CGO em vez de alterar código apenas para contornar a limitação do ambiente.

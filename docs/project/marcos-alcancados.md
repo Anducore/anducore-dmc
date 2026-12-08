@@ -168,3 +168,13 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Migração `000003_user_settings.sql`, endpoints de preferências, contrato OpenAPI e testes automatizados implementados e validados.
 - Fluxo real validado no navegador: interface em português por padrão, troca imediata para inglês, persistência das preferências no servidor e aplicação dos temas claro e sistema.
 - Instaladores Windows 0.1.11 gerados para servidor e agente; ambos os MSIs passaram pela validação ICE, os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.11` e o manifesto de atualização do agente foi assinado com o SHA-256 do MSI correspondente.
+
+## 2026-12-08 — Inventário e monitoramento básico de agentes Windows
+
+- Protocolo agente-servidor estendido com relatórios de inventário e métricas.
+- Agente Windows passou a coletar CPU, memória, tempo de atividade, discos fixos, interfaces/endereços de rede e taxas de tráfego.
+- Servidor passou a persistir inventário atual e amostras recentes de métricas no SQLite, com retenção inicial de 24 horas, limite de 2880 amostras por dispositivo e limitação mínima de frequência contra abuso/crescimento excessivo.
+- Endpoint de detalhes do dispositivo implementado e documentado no contrato OpenAPI.
+- Interface administrativa passou a ter página de detalhes com sistema, inventário, CPU, memória, rede, gráficos de amostras, discos e interfaces.
+- Telemetria passou a ser habilitada imediatamente após aprovação de dispositivo conectado, mantendo dispositivos pendentes sem inventário ou métricas; o primeiro inventário persistido passou a ser registrado em auditoria.
+- Testes automatizados de coleta Windows, pipeline WebSocket/persistência e endpoint de detalhes executados com sucesso; testes Go completos, `go vet`, build de produção do frontend e validação ponta a ponta com servidor/agente Windows reais também concluídos. Instaladores 0.1.12 gerados com hashes e manifesto de atualização assinado validados.
