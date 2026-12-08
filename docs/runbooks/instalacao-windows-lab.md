@@ -264,7 +264,7 @@ C:\ProgramData\Anducore\DMC\Agent\updates\
 C:\ProgramData\Anducore\DMC\Agent\updates\apply-agent-update.log
 ```
 
-Se a instalação falhar, o script auxiliar tenta reiniciar o serviço antigo `DMCAgent`. Verifique o log acima e o log normal do agente. A solicitação e os estados reportados também ficam na auditoria recente do servidor.
+Se a instalação falhar, o script auxiliar tenta reiniciar o serviço antigo `DMCAgent`. Verifique o log acima e o log normal do agente. A solicitação e os estados reportados também ficam na página Auditoria do servidor.
 
 Limitações desta primeira implementação:
 

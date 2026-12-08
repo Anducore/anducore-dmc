@@ -112,3 +112,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Snapshot online consistente do SQLite e configuração efetiva passaram a ser incluídos com manifesto, migrações, tamanhos e checksums SHA-256.
 - Verificação de backup implementada com validação criptográfica, checksums e `PRAGMA integrity_check`.
 - Testes automatizados de round-trip criptográfico, senha incorreta, adulteração, truncamento, criação, exportação HTTP e verificação executados com sucesso.
+
+## 2026-12-08 — Navegação responsiva e página separada de auditoria
+
+- Interface administrativa passou a ter navegação principal reutilizável para comportar páginas futuras.
+- Em telas grandes a navegação é lateral; em telas menores ela se adapta como menu horizontal compacto e rolável.
+- Auditoria foi removida da visão geral e passou a ter página própria em `#/auditoria`, com atualização automática e apresentação em cartões em telas estreitas.
+- Cabeçalho, espaçamentos e listagem de dispositivos receberam ajustes responsivos; dispositivos e eventos usam cartões no mobile e tabelas em telas maiores.
+- Build de produção do frontend validado com TypeScript e Vite.

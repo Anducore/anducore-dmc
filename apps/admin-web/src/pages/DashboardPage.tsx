@@ -1,17 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, downloadBackupExport, verifyBackupFile } from "../lib/api";
-import type { AgentUpdateInfo, AuditEvent, AuditEventsResponse, BackupVerificationResponse, CurrentAgentUpdateResponse, Device, DevicesResponse, EnrollmentCodeResponse, User } from "../types";
+import type { AgentUpdateInfo, BackupVerificationResponse, CurrentAgentUpdateResponse, Device, DevicesResponse, EnrollmentCodeResponse, User } from "../types";
 import { Alert, Card, PrimaryButton, TextField } from "../components/ui";
+import { formatTimestamp } from "../lib/format";
 
 interface DashboardPageProps {
   user: User;
-}
-
-function formatTimestamp(value?: number) {
-  if (!value) {
-    return "—";
-  }
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(value));
 }
 
 function statusLabel(status: Device["status"]) {
@@ -70,7 +64,6 @@ function agentUpdateAvailable(device: Device, update: AgentUpdateInfo | null) {
 export default function DashboardPage({ user }: DashboardPageProps) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [agentUpdate, setAgentUpdate] = useState<AgentUpdateInfo | null>(null);
-  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -93,13 +86,11 @@ export default function DashboardPage({ user }: DashboardPageProps) {
       setLoading(true);
     }
     try {
-      const [devicesResponse, auditResponse, updateResponse] = await Promise.all([
+      const [devicesResponse, updateResponse] = await Promise.all([
         api<DevicesResponse>("/devices"),
-        api<AuditEventsResponse>("/audit-events"),
         api<CurrentAgentUpdateResponse>("/agent-updates/current"),
       ]);
       setDevices(devicesResponse.devices);
-      setAuditEvents(auditResponse.audit_events);
       setAgentUpdate(updateResponse.update);
       setError("");
     } catch (cause) {
@@ -265,15 +256,35 @@ export default function DashboardPage({ user }: DashboardPageProps) {
     }
   }
 
+  function renderDeviceActions(device: Device) {
+    return (
+      <>
+        {device.status === "pending" ? (
+          <button className="inline-flex min-h-11 items-center rounded bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:min-h-9" disabled={actionDeviceID === device.id} onClick={() => void approveDevice(device)}>
+            Aprovar
+          </button>
+        ) : null}
+        {agentUpdateAvailable(device, agentUpdate) ? (
+          <button className="inline-flex min-h-11 items-center rounded bg-cyan-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:min-h-9" disabled={actionDeviceID === device.id} onClick={() => void updateAgent(device)}>
+            Atualizar para {agentUpdate?.version}
+          </button>
+        ) : null}
+        <button className="inline-flex min-h-11 items-center rounded bg-red-700/80 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:min-h-9" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
+          {device.status === "pending" ? "Rejeitar" : "Remover"}
+        </button>
+      </>
+    );
+  }
+
   const onlineCount = devices.filter((device) => device.status === "online").length;
   const pendingCount = devices.filter((device) => device.status === "pending").length;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
       <div>
         <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">Visão geral</p>
-        <h1 className="mt-3 text-3xl font-semibold">Bem-vindo, {user.display_name}</h1>
-        <p className="mt-2 text-slate-400">Cadastre agentes Windows, autorize dispositivos e acompanhe o estado da conexão.</p>
+        <h1 className="mt-3 text-2xl font-semibold sm:text-3xl">Bem-vindo, {user.display_name}</h1>
+        <p className="mt-2 text-sm text-slate-400 sm:text-base">Cadastre agentes Windows, autorize dispositivos e acompanhe o estado da conexão.</p>
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
@@ -295,7 +306,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
         </Card>
       </div>
 
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <h2 className="text-lg font-semibold">Gerar código de ativação</h2>
         <p className="mt-1 text-sm text-slate-400">Use o código no instalador ou no comando de enrollment do agente. Para implantação em massa, gere um código reutilizável e distribua-o com o script/GPO.</p>
         <form className="mt-5 grid gap-4 md:grid-cols-[1fr_11rem_10rem_auto] md:items-end" onSubmit={createEnrollmentCode}>
@@ -316,7 +327,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
         ) : null}
       </Card>
 
-      <Card className="p-6">
+      <Card className="p-4 sm:p-6">
         <h2 className="text-lg font-semibold">Backup criptografado</h2>
         <p className="mt-1 text-sm text-slate-400">
           Exporte um snapshot consistente do banco SQLite protegido por XChaCha20-Poly1305 com chave derivada da senha por Argon2id. A senha não é armazenada e não pode ser recuperada.
@@ -359,93 +370,78 @@ export default function DashboardPage({ user }: DashboardPageProps) {
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="border-b border-slate-800 px-6 py-4">
+        <div className="border-b border-slate-800 px-4 sm:px-6 py-4">
           <h2 className="text-lg font-semibold">Dispositivos</h2>
           <p className="mt-1 text-sm text-slate-400">Autorregistros silenciosos permanecem pendentes até aprovação e não contam como licença.</p>
         </div>
         {devices.length === 0 ? (
-          <div className="px-6 py-10 text-center text-slate-400">Nenhum dispositivo registrado.</div>
+          <div className="px-4 sm:px-6 py-10 text-center text-slate-400">Nenhum dispositivo registrado.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <>
+            <div className="divide-y divide-slate-800 md:hidden">
+              {devices.map((device) => (
+                <article key={device.id} className="space-y-4 px-4 py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-medium text-slate-100">{device.name}</h3>
+                      <p className="mt-1 truncate text-xs text-slate-500">{device.hostname ?? "Hostname não informado"}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${statusClasses(device.status)}`}>{statusLabel(device.status)}</span>
+                  </div>
+                  <dl className="grid gap-2 text-sm">
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">Sistema</dt>
+                      <dd className="text-right text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">Agente</dt>
+                      <dd className="text-right text-slate-300">{device.agent_version ?? "—"}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">Último contato</dt>
+                      <dd className="text-right text-slate-300">{formatTimestamp(device.last_seen_at)}</dd>
+                    </div>
+                  </dl>
+                  <div className="flex flex-wrap gap-2">{renderDeviceActions(device)}</div>
+                </article>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[54rem] text-left text-sm">
               <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-400">
                 <tr>
-                  <th className="px-6 py-3">Nome</th>
-                  <th className="px-6 py-3">Status</th>
-                  <th className="px-6 py-3">Hostname</th>
-                  <th className="px-6 py-3">Sistema</th>
-                  <th className="px-6 py-3">Agente</th>
-                  <th className="px-6 py-3">Último contato</th>
-                  <th className="px-6 py-3">Ações</th>
+                  <th className="px-4 sm:px-6 py-3">Nome</th>
+                  <th className="px-4 sm:px-6 py-3">Status</th>
+                  <th className="px-4 sm:px-6 py-3">Hostname</th>
+                  <th className="px-4 sm:px-6 py-3">Sistema</th>
+                  <th className="px-4 sm:px-6 py-3">Agente</th>
+                  <th className="px-4 sm:px-6 py-3">Último contato</th>
+                  <th className="px-4 sm:px-6 py-3">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
                 {devices.map((device) => (
                   <tr key={device.id}>
-                    <td className="px-6 py-4 font-medium">{device.name}</td>
-                    <td className="px-6 py-4">
+                    <td className="px-4 sm:px-6 py-4 font-medium">{device.name}</td>
+                    <td className="px-4 sm:px-6 py-4">
                       <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs ${statusClasses(device.status)}`}>{statusLabel(device.status)}</span>
                     </td>
-                    <td className="px-6 py-4 text-slate-300">{device.hostname ?? "—"}</td>
-                    <td className="px-6 py-4 text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</td>
-                    <td className="px-6 py-4 text-slate-300">{device.agent_version ?? "—"}</td>
-                    <td className="px-6 py-4 text-slate-300">{formatTimestamp(device.last_seen_at)}</td>
-                    <td className="px-6 py-4">
-                      <div className="flex gap-2">
-                        {device.status === "pending" ? (
-                          <button className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void approveDevice(device)}>
-                            Aprovar
-                          </button>
-                        ) : null}
-                        {agentUpdateAvailable(device, agentUpdate) ? (
-                          <button className="rounded bg-cyan-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void updateAgent(device)}>
-                            Atualizar para {agentUpdate?.version}
-                          </button>
-                        ) : null}
-                        <button className="rounded bg-red-700/80 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
-                          {device.status === "pending" ? "Rejeitar" : "Remover"}
-                        </button>
-                      </div>
+                    <td className="px-4 sm:px-6 py-4 text-slate-300">{device.hostname ?? "—"}</td>
+                    <td className="px-4 sm:px-6 py-4 text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</td>
+                    <td className="px-4 sm:px-6 py-4 text-slate-300">{device.agent_version ?? "—"}</td>
+                    <td className="px-4 sm:px-6 py-4 text-slate-300">{formatTimestamp(device.last_seen_at)}</td>
+                    <td className="px-4 sm:px-6 py-4">
+                      <div className="flex flex-wrap gap-2">{renderDeviceActions(device)}</div>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 
-      <Card className="overflow-hidden">
-        <div className="border-b border-slate-800 px-6 py-4">
-          <h2 className="text-lg font-semibold">Auditoria recente</h2>
-        </div>
-        {auditEvents.length === 0 ? (
-          <div className="px-6 py-10 text-center text-slate-400">Nenhum evento registrado.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-400">
-                <tr>
-                  <th className="px-6 py-3">Data/hora</th>
-                  <th className="px-6 py-3">Ação</th>
-                  <th className="px-6 py-3">Ator</th>
-                  <th className="px-6 py-3">Alvo</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {auditEvents.map((event) => (
-                  <tr key={event.id}>
-                    <td className="whitespace-nowrap px-6 py-4 text-slate-300">{formatTimestamp(event.created_at)}</td>
-                    <td className="px-6 py-4"><code className="rounded bg-slate-950 px-2 py-1 text-cyan-200">{event.action}</code></td>
-                    <td className="px-6 py-4 text-slate-300">{event.actor_user_id ?? "—"}</td>
-                    <td className="px-6 py-4 text-slate-300">{event.target_type ? `${event.target_type}:${event.target_id ?? ""}` : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
     </div>
   );
 }

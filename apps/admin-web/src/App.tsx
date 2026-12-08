@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import Shell from "./components/Shell";
+import Shell, { type NavigationItem } from "./components/Shell";
 import { Alert, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
+import AuditPage from "./pages/AuditPage";
 import BootstrapPage from "./pages/BootstrapPage";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
@@ -9,6 +10,17 @@ import MfaPage from "./pages/MfaPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
+type AppPage = "overview" | "audit";
+
+const pageHashes: Record<AppPage, string> = {
+  overview: "#/",
+  audit: "#/auditoria",
+};
+
+function pageFromHash(hash: string): AppPage {
+  const normalizedHash = hash.length > 2 && hash.endsWith("/") ? hash.slice(0, -1) : hash;
+  return normalizedHash === pageHashes.audit ? "audit" : "overview";
+}
 
 function messageFrom(cause: unknown, fallback: string) {
   return cause instanceof Error ? cause.message : fallback;
@@ -20,6 +32,16 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [startupError, setStartupError] = useState("");
   const [serverVersion, setServerVersion] = useState("");
+  const [currentPage, setCurrentPage] = useState<AppPage>(() => pageFromHash(window.location.hash));
+
+  useEffect(() => {
+    function handleHashChange() {
+      setCurrentPage(pageFromHash(window.location.hash));
+    }
+
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
 
   const initialize = useCallback(async () => {
     setView("loading");
@@ -82,6 +104,13 @@ export default function App() {
     setView("login");
   }
 
+  const navigationItems: NavigationItem[] = view === "dashboard"
+    ? [
+        { id: "overview", label: "Visão geral", href: pageHashes.overview, active: currentPage === "overview" },
+        { id: "audit", label: "Auditoria", href: pageHashes.audit, active: currentPage === "audit" },
+      ]
+    : [];
+
   let content;
   switch (view) {
     case "loading":
@@ -116,12 +145,12 @@ export default function App() {
       content = user ? <MfaPage user={user} onComplete={handleMfaComplete} /> : null;
       break;
     case "dashboard":
-      content = user ? <DashboardPage user={user} /> : null;
+      content = user ? (currentPage === "audit" ? <AuditPage /> : <DashboardPage user={user} />) : null;
       break;
   }
 
   return (
-    <Shell user={user} onLogout={user ? handleLogout : undefined} wide={view === "dashboard"} serverVersion={serverVersion}>
+    <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationItems}>
       {content}
     </Shell>
   );
