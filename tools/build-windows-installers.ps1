@@ -146,6 +146,7 @@ foreach ($msi in @($serverMsi, $agentMsi)) {
     $hash = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
     [System.IO.File]::WriteAllText("$msi.sha256", "$hash  $(Split-Path $msi -Leaf)`n", [System.Text.UTF8Encoding]::new($false))
 }
+Copy-Item "tools\instalar-agente-lab.cmd" (Join-Path $RepoRoot "dist\instalar-agente-lab.cmd") -Force
 
 Write-Host ""
 Write-Host "Instaladores gerados:"

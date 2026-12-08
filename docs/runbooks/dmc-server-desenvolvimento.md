@@ -131,6 +131,8 @@ Endpoints iniciais:
 - `GET /agent-updates/current` — metadados do pacote de atualização distribuído pelo servidor, restrito a administradores;
 - `GET /agent-updates/windows/x64/download` — download público do pacote MSI de atualização usado por agentes após comando autorizado;
 - `POST /devices/{id}/update-agent` — solicita atualização remota imediata de agente Windows compatível, restrito a administradores;
+- `POST /backups/export` — exporta backup manual criptografado do SQLite e da configuração efetiva, restrito a administradores;
+- `POST /backups/verify` — verifica senha, autenticidade, checksums e integridade SQLite de um arquivo `.dmcbackup`, restrito a administradores;
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
@@ -177,11 +179,34 @@ Eventos registrados neste marco inicial:
 - autorregistro de dispositivos;
 - aprovação e remoção/rejeição de dispositivos;
 - solicitação de atualização remota de agentes e estados reportados pelos agentes;
+- exportação, falha de exportação, verificação e falha de verificação de backups;
 - logout.
 
 A auditoria é gravada em `audit_events` com ação, ator, alvo, metadados JSON, IP de origem e timestamp.
 
-## 8. Limitações conscientes deste marco
+## 8. Backup criptografado implementado
+
+A interface administrativa possui uma área de backup manual com exportação e verificação. O formato inicial `.dmcbackup` é binário e usa o magic `DMCBKUP1`, cabeçalho JSON com parâmetros de KDF e chunks criptografados com XChaCha20-Poly1305. A chave é derivada da senha informada pelo administrador usando Argon2id com 128 MiB, 4 iterações e paralelismo 2; a senha não é persistida nem registrada em auditoria.
+
+Cada chunk autentica o cabeçalho de KDF, seu índice e sua marca de finalização. Isso impede reordenação, truncamento silencioso e alteração dos parâmetros criptográficos sem falha de verificação. O conteúdo interno é um tar contendo:
+
+- `manifest.json` com versão do servidor, data, migrações aplicadas, componentes, tamanhos e SHA-256;
+- `database/dmc-server.db` como snapshot online consistente obtido por `VACUUM INTO` do SQLite;
+- `config/server-effective.json` com a configuração efetiva conhecida pelo processo do servidor.
+
+A verificação descriptografa todos os chunks, exige chunk final autenticado, rejeita entradas inesperadas, confere SHA-256/tamanho do banco e da configuração e executa `PRAGMA integrity_check` no SQLite extraído em diretório temporário. O upload de verificação está limitado nesta etapa a 1 GiB.
+
+Para validar manualmente:
+
+1. Faça login como administrador com MFA;
+2. Em **Backup criptografado**, informe e confirme uma senha forte exclusiva;
+3. Baixe o arquivo `.dmcbackup` e guarde-o fora do servidor;
+4. Envie o mesmo arquivo e senha em **Verificar arquivo de backup**;
+5. Confirme que a interface informa validade, data, versão do servidor, tamanho e SHA-256 do banco.
+
+A senha do backup é irrecuperável. Se ela for perdida, o conteúdo do backup também estará perdido. O snapshot SQLite temporário existe apenas no disco local do servidor durante a montagem e é removido; ele não é transmitido em claro.
+
+## 9. Limitações conscientes deste marco
 
 Este ainda não é um servidor pronto para produção. As próximas etapas devem tratar, entre outros pontos:
 
@@ -192,6 +217,7 @@ Este ainda não é um servidor pronto para produção. As próximas etapas devem
 - TLS terminado por proxy reverso ou pelo próprio servidor;
 - limpeza periódica de sessões expiradas;
 - rollout faseado/automático de atualizações e rollback recuperável;
-- backup, restauração e licenciamento.
+- restauração assistida, backup agendado, retenção configurável, teste periódico automatizado e licenciamento;
+- inclusão de identidade do servidor, certificados e credenciais futuras no backup quando esses componentes existirem.
 
 Não expor esta versão diretamente à internet.

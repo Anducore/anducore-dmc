@@ -104,3 +104,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Interface administrativa passou a permitir configurar validade e número de usos do código gerado.
 - Script de instalação do agente passou a aceitar modo totalmente silencioso para GPO e implantação automatizada.
 - A autorização manual de dispositivos foi preservada como regra de segurança mesmo para códigos reutilizáveis.
+
+## 2026-12-08 — Backup manual criptografado do servidor
+
+- Exportação de backup `.dmcbackup` implementada na interface administrativa com senha local não persistida.
+- Formato streaming/chunked com XChaCha20-Poly1305 e Argon2id implementado com proteção contra adulteração, reordenação e truncamento.
+- Snapshot online consistente do SQLite e configuração efetiva passaram a ser incluídos com manifesto, migrações, tamanhos e checksums SHA-256.
+- Verificação de backup implementada com validação criptográfica, checksums e `PRAGMA integrity_check`.
+- Testes automatizados de round-trip criptográfico, senha incorreta, adulteração, truncamento, criação, exportação HTTP e verificação executados com sucesso.

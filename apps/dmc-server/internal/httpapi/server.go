@@ -29,12 +29,16 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub()}
 }
 
-func timeoutExcept(path string, duration time.Duration) func(http.Handler) http.Handler {
+func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
 	timeout := middleware.Timeout(duration)
+	excluded := make(map[string]struct{}, len(paths))
+	for _, path := range paths {
+		excluded[path] = struct{}{}
+	}
 	return func(next http.Handler) http.Handler {
 		withTimeout := timeout(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == path {
+			if _, ok := excluded[r.URL.Path]; ok {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -47,7 +51,7 @@ func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
-	r.Use(timeoutExcept("/api/v1/agents/connect", 30*time.Second))
+	r.Use(timeoutExcept(30*time.Second, "/api/v1/agents/connect", "/api/v1/backups/export", "/api/v1/backups/verify"))
 	r.Use(securityHeaders)
 
 	r.Route("/api/v1", func(r chi.Router) {
@@ -78,6 +82,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Delete("/devices/{id}", s.handleDeleteDevice)
 			r.With(s.requireRole("admin")).Get("/agent-updates/current", s.handleGetCurrentAgentUpdate)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/update-agent", s.handleRequestAgentUpdate)
+			r.With(s.requireRole("admin")).Post("/backups/export", s.handleExportBackup)
+			r.With(s.requireRole("admin")).Post("/backups/verify", s.handleVerifyBackup)
 			r.With(s.requireRole("admin")).Get("/audit-events", s.handleListAuditEvents)
 		})
 	})

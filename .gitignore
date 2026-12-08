@@ -18,6 +18,7 @@ desktop.ini
 secrets/
 secret.*
 *-signing-key.json
+*.dmcbackup
 
 # Artefatos gerais de build
 bin/

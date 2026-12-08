@@ -7,7 +7,7 @@ rem Uso interativo: instalar-agente-lab.cmd [codigo-de-ativacao]
 rem Uso silencioso/GPO: instalar-agente-lab.cmd CODIGO /qn
 rem Alternativa para GPO: preencher DEPLOYMENT_ENROLLMENTCODE abaixo ou definir DMC_ENROLLMENT_CODE.
 
-set "AGENT_VERSION=0.1.5"
+set "AGENT_VERSION=0.1.6"
 set "SERVERURL=http://198.51.100.10:8080"
 set "ALLOWINSECUREHTTP=1"
 set "DEPLOYMENT_ENROLLMENTCODE="

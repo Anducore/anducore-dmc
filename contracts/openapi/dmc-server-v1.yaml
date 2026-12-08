@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.5
+  version: 0.1.6
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -13,6 +13,7 @@ tags:
   - name: devices
   - name: agents
   - name: audit
+  - name: backup
 paths:
   /health:
     get:
@@ -491,6 +492,73 @@ paths:
           description: Upgrade para WebSocket aceito
         '400':
           $ref: '#/components/responses/BadRequest'
+  /backups/export:
+    post:
+      tags: [backup]
+      summary: Exporta backup manual criptografado do servidor
+      description: Gera snapshot online consistente do SQLite e da configuração efetiva, empacota com manifesto e checksums, criptografa em streaming com XChaCha20-Poly1305 e deriva a chave da senha informada usando Argon2id. A senha nunca é persistida pelo servidor. Restrito a administradores.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupExportRequest'
+      responses:
+        '200':
+          description: Arquivo binário `.dmcbackup` criptografado
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /backups/verify:
+    post:
+      tags: [backup]
+      summary: Verifica senha, autenticidade, checksums e integridade SQLite de um backup
+      description: Recebe arquivo `.dmcbackup` por multipart/form-data nos campos `passphrase` e `backup`. A verificação descriptografa chunks autenticados, valida manifesto, SHA-256/tamanho do banco e da configuração e executa `PRAGMA integrity_check`. O limite inicial de upload é 1 GiB. Restrito a administradores.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [passphrase, backup]
+              properties:
+                passphrase:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                  format: password
+                backup:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Backup válido e íntegro
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupVerifyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /audit-events:
     get:
       tags: [audit]
@@ -808,6 +876,37 @@ components:
         requested_at:
           type: integer
           format: int64
+    BackupExportRequest:
+      type: object
+      required: [passphrase]
+      properties:
+        passphrase:
+          type: string
+          minLength: 12
+          maxLength: 128
+          format: password
+          description: Senha local usada somente para derivar a chave do backup; não é armazenada.
+    BackupVerifyResponse:
+      type: object
+      required: [valid, created_at, server_version, database_size_bytes, database_sha256, schema_migrations]
+      properties:
+        valid:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        server_version:
+          type: string
+        database_size_bytes:
+          type: integer
+          format: int64
+        database_sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        schema_migrations:
+          type: array
+          items:
+            type: string
     AuditEvent:
       type: object
       required: [id, action, metadata_json, created_at]

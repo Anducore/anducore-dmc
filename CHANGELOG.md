@@ -6,6 +6,22 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.6] — 2026-12-08
+
+### Adicionado
+
+- Backup manual criptografado pela interface administrativa, com download de arquivo `.dmcbackup` protegido por senha local informada apenas no momento da exportação.
+- Verificação administrativa de backups com validação de senha, autenticidade de chunks, manifesto, SHA-256/tamanho do banco e da configuração, além de `PRAGMA integrity_check` no SQLite.
+- Formato binário `DMCBKUP1` em streaming/chunks com XChaCha20-Poly1305, chave derivada por Argon2id e autenticação de índice/final de chunk contra reordenação e truncamento silencioso.
+- Snapshot online consistente do SQLite por `VACUUM INTO`, incluindo configuração efetiva do servidor e manifesto com versão, data, migrações e checksums.
+- Endpoints administrativos `POST /api/v1/backups/export` e `POST /api/v1/backups/verify`, documentados no contrato OpenAPI.
+- Registro de auditoria para exportação, verificação e falhas dessas operações, sem registrar a senha do backup.
+
+### Alterado
+
+- O build Windows passou a copiar automaticamente `tools/instalar-agente-lab.cmd` para `dist/`, mantendo o assistente de instalação junto do MSI gerado.
+- Arquivos `*.dmcbackup` passaram a ser ignorados pelo Git como proteção adicional contra commit acidental de backups, mesmo criptografados.
+
 ### Corrigido
 
 - O script auxiliar `tools/instalar-agente-lab.cmd` passa a preservar o código de ativação ao reexecutar a si mesmo com elevação UAC; anteriormente a expansão de variável do batch dentro do bloco `if` fazia o PowerShell receber `ArgumentList` vazio.
