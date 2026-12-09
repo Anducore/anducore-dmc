@@ -150,6 +150,6 @@ Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda 
 
 - O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado junto do portal-web.
 - Não há portal-web, pagamentos, planos comerciais, upgrade/downgrade, revogação manual, migração assistida, e-mails, painel administrativo interno ou reconciliação de eventos de dispositivos.
-- Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos apenas para desenvolvimento interno.
+- Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos apenas para desenvolvimento interno. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
 - Rate limiting, proteção avançada contra enumeração e controles antifraude comerciais ainda são etapas posteriores.

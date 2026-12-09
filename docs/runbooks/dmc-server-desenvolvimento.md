@@ -265,7 +265,7 @@ A senha do backup é irrecuperável. Se ela for perdida, o conteúdo do backup t
 Este ainda não é um servidor pronto para produção. As próximas etapas devem tratar, entre outros pontos:
 
 - gerenciamento de usuários adicionais e permissões;
-- proteção adicional de segredos TOTP em repouso;
+- proteção adicional de segredos TOTP, chave privada Ed25519 da instalação e credencial de renovação de licença em repouso;
 - rate limiting por IP além do bloqueio por conta;
 - TLS terminado por proxy reverso ou pelo próprio servidor;
 - limpeza periódica de sessões e navegadores confiáveis expirados;

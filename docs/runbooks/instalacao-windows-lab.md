@@ -10,7 +10,7 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - use `ALLOWINSECUREHTTP=1` somente em laboratório isolado;
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
-- o licenciamento inicial exige portal-api/chave pública configurados e ainda não possui portal-web, fluxo device-authorization definitivo, pagamentos ou reconciliação comercial completa;
+- o licenciamento inicial exige portal-api/chave pública configurados e ainda não possui portal-web, fluxo device-authorization definitivo, pagamentos, reconciliação comercial completa ou proteção adicional em repouso da chave privada/credencial de licenciamento da instalação;
 - não há ainda backup automatizado ou rollout faseado/agendado de atualizações.
 
 Não exponha esta versão diretamente à internet.

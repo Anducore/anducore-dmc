@@ -25,7 +25,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ### Limitações conhecidas
 
-- O portal-web, pagamentos/planos comerciais, fluxo device-authorization iniciado pelo servidor, migração/revogação assistida, KMS/HSM e reconciliação de eventos de dispositivos ainda não fazem parte desta versão.
+- O portal-web, pagamentos/planos comerciais, fluxo device-authorization iniciado pelo servidor, migração/revogação assistida, KMS/HSM, proteção adicional em repouso da chave privada/credencial de licenciamento da instalação e reconciliação de eventos de dispositivos ainda não fazem parte desta versão.
 - Nesta etapa o administrador gera o código na conta comercial e copia para o servidor DMC; o fluxo definitivo em que o servidor inicia a ativação e exibe código curto/URL de verificação será implementado com o portal-web.
 
 ## [0.1.18] — 2026-12-09
