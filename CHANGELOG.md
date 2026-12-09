@@ -6,6 +6,27 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.14] — 2026-12-08
+
+### Adicionado
+
+- Terminal remoto interativo para agentes Windows 0.1.14 ou superior, usando ConPTY no agente e xterm.js na interface administrativa. Shells suportados: Windows PowerShell, CMD e PowerShell 7 (`pwsh`) quando instalado.
+- Entrada, saída ANSI/VT, redimensionamento de colunas/linhas e encerramento de terminal transmitidos em tempo real pelo canal autenticado WebSocket/Protobuf do agente.
+- Endpoint administrativo WebSocket `GET /api/v1/devices/{id}/terminal`, restrito a administradores, dispositivos Windows aprovados/online e origem permitida, com limite de 4 terminais simultâneos por dispositivo.
+- Execução remota não interativa de comandos para agentes Windows 0.1.14 ou superior, com captura limitada de stdout/stderr, timeout configurável até 300 segundos e encerramento da árvore de processos em expiração/cancelamento.
+- Endpoints administrativos `POST /api/v1/devices/{id}/commands` e `GET /api/v1/devices/{id}/commands/{commandId}`, documentados no contrato OpenAPI, com retenção de resultados por 10 minutos e limite de 8 comandos simultâneos por dispositivo.
+- Auditoria de abertura/encerramento de terminais e solicitação/conclusão de comandos remotos.
+- Mensagens protobuf de terminal e execução remota adicionadas ao contrato agente-servidor.
+- Painel de operações remotas na página de detalhes do dispositivo, com seleção de shell, terminal interativo em tela, execução de comandos e exibição de stdout/stderr/código de saída/duração.
+- Testes automatizados de ponta a ponta do pipeline servidor-agente para terminal e comandos, além de testes Windows reais de ConPTY e execução de processos, incluindo ida e volta de caracteres acentuados em UTF-8.
+
+### Alterado
+
+- O limite de leitura do canal WebSocket do agente foi elevado para 1 MiB para comportar resultados completos de comandos com stdout/stderr limitados a 256 KiB por fluxo.
+- O middleware de timeout HTTP passou a isentar upgrades WebSocket em geral, permitindo sessões interativas longas sem encerramento pelo timeout de requisições comuns.
+- A remoção de um dispositivo passou a encerrar imediatamente o canal do agente, terminais interativos e comandos em execução associados, em vez de aguardar o próximo heartbeat.
+- A versão declarada do contrato OpenAPI foi atualizada para acompanhar a versão 0.1.14.
+
 ## [0.1.13] — 2026-12-08
 
 ### Adicionado

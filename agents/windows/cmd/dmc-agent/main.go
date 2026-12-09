@@ -14,6 +14,8 @@ import (
 
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
+	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
+	"github.com/superard/anducore-dmc/agents/windows/agent/terminal"
 )
 
 var version = "0.1.0-dev"
@@ -111,6 +113,8 @@ func runAgent(ctx context.Context, configPath string) error {
 	}
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
+	terminalManager := terminal.NewManager()
+	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute}
 	if _, err := agentcore.ValidateServerURL(cfg.ServerURL, cfg.AllowInsecureHTTP); err != nil {
 		return err
 	}
@@ -146,7 +150,7 @@ func runAgent(ctx context.Context, configPath string) error {
 		}
 		clearRegistryEnrollment()
 
-		err := agentcore.ConnectAndServeWithTelemetry(ctx, cfg, info, version, newPlatformUpdateHandler(cfg), telemetryCollector)
+		err := agentcore.ConnectAndServeWithOperations(ctx, cfg, info, version, newPlatformUpdateHandler(cfg), telemetryCollector, operationHandlers)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

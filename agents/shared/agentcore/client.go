@@ -54,6 +54,24 @@ func (w *clientEnvelopeWriter) write(envelope *agentv1.ClientEnvelope) error {
 	return w.conn.WriteMessage(websocket.BinaryMessage, data)
 }
 
+type terminalChannelReporter struct {
+	writer *clientEnvelopeWriter
+}
+
+func (r terminalChannelReporter) Output(sessionID string, data []byte, sequence uint64) error {
+	return r.writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_TerminalOutput{
+		TerminalOutput: &agentv1.TerminalOutput{SessionId: sessionID, Data: data, Sequence: sequence},
+	}})
+}
+
+func (r terminalChannelReporter) State(sessionID, state, message string, exitCode int32) error {
+	return r.writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_TerminalState{
+		TerminalState: &agentv1.TerminalState{
+			SessionId: sessionID, State: state, Message: message, ExitCode: exitCode, TimestampMs: time.Now().UnixMilli(),
+		},
+	}})
+}
+
 func readServerEnvelope(conn *websocket.Conn) (*agentv1.ServerEnvelope, error) {
 	messageType, data, err := conn.ReadMessage()
 	if err != nil {
@@ -76,6 +94,33 @@ type UpdateReporter func(state, message string) error
 // quando a instalação encerrar o próprio processo do agente.
 type UpdateHandler func(ctx context.Context, command *agentv1.UpdateAgentCommand, report UpdateReporter)
 
+// TerminalReporter publica saída e mudanças de estado de um terminal interativo.
+type TerminalReporter interface {
+	Output(sessionID string, data []byte, sequence uint64) error
+	State(sessionID, state, message string, exitCode int32) error
+}
+
+// TerminalHandler implementa o terminal da plataforma. Open deve retornar
+// rapidamente e manter a sessão em goroutines próprias quando necessário.
+type TerminalHandler interface {
+	Open(ctx context.Context, request *agentv1.TerminalOpenRequest, reporter TerminalReporter)
+	Input(sessionID string, data []byte)
+	Resize(sessionID string, cols, rows uint32)
+	Close(sessionID, reason string)
+}
+
+// ExecuteCommandReporter publica o resultado correlacionado de um comando.
+type ExecuteCommandReporter func(result *agentv1.ExecuteCommandResult) error
+
+// ExecuteCommandHandler executa um comando não interativo da plataforma.
+type ExecuteCommandHandler func(ctx context.Context, request *agentv1.ExecuteCommandRequest, report ExecuteCommandReporter)
+
+// OperationHandlers reúne capacidades operacionais dependentes de plataforma.
+type OperationHandlers struct {
+	Terminal       TerminalHandler
+	ExecuteCommand ExecuteCommandHandler
+}
+
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
 	return ConnectAndServeWithUpdateHandler(ctx, cfg, info, agentVersion, nil)
 }
@@ -90,6 +135,10 @@ func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info Syst
 }
 
 func ConnectAndServeWithTelemetry(ctx context.Context, cfg Config, info SystemInfo, agentVersion string, updateHandler UpdateHandler, telemetryCollector TelemetryCollector) error {
+	return ConnectAndServeWithOperations(ctx, cfg, info, agentVersion, updateHandler, telemetryCollector, OperationHandlers{})
+}
+
+func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemInfo, agentVersion string, updateHandler UpdateHandler, telemetryCollector TelemetryCollector, operations OperationHandlers) error {
 	privateKeyBytes, err := base64.RawURLEncoding.DecodeString(cfg.PrivateKey)
 	if err != nil || len(privateKeyBytes) != ed25519.PrivateKeySize {
 		return fmt.Errorf("chave privada do agente inválida")
@@ -114,6 +163,7 @@ func ConnectAndServeWithTelemetry(ctx context.Context, cfg Config, info SystemIn
 		_ = conn.Close()
 	}()
 	writer := &clientEnvelopeWriter{conn: conn}
+	terminalReporter := terminalChannelReporter{writer: writer}
 
 	if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Hello{
 		Hello: &agentv1.AgentHello{
@@ -172,6 +222,49 @@ func ConnectAndServeWithTelemetry(ctx context.Context, cfg Config, info SystemIn
 					default:
 					}
 				}
+				continue
+			}
+			if open := envelope.GetTerminalOpen(); open != nil {
+				if operations.Terminal == nil {
+					_ = terminalReporter.State(open.SessionId, "unsupported", "este agente não suporta terminal remoto", -1)
+					continue
+				}
+				go operations.Terminal.Open(connectionCtx, open, terminalReporter)
+				continue
+			}
+			if input := envelope.GetTerminalInput(); input != nil {
+				if operations.Terminal != nil {
+					operations.Terminal.Input(input.SessionId, input.Data)
+				}
+				continue
+			}
+			if resize := envelope.GetTerminalResize(); resize != nil {
+				if operations.Terminal != nil {
+					operations.Terminal.Resize(resize.SessionId, resize.Cols, resize.Rows)
+				}
+				continue
+			}
+			if closeRequest := envelope.GetTerminalClose(); closeRequest != nil {
+				if operations.Terminal != nil {
+					operations.Terminal.Close(closeRequest.SessionId, closeRequest.Reason)
+				}
+				continue
+			}
+			if executeRequest := envelope.GetExecuteCommand(); executeRequest != nil {
+				reporter := func(result *agentv1.ExecuteCommandResult) error {
+					result.CommandId = executeRequest.CommandId
+					if result.TimestampMs == 0 {
+						result.TimestampMs = time.Now().UnixMilli()
+					}
+					return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_ExecuteCommandResult{
+						ExecuteCommandResult: result,
+					}})
+				}
+				if operations.ExecuteCommand == nil {
+					_ = reporter(&agentv1.ExecuteCommandResult{State: "unsupported", Error: "este agente não suporta execução remota de comandos", ExitCode: -1})
+					continue
+				}
+				go operations.ExecuteCommand(connectionCtx, executeRequest, reporter)
 				continue
 			}
 			command := envelope.GetUpdateAgent()

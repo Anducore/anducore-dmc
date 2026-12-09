@@ -4,6 +4,7 @@ import { formatBytes, formatPercent, formatRate, formatTimestamp, formatUptime }
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDetailResponse, DeviceMetrics } from "../types";
 import { Alert, Card } from "../components/ui";
+import RemoteOperationsCard from "../components/RemoteOperations";
 
 function numericValue(value?: number | string) {
   const parsed = Number(value ?? 0);
@@ -163,6 +164,8 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
 
       {device ? (
         <>
+          {device.status !== "pending" ? <RemoteOperationsCard device={device} /> : null}
+
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="p-5">
               <div className="flex items-center justify-between gap-3">

@@ -172,6 +172,28 @@ export interface AgentUpdateRequestResponse {
   requested_at: number;
 }
 
+export interface CommandExecutionAcceptedResponse {
+  command_id: string;
+  status: "running";
+  created_at: number;
+  timeout_seconds: number;
+}
+
+export interface CommandExecutionResponse {
+  command_id: string;
+  status: "running" | "completed" | "failed" | "timeout" | "unsupported";
+  created_at: number;
+  completed_at?: number;
+  stdout_base64?: string;
+  stderr_base64?: string;
+  exit_code?: number;
+  error?: string;
+  duration_ms?: number;
+  timestamp_ms?: number;
+  stdout_truncated?: boolean;
+  stderr_truncated?: boolean;
+}
+
 export interface BackupVerificationResponse {
   valid: boolean;
   created_at: number;
