@@ -6,6 +6,21 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.15] — 2026-12-08
+
+### Adicionado
+
+- Opção **Confiar neste navegador por 30 dias** na tela de login da interface administrativa, com aviso para não usar em dispositivos compartilhados.
+- Emissão de cookie `dmc_trusted_browser` com `HttpOnly` e `SameSite=Lax` após login com senha e código TOTP válidos quando a opção é marcada.
+- Persistência de navegadores confiáveis na migração `000005_trusted_browsers.sql`, com token opaco de 256 bits armazenado apenas como SHA-256, vínculo ao usuário, validade de 30 dias, IP/user agent para auditoria e remoção de tokens expirados.
+- Auditoria da criação de navegadores confiáveis e do método de MFA usado no login (`totp` ou `trusted_browser`).
+- Teste automatizado cobrindo emissão somente após MFA válido, persistência somente como hash, dispensa de MFA por navegador confiável, rejeição de senha incorreta, vínculo ao usuário correto e expiração do token.
+
+### Alterado
+
+- Depois que MFA está habilitado, o login passa a aceitar usuário e senha sem `totp_code` somente quando o navegador envia um token confiável válido e não expirado; navegadores não confiáveis continuam exigindo TOTP.
+- O contrato OpenAPI foi atualizado para acompanhar a versão 0.1.15 e documentar `trust_browser`.
+
 ## [0.1.14] — 2026-12-08
 
 ### Adicionado

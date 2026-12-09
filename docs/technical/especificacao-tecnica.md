@@ -552,6 +552,7 @@ Decisões para a primeira versão:
 - WebAuthn/passkeys serão implementados como evolução prioritária após o MVP.
 - Sessões web usarão cookies `Secure`, `HttpOnly` e `SameSite=Lax` ou `Strict` conforme fluxo.
 - Tokens de sessão serão opacos, aleatórios, com pelo menos 256 bits de entropia e armazenados apenas como hash.
+- O usuário poderá marcar o navegador atual como confiável somente após validar senha e TOTP no mesmo login. Navegadores confiáveis usarão token opaco aleatório com pelo menos 256 bits de entropia em cookie `Secure` conforme configuração de implantação, `HttpOnly` e `SameSite=Lax`, persistido apenas como hash, vinculado ao usuário e com validade máxima de 30 dias. Esse mecanismo dispensa apenas o segundo fator; a senha continuará obrigatória. O usuário deve ser orientado a não usar a opção em dispositivos compartilhados, e listagem/revogação desses navegadores será evolução de segurança prioritária.
 - Expiração por inatividade e expiração absoluta serão configuráveis; os padrões iniciais serão 12 horas de inatividade e 7 dias absolutos.
 - Step-up authentication será exigida para operações sensíveis como exclusão em massa, alteração de licenciamento, exportação de credenciais, alteração de MFA e execução privilegiada ampla.
 - Proteção contra brute force e credential stuffing por rate limiting, backoff, alertas e bloqueio progressivo.

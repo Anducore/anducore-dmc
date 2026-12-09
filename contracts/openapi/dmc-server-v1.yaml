@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.14
+  version: 0.1.15
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -80,6 +80,7 @@ paths:
     post:
       tags: [auth]
       summary: Autentica usuário local e cria sessão em cookie HttpOnly
+      description: Quando MFA está habilitado, exige `totp_code`, exceto se o navegador enviar um cookie válido de navegador confiável. Com `trust_browser` verdadeiro e um código TOTP válido, emite o cookie HttpOnly `dmc_trusted_browser` por 30 dias.
       security: []
       parameters:
         - $ref: '#/components/parameters/CSRFHeader'
@@ -1110,7 +1111,11 @@ components:
           format: password
         totp_code:
           type: string
-          description: Obrigatório quando o usuário já possui MFA habilitado.
+          description: Obrigatório quando o usuário já possui MFA habilitado e o navegador não possui um token confiável válido.
+        trust_browser:
+          type: boolean
+          default: false
+          description: Após validação bem-sucedida de senha e TOTP, marca o navegador atual como confiável por 30 dias para não exigir MFA nele. Não deve ser usado em dispositivos compartilhados.
     SessionResponse:
       type: object
       required: [user, mfa_verified, mfa_setup_required, expires_at]

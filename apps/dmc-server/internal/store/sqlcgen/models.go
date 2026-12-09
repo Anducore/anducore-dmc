@@ -81,6 +81,17 @@ type Session struct {
 	UserAgent   sql.NullString `json:"user_agent"`
 }
 
+type TrustedBrowser struct {
+	ID         string         `json:"id"`
+	UserID     string         `json:"user_id"`
+	TokenHash  string         `json:"token_hash"`
+	ExpiresAt  int64          `json:"expires_at"`
+	CreatedAt  int64          `json:"created_at"`
+	LastUsedAt int64          `json:"last_used_at"`
+	Ip         sql.NullString `json:"ip"`
+	UserAgent  sql.NullString `json:"user_agent"`
+}
+
 type User struct {
 	ID                  string         `json:"id"`
 	Username            string         `json:"username"`

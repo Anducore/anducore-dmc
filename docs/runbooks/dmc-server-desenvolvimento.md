@@ -77,7 +77,8 @@ Para testar manualmente em um banco descartável:
 6. Cadastre o QR code ou segredo manual no aplicativo autenticador;
 7. Informe o código TOTP;
 8. Verifique o dashboard e a auditoria;
-9. Use `Sair` e faça login novamente, agora com senha e código MFA.
+9. Use `Sair` e faça login novamente, agora com senha e código MFA;
+10. Para validar navegador confiável, marque **Confiar neste navegador por 30 dias** em um login com código MFA válido, saia e confirme que o próximo login naquele navegador exige usuário e senha, mas não MFA.
 
 ## 3. Configuração
 
@@ -115,7 +116,7 @@ Endpoints iniciais:
 - `GET /health` — saúde do servidor e do SQLite;
 - `GET /bootstrap/status` — indica se o primeiro administrador precisa ser criado;
 - `POST /bootstrap/admin` — cria o primeiro administrador;
-- `POST /auth/login` — login local com senha e, quando aplicável, TOTP;
+- `POST /auth/login` — login local com senha e, quando aplicável, TOTP ou cookie válido de navegador confiável; pode emitir esse cookie por 30 dias quando `trust_browser` é enviado com um TOTP válido;
 - `POST /auth/logout` — encerra a sessão;
 - `GET /auth/session` — consulta a sessão atual;
 - `POST /auth/mfa/setup/start` — inicia configuração TOTP;
@@ -170,7 +171,9 @@ Toda requisição mutável deve enviar:
 X-DMC-Requested-With: XMLHttpRequest
 ```
 
-No primeiro acesso, o administrador inicial consegue autenticar-se sem MFA somente para configurar TOTP. Endpoints protegidos principais retornam `403 mfa_required` até que a configuração seja concluída. Depois que MFA é habilitado, o login exige `totp_code`.
+No primeiro acesso, o administrador inicial consegue autenticar-se sem MFA somente para configurar TOTP. Endpoints protegidos principais retornam `403 mfa_required` até que a configuração seja concluída. Depois que MFA é habilitado, o login exige `totp_code`, exceto em navegador confiável válido.
+
+A tela de login possui a opção **Confiar neste navegador por 30 dias**. Quando ela é marcada e o login é concluído com senha e código TOTP válidos, o servidor emite o cookie `dmc_trusted_browser` com `HttpOnly`, `SameSite=Lax` e expiração de 30 dias. O valor é um token opaco aleatório de 256 bits, persistido apenas como SHA-256 na tabela `trusted_browsers`, vinculado ao usuário autenticado. Enquanto o token estiver válido, esse navegador pode autenticar-se com usuário e senha sem informar MFA; a senha continua obrigatória e tokens expirados são removidos quando reutilizados ou em limpeza durante logins bem-sucedidos. A opção não deve ser usada em dispositivos compartilhados. Neste marco ainda não há interface para listar ou revogar navegadores confiáveis individualmente.
 
 Senhas usam Argon2id com perfil inicial de 128 MiB, 4 iterações, paralelismo 2 e derivação limitada a uma operação por vez para reduzir risco de esgotamento de memória. Tentativas para usuários inexistentes também executam derivação contra um hash dummy, reduzindo diferença de tempo observável. O IP registrado em auditoria é o endereço TCP direto; cabeçalhos `X-Forwarded-For` ainda não são confiáveis porque não há configuração de proxies confiáveis neste marco.
 
@@ -194,8 +197,9 @@ Fluxo para alterar o modelo de dados:
 Eventos registrados neste marco inicial:
 
 - criação do administrador inicial;
-- login com sucesso;
+- login com sucesso, incluindo se o MFA foi validado por TOTP ou navegador confiável;
 - falhas de login;
+- criação de navegador confiável por 30 dias;
 - início, falha e conclusão da configuração MFA;
 - verificação MFA de sessões existentes;
 - criação de códigos de ativação;
@@ -223,7 +227,7 @@ A verificação descriptografa todos os chunks, exige chunk final autenticado, r
 
 A importação exige que o administrador digite `RESTAURAR` na interface e envie o arquivo com a senha. Antes de substituir dados, o servidor valida novamente o backup e verifica se as migrações registradas são um prefixo exato das migrações suportadas pela versão em execução; backups de linhas desconhecidas ou mais novas são rejeitados. Um snapshot temporário do estado atual é criado para rollback automático. A cópia usa a API online de backup/restauração do SQLite enquanto a conexão única do pool é mantida exclusiva, bloqueando consultas concorrentes durante a operação. Depois da cópia, os PRAGMAs operacionais são reaplicados, migrações pendentes da versão atual são executadas e `PRAGMA integrity_check` e `PRAGMA foreign_key_check` são repetidos. Se cópia, migração ou verificação falharem, o servidor tenta restaurar automaticamente o snapshot anterior.
 
-Quando a importação é concluída, os agentes conectados são desconectados para reautenticarem contra as identidades restauradas. Sessões administrativas presentes no backup continuam válidas; sessões ausentes deixam de autenticar, então o administrador pode precisar entrar novamente usando credenciais existentes no backup. A auditoria de importação é gravada no banco restaurado. A configuração efetiva incluída no backup é validada, mas não é aplicada automaticamente nesta etapa, porque caminhos, endereço HTTP e URL pública podem ser específicos da instalação de origem; ajuste manual da configuração continua necessário em migrações.
+Quando a importação é concluída, os agentes conectados são desconectados para reautenticarem contra as identidades restauradas. Sessões administrativas presentes no backup continuam válidas; sessões ausentes deixam de autenticar, então o administrador pode precisar entrar novamente usando credenciais existentes no backup. O mesmo ocorre com tokens de navegadores confiáveis presentes no backup, respeitando a validade original de 30 dias e o endereço usado pelo navegador. A auditoria de importação é gravada no banco restaurado. A configuração efetiva incluída no backup é validada, mas não é aplicada automaticamente nesta etapa, porque caminhos, endereço HTTP e URL pública podem ser específicos da instalação de origem; ajuste manual da configuração continua necessário em migrações.
 
 Em uma instalação nova usada para recuperação, ainda é necessário concluir temporariamente o bootstrap e o MFA do primeiro administrador local para autenticar a importação. Esses dados temporários serão substituídos pelo conteúdo do backup. Após a restauração, entre com um usuário existente no backup e revise manualmente `dmc-server.json`/variáveis de ambiente antes de colocar a instância em produção.
 
@@ -248,7 +252,8 @@ Este ainda não é um servidor pronto para produção. As próximas etapas devem
 - proteção adicional de segredos TOTP em repouso;
 - rate limiting por IP além do bloqueio por conta;
 - TLS terminado por proxy reverso ou pelo próprio servidor;
-- limpeza periódica de sessões expiradas;
+- limpeza periódica de sessões e navegadores confiáveis expirados;
+- listagem e revogação administrativa de navegadores confiáveis;
 - rollout faseado/automático de atualizações e rollback recuperável;
 - assistente de migração/restauração de configuração, backup agendado, retenção configurável, teste periódico automatizado e licenciamento;
 - inclusão de identidade do servidor, certificados e credenciais futuras no backup quando esses componentes existirem.

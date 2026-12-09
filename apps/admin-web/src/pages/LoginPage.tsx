@@ -14,6 +14,7 @@ export default function LoginPage({ notice, onAuthenticated }: LoginPageProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
+  const [trustBrowser, setTrustBrowser] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -28,6 +29,7 @@ export default function LoginPage({ notice, onAuthenticated }: LoginPageProps) {
           username: username.trim(),
           password,
           ...(totpCode.trim() ? { totp_code: totpCode.trim() } : {}),
+          trust_browser: trustBrowser,
         },
       });
       onAuthenticated(session);
@@ -49,7 +51,21 @@ export default function LoginPage({ notice, onAuthenticated }: LoginPageProps) {
         {error ? <Alert variant="error">{error}</Alert> : null}
         <TextField label={t("Usuário")} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required autoFocus />
         <TextField label={t("Senha")} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
-        <TextField label={t("Código MFA")} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder={t("Obrigatório se MFA estiver habilitado")} />
+        <TextField label={t("Código MFA")} value={totpCode} onChange={(event) => setTotpCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder={t("Obrigatório se MFA estiver habilitado e este navegador não for confiável")} />
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 transition hover:border-slate-700">
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 rounded border-slate-600 bg-slate-950 accent-cyan-400"
+            checked={trustBrowser}
+            onChange={(event) => setTrustBrowser(event.target.checked)}
+          />
+          <span>
+            <span className="block text-sm font-medium text-slate-200">{t("Confiar neste navegador por 30 dias")}</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-400">
+              {t("Após confirmar um código MFA válido, o MFA não será solicitado novamente neste navegador durante esse período. Não use esta opção em dispositivos compartilhados.")}
+            </span>
+          </span>
+        </label>
         <PrimaryButton loading={submitting} type="submit">{t("Entrar")}</PrimaryButton>
       </form>
     </Card>

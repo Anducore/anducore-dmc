@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
@@ -67,6 +68,17 @@ func sessionCookie(t *testing.T, response *httptest.ResponseRecorder) *http.Cook
 		}
 	}
 	t.Fatalf("cookie de sessão não encontrado")
+	return nil
+}
+
+func trustedBrowserCookie(t *testing.T, response *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == trustedBrowserCookieName {
+			return cookie
+		}
+	}
+	t.Fatalf("cookie de navegador confiável não encontrado")
 	return nil
 }
 
@@ -243,6 +255,121 @@ func TestLoginRejectsInvalidPassword(t *testing.T) {
 	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", []byte(`{"username":"admin","password":"senha-incorreta"}`), nil, true)
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("login inválido status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestTrustedBrowserSkipsMFAForThirtyDays(t *testing.T) {
+	handler, db := newTestHandler(t)
+	bootstrapBody := []byte(`{"username":"admin","email":"admin@example.com","display_name":"Administrador","password":"SenhaForte#2026!"}`)
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/bootstrap/admin", bootstrapBody, nil, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("bootstrap status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	loginBody := []byte(`{"username":"admin","password":"SenhaForte#2026!"}`)
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", loginBody, nil, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login inicial status=%d body=%s", response.Code, response.Body.String())
+	}
+	setupCookie := sessionCookie(t, response)
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/mfa/setup/start", nil, setupCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("mfa start status=%d body=%s", response.Code, response.Body.String())
+	}
+	secret, ok := decodeResponse(t, response)["secret"].(string)
+	if !ok || secret == "" {
+		t.Fatalf("segredo TOTP ausente")
+	}
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("gerar código TOTP: %v", err)
+	}
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/mfa/setup/verify", []byte(`{"code":"`+code+`"}`), setupCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("mfa setup verify status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", []byte(`{"username":"admin","password":"SenhaForte#2026!","trust_browser":true}`), nil, true)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("login com confiança sem MFA status=%d body=%s", response.Code, response.Body.String())
+	}
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == trustedBrowserCookieName {
+			t.Fatal("cookie de navegador confiável foi emitido sem validação de MFA")
+		}
+	}
+
+	code, err = totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("gerar código TOTP para login confiável: %v", err)
+	}
+	trustedLoginBody := []byte(`{"username":"admin","password":"SenhaForte#2026!","totp_code":"` + code + `","trust_browser":true}`)
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", trustedLoginBody, nil, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login com MFA e confiança status=%d body=%s", response.Code, response.Body.String())
+	}
+	trustedCookie := trustedBrowserCookie(t, response)
+	if !trustedCookie.HttpOnly {
+		t.Fatal("cookie de navegador confiável não é HttpOnly")
+	}
+	if trustedCookie.Expires.Before(time.Now().Add(29*24*time.Hour)) || trustedCookie.Expires.After(time.Now().Add(31*24*time.Hour)) {
+		t.Fatalf("expiração do navegador confiável fora do prazo esperado: %s", trustedCookie.Expires)
+	}
+
+	var trustedCount int
+	if err := db.QueryRow("SELECT COUNT(*) FROM trusted_browsers").Scan(&trustedCount); err != nil {
+		t.Fatalf("contar navegadores confiáveis: %v", err)
+	}
+	if trustedCount != 1 {
+		t.Fatalf("quantidade de navegadores confiáveis=%d", trustedCount)
+	}
+	var storedTokenHash string
+	if err := db.QueryRow("SELECT token_hash FROM trusted_browsers").Scan(&storedTokenHash); err != nil {
+		t.Fatalf("consultar hash de navegador confiável: %v", err)
+	}
+	if storedTokenHash != auth.HashToken(trustedCookie.Value) {
+		t.Fatal("token de navegador confiável não foi persistido como hash esperado")
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", []byte(`{"username":"admin","password":"senha-incorreta"}`), trustedCookie, true)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("login com senha incorreta em navegador confiável status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", loginBody, trustedCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login em navegador confiável sem MFA status=%d body=%s", response.Code, response.Body.String())
+	}
+	if got := decodeResponse(t, response)["mfa_verified"]; got != true {
+		t.Fatalf("mfa_verified em navegador confiável: %#v", got)
+	}
+
+	var passwordHash, totpSecret string
+	if err := db.QueryRow("SELECT password_hash, totp_secret FROM users WHERE username = 'admin'").Scan(&passwordHash, &totpSecret); err != nil {
+		t.Fatalf("consultar credenciais de teste: %v", err)
+	}
+	nowMillis := time.Now().UnixMilli()
+	_, err = db.Exec(`INSERT INTO users (
+		id, username, email, display_name, password_hash, role, totp_secret, totp_enabled,
+		is_active, failed_login_attempts, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"usr_other", "other", "other@example.com", "Outro usuário", passwordHash, "admin", totpSecret, 1,
+		1, 0, nowMillis, nowMillis)
+	if err != nil {
+		t.Fatalf("criar segundo usuário de teste: %v", err)
+	}
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", []byte(`{"username":"other","password":"SenhaForte#2026!"}`), trustedCookie, true)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("token confiável de outro usuário foi aceito: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	if _, err := db.Exec("UPDATE trusted_browsers SET expires_at = ?", time.Now().Add(-time.Minute).UnixMilli()); err != nil {
+		t.Fatalf("expirar navegador confiável no banco: %v", err)
+	}
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", loginBody, trustedCookie, true)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("login com navegador confiável expirado status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

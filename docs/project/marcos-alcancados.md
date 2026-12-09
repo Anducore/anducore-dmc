@@ -204,3 +204,13 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Alterações da configuração e envios/falhas de entrega automática passaram a ser registrados em auditoria.
 - Testes automatizados cobriram o padrão desativado, persistência da configuração, recebimento do comando automaticamente em uma conexão WebSocket real de agente desatualizado e envio imediato na aprovação de agente já conectado; testes Go completos, `go vet`, typecheck/build do frontend e validação do contrato OpenAPI executados com sucesso.
 - Instaladores Windows 0.1.13 gerados para servidor e agente; os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.13` e o manifesto Ed25519 do pacote de atualização foi verificado com a chave pública local de release.
+
+## 2026-12-08 — Navegadores confiáveis para dispensa de MFA por 30 dias
+
+- Tela de login passou a oferecer a opção **Confiar neste navegador por 30 dias**, com orientação para não usar em dispositivos compartilhados.
+- Backend passou a emitir cookie `dmc_trusted_browser` `HttpOnly`/`SameSite=Lax` somente após senha e código TOTP válidos com a opção marcada.
+- Tokens confiáveis passaram a ser opacos, aleatórios com 256 bits de entropia, vinculados ao usuário, válidos por 30 dias e persistidos apenas como SHA-256 na migração `000005_trusted_browsers.sql`.
+- Login passou a dispensar `totp_code` somente quando o navegador envia token confiável válido para o mesmo usuário; senha continua obrigatória, tokens expirados são rejeitados/removidos e criação/uso do método são auditados.
+- Contrato OpenAPI foi atualizado para 0.1.15, junto dos runbooks operacionais e da especificação técnica de autenticação.
+- Testes automatizados cobriram emissão somente após MFA válido, hash do token, dispensa de MFA no navegador confiável, rejeição de senha incorreta, vínculo por usuário e expiração; suíte Go completa, `go vet`, typecheck/build TypeScript/Vite e parsing do OpenAPI executados com sucesso.
+- Instaladores Windows 0.1.15 gerados para servidor e agente; os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.15` e o manifesto do pacote de atualização apontou versão, tamanho e SHA-256 correspondentes ao MSI do agente.

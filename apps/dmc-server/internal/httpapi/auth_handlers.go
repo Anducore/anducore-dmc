@@ -17,9 +17,10 @@ const (
 )
 
 type loginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	TOTPCode string `json:"totp_code"`
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	TOTPCode     string `json:"totp_code"`
+	TrustBrowser bool   `json:"trust_browser"`
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -62,11 +63,19 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	trustedBrowserValid := false
+	totpValidated := false
 	if user.TotpEnabled == 1 {
-		if !user.TotpSecret.Valid || request.TOTPCode == "" || !auth.ValidateTOTP(user.TotpSecret.String, request.TOTPCode) {
-			s.recordLoginFailure(r, user, now, "invalid_totp")
-			writeError(w, http.StatusUnauthorized, "invalid_totp", "código MFA inválido ou ausente")
-			return
+		trustedBrowserValid = s.hasValidTrustedBrowser(r, user.ID, now)
+		if !trustedBrowserValid {
+			if !user.TotpSecret.Valid || request.TOTPCode == "" || !auth.ValidateTOTP(user.TotpSecret.String, request.TOTPCode) {
+				s.recordLoginFailure(r, user, now, "invalid_totp")
+				writeError(w, http.StatusUnauthorized, "invalid_totp", "código MFA inválido ou ausente")
+				return
+			}
+			totpValidated = true
+		} else if user.TotpSecret.Valid && request.TOTPCode != "" && auth.ValidateTOTP(user.TotpSecret.String, request.TOTPCode) {
+			totpValidated = true
 		}
 	}
 
@@ -82,6 +91,21 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:           now.UnixMilli(),
 	}); err != nil {
 		s.logger.Error("atualizar estado de login", "error", err)
+	}
+	_ = s.queries.DeleteExpiredTrustedBrowsers(r.Context(), now.UnixMilli())
+
+	trustedBrowserCreated := false
+	var trustedBrowserToken string
+	var trustedBrowserExpiresAt time.Time
+	if request.TrustBrowser && user.TotpEnabled == 1 && totpValidated && !trustedBrowserValid {
+		var err error
+		trustedBrowserToken, trustedBrowserExpiresAt, err = s.createTrustedBrowser(r, user.ID, now)
+		if err != nil {
+			s.logger.Error("criar navegador confiável", "error", err)
+			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+			return
+		}
+		trustedBrowserCreated = true
 	}
 
 	sessionID, err := auth.NewID("ses")
@@ -115,7 +139,18 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.setSessionCookie(w, token, expiresAt)
-	s.audit(r.Context(), nullString(user.ID), "auth.login_success", "user", user.ID, nil, requestIP(r))
+	if trustedBrowserCreated {
+		s.setTrustedBrowserCookie(w, trustedBrowserToken, trustedBrowserExpiresAt)
+		s.audit(r.Context(), nullString(user.ID), "auth.trusted_browser_created", "user", user.ID, map[string]any{"expires_at": trustedBrowserExpiresAt.UnixMilli()}, requestIP(r))
+	}
+	mfaMethod := "none"
+	if user.TotpEnabled == 1 {
+		mfaMethod = "totp"
+		if trustedBrowserValid {
+			mfaMethod = "trusted_browser"
+		}
+	}
+	s.audit(r.Context(), nullString(user.ID), "auth.login_success", "user", user.ID, map[string]any{"mfa_method": mfaMethod}, requestIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":               newUserResponse(user),
 		"mfa_verified":       mfaVerified == 1,
