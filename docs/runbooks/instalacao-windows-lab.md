@@ -10,7 +10,7 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - use `ALLOWINSECUREHTTP=1` somente em laboratório isolado;
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
-- não há ainda licenciamento, backup automatizado, terminal remoto ou rollout faseado/agendado de atualizações.
+- não há ainda licenciamento, backup automatizado ou rollout faseado/agendado de atualizações.
 
 Não exponha esta versão diretamente à internet.
 
@@ -26,22 +26,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.13
+.\tools\dev.ps1 installer 0.1.14
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.13
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.14
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.13-x64.msi
-dist\Anducore-DMC-Server-0.1.13-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.13-x64.msi
-dist\Anducore-DMC-Agent-0.1.13-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.14-x64.msi
+dist\Anducore-DMC-Server-0.1.14-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.14-x64.msi
+dist\Anducore-DMC-Agent-0.1.14-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -49,7 +49,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.13-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.14-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -67,7 +67,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.13-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.14-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -101,7 +101,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.13"}
+{"database":"ok","status":"ok","version":"0.1.14"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -132,7 +132,7 @@ Por padrão, o código expira em 60 minutos e tem uso único. Para implantação
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.13-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.14-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -219,14 +219,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.13
+.\tools\dev.ps1 installer 0.1.14
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.13-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.13-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.14-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.14-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -236,11 +236,60 @@ O Windows Installer remove a versão anterior e instala a nova. Devem ser preser
 
 Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um agente já registrado. A instalação de uma versão mais antiga deve ser recusada pelo `MajorUpgrade`.
 
-## 8. Atualização remota de agentes Windows
+
+## 8. Terminal remoto e execução de comandos
+
+A partir da versão 0.1.14, dispositivos Windows aprovados, online e com agente 0.1.14 ou superior podem receber terminal interativo e comandos não interativos pela página de detalhes do dispositivo.
+
+Requisitos operacionais:
+
+- dispositivo aprovado e `Online`;
+- sistema operacional Windows;
+- agente 0.1.14 ou superior;
+- usuário administrador autenticado com MFA válida.
+
+O terminal remoto usa ConPTY no agente e xterm.js no navegador. Ele preserva entrada, saída ANSI/VT, aplicativos de tela cheia e redimensionamento de colunas/linhas em tempo real, aproximando o comportamento de um terminal local do Windows. Shells disponíveis:
+
+- Windows PowerShell (`powershell`), padrão;
+- CMD (`cmd`);
+- PowerShell 7 (`pwsh`), quando instalado no dispositivo.
+
+O terminal é executado no contexto do serviço do agente, inicialmente `LocalSystem`. Isso é adequado para administração do sistema, mas não equivale à sessão interativa de um usuário específico. Abertura e encerramento são registrados em auditoria. Há limite inicial de 4 sessões simultâneas por dispositivo.
+
+Validação rápida do terminal:
+
+1. abra o dispositivo na interface administrativa;
+2. em `Terminal remoto`, mantenha `Windows PowerShell` e clique em `Abrir terminal`;
+3. aguarde o prompt aparecer;
+4. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
+5. redimensione a janela/painel e confirme que o layout acompanha;
+6. teste um aplicativo interativo simples compatível com console;
+7. clique em `Encerrar terminal` e confirme os eventos na página de auditoria.
+
+A execução remota de comandos é não interativa e adequada para ações pontuais com saída capturada. Ela oferece timeout de 1 a 300 segundos, captura stdout/stderr em UTF-8 sempre que o shell cooperar e encerra a árvore de processos quando o tempo expira. Resultados permanecem consultáveis por até 10 minutos no processo do servidor. Há limite inicial de 8 comandos simultâneos por dispositivo. Solicitações e conclusões são registradas em auditoria.
+
+Validação rápida de comandos:
+
+1. em `Execução remota de comandos`, selecione `CMD`;
+2. execute `echo DMC_TESTE & hostname` com timeout 30;
+3. confirme `completed`, código de saída 0, stdout com `DMC_TESTE` e o hostname;
+4. execute `exit 7` e confirme código de saída 7;
+5. execute um comando longo com timeout baixo e confirme estado `timeout`;
+6. confira os eventos correspondentes na página de auditoria.
+
+Limitações iniciais:
+
+- o terminal não executa dentro da sessão interativa de um usuário logado; desktop remoto/interação de sessão continua em fase posterior;
+- copiar/colar depende das capacidades do navegador e do xterm.js, como no terminal web local;
+- não há replay/gravação de conteúdo digitado ou exibido no terminal; a auditoria registra metadados da sessão, não um vídeo/transcrição completa;
+- saídas de comandos são limitadas a 256 KiB por fluxo no agente, com indicação de truncamento;
+- execução de scripts versionados/aprovados e políticas RBAC granulares ainda serão implementadas; nesta versão a operação é restrita ao papel administrador existente.
+
+## 9. Atualização remota de agentes Windows
 
 A partir da versão 0.1.4, o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto assinado com Ed25519. Quando o servidor é atualizado, a interface passa a oferecer atualização para agentes compatíveis e desatualizados.
 
-A partir da versão 0.1.13, a página **Configurações** também possui a opção global `Atualização automática dos agentes`. Ela fica desativada por padrão em novas instalações e em instalações atualizadas que ainda não tenham essa configuração gravada. Quando um administrador a ativa, sempre que um agente Windows aprovado, compatível e desatualizado se conectar, o servidor envia automaticamente o comando de atualização pelo canal do agente. Se um autorregistro pendente já estiver conectado quando for aprovado, a mesma verificação automática é executada imediatamente após a aprovação. O botão manual por dispositivo continua disponível para intervenção pontual.
+A partir da versão 0.1.14, a página **Configurações** também possui a opção global `Atualização automática dos agentes`. Ela fica desativada por padrão em novas instalações e em instalações atualizadas que ainda não tenham essa configuração gravada. Quando um administrador a ativa, sempre que um agente Windows aprovado, compatível e desatualizado se conectar, o servidor envia automaticamente o comando de atualização pelo canal do agente. Se um autorregistro pendente já estiver conectado quando for aprovado, a mesma verificação automática é executada imediatamente após a aprovação. O botão manual por dispositivo continua disponível para intervenção pontual.
 
 Requisitos para atualização remota manual ou automática:
 
@@ -296,13 +345,13 @@ Limitações desta implementação:
 - o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode;
 - o fluxo foi projetado inicialmente para Windows x64.
 
-## 9. Desinstalação e limpeza
+## 10. Desinstalação e limpeza
 
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.13-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.13-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.14-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.14-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.
@@ -316,7 +365,7 @@ C:\ProgramData\Anducore\DMC\Agent
 
 Essa remoção apaga banco, administradores, dispositivos, identidades criptográficas e logs. Faça isso apenas em laboratório descartável.
 
-## 10. Diagnóstico rápido
+## 11. Diagnóstico rápido
 
 Servidor:
 

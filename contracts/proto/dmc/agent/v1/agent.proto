@@ -13,6 +13,9 @@ message ClientEnvelope {
     UpdateAgentStatus update_agent_status = 4;
     InventoryReport inventory_report = 5;
     MetricsReport metrics_report = 6;
+    TerminalOutput terminal_output = 7;
+    TerminalState terminal_state = 8;
+    ExecuteCommandResult execute_command_result = 9;
   }
 }
 
@@ -23,6 +26,11 @@ message ServerEnvelope {
     AuthResult auth_result = 2;
     ServerNotice notice = 3;
     UpdateAgentCommand update_agent = 4;
+    TerminalOpenRequest terminal_open = 5;
+    TerminalInput terminal_input = 6;
+    TerminalResize terminal_resize = 7;
+    TerminalClose terminal_close = 8;
+    ExecuteCommandRequest execute_command = 9;
   }
 }
 
@@ -123,4 +131,71 @@ message ServerNotice {
   string severity = 1;
   string code = 2;
   string message = 3;
+}
+
+// TerminalOpenRequest abre um shell interativo em um stream lógico identificado
+// por session_id. O agente deve validar o shell permitido pela plataforma.
+message TerminalOpenRequest {
+  string session_id = 1;
+  string shell = 2;
+  uint32 cols = 3;
+  uint32 rows = 4;
+}
+
+message TerminalInput {
+  string session_id = 1;
+  bytes data = 2;
+}
+
+message TerminalResize {
+  string session_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+}
+
+message TerminalClose {
+  string session_id = 1;
+  string reason = 2;
+}
+
+// TerminalOutput preserva os bytes emitidos pelo ConPTY, incluindo sequências
+// ANSI/VT necessárias para reproduzir fielmente o terminal no navegador.
+message TerminalOutput {
+  string session_id = 1;
+  bytes data = 2;
+  uint64 sequence = 3;
+}
+
+// TerminalState informa abertura, encerramento ou falha do stream. States
+// iniciais: opening, open, exited, failed e closed.
+message TerminalState {
+  string session_id = 1;
+  string state = 2;
+  string message = 3;
+  int32 exit_code = 4;
+  int64 timestamp_ms = 5;
+}
+
+// ExecuteCommandRequest executa um comando não interativo. O agente aplica o
+// timeout e retorna saída limitada em stdout/stderr preservados como bytes.
+message ExecuteCommandRequest {
+  string command_id = 1;
+  string shell = 2;
+  string command = 3;
+  uint32 timeout_seconds = 4;
+}
+
+// ExecuteCommandResult é a resposta correlacionada pelo command_id. States:
+// completed, failed, timeout e unsupported.
+message ExecuteCommandResult {
+  string command_id = 1;
+  string state = 2;
+  bytes stdout = 3;
+  bytes stderr = 4;
+  int32 exit_code = 5;
+  string error = 6;
+  uint32 duration_ms = 7;
+  int64 timestamp_ms = 8;
+  bool stdout_truncated = 9;
+  bool stderr_truncated = 10;
 }

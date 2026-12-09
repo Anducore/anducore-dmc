@@ -89,6 +89,23 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Registro de falhas, problemas, contornos e soluções estabelecido em `docs/decisions/problemas-e-solucoes.md`.
 - `AGENTS.md` passou a exigir atualização desses arquivos em avanços, versões e soluções relevantes.
 
+## 2026-12-08 — Terminal remoto e execução de comandos Windows
+
+- Terminal remoto interativo implementado de ponta a ponta para agentes Windows: xterm.js na interface administrativa, WebSocket administrativo no servidor, streams protobuf multiplexados no canal do agente e ConPTY no Windows.
+- Entrada, saída ANSI/VT, redimensionamento e encerramento passaram a ser transmitidos em tempo real, com shells Windows PowerShell, CMD e PowerShell 7 (`pwsh`) quando disponível.
+- Execução remota não interativa implementada com captura de stdout/stderr, timeout, limite de saída, código de saída preservado e encerramento da árvore de processos em expiração/cancelamento.
+- Servidor passou a autorizar essas operações somente para administradores em dispositivos Windows aprovados/online com agente 0.1.14 ou superior, aplicando limites de sessões/comandos simultâneos e retenção curta de resultados.
+- Auditoria passou a registrar abertura/encerramento de terminais e solicitação/conclusão de comandos remotos.
+- Contrato OpenAPI e contrato protobuf agente-servidor foram versionados para 0.1.14.
+- Testes Go de integração servidor-agente, testes Windows reais de ConPTY/processos com validação de caracteres acentuados em UTF-8, `go vet`, suíte `go test ./...` e build TypeScript/Vite de produção executados com sucesso.
+
+## 2026-12-08 — Instaladores 0.1.14 com operações remotas
+
+- Instaladores Windows 0.1.14 gerados para servidor e agente com terminal interativo e execução remota de comandos.
+- O pacote de atualização do agente 0.1.14 foi embutido no servidor com manifesto Ed25519 assinado e SHA-256 correspondente ao MSI gerado.
+- Artefatos de versões anteriores foram movidos automaticamente para `dist/versoes-anteriores/`; `dist/` permanece apenas com a versão atual.
+- Hashes SHA-256 dos MSIs conferiram com os arquivos `.sha256`; `dmc-server.exe -version` e `dmc-agent.exe --version` retornaram `0.1.14`.
+
 ## 2026-12-08 — Atualização remota de agentes Windows
 
 - Protocolo agente-servidor estendido com comando e status de atualização.

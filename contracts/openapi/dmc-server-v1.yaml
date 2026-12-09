@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.13
+  version: 0.1.14
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -587,6 +587,143 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           $ref: '#/components/responses/Conflict'
+  /devices/{id}/terminal:
+    get:
+      tags: [devices]
+      summary: Abre um terminal interativo remoto por WebSocket
+      description: |
+        Endpoint exclusivo para administradores. Após autenticação por cookie e validação de origem,
+        a conexão é promovida para WebSocket e multiplexada para um ConPTY no agente Windows.
+        Mensagens JSON do navegador: `input` com `data` em Base64, `resize` com `cols`/`rows` e `close`.
+        Mensagens do servidor: `opening`, `output` com bytes Base64 e `state` com abertura/encerramento.
+        A sessão e seu encerramento são registrados em auditoria.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: shell
+          in: query
+          schema:
+            type: string
+            enum: [powershell, cmd, pwsh]
+            default: powershell
+        - name: cols
+          in: query
+          schema:
+            type: integer
+            minimum: 20
+            maximum: 320
+            default: 100
+        - name: rows
+          in: query
+          schema:
+            type: integer
+            minimum: 5
+            maximum: 120
+            default: 30
+      responses:
+        '101':
+          description: WebSocket estabelecido
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /devices/{id}/commands:
+    post:
+      tags: [devices]
+      summary: Solicita execução remota não interativa de comando em um agente Windows
+      description: Disponível somente para administradores. O comando é entregue pelo canal autenticado do agente, limitado a 8192 bytes e executado com timeout máximo de 300 segundos. Saída é limitada a 256 KiB por fluxo no agente. A solicitação e a conclusão são auditadas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandExecutionRequest'
+      responses:
+        '202':
+          description: Comando aceito e entregue ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandExecutionAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          description: Limite de comandos simultâneos atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/commands/{commandId}:
+    get:
+      tags: [devices]
+      summary: Consulta o estado e resultado de uma execução remota de comando
+      description: Resultados concluídos ficam disponíveis por até 10 minutos no processo do servidor. stdout/stderr são bytes retornados em Base64 porque podem conter codificação e sequências arbitrárias.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: commandId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Execução em andamento ou resultado final
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandExecutionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Execução não encontrada ou expirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/approve:
     post:
       tags: [devices]
@@ -1269,6 +1406,72 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceMetrics'
+    CommandExecutionRequest:
+      type: object
+      required: [command]
+      properties:
+        shell:
+          type: string
+          enum: [powershell, cmd, pwsh]
+          default: powershell
+        command:
+          type: string
+          minLength: 1
+          maxLength: 8192
+        timeout_seconds:
+          type: integer
+          minimum: 1
+          maximum: 300
+          default: 30
+    CommandExecutionAccepted:
+      type: object
+      required: [command_id, status, created_at, timeout_seconds]
+      properties:
+        command_id:
+          type: string
+        status:
+          type: string
+          enum: [running]
+        created_at:
+          type: integer
+          format: int64
+        timeout_seconds:
+          type: integer
+    CommandExecutionResponse:
+      type: object
+      required: [command_id, status, created_at]
+      properties:
+        command_id:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed, timeout, unsupported]
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+        stdout_base64:
+          type: string
+          format: byte
+        stderr_base64:
+          type: string
+          format: byte
+        exit_code:
+          type: integer
+          format: int32
+        error:
+          type: string
+        duration_ms:
+          type: integer
+        timestamp_ms:
+          type: integer
+          format: int64
+        stdout_truncated:
+          type: boolean
+        stderr_truncated:
+          type: boolean
     AgentUpdateInfo:
       type: object
       required: [os_type, arch, version, size_bytes, sha256, minimum_agent_version]

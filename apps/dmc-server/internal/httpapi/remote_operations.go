@@ -1,0 +1,566 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/gorilla/websocket"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/updatemeta"
+)
+
+const (
+	minimumTerminalAgentVersion = "0.1.14"
+	maxTerminalInputBytes       = 64 * 1024
+	maxCommandRequestBytes      = 8192
+	maxRunningCommandsPerDevice = 8
+	maxTerminalsPerDevice       = 4
+	commandResultRetention      = 10 * time.Minute
+)
+
+type remoteOperations struct {
+	mu             sync.Mutex
+	terminals      map[string]*serverTerminalSession
+	commands       map[string]*commandExecution
+	commandResults map[string]*commandExecution
+}
+
+type serverTerminalSession struct {
+	id        string
+	deviceID  string
+	userID    string
+	ip        string
+	shell     string
+	conn      *websocket.Conn
+	writeMu   sync.Mutex
+	createdAt time.Time
+	closeOnce sync.Once
+}
+
+type commandExecution struct {
+	id          string
+	deviceID    string
+	userID      string
+	ip          string
+	shell       string
+	command     string
+	createdAt   time.Time
+	completedAt time.Time
+	result      *agentv1.ExecuteCommandResult
+}
+
+func newRemoteOperations() *remoteOperations {
+	return &remoteOperations{
+		terminals:      map[string]*serverTerminalSession{},
+		commands:       map[string]*commandExecution{},
+		commandResults: map[string]*commandExecution{},
+	}
+}
+
+func (ops *remoteOperations) registerTerminal(session *serverTerminalSession) error {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	count := 0
+	for _, active := range ops.terminals {
+		if active.deviceID == session.deviceID {
+			count++
+		}
+	}
+	if count >= maxTerminalsPerDevice {
+		return errors.New("limite de terminais simultâneos atingido para este dispositivo")
+	}
+	ops.terminals[session.id] = session
+	return nil
+}
+
+func (ops *remoteOperations) terminal(sessionID string) *serverTerminalSession {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	return ops.terminals[sessionID]
+}
+
+func (ops *remoteOperations) removeTerminal(sessionID string) *serverTerminalSession {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	session := ops.terminals[sessionID]
+	delete(ops.terminals, sessionID)
+	return session
+}
+
+func (ops *remoteOperations) removeTerminalsForDevice(deviceID string) []*serverTerminalSession {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	removed := make([]*serverTerminalSession, 0)
+	for id, session := range ops.terminals {
+		if session.deviceID == deviceID {
+			removed = append(removed, session)
+			delete(ops.terminals, id)
+		}
+	}
+	return removed
+}
+
+func (ops *remoteOperations) registerCommand(execution *commandExecution) error {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	count := 0
+	for _, active := range ops.commands {
+		if active.deviceID == execution.deviceID {
+			count++
+		}
+	}
+	if count >= maxRunningCommandsPerDevice {
+		return errors.New("limite de comandos simultâneos atingido para este dispositivo")
+	}
+	ops.commands[execution.id] = execution
+	return nil
+}
+
+func (ops *remoteOperations) removeCommand(commandID string) {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	delete(ops.commands, commandID)
+}
+
+func (ops *remoteOperations) completeCommand(result *agentv1.ExecuteCommandResult) (*commandExecution, bool) {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	execution := ops.commands[result.CommandId]
+	if execution == nil {
+		return nil, false
+	}
+	delete(ops.commands, result.CommandId)
+	execution.result = result
+	execution.completedAt = time.Now()
+	ops.commandResults[execution.id] = execution
+	ops.purgeExpiredCommandResultsLocked()
+	return execution, true
+}
+
+func (ops *remoteOperations) failCommandsForDevice(deviceID, message string) []*commandExecution {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	failed := make([]*commandExecution, 0)
+	for id, execution := range ops.commands {
+		if execution.deviceID != deviceID {
+			continue
+		}
+		delete(ops.commands, id)
+		execution.result = &agentv1.ExecuteCommandResult{
+			CommandId: id, State: "failed", Error: message, ExitCode: -1, TimestampMs: time.Now().UnixMilli(),
+		}
+		execution.completedAt = time.Now()
+		ops.commandResults[id] = execution
+		failed = append(failed, execution)
+	}
+	ops.purgeExpiredCommandResultsLocked()
+	return failed
+}
+
+func (ops *remoteOperations) getCommand(commandID string) (*commandExecution, bool) {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	ops.purgeExpiredCommandResultsLocked()
+	if execution := ops.commands[commandID]; execution != nil {
+		return execution, false
+	}
+	if execution := ops.commandResults[commandID]; execution != nil {
+		return execution, true
+	}
+	return nil, false
+}
+
+func (ops *remoteOperations) purgeExpiredCommandResultsLocked() {
+	cutoff := time.Now().Add(-commandResultRetention)
+	for id, execution := range ops.commandResults {
+		if execution.completedAt.Before(cutoff) {
+			delete(ops.commandResults, id)
+		}
+	}
+}
+
+func writeTerminalMessage(session *serverTerminalSession, message any) error {
+	session.writeMu.Lock()
+	defer session.writeMu.Unlock()
+	_ = session.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return session.conn.WriteJSON(message)
+}
+
+func (s *Server) closeTerminalSession(sessionID, reason string, notifyAgent bool) {
+	session := s.remoteOps.removeTerminal(sessionID)
+	if session == nil {
+		return
+	}
+	if notifyAgent {
+		_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_TerminalClose{
+			TerminalClose: &agentv1.TerminalClose{SessionId: sessionID, Reason: reason},
+		}})
+	}
+	session.closeOnce.Do(func() {
+		s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.terminal_closed", "device", session.deviceID, map[string]any{
+			"session_id": sessionID, "reason": reason, "shell": session.shell, "duration_ms": time.Since(session.createdAt).Milliseconds(),
+		}, session.ip)
+		_ = session.conn.Close()
+	})
+}
+
+func (s *Server) closeTerminalsForDevice(deviceID, reason string) {
+	for _, session := range s.remoteOps.removeTerminalsForDevice(deviceID) {
+		session.closeOnce.Do(func() {
+			s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.terminal_closed", "device", session.deviceID, map[string]any{
+				"session_id": session.id, "reason": reason, "shell": session.shell, "duration_ms": time.Since(session.createdAt).Milliseconds(),
+			}, session.ip)
+			_ = writeTerminalMessage(session, map[string]any{"type": "state", "session_id": session.id, "state": "closed", "message": reason})
+			_ = session.conn.Close()
+		})
+	}
+}
+
+func terminalOriginAllowed(r *http.Request, publicURL string) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	if strings.EqualFold(parsed.Host, r.Host) {
+		return true
+	}
+	configured, err := url.Parse(publicURL)
+	return err == nil && configured.Host != "" && strings.EqualFold(parsed.Host, configured.Host)
+}
+
+func terminalShellValid(shell string) bool {
+	switch strings.ToLower(shell) {
+	case "powershell", "cmd", "pwsh":
+		return true
+	default:
+		return false
+	}
+}
+
+func queryUint32(r *http.Request, name string, fallback, minimum, maximum uint32) uint32 {
+	value, err := strconv.ParseUint(r.URL.Query().Get(name), 10, 32)
+	if err != nil || value == 0 {
+		return fallback
+	}
+	result := uint32(value)
+	if result < minimum {
+		return minimum
+	}
+	if result > maximum {
+		return maximum
+	}
+	return result
+}
+
+func agentSupportsTerminal(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumTerminalAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+type terminalIncomingMessage struct {
+	Type   string `json:"type"`
+	Data   string `json:"data,omitempty"`
+	Cols   uint32 `json:"cols,omitempty"`
+	Rows   uint32 `json:"rows,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
+	deviceID := chi.URLParam(r, "id")
+	current, _ := currentAuth(r)
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar dispositivo para terminal", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if device.Status == "pending" {
+		writeError(w, http.StatusForbidden, "device_pending", "dispositivos pendentes não podem receber terminal remoto")
+		return
+	}
+	if device.Status != "online" {
+		writeError(w, http.StatusConflict, "device_offline", "o dispositivo precisa estar online para abrir terminal")
+		return
+	}
+	if !device.OsType.Valid || strings.ToLower(device.OsType.String) != "windows" {
+		writeError(w, http.StatusConflict, "unsupported_platform", "terminal remoto está disponível inicialmente apenas para agentes Windows")
+		return
+	}
+	if !device.AgentVersion.Valid || !agentSupportsTerminal(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "terminal_unsupported", "este agente não suporta terminal remoto; atualize o agente para a versão 0.1.14 ou superior")
+		return
+	}
+	shell := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("shell")))
+	if shell == "" {
+		shell = "powershell"
+	}
+	if !terminalShellValid(shell) {
+		writeError(w, http.StatusBadRequest, "invalid_shell", "shell deve ser powershell, cmd ou pwsh")
+		return
+	}
+	cols := queryUint32(r, "cols", 100, 20, 320)
+	rows := queryUint32(r, "rows", 30, 5, 120)
+
+	upgrader := websocket.Upgrader{
+		ReadBufferSize:  8192,
+		WriteBufferSize: 8192,
+		CheckOrigin: func(request *http.Request) bool {
+			return terminalOriginAllowed(request, s.cfg.PublicURL)
+		},
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(256 * 1024)
+
+	sessionID, err := auth.NewID("term")
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	session := &serverTerminalSession{
+		id: sessionID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r), shell: shell, conn: conn, createdAt: time.Now(),
+	}
+	if err := s.remoteOps.registerTerminal(session); err != nil {
+		_ = conn.Close()
+		return
+	}
+
+	openRequest := &agentv1.TerminalOpenRequest{SessionId: sessionID, Shell: shell, Cols: cols, Rows: rows}
+	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_TerminalOpen{TerminalOpen: openRequest}}); err != nil {
+		s.remoteOps.removeTerminal(sessionID)
+		_ = conn.Close()
+		return
+	}
+	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.terminal_opened", "device", device.ID, map[string]any{
+		"session_id": sessionID, "shell": shell, "cols": cols, "rows": rows,
+	}, requestIP(r))
+	_ = writeTerminalMessage(session, map[string]any{"type": "opening", "session_id": sessionID, "shell": shell})
+
+	defer s.closeTerminalSession(sessionID, "browser_disconnected", true)
+	for {
+		var message terminalIncomingMessage
+		if err := conn.ReadJSON(&message); err != nil {
+			return
+		}
+		switch message.Type {
+		case "input":
+			data, err := base64.StdEncoding.DecodeString(message.Data)
+			if err != nil || len(data) == 0 || len(data) > maxTerminalInputBytes {
+				continue
+			}
+			if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_TerminalInput{
+				TerminalInput: &agentv1.TerminalInput{SessionId: sessionID, Data: data},
+			}}); err != nil {
+				return
+			}
+		case "resize":
+			if message.Cols == 0 || message.Rows == 0 {
+				continue
+			}
+			cols = min(max(message.Cols, 20), 320)
+			rows = min(max(message.Rows, 5), 120)
+			if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_TerminalResize{
+				TerminalResize: &agentv1.TerminalResize{SessionId: sessionID, Cols: cols, Rows: rows},
+			}}); err != nil {
+				return
+			}
+		case "close":
+			return
+		}
+	}
+}
+
+func (s *Server) forwardTerminalOutput(output *agentv1.TerminalOutput) {
+	session := s.remoteOps.terminal(output.SessionId)
+	if session == nil || len(output.Data) == 0 {
+		return
+	}
+	err := writeTerminalMessage(session, map[string]any{
+		"type": "output", "session_id": output.SessionId, "sequence": output.Sequence, "data": base64.StdEncoding.EncodeToString(output.Data),
+	})
+	if err != nil {
+		s.closeTerminalSession(output.SessionId, "browser_write_failed", true)
+	}
+}
+
+func (s *Server) forwardTerminalState(state *agentv1.TerminalState) {
+	session := s.remoteOps.terminal(state.SessionId)
+	if session == nil {
+		return
+	}
+	_ = writeTerminalMessage(session, map[string]any{
+		"type": "state", "session_id": state.SessionId, "state": state.State, "message": state.Message,
+		"exit_code": state.ExitCode, "timestamp_ms": state.TimestampMs,
+	})
+	switch state.State {
+	case "exited", "failed", "closed", "unsupported":
+		s.closeTerminalSession(state.SessionId, state.State, false)
+	}
+}
+
+type executeCommandRequestBody struct {
+	Shell          string `json:"shell"`
+	Command        string `json:"command"`
+	TimeoutSeconds uint32 `json:"timeout_seconds"`
+}
+
+func commandResultResponse(execution *commandExecution) map[string]any {
+	result := execution.result
+	return map[string]any{
+		"command_id":       execution.id,
+		"status":           result.State,
+		"stdout_base64":    base64.StdEncoding.EncodeToString(result.Stdout),
+		"stderr_base64":    base64.StdEncoding.EncodeToString(result.Stderr),
+		"exit_code":        result.ExitCode,
+		"error":            result.Error,
+		"duration_ms":      result.DurationMs,
+		"timestamp_ms":     result.TimestampMs,
+		"stdout_truncated": result.StdoutTruncated,
+		"stderr_truncated": result.StderrTruncated,
+		"created_at":       execution.createdAt.UnixMilli(),
+		"completed_at":     execution.completedAt.UnixMilli(),
+	}
+}
+
+func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
+	deviceID := chi.URLParam(r, "id")
+	current, _ := currentAuth(r)
+	var body executeCommandRequestBody
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	body.Shell = strings.ToLower(strings.TrimSpace(body.Shell))
+	if body.Shell == "" {
+		body.Shell = "powershell"
+	}
+	body.Command = strings.TrimSpace(body.Command)
+	if !terminalShellValid(body.Shell) {
+		writeError(w, http.StatusBadRequest, "invalid_shell", "shell deve ser powershell, cmd ou pwsh")
+		return
+	}
+	if body.Command == "" {
+		writeError(w, http.StatusBadRequest, "empty_command", "informe o comando a executar")
+		return
+	}
+	if len(body.Command) > maxCommandRequestBytes {
+		writeError(w, http.StatusBadRequest, "command_too_large", fmt.Sprintf("comando excede o limite de %d bytes", maxCommandRequestBytes))
+		return
+	}
+	if body.TimeoutSeconds == 0 {
+		body.TimeoutSeconds = 30
+	}
+	if body.TimeoutSeconds > 300 {
+		body.TimeoutSeconds = 300
+	}
+
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar dispositivo para comando", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if device.Status == "pending" {
+		writeError(w, http.StatusForbidden, "device_pending", "dispositivos pendentes não podem receber comandos")
+		return
+	}
+	if device.Status != "online" {
+		writeError(w, http.StatusConflict, "device_offline", "o dispositivo precisa estar online para receber comandos")
+		return
+	}
+	if !device.OsType.Valid || strings.ToLower(device.OsType.String) != "windows" {
+		writeError(w, http.StatusConflict, "unsupported_platform", "execução remota está disponível inicialmente apenas para agentes Windows")
+		return
+	}
+	if !device.AgentVersion.Valid || !agentSupportsTerminal(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "commands_unsupported", "este agente não suporta execução remota; atualize o agente para a versão 0.1.14 ou superior")
+		return
+	}
+
+	commandID, err := auth.NewID("cmd")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	execution := &commandExecution{
+		id: commandID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r), shell: body.Shell, command: body.Command, createdAt: time.Now(),
+	}
+	if err := s.remoteOps.registerCommand(execution); err != nil {
+		writeError(w, http.StatusTooManyRequests, "too_many_commands", err.Error())
+		return
+	}
+	request := &agentv1.ExecuteCommandRequest{
+		CommandId: commandID, Shell: body.Shell, Command: body.Command, TimeoutSeconds: body.TimeoutSeconds,
+	}
+	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_ExecuteCommand{ExecuteCommand: request}}); err != nil {
+		s.remoteOps.removeCommand(commandID)
+		writeError(w, http.StatusConflict, "agent_unreachable", "não foi possível entregar o comando ao agente conectado")
+		return
+	}
+	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.command_requested", "device", device.ID, map[string]any{
+		"command_id": commandID, "shell": body.Shell, "timeout_seconds": body.TimeoutSeconds, "command": body.Command,
+	}, requestIP(r))
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"command_id": commandID, "status": "running", "created_at": execution.createdAt.UnixMilli(), "timeout_seconds": body.TimeoutSeconds,
+	})
+}
+
+func (s *Server) handleGetCommandExecution(w http.ResponseWriter, r *http.Request) {
+	deviceID := chi.URLParam(r, "id")
+	commandID := chi.URLParam(r, "commandId")
+	execution, completed := s.remoteOps.getCommand(commandID)
+	if execution == nil || execution.deviceID != deviceID {
+		writeError(w, http.StatusNotFound, "command_not_found", "execução de comando não encontrada ou expirada")
+		return
+	}
+	if !completed {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"command_id": commandID, "status": "running", "created_at": execution.createdAt.UnixMilli(),
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, commandResultResponse(execution))
+}
+
+func (s *Server) completeCommandExecution(result *agentv1.ExecuteCommandResult) {
+	execution, ok := s.remoteOps.completeCommand(result)
+	if !ok {
+		return
+	}
+	s.audit(context.Background(), sql.NullString{String: execution.userID, Valid: true}, "device.command_finished", "device", execution.deviceID, map[string]any{
+		"command_id": execution.id, "shell": execution.shell, "state": result.State, "exit_code": result.ExitCode,
+		"duration_ms": result.DurationMs, "stdout_truncated": result.StdoutTruncated, "stderr_truncated": result.StderrTruncated,
+	}, execution.ip)
+}
+
+func (s *Server) failCommandExecutionsForDevice(deviceID, message string) {
+	for _, execution := range s.remoteOps.failCommandsForDevice(deviceID, message) {
+		s.audit(context.Background(), sql.NullString{String: execution.userID, Valid: true}, "device.command_finished", "device", execution.deviceID, map[string]any{
+			"command_id": execution.id, "shell": execution.shell, "state": "failed", "error": message,
+		}, execution.ip)
+	}
+}

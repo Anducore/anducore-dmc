@@ -215,3 +215,19 @@ O detector de concorrência do Go depende de CGO. O ambiente local estava com CG
 ### Direção registrada
 
 Não tratar indisponibilidade de ferramenta como reprovação funcional. Quando race detector for exigido, provisionar toolchain compatível com CGO em vez de alterar código apenas para contornar a limitação do ambiente.
+
+## 2026-12-08 — Resultado completo de comandos excederia o limite do canal do agente
+
+### Problema
+
+Durante a implementação da execução remota, o agente foi projetado para capturar até 256 KiB em stdout e 256 KiB em stderr. Entretanto, o WebSocket do agente no servidor tinha limite de leitura de 64 KiB. Um comando legítimo com saída grande faria o servidor encerrar a conexão antes de receber o resultado, transformando uma execução válida em desconexão/falha operacional.
+
+### Solução aplicada
+
+- O limite de leitura do canal WebSocket do agente foi elevado para 1 MiB, suficiente para os dois fluxos de saída, metadados protobuf e margem de segurança.
+- O agente continuou limitando cada fluxo em 256 KiB e sinalizando truncamento, evitando crescimento ilimitado de memória e banco/rede.
+- Testes de ponta a ponta do pipeline de comandos foram mantidos para validar correlação e entrega do resultado.
+
+### Direção registrada
+
+Limites de transporte, protocolo e captura precisam ser dimensionados em conjunto. Ao introduzir payloads maiores em um canal existente, validar também `ReadLimit`, memória, retenção e comportamento de truncamento em vez de considerar apenas o tamanho máximo da mensagem de aplicação.

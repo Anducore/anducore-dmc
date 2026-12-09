@@ -595,6 +595,8 @@ Para desktop remoto e terminal:
 - políticas de acesso unattended;
 - bloqueio de clipboard/arquivo/input conforme perfil.
 
+Implementação inicial na versão 0.1.14: o terminal Windows é multiplexado como streams lógicos protobuf sobre o canal WebSocket autenticado do agente e exibido no navegador por xterm.js; o agente usa ConPTY para preservar entrada, saída ANSI/VT, aplicativos de console e redimensionamento em tempo real. O servidor autoriza inicialmente apenas usuários com papel administrador, exige dispositivo Windows aprovado/online e agente 0.1.14 ou superior, registra abertura/encerramento na auditoria e limita sessões simultâneas por dispositivo. Execuções não interativas de comando seguem o mesmo canal e autorização, com comando limitado, timeout, captura limitada de stdout/stderr, encerramento da árvore de processos e auditoria de solicitação/conclusão. Nesta etapa o shell executa no contexto do serviço do agente (`LocalSystem` no Windows), ainda sem indicação/consentimento local, gravação/transcrição de sessão, RBAC granular, timeout de inatividade ou isolamento de componente privilegiado; esses controles permanecem obrigatórios na evolução da arquitetura de segurança.
+
 ### 7.7 Atualizações e supply chain
 
 - Pacotes assinados com chave controlada pela empresa.

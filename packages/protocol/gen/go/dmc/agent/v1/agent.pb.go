@@ -32,6 +32,9 @@ type ClientEnvelope struct {
 	//	*ClientEnvelope_UpdateAgentStatus
 	//	*ClientEnvelope_InventoryReport
 	//	*ClientEnvelope_MetricsReport
+	//	*ClientEnvelope_TerminalOutput
+	//	*ClientEnvelope_TerminalState
+	//	*ClientEnvelope_ExecuteCommandResult
 	Payload       isClientEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -128,6 +131,33 @@ func (x *ClientEnvelope) GetMetricsReport() *MetricsReport {
 	return nil
 }
 
+func (x *ClientEnvelope) GetTerminalOutput() *TerminalOutput {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_TerminalOutput); ok {
+			return x.TerminalOutput
+		}
+	}
+	return nil
+}
+
+func (x *ClientEnvelope) GetTerminalState() *TerminalState {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_TerminalState); ok {
+			return x.TerminalState
+		}
+	}
+	return nil
+}
+
+func (x *ClientEnvelope) GetExecuteCommandResult() *ExecuteCommandResult {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_ExecuteCommandResult); ok {
+			return x.ExecuteCommandResult
+		}
+	}
+	return nil
+}
+
 type isClientEnvelope_Payload interface {
 	isClientEnvelope_Payload()
 }
@@ -156,6 +186,18 @@ type ClientEnvelope_MetricsReport struct {
 	MetricsReport *MetricsReport `protobuf:"bytes,6,opt,name=metrics_report,json=metricsReport,proto3,oneof"`
 }
 
+type ClientEnvelope_TerminalOutput struct {
+	TerminalOutput *TerminalOutput `protobuf:"bytes,7,opt,name=terminal_output,json=terminalOutput,proto3,oneof"`
+}
+
+type ClientEnvelope_TerminalState struct {
+	TerminalState *TerminalState `protobuf:"bytes,8,opt,name=terminal_state,json=terminalState,proto3,oneof"`
+}
+
+type ClientEnvelope_ExecuteCommandResult struct {
+	ExecuteCommandResult *ExecuteCommandResult `protobuf:"bytes,9,opt,name=execute_command_result,json=executeCommandResult,proto3,oneof"`
+}
+
 func (*ClientEnvelope_Hello) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_AuthResponse) isClientEnvelope_Payload() {}
@@ -168,6 +210,12 @@ func (*ClientEnvelope_InventoryReport) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_MetricsReport) isClientEnvelope_Payload() {}
 
+func (*ClientEnvelope_TerminalOutput) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_TerminalState) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_ExecuteCommandResult) isClientEnvelope_Payload() {}
+
 // ServerEnvelope é a mensagem de nível superior enviada pelo servidor ao agente.
 type ServerEnvelope struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -177,6 +225,11 @@ type ServerEnvelope struct {
 	//	*ServerEnvelope_AuthResult
 	//	*ServerEnvelope_Notice
 	//	*ServerEnvelope_UpdateAgent
+	//	*ServerEnvelope_TerminalOpen
+	//	*ServerEnvelope_TerminalInput
+	//	*ServerEnvelope_TerminalResize
+	//	*ServerEnvelope_TerminalClose
+	//	*ServerEnvelope_ExecuteCommand
 	Payload       isServerEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -255,6 +308,51 @@ func (x *ServerEnvelope) GetUpdateAgent() *UpdateAgentCommand {
 	return nil
 }
 
+func (x *ServerEnvelope) GetTerminalOpen() *TerminalOpenRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_TerminalOpen); ok {
+			return x.TerminalOpen
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetTerminalInput() *TerminalInput {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_TerminalInput); ok {
+			return x.TerminalInput
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetTerminalResize() *TerminalResize {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_TerminalResize); ok {
+			return x.TerminalResize
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetTerminalClose() *TerminalClose {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_TerminalClose); ok {
+			return x.TerminalClose
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetExecuteCommand() *ExecuteCommandRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_ExecuteCommand); ok {
+			return x.ExecuteCommand
+		}
+	}
+	return nil
+}
+
 type isServerEnvelope_Payload interface {
 	isServerEnvelope_Payload()
 }
@@ -275,6 +373,26 @@ type ServerEnvelope_UpdateAgent struct {
 	UpdateAgent *UpdateAgentCommand `protobuf:"bytes,4,opt,name=update_agent,json=updateAgent,proto3,oneof"`
 }
 
+type ServerEnvelope_TerminalOpen struct {
+	TerminalOpen *TerminalOpenRequest `protobuf:"bytes,5,opt,name=terminal_open,json=terminalOpen,proto3,oneof"`
+}
+
+type ServerEnvelope_TerminalInput struct {
+	TerminalInput *TerminalInput `protobuf:"bytes,6,opt,name=terminal_input,json=terminalInput,proto3,oneof"`
+}
+
+type ServerEnvelope_TerminalResize struct {
+	TerminalResize *TerminalResize `protobuf:"bytes,7,opt,name=terminal_resize,json=terminalResize,proto3,oneof"`
+}
+
+type ServerEnvelope_TerminalClose struct {
+	TerminalClose *TerminalClose `protobuf:"bytes,8,opt,name=terminal_close,json=terminalClose,proto3,oneof"`
+}
+
+type ServerEnvelope_ExecuteCommand struct {
+	ExecuteCommand *ExecuteCommandRequest `protobuf:"bytes,9,opt,name=execute_command,json=executeCommand,proto3,oneof"`
+}
+
 func (*ServerEnvelope_AuthChallenge) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_AuthResult) isServerEnvelope_Payload() {}
@@ -282,6 +400,16 @@ func (*ServerEnvelope_AuthResult) isServerEnvelope_Payload() {}
 func (*ServerEnvelope_Notice) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_UpdateAgent) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_TerminalOpen) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_TerminalInput) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_TerminalResize) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_TerminalClose) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_ExecuteCommand) isServerEnvelope_Payload() {}
 
 type AgentHello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1217,25 +1345,595 @@ func (x *ServerNotice) GetMessage() string {
 	return ""
 }
 
+// TerminalOpenRequest abre um shell interativo em um stream lógico identificado
+// por session_id. O agente deve validar o shell permitido pela plataforma.
+type TerminalOpenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Shell         string                 `protobuf:"bytes,2,opt,name=shell,proto3" json:"shell,omitempty"`
+	Cols          uint32                 `protobuf:"varint,3,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows          uint32                 `protobuf:"varint,4,opt,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalOpenRequest) Reset() {
+	*x = TerminalOpenRequest{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalOpenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalOpenRequest) ProtoMessage() {}
+
+func (x *TerminalOpenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalOpenRequest.ProtoReflect.Descriptor instead.
+func (*TerminalOpenRequest) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *TerminalOpenRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalOpenRequest) GetShell() string {
+	if x != nil {
+		return x.Shell
+	}
+	return ""
+}
+
+func (x *TerminalOpenRequest) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+func (x *TerminalOpenRequest) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+type TerminalInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalInput) Reset() {
+	*x = TerminalInput{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalInput) ProtoMessage() {}
+
+func (x *TerminalInput) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalInput.ProtoReflect.Descriptor instead.
+func (*TerminalInput) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *TerminalInput) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalInput) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type TerminalResize struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Cols          uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows          uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalResize) Reset() {
+	*x = TerminalResize{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalResize) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalResize) ProtoMessage() {}
+
+func (x *TerminalResize) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalResize.ProtoReflect.Descriptor instead.
+func (*TerminalResize) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *TerminalResize) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalResize) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+func (x *TerminalResize) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+type TerminalClose struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalClose) Reset() {
+	*x = TerminalClose{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalClose) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalClose) ProtoMessage() {}
+
+func (x *TerminalClose) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalClose.ProtoReflect.Descriptor instead.
+func (*TerminalClose) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *TerminalClose) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalClose) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// TerminalOutput preserva os bytes emitidos pelo ConPTY, incluindo sequências
+// ANSI/VT necessárias para reproduzir fielmente o terminal no navegador.
+type TerminalOutput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Sequence      uint64                 `protobuf:"varint,3,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalOutput) Reset() {
+	*x = TerminalOutput{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalOutput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalOutput) ProtoMessage() {}
+
+func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalOutput.ProtoReflect.Descriptor instead.
+func (*TerminalOutput) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *TerminalOutput) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalOutput) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *TerminalOutput) GetSequence() uint64 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+// TerminalState informa abertura, encerramento ou falha do stream. States
+// iniciais: opening, open, exited, failed e closed.
+type TerminalState struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Message       string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	ExitCode      int32                  `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	TimestampMs   int64                  `protobuf:"varint,5,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalState) Reset() {
+	*x = TerminalState{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalState) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalState) ProtoMessage() {}
+
+func (x *TerminalState) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalState.ProtoReflect.Descriptor instead.
+func (*TerminalState) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *TerminalState) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *TerminalState) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *TerminalState) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *TerminalState) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *TerminalState) GetTimestampMs() int64 {
+	if x != nil {
+		return x.TimestampMs
+	}
+	return 0
+}
+
+// ExecuteCommandRequest executa um comando não interativo. O agente aplica o
+// timeout e retorna saída limitada em stdout/stderr preservados como bytes.
+type ExecuteCommandRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CommandId      string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	Shell          string                 `protobuf:"bytes,2,opt,name=shell,proto3" json:"shell,omitempty"`
+	Command        string                 `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
+	TimeoutSeconds uint32                 `protobuf:"varint,4,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ExecuteCommandRequest) Reset() {
+	*x = ExecuteCommandRequest{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecuteCommandRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecuteCommandRequest) ProtoMessage() {}
+
+func (x *ExecuteCommandRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecuteCommandRequest.ProtoReflect.Descriptor instead.
+func (*ExecuteCommandRequest) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ExecuteCommandRequest) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *ExecuteCommandRequest) GetShell() string {
+	if x != nil {
+		return x.Shell
+	}
+	return ""
+}
+
+func (x *ExecuteCommandRequest) GetCommand() string {
+	if x != nil {
+		return x.Command
+	}
+	return ""
+}
+
+func (x *ExecuteCommandRequest) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
+// ExecuteCommandResult é a resposta correlacionada pelo command_id. States:
+// completed, failed, timeout e unsupported.
+type ExecuteCommandResult struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CommandId       string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	State           string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Stdout          []byte                 `protobuf:"bytes,3,opt,name=stdout,proto3" json:"stdout,omitempty"`
+	Stderr          []byte                 `protobuf:"bytes,4,opt,name=stderr,proto3" json:"stderr,omitempty"`
+	ExitCode        int32                  `protobuf:"varint,5,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	Error           string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	DurationMs      uint32                 `protobuf:"varint,7,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	TimestampMs     int64                  `protobuf:"varint,8,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	StdoutTruncated bool                   `protobuf:"varint,9,opt,name=stdout_truncated,json=stdoutTruncated,proto3" json:"stdout_truncated,omitempty"`
+	StderrTruncated bool                   `protobuf:"varint,10,opt,name=stderr_truncated,json=stderrTruncated,proto3" json:"stderr_truncated,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ExecuteCommandResult) Reset() {
+	*x = ExecuteCommandResult{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecuteCommandResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecuteCommandResult) ProtoMessage() {}
+
+func (x *ExecuteCommandResult) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecuteCommandResult.ProtoReflect.Descriptor instead.
+func (*ExecuteCommandResult) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ExecuteCommandResult) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+func (x *ExecuteCommandResult) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *ExecuteCommandResult) GetStdout() []byte {
+	if x != nil {
+		return x.Stdout
+	}
+	return nil
+}
+
+func (x *ExecuteCommandResult) GetStderr() []byte {
+	if x != nil {
+		return x.Stderr
+	}
+	return nil
+}
+
+func (x *ExecuteCommandResult) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *ExecuteCommandResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *ExecuteCommandResult) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *ExecuteCommandResult) GetTimestampMs() int64 {
+	if x != nil {
+		return x.TimestampMs
+	}
+	return 0
+}
+
+func (x *ExecuteCommandResult) GetStdoutTruncated() bool {
+	if x != nil {
+		return x.StdoutTruncated
+	}
+	return false
+}
+
+func (x *ExecuteCommandResult) GetStderrTruncated() bool {
+	if x != nil {
+		return x.StderrTruncated
+	}
+	return false
+}
+
 var File_dmc_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\xae\x03\n" +
+	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\x99\x05\n" +
 	"\x0eClientEnvelope\x120\n" +
 	"\x05hello\x18\x01 \x01(\v2\x18.dmc.agent.v1.AgentHelloH\x00R\x05hello\x12A\n" +
 	"\rauth_response\x18\x02 \x01(\v2\x1a.dmc.agent.v1.AuthResponseH\x00R\fauthResponse\x127\n" +
 	"\theartbeat\x18\x03 \x01(\v2\x17.dmc.agent.v1.HeartbeatH\x00R\theartbeat\x12Q\n" +
 	"\x13update_agent_status\x18\x04 \x01(\v2\x1f.dmc.agent.v1.UpdateAgentStatusH\x00R\x11updateAgentStatus\x12J\n" +
 	"\x10inventory_report\x18\x05 \x01(\v2\x1d.dmc.agent.v1.InventoryReportH\x00R\x0finventoryReport\x12D\n" +
-	"\x0emetrics_report\x18\x06 \x01(\v2\x1b.dmc.agent.v1.MetricsReportH\x00R\rmetricsReportB\t\n" +
-	"\apayload\"\x9b\x02\n" +
+	"\x0emetrics_report\x18\x06 \x01(\v2\x1b.dmc.agent.v1.MetricsReportH\x00R\rmetricsReport\x12G\n" +
+	"\x0fterminal_output\x18\a \x01(\v2\x1c.dmc.agent.v1.TerminalOutputH\x00R\x0eterminalOutput\x12D\n" +
+	"\x0eterminal_state\x18\b \x01(\v2\x1b.dmc.agent.v1.TerminalStateH\x00R\rterminalState\x12Z\n" +
+	"\x16execute_command_result\x18\t \x01(\v2\".dmc.agent.v1.ExecuteCommandResultH\x00R\x14executeCommandResultB\t\n" +
+	"\apayload\"\x8a\x05\n" +
 	"\x0eServerEnvelope\x12D\n" +
 	"\x0eauth_challenge\x18\x01 \x01(\v2\x1b.dmc.agent.v1.AuthChallengeH\x00R\rauthChallenge\x12;\n" +
 	"\vauth_result\x18\x02 \x01(\v2\x18.dmc.agent.v1.AuthResultH\x00R\n" +
 	"authResult\x124\n" +
 	"\x06notice\x18\x03 \x01(\v2\x1a.dmc.agent.v1.ServerNoticeH\x00R\x06notice\x12E\n" +
-	"\fupdate_agent\x18\x04 \x01(\v2 .dmc.agent.v1.UpdateAgentCommandH\x00R\vupdateAgentB\t\n" +
+	"\fupdate_agent\x18\x04 \x01(\v2 .dmc.agent.v1.UpdateAgentCommandH\x00R\vupdateAgent\x12H\n" +
+	"\rterminal_open\x18\x05 \x01(\v2!.dmc.agent.v1.TerminalOpenRequestH\x00R\fterminalOpen\x12D\n" +
+	"\x0eterminal_input\x18\x06 \x01(\v2\x1b.dmc.agent.v1.TerminalInputH\x00R\rterminalInput\x12G\n" +
+	"\x0fterminal_resize\x18\a \x01(\v2\x1c.dmc.agent.v1.TerminalResizeH\x00R\x0eterminalResize\x12D\n" +
+	"\x0eterminal_close\x18\b \x01(\v2\x1b.dmc.agent.v1.TerminalCloseH\x00R\rterminalClose\x12N\n" +
+	"\x0fexecute_command\x18\t \x01(\v2#.dmc.agent.v1.ExecuteCommandRequestH\x00R\x0eexecuteCommandB\t\n" +
 	"\apayload\"\xa2\x01\n" +
 	"\n" +
 	"AgentHello\x12\x1b\n" +
@@ -1319,7 +2017,58 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\fServerNotice\x12\x1a\n" +
 	"\bseverity\x18\x01 \x01(\tR\bseverity\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessageBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
+	"\amessage\x18\x03 \x01(\tR\amessage\"r\n" +
+	"\x13TerminalOpenRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
+	"\x05shell\x18\x02 \x01(\tR\x05shell\x12\x12\n" +
+	"\x04cols\x18\x03 \x01(\rR\x04cols\x12\x12\n" +
+	"\x04rows\x18\x04 \x01(\rR\x04rows\"B\n" +
+	"\rTerminalInput\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\"W\n" +
+	"\x0eTerminalResize\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\"F\n" +
+	"\rTerminalClose\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"_\n" +
+	"\x0eTerminalOutput\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x1a\n" +
+	"\bsequence\x18\x03 \x01(\x04R\bsequence\"\x9e\x01\n" +
+	"\rTerminalState\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12\x1b\n" +
+	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12!\n" +
+	"\ftimestamp_ms\x18\x05 \x01(\x03R\vtimestampMs\"\x8f\x01\n" +
+	"\x15ExecuteCommandRequest\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x14\n" +
+	"\x05shell\x18\x02 \x01(\tR\x05shell\x12\x18\n" +
+	"\acommand\x18\x03 \x01(\tR\acommand\x12'\n" +
+	"\x0ftimeout_seconds\x18\x04 \x01(\rR\x0etimeoutSeconds\"\xc8\x02\n" +
+	"\x14ExecuteCommandResult\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
+	"\x06stdout\x18\x03 \x01(\fR\x06stdout\x12\x16\n" +
+	"\x06stderr\x18\x04 \x01(\fR\x06stderr\x12\x1b\n" +
+	"\texit_code\x18\x05 \x01(\x05R\bexitCode\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x1f\n" +
+	"\vduration_ms\x18\a \x01(\rR\n" +
+	"durationMs\x12!\n" +
+	"\ftimestamp_ms\x18\b \x01(\x03R\vtimestampMs\x12)\n" +
+	"\x10stdout_truncated\x18\t \x01(\bR\x0fstdoutTruncated\x12)\n" +
+	"\x10stderr_truncated\x18\n" +
+	" \x01(\bR\x0fstderrTruncatedBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_dmc_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -1333,7 +2082,7 @@ func file_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_dmc_agent_v1_agent_proto_rawDescData
 }
 
-var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*ClientEnvelope)(nil),            // 0: dmc.agent.v1.ClientEnvelope
 	(*ServerEnvelope)(nil),            // 1: dmc.agent.v1.ServerEnvelope
@@ -1350,6 +2099,14 @@ var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*UpdateAgentCommand)(nil),        // 12: dmc.agent.v1.UpdateAgentCommand
 	(*UpdateAgentStatus)(nil),         // 13: dmc.agent.v1.UpdateAgentStatus
 	(*ServerNotice)(nil),              // 14: dmc.agent.v1.ServerNotice
+	(*TerminalOpenRequest)(nil),       // 15: dmc.agent.v1.TerminalOpenRequest
+	(*TerminalInput)(nil),             // 16: dmc.agent.v1.TerminalInput
+	(*TerminalResize)(nil),            // 17: dmc.agent.v1.TerminalResize
+	(*TerminalClose)(nil),             // 18: dmc.agent.v1.TerminalClose
+	(*TerminalOutput)(nil),            // 19: dmc.agent.v1.TerminalOutput
+	(*TerminalState)(nil),             // 20: dmc.agent.v1.TerminalState
+	(*ExecuteCommandRequest)(nil),     // 21: dmc.agent.v1.ExecuteCommandRequest
+	(*ExecuteCommandResult)(nil),      // 22: dmc.agent.v1.ExecuteCommandResult
 }
 var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
@@ -1358,18 +2115,26 @@ var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	13, // 3: dmc.agent.v1.ClientEnvelope.update_agent_status:type_name -> dmc.agent.v1.UpdateAgentStatus
 	7,  // 4: dmc.agent.v1.ClientEnvelope.inventory_report:type_name -> dmc.agent.v1.InventoryReport
 	10, // 5: dmc.agent.v1.ClientEnvelope.metrics_report:type_name -> dmc.agent.v1.MetricsReport
-	3,  // 6: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
-	5,  // 7: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
-	14, // 8: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
-	12, // 9: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
-	8,  // 10: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
-	9,  // 11: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
-	11, // 12: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	19, // 6: dmc.agent.v1.ClientEnvelope.terminal_output:type_name -> dmc.agent.v1.TerminalOutput
+	20, // 7: dmc.agent.v1.ClientEnvelope.terminal_state:type_name -> dmc.agent.v1.TerminalState
+	22, // 8: dmc.agent.v1.ClientEnvelope.execute_command_result:type_name -> dmc.agent.v1.ExecuteCommandResult
+	3,  // 9: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
+	5,  // 10: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
+	14, // 11: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
+	12, // 12: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
+	15, // 13: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
+	16, // 14: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
+	17, // 15: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
+	18, // 16: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
+	21, // 17: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
+	8,  // 18: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
+	9,  // 19: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
+	11, // 20: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_dmc_agent_v1_agent_proto_init() }
@@ -1384,12 +2149,20 @@ func file_dmc_agent_v1_agent_proto_init() {
 		(*ClientEnvelope_UpdateAgentStatus)(nil),
 		(*ClientEnvelope_InventoryReport)(nil),
 		(*ClientEnvelope_MetricsReport)(nil),
+		(*ClientEnvelope_TerminalOutput)(nil),
+		(*ClientEnvelope_TerminalState)(nil),
+		(*ClientEnvelope_ExecuteCommandResult)(nil),
 	}
 	file_dmc_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerEnvelope_AuthChallenge)(nil),
 		(*ServerEnvelope_AuthResult)(nil),
 		(*ServerEnvelope_Notice)(nil),
 		(*ServerEnvelope_UpdateAgent)(nil),
+		(*ServerEnvelope_TerminalOpen)(nil),
+		(*ServerEnvelope_TerminalInput)(nil),
+		(*ServerEnvelope_TerminalResize)(nil),
+		(*ServerEnvelope_TerminalClose)(nil),
+		(*ServerEnvelope_ExecuteCommand)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1397,7 +2170,7 @@ func file_dmc_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

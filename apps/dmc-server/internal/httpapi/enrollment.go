@@ -347,5 +347,8 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r.Context(), nullString(current.User.ID), "device.removed", "device", deviceID, nil, requestIP(r))
+	s.closeTerminalsForDevice(deviceID, "device_removed")
+	s.failCommandExecutionsForDevice(deviceID, "dispositivo removido durante a execução")
+	s.agents.close(deviceID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }

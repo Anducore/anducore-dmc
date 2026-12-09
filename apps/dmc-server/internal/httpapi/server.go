@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ type Server struct {
 	queries        *storegen.Queries
 	version        string
 	agents         *agentHub
+	remoteOps      *remoteOperations
 	backupImportMu sync.Mutex
 }
 
@@ -28,7 +30,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		version = "dev"
 	}
 	cfg.UpdateRoot = cfg.EffectiveUpdateRoot()
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub()}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations()}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -40,7 +42,7 @@ func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) h
 	return func(next http.Handler) http.Handler {
 		withTimeout := timeout(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := excluded[r.URL.Path]; ok {
+			if _, ok := excluded[r.URL.Path]; ok || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -92,6 +94,9 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Delete("/devices/{id}", s.handleDeleteDevice)
 			r.With(s.requireRole("admin")).Get("/agent-updates/current", s.handleGetCurrentAgentUpdate)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/update-agent", s.handleRequestAgentUpdate)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/terminal", s.handleDeviceTerminal)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/commands", s.handleExecuteCommand)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/commands/{commandId}", s.handleGetCommandExecution)
 			r.With(s.requireRole("admin")).Post("/backups/export", s.handleExportBackup)
 			r.With(s.requireRole("admin")).Post("/backups/verify", s.handleVerifyBackup)
 			r.With(s.requireRole("admin")).Post("/backups/import", s.handleImportBackup)

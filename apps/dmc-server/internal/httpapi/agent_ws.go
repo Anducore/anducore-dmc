@@ -58,6 +58,15 @@ func (h *agentHub) unregister(deviceID string, session *agentSession) {
 	}
 }
 
+func (h *agentHub) close(deviceID string) {
+	h.mu.RLock()
+	session := h.sessions[deviceID]
+	h.mu.RUnlock()
+	if session != nil {
+		_ = session.conn.Close()
+	}
+}
+
 func (h *agentHub) closeAll() {
 	h.mu.Lock()
 	sessions := make([]*agentSession, 0, len(h.sessions))
@@ -140,7 +149,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	conn.SetReadLimit(64 * 1024)
+	conn.SetReadLimit(1024 * 1024)
 	helloEnvelope, err := readClientEnvelope(conn)
 	if err != nil {
 		writeAuthFailure(conn, "invalid_hello", "falha ao ler identificação inicial do agente")
@@ -210,6 +219,8 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 
 	session := s.agents.register(device.ID, conn)
 	defer s.agents.unregister(device.ID, session)
+	defer s.closeTerminalsForDevice(device.ID, "agent_disconnected")
+	defer s.failCommandExecutionsForDevice(device.ID, "agente desconectado durante a execução")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
@@ -234,6 +245,18 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if metricsReport := envelope.GetMetricsReport(); metricsReport != nil {
 			s.storeAgentMetrics(context.Background(), device.ID, metricsReport)
+			continue
+		}
+		if terminalOutput := envelope.GetTerminalOutput(); terminalOutput != nil {
+			s.forwardTerminalOutput(terminalOutput)
+			continue
+		}
+		if terminalState := envelope.GetTerminalState(); terminalState != nil {
+			s.forwardTerminalState(terminalState)
+			continue
+		}
+		if commandResult := envelope.GetExecuteCommandResult(); commandResult != nil {
+			s.completeCommandExecution(commandResult)
 			continue
 		}
 		if updateStatus := envelope.GetUpdateAgentStatus(); updateStatus != nil {

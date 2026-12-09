@@ -3,6 +3,7 @@ module github.com/superard/anducore-dmc
 go 1.26.0
 
 require (
+	github.com/UserExistsError/conpty v0.1.4
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/pquerna/otp v1.5.0
