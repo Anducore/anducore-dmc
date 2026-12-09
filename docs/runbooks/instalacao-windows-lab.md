@@ -26,22 +26,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.17
+.\tools\dev.ps1 installer 0.1.18
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.17
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.18
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.17-x64.msi
-dist\Anducore-DMC-Server-0.1.17-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.17-x64.msi
-dist\Anducore-DMC-Agent-0.1.17-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.18-x64.msi
+dist\Anducore-DMC-Server-0.1.18-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.18-x64.msi
+dist\Anducore-DMC-Agent-0.1.18-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -49,7 +49,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.17-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.18-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -67,7 +67,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.17-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.18-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -101,7 +101,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.17"}
+{"database":"ok","status":"ok","version":"0.1.18"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -134,7 +134,7 @@ Depois que o MFA estiver habilitado, a tela de login oferece **Confiar neste nav
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.17-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.18-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -221,14 +221,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.17
+.\tools\dev.ps1 installer 0.1.18
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.17-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.17-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.18-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.18-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -266,7 +266,7 @@ O terminal pode ser aberto em dois contextos:
 
 No modo usuário, a senha é informada a cada conexão, enviada apenas no primeiro frame WebSocket da sessão e encaminhada ao agente em memória. Ela não é persistida pela interface, pelo servidor ou pelo agente e nunca aparece na auditoria; a auditoria registra somente contexto e usuário-alvo. Se a interface estiver sem HTTPS, o aviso da tela deve ser tratado seriamente porque a rede entre navegador, servidor e agente precisa ser confiável. Abertura e encerramento são registrados em auditoria. Há limite inicial de 4 sessões simultâneas por dispositivo.
 
-No modo SYSTEM, o agente também localiza o pacote real do Desktop App Installer em `C:\Program Files\WindowsApps` para permitir `winget` sem importar PATH de usuários comuns para um shell privilegiado. Isso corrige a resolução do comando, mas operações do winget continuam sendo executadas na perspectiva de SYSTEM; use o contexto de usuário quando for necessário reproduzir a sessão de uma conta específica.
+Para o `winget`, o agente localiza o pacote real do Desktop App Installer em `C:\Program Files\WindowsApps` sem importar PATH controlado por usuários comuns para um shell privilegiado. A partir da versão 0.1.18, ele também prepara um launcher não empacotado em `C:\Program Files\Anducore\DMC Agent\winget-unpackaged`, copiando os arquivos já instalados, e o coloca antes dos aliases por usuário no PATH remoto. Esse modo faz o índice da fonte ser mantido como arquivo local do contexto em execução, evitando a implantação MSIX por usuário que falha em sessões criadas por serviços. Operações do winget continuam sendo executadas na perspectiva do contexto escolhido; use o modo usuário quando for necessário reproduzir a sessão de uma conta específica e SYSTEM quando a operação exigir administração do Windows. Recursos do winget que dependam de componentes MSIX além do núcleo de linha de comando podem continuar limitados pelo próprio Windows.
 
 Validação rápida do terminal:
 
@@ -275,10 +275,10 @@ Validação rápida do terminal:
 3. na janela dedicada, escolha o contexto **SYSTEM** e clique em `Conectar`;
 4. aguarde o prompt aparecer;
 5. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
-6. execute `winget --version` e confirme que o executável é localizado também no contexto SYSTEM;
+6. execute `winget --version` e confirme que o executável é localizado também no contexto SYSTEM; se houver rede, execute `winget search microsoft.powershell --accept-source-agreements` e confirme que a fonte responde sem `Falha ao pesquisar origem`;
 7. redimensione a janela dedicada e confirme que o layout acompanha;
 8. teste um aplicativo interativo simples compatível com console;
-9. encerre a sessão e abra outra no contexto **Usuário informado**, com uma conta de teste autorizada, confirmando `whoami`, o perfil/PATH do usuário e a ausência da senha na auditoria;
+9. encerre a sessão e abra outra no contexto **Usuário informado**, com uma conta de teste autorizada, confirmando `whoami`, o perfil/PATH do usuário, a ausência da senha na auditoria e, se houver rede, a listagem de `winget upgrade` sem falha da fonte `winget`;
 10. mantenha a janela do terminal aberta enquanto navega por outras páginas da interface administrativa na janela principal;
 11. clique em `Encerrar terminal` no cabeçalho da janela dedicada e confirme os eventos na página de auditoria.
 
@@ -366,8 +366,8 @@ Limitações desta implementação:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.17-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.17-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.18-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.18-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

@@ -91,3 +91,91 @@ func TestDesktopAppInstallerRuntimeDirsRequiresExecutable(t *testing.T) {
 		t.Fatalf("diretório sem executável não deveria ser usado: %#v", directories)
 	}
 }
+
+func TestEnsureUnpackagedWingetStagesOnlyLauncherSupportFiles(t *testing.T) {
+	root := t.TempDir()
+	installer := writePackage(t, root, "Microsoft.DesktopAppInstaller_1.29.380.0_x64__8wekyb3d8bbwe", true, "")
+	for name, content := range map[string]string{
+		"WindowsPackageManager.dll":                 "dll",
+		"resources.pri":                             "resources",
+		"AppInstaller.winmd":                        "metadata",
+		"microsoft.winget.source.dsc.resource.json": "json",
+		"AppInstaller.exe":                          "nao copiar executavel auxiliar",
+		"NOTICE.txt":                                "nao copiar texto",
+	} {
+		if err := os.WriteFile(filepath.Join(installer, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(installer, "DotNet"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	stagingRoot := filepath.Join(root, "staging")
+	staged, err := ensureUnpackagedWinget(installer, stagingRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(staged) != filepath.Base(installer) {
+		t.Fatalf("diretório final inesperado: %q", staged)
+	}
+	for _, name := range []string{"winget.exe", "WindowsPackageManager.dll", "resources.pri", "AppInstaller.winmd", "microsoft.winget.source.dsc.resource.json", ".dmc-winget-staging-v1"} {
+		if !fileExists(filepath.Join(staged, name)) {
+			t.Fatalf("arquivo necessário ausente no cache: %s", name)
+		}
+	}
+	for _, name := range []string{"AppInstaller.exe", "NOTICE.txt", "DotNet"} {
+		if _, err := os.Lstat(filepath.Join(staged, name)); !os.IsNotExist(err) {
+			t.Fatalf("arquivo que deveria ser omitido presente no cache: %s", name)
+		}
+	}
+
+	again, err := ensureUnpackagedWinget(installer, stagingRoot)
+	if err != nil || again != staged {
+		t.Fatalf("cache válido não reutilizado: staged=%q again=%q err=%v", staged, again, err)
+	}
+}
+
+func TestEnsureUnpackagedWingetRemovesOnlyOlderStagedVersionsAfterSuccess(t *testing.T) {
+	root := t.TempDir()
+	installer := writePackage(t, root, "Microsoft.DesktopAppInstaller_1.30.0.0_x64__8wekyb3d8bbwe", true, "")
+	if err := os.WriteFile(filepath.Join(installer, "WindowsPackageManager.dll"), []byte("dll"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stagingRoot := filepath.Join(root, "staging")
+	oldVersion := filepath.Join(stagingRoot, "Microsoft.DesktopAppInstaller_1.29.0.0_x64__8wekyb3d8bbwe")
+	if err := os.MkdirAll(oldVersion, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureUnpackagedWinget(installer, stagingRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(oldVersion); !os.IsNotExist(err) {
+		t.Fatalf("versão antiga não removida após sucesso: %v", err)
+	}
+}
+
+func TestPrependPathEntriesPutsAdditionsBeforeUserAliases(t *testing.T) {
+	staged := `C:\Program Files\Anducore\DMC Agent\winget-unpackaged\Microsoft.DesktopAppInstaller_1.29.380.0_x64__8wekyb3d8bbwe`
+	environment := prependPathEntries([]string{`Path=C:\Users\operador\AppData\Local\Microsoft\WindowsApps;C:\Windows\System32`}, []string{staged, staged})
+	_, pathValue, _ := strings.Cut(environment[0], "=")
+	if !strings.HasPrefix(pathValue, staged+`;C:\Users\operador`) {
+		t.Fatalf("cache não foi colocado antes do alias do usuário: %q", pathValue)
+	}
+	if strings.Count(strings.ToLower(pathValue), strings.ToLower(staged)) != 1 {
+		t.Fatalf("cache duplicado no PATH: %q", pathValue)
+	}
+}
+
+func TestWingetStagingFileNeeded(t *testing.T) {
+	for _, name := range []string{"winget.exe", "WindowsPackageManager.dll", "resources.pri", "AppInstaller.winmd", "microsoft.winget.source.dsc.resource.json"} {
+		if !wingetStagingFileNeeded(name) {
+			t.Fatalf("arquivo necessário rejeitado: %s", name)
+		}
+	}
+	for _, name := range []string{"AppInstaller.exe", "WindowsPackageManagerServer.exe", "NOTICE.txt", "settings.json", "DotNet"} {
+		if wingetStagingFileNeeded(name) {
+			t.Fatalf("arquivo desnecessário aceito: %s", name)
+		}
+	}
+}

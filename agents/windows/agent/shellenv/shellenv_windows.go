@@ -4,12 +4,15 @@ package shellenv
 
 import (
 	"encoding/xml"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type packageCandidate struct {
@@ -30,6 +33,12 @@ type appxManifest struct {
 // são protegidos pelo sistema operacional; não importamos PATH de usuários
 // interativos porque isso permitiria que binários controlados por usuários
 // fossem resolvidos em um shell privilegiado.
+//
+// Quando possível, um launcher não empacotado é preparado em uma área controlada
+// do agente e colocado no início do PATH. Executar o binário fora do diretório
+// MSIX faz o winget usar seu modo não empacotado, no qual o índice da fonte é
+// um arquivo local atualizável. Isso evita a implantação MSIX por usuário que
+// falha em sessões criadas por serviços.
 func WithDesktopAppInstallerPath(environment []string) []string {
 	programFiles := os.Getenv("ProgramFiles")
 	if programFiles == "" {
@@ -39,7 +48,11 @@ func WithDesktopAppInstallerPath(environment []string) []string {
 	if len(additions) == 0 {
 		return environment
 	}
-	return appendPathEntries(environment, additions)
+	environment = appendPathEntries(environment, additions)
+	if staged := stageUnpackagedWinget(additions[0]); staged != "" {
+		environment = prependPathEntries(environment, []string{staged})
+	}
+	return environment
 }
 
 func packageArchitectures(goarch string) []string {
@@ -176,6 +189,174 @@ func fileExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
+var unpackagedWingetMu sync.Mutex
+
+func defaultWingetStagingRoot() string {
+	programFiles := os.Getenv("ProgramFiles")
+	if programFiles == "" {
+		programFiles = `C:\Program Files`
+	}
+	return filepath.Join(programFiles, "Anducore", "DMC Agent", "winget-unpackaged")
+}
+
+func wingetStagingFileNeeded(name string) bool {
+	lower := strings.ToLower(name)
+	if lower == "winget.exe" {
+		return true
+	}
+	switch filepath.Ext(lower) {
+	case ".dll", ".pri", ".winmd":
+		return true
+	case ".json":
+		return strings.HasPrefix(lower, "microsoft.winget.")
+	}
+	return false
+}
+
+func unpackagedWingetValid(directory string) bool {
+	return fileExists(filepath.Join(directory, "winget.exe")) &&
+		fileExists(filepath.Join(directory, "WindowsPackageManager.dll")) &&
+		fileExists(filepath.Join(directory, ".dmc-winget-staging-v1"))
+}
+
+func copyWingetStagingFile(source, destination string) error {
+	input, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(output, input)
+	closeErr := output.Close()
+	if copyErr != nil {
+		_ = os.Remove(destination)
+		return copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(destination)
+		return closeErr
+	}
+	return nil
+}
+
+func removeWingetStagingChild(root, name string) error {
+	if name == "" || name == "." || name == `..` || filepath.Base(name) != name {
+		return fmt.Errorf("nome inválido no cache do winget: %q", name)
+	}
+	return os.RemoveAll(filepath.Join(root, name))
+}
+
+func cleanupWingetStagingTemps(root string) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && strings.Contains(entry.Name(), ".tmp-") {
+			_ = removeWingetStagingChild(root, entry.Name())
+		}
+	}
+}
+
+func cleanupWingetStaging(root, keep string) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || name == keep {
+			continue
+		}
+		if strings.HasPrefix(name, "Microsoft.DesktopAppInstaller_") || strings.Contains(name, ".tmp-") {
+			_ = removeWingetStagingChild(root, name)
+		}
+	}
+}
+
+func stageUnpackagedWinget(installerDir string) string {
+	staged, err := ensureUnpackagedWinget(installerDir, defaultWingetStagingRoot())
+	if err != nil {
+		return ""
+	}
+	return staged
+}
+
+// ensureUnpackagedWinget monta um launcher não empacotado copiando
+// os binários já instalados e assinados pelo Windows. O diretório fica sob
+// Program Files, que já restringe escrita a administradores/SYSTEM; o núcleo
+// copiado ocupa cerca de 15 MiB por versão do pacote.
+func ensureUnpackagedWinget(installerDir, stagingRoot string) (string, error) {
+	packageDirName := filepath.Base(installerDir)
+	if !strings.HasPrefix(packageDirName, "Microsoft.DesktopAppInstaller_") {
+		return "", fmt.Errorf("diretório do Desktop App Installer inesperado: %q", packageDirName)
+	}
+	finalDir := filepath.Join(stagingRoot, packageDirName)
+	if unpackagedWingetValid(finalDir) {
+		return finalDir, nil
+	}
+
+	unpackagedWingetMu.Lock()
+	defer unpackagedWingetMu.Unlock()
+	if unpackagedWingetValid(finalDir) {
+		return finalDir, nil
+	}
+	if err := os.MkdirAll(stagingRoot, 0o755); err != nil {
+		return "", fmt.Errorf("criar raiz do cache winget: %w", err)
+	}
+	cleanupWingetStagingTemps(stagingRoot)
+
+	temporaryDir, err := os.MkdirTemp(stagingRoot, packageDirName+".tmp-")
+	if err != nil {
+		return "", fmt.Errorf("criar cache temporário winget: %w", err)
+	}
+	defer os.RemoveAll(temporaryDir)
+
+	entries, err := os.ReadDir(installerDir)
+	if err != nil {
+		return "", fmt.Errorf("ler pacote do winget: %w", err)
+	}
+	stagedFiles := 0
+	for _, entry := range entries {
+		if entry.IsDir() || !wingetStagingFileNeeded(entry.Name()) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		source := filepath.Join(installerDir, entry.Name())
+		destination := filepath.Join(temporaryDir, entry.Name())
+		if err := copyWingetStagingFile(source, destination); err != nil {
+			return "", fmt.Errorf("preparar %s do winget: %w", entry.Name(), err)
+		}
+		stagedFiles++
+	}
+	if stagedFiles == 0 || !fileExists(filepath.Join(temporaryDir, "winget.exe")) || !fileExists(filepath.Join(temporaryDir, "WindowsPackageManager.dll")) {
+		return "", fmt.Errorf("arquivos essenciais do winget não encontrados no pacote")
+	}
+	if err := os.WriteFile(filepath.Join(temporaryDir, ".dmc-winget-staging-v1"), []byte(packageDirName+"\n"), 0o644); err != nil {
+		return "", fmt.Errorf("gravar marcador do cache winget: %w", err)
+	}
+
+	if _, err := os.Stat(finalDir); err == nil {
+		if unpackagedWingetValid(finalDir) {
+			return finalDir, nil
+		}
+		if err := removeWingetStagingChild(stagingRoot, packageDirName); err != nil {
+			return "", fmt.Errorf("remover cache winget inválido: %w", err)
+		}
+	}
+	if err := os.Rename(temporaryDir, finalDir); err != nil {
+		return "", fmt.Errorf("ativar cache winget: %w", err)
+	}
+	cleanupWingetStaging(stagingRoot, packageDirName)
+	return finalDir, nil
+}
+
 func appendPathEntries(environment []string, additions []string) []string {
 	result := append([]string(nil), environment...)
 	pathIndex := -1
@@ -215,6 +396,46 @@ func mergePathValue(current string, additions []string) string {
 		}
 		result += addition
 	}
+	return result
+}
+
+func prependPathEntries(environment []string, additions []string) []string {
+	result := append([]string(nil), environment...)
+	pathIndex := -1
+	for index, item := range result {
+		name, _, found := strings.Cut(item, "=")
+		if found && strings.EqualFold(name, "PATH") {
+			pathIndex = index
+			break
+		}
+	}
+	if pathIndex == -1 {
+		return append(result, "PATH="+strings.Join(additions, string(os.PathListSeparator)))
+	}
+
+	name, value, _ := strings.Cut(result[pathIndex], "=")
+	separator := string(os.PathListSeparator)
+	seen := map[string]bool{}
+	prefix := make([]string, 0, len(additions))
+	for _, addition := range additions {
+		key := normalizePath(addition)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		prefix = append(prefix, addition)
+	}
+	for _, entry := range strings.Split(value, separator) {
+		key := normalizePath(entry)
+		if key != "" {
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		prefix = append(prefix, entry)
+	}
+	result[pathIndex] = name + "=" + strings.Join(prefix, separator)
 	return result
 }
 

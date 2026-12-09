@@ -4,6 +4,14 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.18] — 2026-12-09
+
+### Corrigido
+
+- O agente Windows passou a preparar um launcher do winget em modo não empacotado dentro de `C:\Program Files\Anducore\DMC Agent\winget-unpackaged`, copiando os binários já instalados e assinados do Desktop App Installer. O diretório preparado é colocado antes dos aliases por usuário no PATH dos shells/comandos remotos.
+- `winget search`, `winget upgrade` e demais operações de índice passaram a usar o armazenamento local em arquivo do próprio modo não empacotado do winget, evitando a implantação/registro MSIX por usuário que falha em sessões criadas por serviços. Isso corrige a falha `Falha ao pesquisar origem; os resultados não serão incluídos: winget` observada no terminal remoto como usuário.
+- O cache do launcher é versionado por pacote, validado antes do uso, montado em diretório temporário e ativado atomicamente; versões antigas são removidas após uma nova preparação bem-sucedida. Se o preparo falhar, o agente mantém o fallback anterior de resolver o executável protegido em `C:\Program Files\WindowsApps`.
+
 ## [0.1.17] — 2026-12-09
 
 ### Adicionado

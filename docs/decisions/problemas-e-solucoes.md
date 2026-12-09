@@ -287,3 +287,30 @@ A abertura de terminal como usuário exige senha, mas colocar esse valor em quer
 ### Direção registrada
 
 Credenciais operacionais de uso único devem ter escopo e tempo de vida mínimos. Em Go/JavaScript nem toda cópia transitória pode ser apagada de forma absoluta por causa de strings/implementações de runtime, mas nenhuma cópia deve ser persistida, registrada ou mantida intencionalmente após a abertura da sessão.
+
+## 2026-12-09 — `winget` era encontrado, mas a fonte falhava na sessão remota de usuário
+
+### Problema
+
+Depois da correção de resolução do executável, o terminal remoto aberto com credenciais de usuário já executava `winget`, mas comandos como `winget upgrade` retornavam repetidamente `Falha ao pesquisar origem; os resultados não serão incluídos: winget` e não listavam pacotes. O mesmo comando funcionava em um logon local interativo.
+
+### Causa identificada
+
+O problema não era mais PATH. Quando o `winget` é iniciado pelo App Execution Alias ou diretamente do diretório do pacote em `C:\Program Files\WindowsApps`, o processo recebe identidade do pacote `Microsoft.DesktopAppInstaller`. No modo empacotado, o índice da fonte `winget` é tratado como um pacote MSIX por usuário. Sessões criadas por serviço com `LogonUser` carregam perfil/ambiente, mas não reproduzem completamente um logon interativo do Windows; a implantação/registro desse pacote pode falhar nesse contexto, como já ocorre em cenários SSH/WinRM documentados pela Microsoft e pela comunidade.
+
+Registrar manualmente `Microsoft.Winget.Source` com `Add-AppxPackage` é um contorno pontual conhecido, mas não é uma base operacional boa para o agente: exigiria baixar/instalar componentes no perfil do usuário antes mesmo de ele usar o winget, dependeria do estado de pacotes já existente e ainda poderia falhar novamente quando o winget tentasse atualizar automaticamente o índice pela mesma via MSIX.
+
+O próprio winget também possui um modo não empacotado, usado quando o processo não tem identidade de pacote. Nesse modo o índice é mantido como `source.msix` em arquivo local do usuário e atualizado por download comum, sem passar pela implantação MSIX por usuário. Verificação instrumental no Windows mostrou que executar o binário original dentro de `WindowsApps` mantém a identidade do pacote, enquanto uma cópia fora desse diretório remove a identidade e permite que `winget search` e `winget upgrade` funcionem com o armazenamento local em arquivo.
+
+### Solução aplicada
+
+- O agente passou a montar um launcher não empacotado em `C:\Program Files\Anducore\DMC Agent\winget-unpackaged\<pacote>`, área herdada de Program Files e restrita a administradores/SYSTEM para escrita.
+- São preparados `winget.exe`, DLLs, metadados e recursos necessários do pacote já instalado e assinado do Desktop App Installer, por cópia local controlada.
+- O diretório preparado é colocado no início do PATH dos shells/comandos remotos, antes dos aliases `%LOCALAPPDATA%\Microsoft\WindowsApps`, sem importar PATH controlado por usuários comuns para SYSTEM.
+- O cache é versionado pelo nome do pacote, montado em diretório temporário e ativado por renomeação somente depois de validado. Versões antigas são removidas após uma nova preparação bem-sucedida.
+- Se a preparação falhar, o agente mantém o comportamento anterior de resolver o executável protegido em `C:\Program Files\WindowsApps`, preservando pelo menos a resolução do comando.
+- Foi validado em Windows real que o launcher preparado inicia sem identidade de pacote, usa estado `defaultState` do modo não empacotado e executa pesquisa/listagem de atualizações usando índice local em arquivo.
+
+### Direção registrada
+
+Para operações iniciadas por serviço, preferir um modo de execução que não dependa de implantação MSIX interativa a alterar silenciosamente registros de aplicativos por usuário. A solução deve continuar usando somente arquivos já instalados/assinados no próprio dispositivo e áreas de escrita controladas pelo produto. Se uma versão futura estável do winget oferecer comportamento oficial equivalente para sessões não interativas, reavaliar a necessidade e o escopo desse launcher de compatibilidade.
