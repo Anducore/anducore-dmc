@@ -14,6 +14,7 @@ import (
 
 	"github.com/UserExistsError/conpty"
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/superard/anducore-dmc/agents/windows/agent/shellenv"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
@@ -36,9 +37,18 @@ type inputRequest struct {
 	data      []byte
 }
 
+type terminalPTY interface {
+	Read([]byte) (int, error)
+	Write([]byte) (int, error)
+	Close() error
+	Resize(width, height int) error
+	Wait(context.Context) (uint32, error)
+	Pid() int
+}
+
 type session struct {
 	id         string
-	pty        *conpty.ConPty
+	pty        terminalPTY
 	reporter   agentcore.TerminalReporter
 	outputDone chan struct{}
 	done       chan struct{}
@@ -83,8 +93,7 @@ func shellCommandLine(shell string) (string, error) {
 	}
 }
 
-func terminalEnvironment() []string {
-	environment := os.Environ()
+func terminalEnvironment(environment []string) []string {
 	overrides := map[string]string{
 		"TERM":      "xterm-256color",
 		"COLORTERM": "truecolor",
@@ -143,13 +152,24 @@ func (m *Manager) Open(ctx context.Context, request *agentv1.TerminalOpenRequest
 	if request == nil || request.SessionId == "" {
 		return
 	}
+	if len(request.Password) > 0 {
+		defer clearBytes(request.Password)
+	}
 	commandLine, err := shellCommandLine(request.Shell)
 	if err != nil {
 		_ = reporter.State(request.SessionId, "failed", err.Error(), -1)
 		return
 	}
 	cols, rows := normalizeDimensions(request.Cols, request.Rows)
-	pty, err := conpty.Start(commandLine, conpty.ConPtyDimensions(cols, rows), conpty.ConPtyEnv(terminalEnvironment()))
+	var pty terminalPTY
+	if strings.TrimSpace(request.Username) == "" {
+		pty, err = conpty.Start(commandLine, conpty.ConPtyDimensions(cols, rows), conpty.ConPtyEnv(terminalEnvironment(shellenv.WithDesktopAppInstallerPath(os.Environ()))))
+	} else {
+		var userPTY *userConPTY
+		userPTY, err = createUserConPTY(commandLine, cols, rows, request.Username, request.Domain, request.Password)
+		clearBytes(request.Password)
+		pty = userPTY
+	}
 	if err != nil {
 		_ = reporter.State(request.SessionId, "failed", fmt.Sprintf("não foi possível abrir o terminal Windows: %v", err), -1)
 		return

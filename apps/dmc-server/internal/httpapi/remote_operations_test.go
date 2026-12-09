@@ -78,7 +78,7 @@ func enrollRemoteOperationsDevice(t *testing.T, handler http.Handler, cookie *ht
 	return deviceID, devicePrivateKey, devicePublicKey
 }
 
-func connectRemoteOperationsAgent(t *testing.T, serverURL string, deviceID string, privateKey ed25519.PrivateKey, publicKey ed25519.PublicKey, operations agentcore.OperationHandlers) (context.CancelFunc, <-chan error) {
+func connectRemoteOperationsAgent(t *testing.T, serverURL string, deviceID string, privateKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, operations agentcore.OperationHandlers) (context.CancelFunc, <-chan error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -87,7 +87,7 @@ func connectRemoteOperationsAgent(t *testing.T, serverURL string, deviceID strin
 			ServerURL: serverURL, DeviceID: deviceID,
 			PrivateKey: base64.RawURLEncoding.EncodeToString(privateKey), PublicKey: base64.RawURLEncoding.EncodeToString(publicKey),
 			AllowInsecureHTTP: true,
-		}, agentcore.SystemInfo{Hostname: "lab-windows", OSType: "windows", OSVersion: "Windows 11 (build 22631)"}, "0.1.14", nil, nil, operations)
+		}, agentcore.SystemInfo{Hostname: "lab-windows", OSType: "windows", OSVersion: "Windows 11 (build 22631)"}, version, nil, nil, operations)
 	}()
 	return cancel, done
 }
@@ -116,7 +116,7 @@ func TestRemoteTerminalPipeline(t *testing.T) {
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
 	terminalHandler := newFakeTerminalHandler()
-	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, agentcore.OperationHandlers{Terminal: terminalHandler})
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.14", agentcore.OperationHandlers{Terminal: terminalHandler})
 	defer cancel()
 	waitForDeviceOnline(t, handler, cookie, deviceID)
 
@@ -129,6 +129,9 @@ func TestRemoteTerminalPipeline(t *testing.T) {
 		t.Fatalf("conectar websocket administrativo: %v", err)
 	}
 	defer browserConn.Close()
+	if err := browserConn.WriteJSON(map[string]any{"type": "open", "shell": "powershell", "context": "system", "cols": 100, "rows": 30}); err != nil {
+		t.Fatal(err)
+	}
 
 	var openRequest *agentv1.TerminalOpenRequest
 	select {
@@ -210,6 +213,123 @@ func TestRemoteTerminalPipeline(t *testing.T) {
 	}
 }
 
+func TestRemoteUserTerminalCredentialsPipeline(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.17")
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	terminalHandler := newFakeTerminalHandler()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.17", agentcore.OperationHandlers{Terminal: terminalHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	header := http.Header{}
+	header.Set("Cookie", cookie.Name+"="+cookie.Value)
+	header.Set("Origin", httpServer.URL)
+	websocketURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/v1/devices/" + deviceID + "/terminal"
+	browserConn, _, err := websocket.DefaultDialer.Dial(websocketURL, header)
+	if err != nil {
+		t.Fatalf("conectar websocket administrativo: %v", err)
+	}
+	defer browserConn.Close()
+	secret := "senha-secreta-123"
+	if err := browserConn.WriteJSON(map[string]any{
+		"type": "open", "shell": "powershell", "context": "user", "username": `LAB\operador`,
+		"domain": "LAB", "password": secret, "cols": 110, "rows": 32,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case openRequest := <-terminalHandler.opened:
+		if openRequest.Username != `LAB\operador` {
+			t.Fatalf("usuário encaminhado incorretamente: %q", openRequest.Username)
+		}
+		if openRequest.Domain != "LAB" || string(openRequest.Password) != secret {
+			t.Fatalf("credenciais encaminhadas incorretamente: domain=%q password=%q", openRequest.Domain, openRequest.Password)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu abertura de terminal com usuário")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		var metadata string
+		err := db.QueryRow("SELECT metadata_json FROM audit_events WHERE action = 'device.terminal_opened' AND target_id = ?", deviceID).Scan(&metadata)
+		if err == nil {
+			if strings.Contains(metadata, secret) || strings.Contains(metadata, "password") {
+				t.Fatalf("auditoria expôs senha ou campo de senha: %s", metadata)
+			}
+			if !strings.Contains(metadata, "target_username") || !strings.Contains(metadata, `"context":"user"`) {
+				t.Fatalf("auditoria não registrou contexto/usuário alvo: %s", metadata)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("auditoria de abertura não encontrada: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	_ = browserConn.WriteJSON(map[string]any{"type": "close", "reason": "test_complete"})
+	cancel()
+	select {
+	case <-agentDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não encerrou")
+	}
+}
+
+func TestRemoteUserTerminalRejectedForOlderAgent(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.14")
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	terminalHandler := newFakeTerminalHandler()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.14", agentcore.OperationHandlers{Terminal: terminalHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	header := http.Header{}
+	header.Set("Cookie", cookie.Name+"="+cookie.Value)
+	header.Set("Origin", httpServer.URL)
+	websocketURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/v1/devices/" + deviceID + "/terminal"
+	browserConn, _, err := websocket.DefaultDialer.Dial(websocketURL, header)
+	if err != nil {
+		t.Fatalf("conectar websocket administrativo: %v", err)
+	}
+	defer browserConn.Close()
+	if err := browserConn.WriteJSON(map[string]any{
+		"type": "open", "shell": "powershell", "context": "user", "username": "operador", "password": "senha", "cols": 100, "rows": 30,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = browserConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	var message map[string]any
+	if err := browserConn.ReadJSON(&message); err != nil {
+		t.Fatalf("ler rejeição de terminal como usuário: %v", err)
+	}
+	if message["type"] != "error" || message["code"] != "user_terminal_unsupported" {
+		t.Fatalf("rejeição inesperada: %#v", message)
+	}
+	select {
+	case request := <-terminalHandler.opened:
+		t.Fatalf("agente antigo não deveria receber credenciais/abertura: %#v", request)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	cancel()
+	select {
+	case <-agentDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não encerrou")
+	}
+}
+
 func TestRemoteCommandExecutionPipeline(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
@@ -224,7 +344,7 @@ func TestRemoteCommandExecutionPipeline(t *testing.T) {
 			State: "completed", Stdout: []byte("resultado"), ExitCode: 0, DurationMs: 12,
 		})
 	}
-	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, agentcore.OperationHandlers{ExecuteCommand: executeHandler})
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.14", agentcore.OperationHandlers{ExecuteCommand: executeHandler})
 	defer cancel()
 	waitForDeviceOnline(t, handler, cookie, deviceID)
 

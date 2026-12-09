@@ -8,6 +8,7 @@ import type { Device, DeviceDetailResponse } from "../types";
 import { Alert } from "../components/ui";
 
 type ShellName = "powershell" | "cmd" | "pwsh";
+type TerminalContextMode = "system" | "user";
 type TerminalConnectionState = "disconnected" | "connecting" | "connected";
 
 export interface TerminalWorkspaceHandlers {
@@ -21,6 +22,7 @@ interface TerminalWorkspaceProps {
   supported: boolean;
   handlersRef: MutableRefObject<TerminalWorkspaceHandlers | null>;
   onStateChange: (state: TerminalConnectionState) => void;
+  onContextChange: (context: { mode: TerminalContextMode; username: string }) => void;
 }
 
 function parseVersion(value?: string) {
@@ -89,7 +91,9 @@ function terminalStatusClasses(state: TerminalConnectionState) {
   }[state];
 }
 
-function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChange }: TerminalWorkspaceProps) {
+const terminalInputClass = "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60";
+
+function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChange, onContextChange }: TerminalWorkspaceProps) {
   const { t } = usePreferences();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -98,8 +102,17 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
   const intentionallyClosedRef = useRef(false);
   const encoderRef = useRef(new TextEncoder());
   const [connectionState, setConnectionState] = useState<TerminalConnectionState>("disconnected");
+  const [contextMode, setContextMode] = useState<TerminalContextMode>("system");
+  const [username, setUsername] = useState("");
+  const [domain, setDomain] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const buildNumber = useMemo(() => windowsBuildNumber(device.os_version), [device.os_version]);
+  const userContextSupported = versionAtLeast(device.agent_version, 0, 1, 17);
+
+  useEffect(() => {
+    onContextChange({ mode: contextMode, username: username.trim() });
+  }, [contextMode, username, onContextChange]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -139,9 +152,6 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
         fit.fit();
       } catch {
         // O contêiner pode estar temporariamente sem dimensões durante transições responsivas.
-      }
-      if (supported && device.status === "online") {
-        connect();
       }
     }, 0);
 
@@ -189,6 +199,16 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
     if (!terminal || !fit || !supported || connectionState !== "disconnected") {
       return;
     }
+    if (contextMode === "user") {
+      if (!userContextSupported) {
+        setError(t("Terminal como usuário exige agente na versão 0.1.17 ou superior."));
+        return;
+      }
+      if (username.trim() === "" || password === "") {
+        setError(t("Informe usuário e senha para abrir o terminal neste contexto."));
+        return;
+      }
+    }
     setError("");
     intentionallyClosedRef.current = false;
     try {
@@ -207,12 +227,25 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
     const socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/devices/${encodeURIComponent(device.id)}/terminal?${params.toString()}`);
     socketRef.current = socket;
     setConnectionState("connecting");
+    if (contextMode === "user") {
+      setPassword("");
+    }
     let finalStateNotified = false;
     const keepAlive = window.setInterval(() => {
       sendWebSocketJSON(socket, { type: "ping" });
     }, 25000);
 
     socket.onopen = () => {
+      sendWebSocketJSON(socket, {
+        type: "open",
+        shell,
+        context: contextMode,
+        username: contextMode === "user" ? username.trim() : "",
+        domain: contextMode === "user" ? domain.trim() : "",
+        password: contextMode === "user" ? password : "",
+        cols: Math.max(20, terminal.cols),
+        rows: Math.max(5, terminal.rows),
+      });
       terminal.focus();
     };
     socket.onmessage = (event) => {
@@ -285,10 +318,89 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
       ? t("Este agente não suporta terminal remoto. Atualize para a versão 0.1.14 ou superior.")
       : "";
 
+  const credentialsReady = contextMode === "system" || (username.trim() !== "" && password !== "" && userContextSupported);
+  const canConnect = supported && device.status === "online" && credentialsReady;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {error ? <div className="mb-3"><Alert variant="error">{error}</Alert></div> : null}
       {unavailableReason ? <div className="mb-3"><Alert variant="info">{unavailableReason}</Alert></div> : null}
+      {connectionState === "disconnected" && !unavailableReason ? (
+        <div className="mb-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-sm font-semibold text-slate-100">{t("Iniciar sessão de terminal")}</h2>
+            <p className="text-xs leading-5 text-slate-400">
+              {t("Escolha SYSTEM para administrar o Windows com os privilégios do serviço do agente, ou informe credenciais para executar o shell no contexto de uma conta de usuário.")}
+            </p>
+          </div>
+          <form className="mt-4 grid gap-3 lg:grid-cols-[13rem_1fr_1fr_1fr_auto] lg:items-end" onSubmit={(event) => { event.preventDefault(); connect(); }}>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Contexto")}</span>
+              <select className={terminalInputClass} value={contextMode} onChange={(event) => setContextMode(event.target.value as TerminalContextMode)}>
+                <option value="system">SYSTEM</option>
+                <option value="user">{t("Usuário informado")}</option>
+              </select>
+            </label>
+            {contextMode === "user" ? (
+              <>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Usuário")}</span>
+                  <input
+                    className={terminalInputClass}
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    placeholder={t("DOMÍNIO\u005Cusuário ou usuário@dominio")}
+                    autoComplete="username"
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Domínio (opcional)")}</span>
+                  <input
+                    className={terminalInputClass}
+                    value={domain}
+                    onChange={(event) => setDomain(event.target.value)}
+                    placeholder={t("opcional")}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Senha")}</span>
+                  <input
+                    className={terminalInputClass}
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                  />
+                </label>
+              </>
+            ) : (
+              <div className="rounded-md border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs leading-5 text-slate-400 lg:col-span-3">
+                {t("O terminal SYSTEM é adequado para tarefas administrativas do sistema, mas não carrega perfil, PATH nem aplicativos instalados exclusivamente para um usuário interativo.")}
+              </div>
+            )}
+            <button
+              className="rounded-md bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+              type="submit"
+              disabled={!canConnect}
+            >
+              {t("Conectar")}
+            </button>
+          </form>
+          {contextMode === "user" ? (
+            <div className="mt-3 space-y-2 text-xs leading-5 text-slate-400">
+              {!userContextSupported ? <Alert variant="info">{t("Terminal como usuário exige agente na versão 0.1.17 ou superior. O modo SYSTEM continua disponível neste agente.")}</Alert> : null}
+              <p>{t("A senha é usada apenas para iniciar esta sessão, não é salva pelo servidor ou pelo agente e precisa ser informada novamente em cada conexão.")}</p>
+              {window.location.protocol !== "https:" ? (
+                <p className="text-amber-200">{t("Atenção: esta interface está sem HTTPS; as credenciais podem ser expostas se a rede entre navegador, servidor e agente não for confiável.")}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       <div
         ref={containerRef}
         className="min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-800 bg-[#020617] p-1 shadow-inner"
@@ -304,6 +416,7 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [connectionState, setConnectionState] = useState<TerminalConnectionState>("disconnected");
+  const [terminalContext, setTerminalContext] = useState<{ mode: TerminalContextMode; username: string }>({ mode: "system", username: "" });
   const handlersRef = useRef<TerminalWorkspaceHandlers | null>(null);
 
   useEffect(() => {
@@ -358,6 +471,9 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">{shell}</span>
+          <span className="max-w-64 truncate rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
+            {terminalContext.mode === "user" ? `${t("usuário")}: ${terminalContext.username || "—"}` : "SYSTEM"}
+          </span>
           <span className={`inline-flex rounded-full border px-3 py-1 text-xs ${terminalStatusClasses(connectionState)}`}>{terminalStatusLabel(connectionState, t)}</span>
           <button
             className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${connectedOrConnecting ? "border border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20" : "bg-cyan-500 text-[#020617] hover:bg-cyan-400"}`}
@@ -365,7 +481,7 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
             onClick={() => connectedOrConnecting ? handlersRef.current?.close() : handlersRef.current?.connect()}
             disabled={!device || !supported || device.status !== "online"}
           >
-            {connectedOrConnecting ? t("Encerrar terminal") : t("Reiniciar terminal")}
+            {connectedOrConnecting ? t("Encerrar terminal") : t("Iniciar terminal")}
           </button>
         </div>
       </header>
@@ -379,6 +495,7 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
             supported={supported}
             handlersRef={handlersRef}
             onStateChange={setConnectionState}
+            onContextChange={setTerminalContext}
           />
         ) : null}
       </main>

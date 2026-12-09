@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Card } from "../components/ui";
+import { Alert, DataTable, EmptyState, PageHeader, Panel, TableHead, TableRow, Td, Th } from "../components/ui";
 import { api } from "../lib/api";
 import { formatTimestamp } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
@@ -51,72 +51,65 @@ export default function AuditPage() {
   }, []);
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <div>
-        <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">{t("Auditoria")}</p>
-        <h1 className="mt-3 text-2xl font-semibold sm:text-3xl">{t("Eventos de auditoria")}</h1>
-        <p className="mt-2 max-w-3xl text-sm text-slate-400 sm:text-base">
-          {t("Consulte os eventos administrativos mais recentes registrados pelo servidor. A lista é atualizada automaticamente.")}
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={t("Auditoria")}
+        description={t("Consulte os eventos administrativos mais recentes registrados pelo servidor. A lista é atualizada automaticamente.")}
+      />
 
       {error ? <Alert variant="error">{error}</Alert> : null}
       {loading ? <Alert variant="info">{t("Carregando eventos de auditoria...")}</Alert> : null}
 
-      <Card className="overflow-hidden">
-        <div className="border-b border-slate-800 px-4 py-4 sm:px-6">
-          <h2 className="text-lg font-semibold">{t("Eventos recentes")}</h2>
-          <p className="mt-1 text-sm text-slate-400">{t("Exibindo até 200 eventos mais recentes.")}</p>
-        </div>
+      <Panel title={t("Eventos recentes")} description={t("Exibindo até 200 eventos mais recentes.")} flush>
         {auditEvents.length === 0 && !loading ? (
-          <div className="px-4 py-10 text-center text-slate-400 sm:px-6">{t("Nenhum evento registrado.")}</div>
+          <EmptyState title={t("Nenhum evento registrado.")} />
         ) : (
           <>
             <div className="divide-y divide-slate-800 md:hidden">
               {auditEvents.map((event) => (
-                <article key={event.id} className="space-y-3 px-4 py-4">
+                <article key={event.id} className="space-y-2.5 px-4 py-3.5">
                   <div>
-                    <div className="text-xs text-slate-500">{formatTimestamp(event.created_at)}</div>
-                    <code className="mt-2 inline-block break-all rounded bg-slate-950 px-2 py-1 text-sm text-cyan-200">{event.action}</code>
+                    <div className="text-[11px] text-slate-500">{formatTimestamp(event.created_at)}</div>
+                    <code className="mt-1.5 inline-block break-all rounded border border-slate-800 bg-slate-950 px-1.5 py-0.5 font-mono text-xs text-cyan-200">{event.action}</code>
                   </div>
-                  <dl className="grid gap-2 text-sm">
-                    <div className="grid gap-1">
+                  <dl className="grid gap-1.5 text-xs">
+                    <div className="grid gap-0.5">
                       <dt className="text-slate-500">{t("Ator")}</dt>
-                      <dd className="break-all text-slate-300">{event.actor_user_id ?? "—"}</dd>
+                      <dd className="break-all font-mono text-slate-300">{event.actor_user_id ?? "—"}</dd>
                     </div>
-                    <div className="grid gap-1">
+                    <div className="grid gap-0.5">
                       <dt className="text-slate-500">{t("Alvo")}</dt>
-                      <dd className="break-all text-slate-300">{targetLabel(event)}</dd>
+                      <dd className="break-all font-mono text-slate-300">{targetLabel(event)}</dd>
                     </div>
                   </dl>
                 </article>
               ))}
             </div>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[44rem] text-left text-sm">
-                <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-400">
+            <div className="hidden md:block">
+              <DataTable minWidth="44rem">
+                <TableHead>
                   <tr>
-                    <th className="px-4 py-3 sm:px-6">{t("Data/hora")}</th>
-                    <th className="px-4 py-3 sm:px-6">{t("Ação")}</th>
-                    <th className="px-4 py-3 sm:px-6">{t("Ator")}</th>
-                    <th className="px-4 py-3 sm:px-6">{t("Alvo")}</th>
+                    <Th>{t("Data/hora")}</Th>
+                    <Th>{t("Ação")}</Th>
+                    <Th>{t("Ator")}</Th>
+                    <Th>{t("Alvo")}</Th>
                   </tr>
-                </thead>
+                </TableHead>
                 <tbody className="divide-y divide-slate-800">
                   {auditEvents.map((event) => (
-                    <tr key={event.id}>
-                      <td className="whitespace-nowrap px-4 py-4 text-slate-300 sm:px-6">{formatTimestamp(event.created_at)}</td>
-                      <td className="px-4 py-4 sm:px-6"><code className="rounded bg-slate-950 px-2 py-1 text-cyan-200">{event.action}</code></td>
-                      <td className="px-4 py-4 text-slate-300 sm:px-6">{event.actor_user_id ?? "—"}</td>
-                      <td className="px-4 py-4 text-slate-300 sm:px-6">{targetLabel(event)}</td>
-                    </tr>
+                    <TableRow key={event.id}>
+                      <Td className="whitespace-nowrap text-xs text-slate-400">{formatTimestamp(event.created_at)}</Td>
+                      <Td><code className="rounded border border-slate-800 bg-slate-950 px-1.5 py-0.5 font-mono text-xs text-cyan-200">{event.action}</code></Td>
+                      <Td className="font-mono text-xs text-slate-300">{event.actor_user_id ?? "—"}</Td>
+                      <Td className="font-mono text-xs text-slate-300">{targetLabel(event)}</Td>
+                    </TableRow>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           </>
         )}
-      </Card>
+      </Panel>
     </div>
   );
 }

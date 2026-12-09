@@ -104,7 +104,11 @@ func (s *agentSession) write(envelope *agentv1.ServerEnvelope) error {
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.conn.WriteMessage(websocket.BinaryMessage, data)
+	err = s.conn.WriteMessage(websocket.BinaryMessage, data)
+	for index := range data {
+		data[index] = 0
+	}
+	return err
 }
 
 func agentAuthPayload(deviceID string, nonce []byte) []byte {

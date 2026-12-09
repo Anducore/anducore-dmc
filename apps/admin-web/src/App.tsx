@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Shell, { type NavigationItem } from "./components/Shell";
+import Shell, { type NavigationGroup } from "./components/Shell";
 import { Alert, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
 import { defaultUserInterfacePreferences, translate, translateDocumentLanguage, type UserInterfacePreferences } from "./lib/i18n";
@@ -202,14 +202,32 @@ export default function App() {
     setView("login");
   }
 
-  const navigationItems: NavigationItem[] = view === "dashboard"
+  const navigationGroups: NavigationGroup[] = view === "dashboard"
     ? [
-        { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview" },
-        { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail" },
-        { id: "codes", label: t("Gerenciamento de códigos"), href: pageHashes.codes, active: currentPage === "codes" },
-        { id: "advanced", label: t("Avançado"), href: pageHashes.advanced, active: currentPage === "advanced" },
-        { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit" },
-        { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings" },
+        {
+          id: "operations",
+          label: t("Operações"),
+          items: [
+            { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview", icon: "dashboard" },
+            { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail", icon: "devices" },
+          ],
+        },
+        {
+          id: "deployment",
+          label: t("Implantação"),
+          items: [
+            { id: "codes", label: t("Códigos de ativação"), href: pageHashes.codes, active: currentPage === "codes", icon: "key" },
+          ],
+        },
+        {
+          id: "system",
+          label: t("Sistema"),
+          items: [
+            { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" },
+            { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" },
+            { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings", icon: "settings" },
+          ],
+        },
       ]
     : [];
 
@@ -272,7 +290,7 @@ export default function App() {
   return (
     <PreferencesContext.Provider value={preferencesValue}>
       {view === "dashboard" && currentPage === "remote-terminal" ? content : (
-        <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationItems}>
+        <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationGroups}>
           {content}
         </Shell>
       )}

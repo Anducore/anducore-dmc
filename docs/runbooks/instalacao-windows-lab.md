@@ -26,22 +26,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.16
+.\tools\dev.ps1 installer 0.1.17
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.16
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.17
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.16-x64.msi
-dist\Anducore-DMC-Server-0.1.16-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.16-x64.msi
-dist\Anducore-DMC-Agent-0.1.16-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.17-x64.msi
+dist\Anducore-DMC-Server-0.1.17-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.17-x64.msi
+dist\Anducore-DMC-Agent-0.1.17-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -49,7 +49,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.16-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.17-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -67,7 +67,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.16-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.17-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -101,7 +101,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.16"}
+{"database":"ok","status":"ok","version":"0.1.17"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -134,7 +134,7 @@ Depois que o MFA estiver habilitado, a tela de login oferece **Confiar neste nav
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.16-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.17-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -221,14 +221,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.16
+.\tools\dev.ps1 installer 0.1.17
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.16-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.16-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.17-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.17-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -249,7 +249,8 @@ Requisitos operacionais:
 
 - dispositivo aprovado e `Online`;
 - sistema operacional Windows;
-- agente 0.1.14 ou superior;
+- agente 0.1.14 ou superior para terminal SYSTEM e comandos remotos;
+- agente 0.1.17 ou superior para terminal no contexto de usuário informado;
 - usuário administrador autenticado com MFA válida.
 
 O terminal remoto usa ConPTY no agente e xterm.js no navegador. Ele preserva entrada, saída ANSI/VT, aplicativos de tela cheia e redimensionamento de colunas/linhas em tempo real, aproximando o comportamento de um terminal local do Windows. Shells disponíveis:
@@ -258,18 +259,28 @@ O terminal remoto usa ConPTY no agente e xterm.js no navegador. Ele preserva ent
 - CMD (`cmd`);
 - PowerShell 7 (`pwsh`), quando instalado no dispositivo.
 
-O terminal é executado no contexto do serviço do agente, inicialmente `LocalSystem`. Isso é adequado para administração do sistema, mas não equivale à sessão interativa de um usuário específico. Abertura e encerramento são registrados em auditoria. Há limite inicial de 4 sessões simultâneas por dispositivo.
+O terminal pode ser aberto em dois contextos:
+
+- **SYSTEM**: executa no contexto do serviço do agente, inicialmente `LocalSystem`. É adequado para administração profunda do Windows, mas não carrega perfil, PATH nem aplicativos instalados exclusivamente para um usuário interativo.
+- **Usuário informado**: executa no contexto da conta local ou de domínio informada pelo operador. O agente carrega o perfil e o ambiente dessa conta, aproximando o comportamento de um terminal local, incluindo aliases e instalações por usuário. Em contas administradoras, esta primeira versão não contorna o token filtrado por UAC; use SYSTEM quando a operação exigir privilégio administrativo direto.
+
+No modo usuário, a senha é informada a cada conexão, enviada apenas no primeiro frame WebSocket da sessão e encaminhada ao agente em memória. Ela não é persistida pela interface, pelo servidor ou pelo agente e nunca aparece na auditoria; a auditoria registra somente contexto e usuário-alvo. Se a interface estiver sem HTTPS, o aviso da tela deve ser tratado seriamente porque a rede entre navegador, servidor e agente precisa ser confiável. Abertura e encerramento são registrados em auditoria. Há limite inicial de 4 sessões simultâneas por dispositivo.
+
+No modo SYSTEM, o agente também localiza o pacote real do Desktop App Installer em `C:\Program Files\WindowsApps` para permitir `winget` sem importar PATH de usuários comuns para um shell privilegiado. Isso corrige a resolução do comando, mas operações do winget continuam sendo executadas na perspectiva de SYSTEM; use o contexto de usuário quando for necessário reproduzir a sessão de uma conta específica.
 
 Validação rápida do terminal:
 
 1. abra o dispositivo na interface administrativa;
 2. no card `Terminal remoto`, mantenha `Windows PowerShell` selecionado e clique em `Abrir em nova janela`;
-3. aguarde o prompt aparecer na janela dedicada;
-4. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
-5. redimensione a janela dedicada e confirme que o layout acompanha;
-6. teste um aplicativo interativo simples compatível com console;
-7. mantenha a janela do terminal aberta enquanto navega por outras páginas da interface administrativa na janela principal;
-8. clique em `Encerrar terminal` no cabeçalho da janela dedicada e confirme os eventos na página de auditoria.
+3. na janela dedicada, escolha o contexto **SYSTEM** e clique em `Conectar`;
+4. aguarde o prompt aparecer;
+5. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
+6. execute `winget --version` e confirme que o executável é localizado também no contexto SYSTEM;
+7. redimensione a janela dedicada e confirme que o layout acompanha;
+8. teste um aplicativo interativo simples compatível com console;
+9. encerre a sessão e abra outra no contexto **Usuário informado**, com uma conta de teste autorizada, confirmando `whoami`, o perfil/PATH do usuário e a ausência da senha na auditoria;
+10. mantenha a janela do terminal aberta enquanto navega por outras páginas da interface administrativa na janela principal;
+11. clique em `Encerrar terminal` no cabeçalho da janela dedicada e confirme os eventos na página de auditoria.
 
 A execução remota de comandos é não interativa e adequada para ações pontuais com saída capturada. Ela oferece timeout de 1 a 300 segundos, captura stdout/stderr em UTF-8 sempre que o shell cooperar e encerra a árvore de processos quando o tempo expira. Resultados permanecem consultáveis por até 10 minutos no processo do servidor. Há limite inicial de 8 comandos simultâneos por dispositivo. Solicitações e conclusões são registradas em auditoria.
 
@@ -355,8 +366,8 @@ Limitações desta implementação:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.16-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.16-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.17-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.17-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

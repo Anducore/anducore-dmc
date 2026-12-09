@@ -224,3 +224,19 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Contrato OpenAPI foi atualizado para 0.1.15, junto dos runbooks operacionais e da especificação técnica de autenticação.
 - Testes automatizados cobriram emissão somente após MFA válido, hash do token, dispensa de MFA no navegador confiável, rejeição de senha incorreta, vínculo por usuário e expiração; suíte Go completa, `go vet`, typecheck/build TypeScript/Vite e parsing do OpenAPI executados com sucesso.
 - Instaladores Windows 0.1.15 gerados para servidor e agente; os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.15` e o manifesto do pacote de atualização apontou versão, tamanho e SHA-256 correspondentes ao MSI do agente.
+
+## 2026-12-09 — Terminal Windows em contexto SYSTEM ou usuário informado
+
+- Shells remotos e comandos executados como SYSTEM passaram a localizar o executável real do Desktop App Installer/winget em `C:\Program Files\WindowsApps` e as dependências MSIX protegidas do pacote, sem importar PATH controlado por usuários comuns para um processo privilegiado.
+- O terminal remoto Windows passou a permitir seleção explícita entre contexto SYSTEM e contexto de usuário informado pelo operador, mantendo o modo SYSTEM disponível em agentes 0.1.14+ e exigindo agente 0.1.17+ para o modo usuário.
+- No modo usuário, o agente passou a normalizar conta local, `DOMÍNIO\usuário` e UPN, autenticar com `LogonUser`, carregar perfil/ambiente da conta, expandir referências como `%USERPROFILE%` e criar shell/ConPTY alinhados ao token do usuário.
+- A senha de terminal passou a ser credencial efêmera enviada somente no primeiro frame WebSocket `open`; query string, persistência e auditoria de senha foram proibidas por implementação e contrato, com cópias gerenciadas zeradas após o uso no servidor e no agente.
+- A auditoria passou a registrar contexto e usuário-alvo da sessão sem registrar senha; testes automatizados cobriram normalização/rejeição de credenciais, expansão de ambiente, zeragem de senhas, resolução do winget, pipeline servidor-agente e comportamento real de ConPTY no Windows.
+- Suíte Go completa, `go vet`, testes Windows reais de terminal/comandos, typecheck e build TypeScript/Vite de produção executados com sucesso.
+
+## 2026-12-09 — Console administrativo redesenhado e instaladores 0.1.17
+
+- A interface administrativa foi redesenhada como console de operações profissional, com barra lateral fixa por seções, ícones próprios, breadcrumb, sistema de design unificado, tabelas densas, cartões de KPI, filtros compactos e páginas de autenticação/dispositivos/códigos/auditoria/configurações/backup revisadas.
+- Instaladores Windows 0.1.17 gerados para servidor e agente; artefatos anteriores foram movidos automaticamente para `dist/versoes-anteriores/`.
+- Ambos os MSIs passaram pela validação ICE do Windows Installer; hashes SHA-256 conferiram com os arquivos `.sha256`; `dmc-server.exe -version` e `dmc-agent.exe --version` retornaram `0.1.17`.
+- O pacote de atualização do agente 0.1.17 foi embutido no servidor e seu manifesto Ed25519 foi verificado com a chave pública local de release, incluindo correspondência de versão, nome, tamanho e SHA-256 do MSI.

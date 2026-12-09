@@ -3,7 +3,7 @@ import { api } from "../lib/api";
 import { formatBytes, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDetailResponse, DeviceMetrics } from "../types";
-import { Alert, Card } from "../components/ui";
+import { Alert, Card, StatusBadge } from "../components/ui";
 import { RemoteCommandPanel, supportsRemoteOperations } from "../components/RemoteOperations";
 
 function numericValue(value?: number | string) {
@@ -20,13 +20,13 @@ function statusLabel(status: Device["status"], t: (message: string) => string) {
   }[status];
 }
 
-function statusClasses(status: Device["status"]) {
+function statusTone(status: Device["status"]) {
   return {
-    pending: "border-amber-500/40 bg-amber-500/10 text-amber-200",
-    online: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
-    offline: "border-slate-500/40 bg-slate-500/10 text-slate-300",
-    disabled: "border-red-500/40 bg-red-500/10 text-red-200",
-  }[status];
+    pending: "warning",
+    online: "success",
+    offline: "neutral",
+    disabled: "error",
+  }[status] as "warning" | "success" | "neutral" | "error";
 }
 
 function UsageBar({ value }: { value?: number }) {
@@ -117,7 +117,7 @@ function DeviceActionButton({ icon, title, description, active, disabled, onClic
 }) {
   return (
     <button
-      className={`rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-55 ${
+      className={`rounded-lg border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-55 ${
         active
           ? "border-cyan-400/70 bg-cyan-400/10 shadow-lg shadow-cyan-950/20"
           : "border-slate-800 bg-slate-900/80 hover:border-cyan-500/40 hover:bg-slate-900"
@@ -127,7 +127,7 @@ function DeviceActionButton({ icon, title, description, active, disabled, onClic
       disabled={disabled}
     >
       <div className="flex items-start gap-3">
-        <span className={`rounded-xl border p-2.5 ${active ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-200" : "border-slate-700 bg-slate-950 text-cyan-300"}`}>
+        <span className={`rounded-md border p-2 ${active ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-200" : "border-slate-700 bg-slate-950 text-cyan-300"}`}>
           <ActionIcon name={icon} />
         </span>
         <span className="min-w-0">
@@ -229,15 +229,15 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
   return (
     <div className="space-y-6 sm:space-y-8">
       <div>
-        <a className="text-sm font-medium text-cyan-300 transition hover:text-cyan-200" href="#/dispositivos">
+        <a className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 transition hover:text-cyan-300" href="#/dispositivos">
           ← {t("Voltar para dispositivos")}
         </a>
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">{t("Dispositivo")}</p>
-            <h1 className="mt-3 break-words text-2xl font-semibold sm:text-3xl">{device?.name ?? t("Carregando dispositivo...")}</h1>
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="break-words text-xl font-semibold tracking-tight text-slate-50">{device?.name ?? t("Carregando dispositivo...")}</h1>
+            {device?.hostname ? <p className="mt-0.5 font-mono text-xs text-slate-500">{device.hostname}</p> : null}
           </div>
-          {device ? <span className={`inline-flex w-fit rounded-full border px-3 py-1.5 text-sm ${statusClasses(device.status)}`}>{statusLabel(device.status, t)}</span> : null}
+          {device ? <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge> : null}
         </div>
       </div>
 
@@ -251,7 +251,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
           {terminalOpenError ? <Alert variant="error">{terminalOpenError}</Alert> : null}
 
           <Card className="p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">{t("Sistema e inventário")}</h2>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Sistema e inventário")}</h2>
             <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label={t("Hostname")} value={device.hostname} />
               <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
@@ -274,9 +274,9 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
                 onClick={() => setActivePanel(activePanel === "monitor" ? null : "monitor")}
               />
               {device.os_type === "windows" ? (
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-cyan-500/40">
+                <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 transition hover:border-cyan-500/40">
                   <div className="flex items-start gap-3">
-                    <span className="rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-cyan-300"><ActionIcon name="terminal" /></span>
+                    <span className="rounded-md border border-slate-700 bg-slate-950 p-2 text-cyan-300"><ActionIcon name="terminal" /></span>
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-slate-100">{t("Terminal remoto")}</div>
                       <p className="mt-1 text-sm leading-5 text-slate-400">{t("Abrir um shell interativo em uma janela dedicada.")}</p>
@@ -364,7 +364,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
           <Card className="p-5 sm:p-6">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold">{t("Discos")}</h2>
+                <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Discos")}</h2>
                 <p className="mt-1 text-sm text-slate-400">{t("Capacidade e uso dos volumes fixos reportados pelo agente.")}</p>
               </div>
               {latestMetrics?.timestampMs ? <p className="text-xs text-slate-500">{t("Métricas em {time}", { time: formatTimestamp(numericValue(latestMetrics.timestampMs)) })}</p> : null}
@@ -379,7 +379,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
                   const free = numericValue(usage?.freeBytes ?? disk.freeBytes);
                   const usedPercent = usage?.usedPercent ?? (total > 0 ? ((total - free) / total) * 100 : 0);
                   return (
-                    <div key={disk.mountPoint ?? disk.name} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                    <div key={disk.mountPoint ?? disk.name} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <h3 className="font-medium text-slate-100">{disk.mountPoint ?? disk.name ?? t("Volume")}</h3>
@@ -397,21 +397,19 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
           </Card>
 
           <Card className="p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">{t("Interfaces de rede")}</h2>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Interfaces de rede")}</h2>
             {(inventory?.networkInterfaces?.length ?? 0) === 0 ? (
               <p className="mt-5 text-sm text-slate-400">{t("Nenhuma interface de rede foi reportada ainda.")}</p>
             ) : (
               <div className="mt-5 grid gap-3 lg:grid-cols-2">
                 {inventory?.networkInterfaces?.map((networkInterface, index) => (
-                  <article key={`${networkInterface.name}-${index}`} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                  <article key={`${networkInterface.name}-${index}`} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="break-words font-medium text-slate-100">{networkInterface.name ?? t("Interface")}</h3>
                         <p className="mt-1 break-all text-xs text-slate-500">{networkInterface.macAddress || "—"}</p>
                       </div>
-                      <span className={`shrink-0 rounded-full border px-2 py-1 text-xs ${networkInterface.isUp ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" : "border-slate-500/40 bg-slate-500/10 text-slate-300"}`}>
-                        {networkInterface.isUp ? t("Ativa") : t("Inativa")}
-                      </span>
+                      <StatusBadge tone={networkInterface.isUp ? "success" : "neutral"}>{networkInterface.isUp ? t("Ativa") : t("Inativa")}</StatusBadge>
                     </div>
                     <dl className="mt-4 space-y-2 text-sm">
                       <div className="flex justify-between gap-4"><dt className="text-slate-500">MTU</dt><dd>{networkInterface.mtu ?? "—"}</dd></div>

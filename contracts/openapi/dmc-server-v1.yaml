@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.16
+  version: 0.1.17
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -595,9 +595,12 @@ paths:
       description: |
         Endpoint exclusivo para administradores. Após autenticação por cookie e validação de origem,
         a conexão é promovida para WebSocket e multiplexada para um ConPTY no agente Windows.
-        Mensagens JSON do navegador: `input` com `data` em Base64, `resize` com `cols`/`rows` e `close`.
+        O primeiro frame JSON do navegador deve ser `open` com shell, dimensões e contexto (`system` ou `user`).
+        No contexto `user`, usuário/domínio/senha são enviados somente nesse frame operacional efêmero,
+        nunca em query string; a senha não é persistida nem auditada e exige agente 0.1.17 ou superior.
+        Mensagens JSON seguintes do navegador: `input` com `data` em Base64, `resize` com `cols`/`rows` e `close`.
         Mensagens do servidor: `opening`, `output` com bytes Base64 e `state` com abertura/encerramento.
-        A sessão e seu encerramento são registrados em auditoria.
+        A sessão e seu encerramento são registrados em auditoria com contexto e usuário-alvo, nunca com a senha.
       security:
         - sessionCookie: []
       parameters:

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DevicesResponse } from "../types";
-import { Alert, Card, TextField } from "../components/ui";
+import { Alert, Button, DataTable, EmptyState, PageHeader, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
+import { Icon } from "../components/icons";
 import { formatTimestamp } from "../lib/format";
 
 type DeviceStatusFilter = Device["status"] | "all";
@@ -16,13 +17,13 @@ function statusLabel(status: Device["status"], t: (message: string) => string) {
   }[status];
 }
 
-function statusClasses(status: Device["status"]) {
+function statusTone(status: Device["status"]) {
   return {
-    pending: "border-amber-500/40 bg-amber-500/10 text-amber-200",
-    online: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
-    offline: "border-slate-500/40 bg-slate-500/10 text-slate-300",
-    disabled: "border-red-500/40 bg-red-500/10 text-red-200",
-  }[status];
+    pending: "warning",
+    online: "success",
+    offline: "neutral",
+    disabled: "error",
+  }[status] as "warning" | "success" | "neutral" | "error";
 }
 
 function parseVersion(value: string) {
@@ -59,6 +60,9 @@ function agentUpdateAvailable(device: Device, update: AgentUpdateInfo | null) {
       isNewerVersion(update.version, device.agent_version),
   );
 }
+
+const filterSelectClasses =
+  "min-w-36 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20";
 
 export default function DevicesPage() {
   const { t } = usePreferences();
@@ -204,157 +208,160 @@ export default function DevicesPage() {
 
   function renderDeviceActions(device: Device) {
     return (
-      <>
+      <div className="flex flex-wrap items-center gap-1.5">
         {device.status === "pending" ? (
-          <button className="inline-flex min-h-11 items-center rounded bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:min-h-9" disabled={actionDeviceID === device.id} onClick={() => void approveDevice(device)}>
+          <Button size="sm" variant="secondary" className="border-emerald-600/60 text-emerald-300 hover:border-emerald-500" disabled={actionDeviceID === device.id} onClick={() => void approveDevice(device)}>
             {t("Aprovar")}
-          </button>
+          </Button>
         ) : null}
         {agentUpdateAvailable(device, agentUpdate) ? (
-          <button className="inline-flex min-h-11 items-center rounded bg-cyan-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:min-h-9" disabled={actionDeviceID === device.id} onClick={() => void updateAgent(device)}>
+          <Button size="sm" variant="secondary" disabled={actionDeviceID === device.id} onClick={() => void updateAgent(device)}>
             {t("Atualizar para {version}", { version: agentUpdate?.version ?? "" })}
-          </button>
+          </Button>
         ) : null}
-        <button className="inline-flex min-h-11 items-center rounded bg-red-700/80 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 md:min-h-9" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
+        <Button size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
           {device.status === "pending" ? t("Rejeitar") : t("Remover")}
-        </button>
-      </>
+        </Button>
+      </div>
     );
   }
 
+  const hasActiveFilters = searchTerm.trim() !== "" || statusFilter !== "all" || osFilter !== "all";
+
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <div>
-        <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">{t("Dispositivos")}</p>
-        <h1 className="mt-3 text-2xl font-semibold sm:text-3xl">{t("Gerenciamento de dispositivos")}</h1>
-        <p className="mt-2 text-sm text-slate-400 sm:text-base">{t("Aprove autorregistros, acompanhe o estado da conexão e gerencie os agentes administrados.")}</p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={t("Dispositivos")}
+        description={t("Aprove autorregistros, acompanhe o estado da conexão e gerencie os agentes administrados.")}
+        actions={<span className="text-xs text-slate-500">{t("Exibindo {shown} de {total} dispositivo(s)", { shown: filteredDevices.length, total: devices.length })}</span>}
+      />
 
       {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
       {loading ? <Alert variant="info">{t("Carregando dispositivos...")}</Alert> : null}
 
-      <Card className="overflow-hidden">
-        <div className="border-b border-slate-800 px-4 py-4 sm:px-6">
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold">{t("Dispositivos")}</h2>
-              <p className="mt-1 text-sm text-slate-400">{t("Autorregistros silenciosos permanecem pendentes até aprovação e não contam como licença.")}</p>
-            </div>
-            <p className="text-sm text-slate-400">{t("Exibindo {shown} de {total} dispositivo(s)", { shown: filteredDevices.length, total: devices.length })}</p>
-          </div>
-          <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_12rem_12rem_auto] lg:items-end">
-            <TextField
-              label={t("Buscar")}
+      <Panel
+        title={t("Inventário de dispositivos")}
+        description={t("Autorregistros silenciosos permanecem pendentes até aprovação e não contam como licença.")}
+        flush
+      >
+        {/* Toolbar de filtros */}
+        <div className="flex flex-col gap-2 border-b border-slate-800 px-4 py-3 sm:px-5 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Icon name="search" size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input
+              type="search"
+              aria-label={t("Buscar")}
               placeholder={t("Nome, hostname, sistema, agente ou status")}
+              className="w-full rounded-md border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
             />
-            <label className="block">
-              <span className="mb-2 block text-sm font-medium text-slate-200">{t("Status")}</span>
-              <select
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value as DeviceStatusFilter)}
-              >
-                <option value="all">{t("Todos")}</option>
-                <option value="pending">{t("Aguardando autorização")}</option>
-                <option value="online">{t("Online")}</option>
-                <option value="offline">{t("Offline")}</option>
-                <option value="disabled">{t("Desabilitado")}</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-sm font-medium text-slate-200">{t("Sistema")}</span>
-              <select
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
-                value={osFilter}
-                onChange={(event) => setOSFilter(event.target.value)}
-              >
-                <option value="all">{t("Todos")}</option>
-                {osOptions.map((osType) => (
-                  <option key={osType} value={osType}>{osType}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 md:min-h-10"
-              type="button"
-              onClick={clearFilters}
-            >
-              {t("Limpar filtros")}
-            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select aria-label={t("Status")} className={filterSelectClasses} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as DeviceStatusFilter)}>
+              <option value="all">{t("Status: todos")}</option>
+              <option value="pending">{t("Aguardando autorização")}</option>
+              <option value="online">{t("Online")}</option>
+              <option value="offline">{t("Offline")}</option>
+              <option value="disabled">{t("Desabilitado")}</option>
+            </select>
+            <select aria-label={t("Sistema")} className={filterSelectClasses} value={osFilter} onChange={(event) => setOSFilter(event.target.value)}>
+              <option value="all">{t("Sistema: todos")}</option>
+              {osOptions.map((osType) => (
+                <option key={osType} value={osType}>{osType}</option>
+              ))}
+            </select>
+            {hasActiveFilters ? (
+              <Button size="sm" variant="ghost" type="button" onClick={clearFilters}>
+                {t("Limpar filtros")}
+              </Button>
+            ) : null}
           </div>
         </div>
+
         {devices.length === 0 ? (
-          <div className="px-4 sm:px-6 py-10 text-center text-slate-400">{t("Nenhum dispositivo registrado. Gere um código de ativação na página de códigos para registrar o primeiro agente.")}</div>
+          <EmptyState
+            title={t("Nenhum dispositivo registrado")}
+            description={t("Gere um código de ativação na página de códigos para registrar o primeiro agente.")}
+            action={
+              <a href="#/codigos" className="inline-flex items-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400">
+                <Icon name="key" size={13} />
+                {t("Gerar código de ativação")}
+              </a>
+            }
+          />
         ) : filteredDevices.length === 0 ? (
-          <div className="px-4 sm:px-6 py-10 text-center text-slate-400">{t("Nenhum dispositivo corresponde aos filtros selecionados.")}</div>
+          <EmptyState title={t("Nenhum dispositivo corresponde aos filtros selecionados.")} />
         ) : (
           <>
             <div className="divide-y divide-slate-800 md:hidden">
               {filteredDevices.map((device) => (
-                <article key={device.id} className="space-y-4 px-4 py-4">
+                <article key={device.id} className="space-y-3 px-4 py-3.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="truncate font-medium text-slate-100"><a className="transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a></h3>
-                      <p className="mt-1 truncate text-xs text-slate-500">{device.hostname ?? t("Hostname não informado")}</p>
+                      <h3 className="truncate text-sm font-medium text-slate-100">
+                        <a className="transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
+                      </h3>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">{device.hostname ?? t("Hostname não informado")}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${statusClasses(device.status)}`}>{statusLabel(device.status, t)}</span>
+                    <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge>
                   </div>
-                  <dl className="grid gap-2 text-sm">
+                  <dl className="grid gap-1.5 text-xs">
                     <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Sistema")}</dt>
                       <dd className="text-right text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Agente")}</dt>
-                      <dd className="text-right text-slate-300">{device.agent_version ?? "—"}</dd>
+                      <dd className="text-right font-mono text-slate-300">{device.agent_version ?? "—"}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Último contato")}</dt>
                       <dd className="text-right text-slate-300">{formatTimestamp(device.last_seen_at)}</dd>
                     </div>
                   </dl>
-                  <div className="flex flex-wrap gap-2">{renderDeviceActions(device)}</div>
+                  {renderDeviceActions(device)}
                 </article>
               ))}
             </div>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[54rem] text-left text-sm">
-              <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-400">
-                <tr>
-                  <th className="px-4 sm:px-6 py-3">{t("Nome")}</th>
-                  <th className="px-4 sm:px-6 py-3">{t("Status")}</th>
-                  <th className="px-4 sm:px-6 py-3">{t("Hostname")}</th>
-                  <th className="px-4 sm:px-6 py-3">{t("Sistema")}</th>
-                  <th className="px-4 sm:px-6 py-3">{t("Agente")}</th>
-                  <th className="px-4 sm:px-6 py-3">{t("Último contato")}</th>
-                  <th className="px-4 sm:px-6 py-3">{t("Ações")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {filteredDevices.map((device) => (
-                  <tr key={device.id}>
-                    <td className="px-4 sm:px-6 py-4 font-medium"><a className="transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a></td>
-                    <td className="px-4 sm:px-6 py-4">
-                      <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs ${statusClasses(device.status)}`}>{statusLabel(device.status, t)}</span>
-                    </td>
-                    <td className="px-4 sm:px-6 py-4 text-slate-300">{device.hostname ?? "—"}</td>
-                    <td className="px-4 sm:px-6 py-4 text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</td>
-                    <td className="px-4 sm:px-6 py-4 text-slate-300">{device.agent_version ?? "—"}</td>
-                    <td className="px-4 sm:px-6 py-4 text-slate-300">{formatTimestamp(device.last_seen_at)}</td>
-                    <td className="px-4 sm:px-6 py-4">
-                      <div className="flex flex-wrap gap-2">{renderDeviceActions(device)}</div>
-                    </td>
+            <div className="hidden md:block">
+              <DataTable minWidth="56rem">
+                <TableHead>
+                  <tr>
+                    <Th>{t("Nome")}</Th>
+                    <Th>{t("Status")}</Th>
+                    <Th>{t("Hostname")}</Th>
+                    <Th>{t("Sistema")}</Th>
+                    <Th>{t("Agente")}</Th>
+                    <Th>{t("Último contato")}</Th>
+                    <Th className="text-right">{t("Ações")}</Th>
                   </tr>
-                ))}
-              </tbody>
-              </table>
+                </TableHead>
+                <tbody className="divide-y divide-slate-800">
+                  {filteredDevices.map((device) => (
+                    <TableRow key={device.id}>
+                      <Td className="font-medium">
+                        <a className="text-slate-100 transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
+                      </Td>
+                      <Td>
+                        <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge>
+                      </Td>
+                      <Td className="font-mono text-xs text-slate-300">{device.hostname ?? "—"}</Td>
+                      <Td className="text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</Td>
+                      <Td className="font-mono text-xs text-slate-300">{device.agent_version ?? "—"}</Td>
+                      <Td className="whitespace-nowrap text-xs text-slate-400">{formatTimestamp(device.last_seen_at)}</Td>
+                      <Td>
+                        <div className="flex justify-end">{renderDeviceActions(device)}</div>
+                      </Td>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </DataTable>
             </div>
           </>
         )}
-      </Card>
+      </Panel>
     </div>
   );
 }

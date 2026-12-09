@@ -72,11 +72,21 @@ func (r terminalChannelReporter) State(sessionID, state, message string, exitCod
 	}})
 }
 
+func zeroBytes(value []byte) {
+	for index := range value {
+		value[index] = 0
+	}
+}
+
 func readServerEnvelope(conn *websocket.Conn) (*agentv1.ServerEnvelope, error) {
 	messageType, data, err := conn.ReadMessage()
 	if err != nil {
 		return nil, err
 	}
+	// Mensagens de abertura de terminal podem transportar credenciais de uso
+	// único. O protobuf copia campos bytes durante Unmarshal; o buffer bruto do
+	// WebSocket é apagado imediatamente para reduzir cópias residuais.
+	defer zeroBytes(data)
 	if messageType != websocket.BinaryMessage {
 		return nil, fmt.Errorf("mensagem websocket inesperada: %d", messageType)
 	}

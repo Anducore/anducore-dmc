@@ -68,23 +68,22 @@ export default function MfaPage({ user, onComplete }: MfaPageProps) {
   }
 
   return (
-    <Card className="p-8">
-      <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">{t("Autenticação multifator")}</p>
-      <h1 className="mt-4 text-3xl font-semibold">{setupRequired ? t("Configurar MFA") : t("Verificar MFA")}</h1>
-      <p className="mt-3 leading-7 text-slate-300">
+    <Card className="p-6 sm:p-7">
+      <h1 className="text-lg font-semibold tracking-tight text-slate-50">{setupRequired ? t("Configurar MFA") : t("Verificar MFA")}</h1>
+      <p className="mt-1 text-sm text-slate-400">
         {setupRequired
           ? t("Escaneie o QR code com seu aplicativo autenticador ou cadastre o segredo manualmente. Depois informe o código gerado.")
           : t("Esta sessão ainda não foi verificada. Informe o código atual do seu aplicativo autenticador.")}
       </p>
 
-      <div className="mt-8 space-y-6">
+      <div className="mt-6 space-y-5">
         {error ? <Alert variant="error">{error}</Alert> : null}
 
         {setupRequired ? (
           loadingSetup ? (
             <Alert variant="info">{t("Gerando configuração segura de MFA...")}</Alert>
           ) : setup ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-5">
+            <div className="rounded-md border border-slate-800 bg-slate-950 p-4">
               <div className="flex justify-center rounded-lg bg-white p-4">
                 <QRCode value={setup.otpauth_url} size={180} />
               </div>

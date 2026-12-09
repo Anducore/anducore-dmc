@@ -24,7 +24,7 @@ func TestRealWindowsRemoteOperationsEndToEnd(t *testing.T) {
 
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
-	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, agentcore.OperationHandlers{
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.14", agentcore.OperationHandlers{
 		Terminal: terminal.NewManager(), ExecuteCommand: commands.Execute,
 	})
 	defer cancel()
@@ -39,6 +39,9 @@ func TestRealWindowsRemoteOperationsEndToEnd(t *testing.T) {
 		t.Fatalf("conectar websocket administrativo: %v", err)
 	}
 	defer browserConn.Close()
+	if err := browserConn.WriteJSON(map[string]any{"type": "open", "shell": "cmd", "context": "system", "cols": 100, "rows": 30}); err != nil {
+		t.Fatal(err)
+	}
 
 	opened := false
 	_ = browserConn.SetReadDeadline(time.Now().Add(5 * time.Second))

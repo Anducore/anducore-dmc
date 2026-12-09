@@ -140,6 +140,12 @@ message TerminalOpenRequest {
   string shell = 2;
   uint32 cols = 3;
   uint32 rows = 4;
+  // Quando username está preenchido, o agente Windows abre o shell no contexto
+  // dessa conta usando credenciais de uso único. A senha nunca deve ser
+  // persistida ou registrada em auditoria por nenhum componente.
+  string username = 5;
+  string domain = 6;
+  bytes password = 7;
 }
 
 message TerminalInput {

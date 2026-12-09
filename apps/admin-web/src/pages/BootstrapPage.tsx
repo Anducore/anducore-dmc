@@ -50,14 +50,13 @@ export default function BootstrapPage({ onComplete }: BootstrapPageProps) {
   }
 
   return (
-    <Card className="p-8">
-      <p className="text-sm font-medium uppercase tracking-[0.3em] text-cyan-400">{t("Primeiro acesso")}</p>
-      <h1 className="mt-4 text-3xl font-semibold">{t("Criar administrador inicial")}</h1>
-      <p className="mt-3 leading-7 text-slate-300">
+    <Card className="p-6 sm:p-7">
+      <h1 className="text-lg font-semibold tracking-tight text-slate-50">{t("Criar administrador inicial")}</h1>
+      <p className="mt-1 text-sm text-slate-400">
         {t("Esta instalação ainda não foi configurada. Crie a conta administrativa inicial do servidor DMC.")}
       </p>
 
-      <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+      <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
         {error ? <Alert variant="error">{error}</Alert> : null}
         <TextField label={t("Usuário")} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required minLength={3} maxLength={64} />
         <TextField label={t("E-mail")} type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />

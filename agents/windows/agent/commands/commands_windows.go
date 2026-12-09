@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/superard/anducore-dmc/agents/windows/agent/shellenv"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"golang.org/x/sys/windows"
 )
@@ -105,6 +107,7 @@ func Execute(ctx context.Context, request *agentv1.ExecuteCommandRequest, report
 	}
 
 	process := exec.Command(executable, args...)
+	process.Env = shellenv.WithDesktopAppInstallerPath(os.Environ())
 	process.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 	stdout := &limitedBuffer{limit: maxOutputBytes}
 	stderr := &limitedBuffer{limit: maxOutputBytes}

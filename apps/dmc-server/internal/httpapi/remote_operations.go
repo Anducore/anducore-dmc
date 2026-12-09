@@ -21,12 +21,16 @@ import (
 )
 
 const (
-	minimumTerminalAgentVersion = "0.1.14"
-	maxTerminalInputBytes       = 64 * 1024
-	maxCommandRequestBytes      = 8192
-	maxRunningCommandsPerDevice = 8
-	maxTerminalsPerDevice       = 4
-	commandResultRetention      = 10 * time.Minute
+	minimumTerminalAgentVersion     = "0.1.14"
+	minimumUserTerminalAgentVersion = "0.1.17"
+	maxTerminalInputBytes           = 64 * 1024
+	maxTerminalUsernameBytes        = 320
+	maxTerminalDomainBytes          = 256
+	maxTerminalPasswordBytes        = 1024
+	maxCommandRequestBytes          = 8192
+	maxRunningCommandsPerDevice     = 8
+	maxTerminalsPerDevice           = 4
+	commandResultRetention          = 10 * time.Minute
 )
 
 type remoteOperations struct {
@@ -42,6 +46,8 @@ type serverTerminalSession struct {
 	userID    string
 	ip        string
 	shell     string
+	context   string
+	username  string
 	conn      *websocket.Conn
 	writeMu   sync.Mutex
 	createdAt time.Time
@@ -197,6 +203,17 @@ func writeTerminalMessage(session *serverTerminalSession, message any) error {
 	return session.conn.WriteJSON(message)
 }
 
+func terminalCloseAuditDetails(session *serverTerminalSession, reason string) map[string]any {
+	details := map[string]any{
+		"session_id": session.id, "reason": reason, "shell": session.shell,
+		"context": session.context, "duration_ms": time.Since(session.createdAt).Milliseconds(),
+	}
+	if session.context == "user" && session.username != "" {
+		details["target_username"] = session.username
+	}
+	return details
+}
+
 func (s *Server) closeTerminalSession(sessionID, reason string, notifyAgent bool) {
 	session := s.remoteOps.removeTerminal(sessionID)
 	if session == nil {
@@ -208,9 +225,7 @@ func (s *Server) closeTerminalSession(sessionID, reason string, notifyAgent bool
 		}})
 	}
 	session.closeOnce.Do(func() {
-		s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.terminal_closed", "device", session.deviceID, map[string]any{
-			"session_id": sessionID, "reason": reason, "shell": session.shell, "duration_ms": time.Since(session.createdAt).Milliseconds(),
-		}, session.ip)
+		s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.terminal_closed", "device", session.deviceID, terminalCloseAuditDetails(session, reason), session.ip)
 		_ = session.conn.Close()
 	})
 }
@@ -218,9 +233,7 @@ func (s *Server) closeTerminalSession(sessionID, reason string, notifyAgent bool
 func (s *Server) closeTerminalsForDevice(deviceID, reason string) {
 	for _, session := range s.remoteOps.removeTerminalsForDevice(deviceID) {
 		session.closeOnce.Do(func() {
-			s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.terminal_closed", "device", session.deviceID, map[string]any{
-				"session_id": session.id, "reason": reason, "shell": session.shell, "duration_ms": time.Since(session.createdAt).Milliseconds(),
-			}, session.ip)
+			s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.terminal_closed", "device", session.deviceID, terminalCloseAuditDetails(session, reason), session.ip)
 			_ = writeTerminalMessage(session, map[string]any{"type": "state", "session_id": session.id, "state": "closed", "message": reason})
 			_ = session.conn.Close()
 		})
@@ -272,12 +285,28 @@ func agentSupportsTerminal(version string) bool {
 	return err == nil && comparison >= 0
 }
 
+func agentSupportsUserTerminal(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumUserTerminalAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+func zeroBytes(value []byte) {
+	for index := range value {
+		value[index] = 0
+	}
+}
+
 type terminalIncomingMessage struct {
-	Type   string `json:"type"`
-	Data   string `json:"data,omitempty"`
-	Cols   uint32 `json:"cols,omitempty"`
-	Rows   uint32 `json:"rows,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Type     string `json:"type"`
+	Data     string `json:"data,omitempty"`
+	Shell    string `json:"shell,omitempty"`
+	Context  string `json:"context,omitempty"`
+	Username string `json:"username,omitempty"`
+	Domain   string `json:"domain,omitempty"`
+	Password string `json:"password,omitempty"`
+	Cols     uint32 `json:"cols,omitempty"`
+	Rows     uint32 `json:"rows,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
@@ -309,16 +338,12 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "terminal_unsupported", "este agente não suporta terminal remoto; atualize o agente para a versão 0.1.14 ou superior")
 		return
 	}
-	shell := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("shell")))
-	if shell == "" {
-		shell = "powershell"
+	defaultShell := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("shell")))
+	if defaultShell == "" {
+		defaultShell = "powershell"
 	}
-	if !terminalShellValid(shell) {
-		writeError(w, http.StatusBadRequest, "invalid_shell", "shell deve ser powershell, cmd ou pwsh")
-		return
-	}
-	cols := queryUint32(r, "cols", 100, 20, 320)
-	rows := queryUint32(r, "rows", 30, 5, 120)
+	defaultCols := queryUint32(r, "cols", 100, 20, 320)
+	defaultRows := queryUint32(r, "rows", 30, 5, 120)
 
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  8192,
@@ -333,29 +358,129 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(256 * 1024)
 
+	failOpen := func(code, message string) {
+		_ = conn.WriteJSON(map[string]any{"type": "error", "code": code, "message": message})
+		_ = conn.Close()
+	}
+
+	// Credenciais nunca são aceitas em query string, histórico de navegador ou
+	// logs HTTP. O primeiro frame WebSocket é um handshake operacional efêmero
+	// que define contexto, shell e credenciais de uso único da sessão.
+	_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))
+	var openMessage terminalIncomingMessage
+	if err := conn.ReadJSON(&openMessage); err != nil {
+		_ = conn.Close()
+		return
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+	if openMessage.Type != "open" {
+		failOpen("invalid_open", "o terminal precisa iniciar com uma mensagem de abertura")
+		return
+	}
+
+	shell := strings.ToLower(strings.TrimSpace(openMessage.Shell))
+	if shell == "" {
+		shell = defaultShell
+	}
+	if !terminalShellValid(shell) {
+		failOpen("invalid_shell", "shell deve ser powershell, cmd ou pwsh")
+		return
+	}
+	contextMode := strings.ToLower(strings.TrimSpace(openMessage.Context))
+	if contextMode == "" {
+		contextMode = "system"
+	}
+	if contextMode != "system" && contextMode != "user" {
+		failOpen("invalid_context", "contexto deve ser system ou user")
+		return
+	}
+	username := strings.TrimSpace(openMessage.Username)
+	domain := strings.TrimSpace(openMessage.Domain)
+	password := []byte(openMessage.Password)
+	openMessage.Password = ""
+	defer zeroBytes(password)
+	if contextMode == "user" {
+		switch {
+		case username == "":
+			failOpen("missing_username", "usuário não informado")
+			return
+		case len(username) > maxTerminalUsernameBytes:
+			failOpen("invalid_username", "usuário excede o limite permitido")
+			return
+		case len(domain) > maxTerminalDomainBytes:
+			failOpen("invalid_domain", "domínio excede o limite permitido")
+			return
+		case len(password) == 0:
+			failOpen("missing_password", "senha não informada")
+			return
+		case len(password) > maxTerminalPasswordBytes:
+			failOpen("invalid_password", "senha excede o limite permitido")
+			return
+		case strings.ContainsAny(username, "\r\n\x00") || strings.ContainsAny(domain, "\r\n\x00"):
+			failOpen("invalid_username", "usuário ou domínio contém caracteres inválidos")
+			return
+		case !agentSupportsUserTerminal(device.AgentVersion.String):
+			failOpen("user_terminal_unsupported", "terminal com credenciais exige agente na versão 0.1.17 ou superior")
+			return
+		}
+	} else {
+		username = ""
+		domain = ""
+		zeroBytes(password)
+		password = nil
+	}
+
+	cols := openMessage.Cols
+	if cols == 0 {
+		cols = defaultCols
+	}
+	rows := openMessage.Rows
+	if rows == 0 {
+		rows = defaultRows
+	}
+	cols = min(max(cols, 20), 320)
+	rows = min(max(rows, 5), 120)
+
 	sessionID, err := auth.NewID("term")
 	if err != nil {
+		zeroBytes(password)
 		_ = conn.Close()
 		return
 	}
 	session := &serverTerminalSession{
-		id: sessionID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r), shell: shell, conn: conn, createdAt: time.Now(),
+		id: sessionID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r), shell: shell,
+		context: contextMode, username: username, conn: conn, createdAt: time.Now(),
 	}
 	if err := s.remoteOps.registerTerminal(session); err != nil {
+		zeroBytes(password)
 		_ = conn.Close()
 		return
 	}
 
-	openRequest := &agentv1.TerminalOpenRequest{SessionId: sessionID, Shell: shell, Cols: cols, Rows: rows}
+	openRequest := &agentv1.TerminalOpenRequest{
+		SessionId: sessionID, Shell: shell, Cols: cols, Rows: rows,
+		Username: username, Domain: domain, Password: append([]byte(nil), password...),
+	}
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_TerminalOpen{TerminalOpen: openRequest}}); err != nil {
+		zeroBytes(password)
+		zeroBytes(openRequest.Password)
 		s.remoteOps.removeTerminal(sessionID)
 		_ = conn.Close()
 		return
 	}
-	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.terminal_opened", "device", device.ID, map[string]any{
-		"session_id": sessionID, "shell": shell, "cols": cols, "rows": rows,
-	}, requestIP(r))
-	_ = writeTerminalMessage(session, map[string]any{"type": "opening", "session_id": sessionID, "shell": shell})
+	zeroBytes(password)
+	zeroBytes(openRequest.Password)
+	auditDetails := map[string]any{
+		"session_id": sessionID, "shell": shell, "cols": cols, "rows": rows, "context": contextMode,
+	}
+	if contextMode == "user" {
+		auditDetails["target_username"] = username
+		if domain != "" {
+			auditDetails["target_domain"] = domain
+		}
+	}
+	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.terminal_opened", "device", device.ID, auditDetails, requestIP(r))
+	_ = writeTerminalMessage(session, map[string]any{"type": "opening", "session_id": sessionID, "shell": shell, "context": contextMode})
 
 	defer s.closeTerminalSession(sessionID, "browser_disconnected", true)
 	for {

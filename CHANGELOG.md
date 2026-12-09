@@ -4,7 +4,31 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
-## [Não lançado]
+## [0.1.17] — 2026-12-09
+
+### Adicionado
+
+- Seleção explícita de contexto na abertura do terminal remoto Windows: **SYSTEM** mantém o comportamento administrativo existente; **usuário informado** permite abrir o shell no contexto de uma conta local ou de domínio usando credenciais fornecidas pelo operador.
+- Campos de usuário, domínio e senha de uso único no protocolo de abertura de terminal. A senha nunca é aceita em query string, persistida em banco/arquivos ou registrada em auditoria; servidor e agente apagam as cópias gerenciadas após o uso.
+- Auditoria de terminal com contexto e usuário-alvo quando aplicável, sem senha nem campo de senha.
+- Traduções em inglês dos novos textos de contexto, credenciais e avisos do terminal.
+
+### Alterado
+
+- A abertura do terminal WebSocket passou a exigir um primeiro frame JSON `open` com shell, dimensões e contexto, em vez de depender apenas dos parâmetros iniciais da URL.
+- O modo terminal como usuário exige agente Windows 0.1.17 ou superior; agentes mais antigos continuam podendo usar o modo SYSTEM a partir de 0.1.14.
+- O agente Windows passou a carregar o perfil e o ambiente do usuário-alvo, expandir referências como `%USERPROFILE%` e criar o ConPTY/conhost no contexto dessa conta para aproximar o comportamento de um terminal local.
+
+- Redesenho completo da interface administrativa web para padrão de console de operações profissional: barra lateral fixa com navegação agrupada por seções (Operações, Implantação e Sistema) e ícones, indicador de item ativo, rodapé com estado do servidor e versão, e menu lateral em gaveta no mobile.
+- Nova barra superior fixa com breadcrumb da seção/página atual, identificação do usuário com papel e ação de logout.
+- Sistema de design unificado em `apps/admin-web/src/components/ui.tsx`: cabeçalho de página, painéis com título/descrição/ações, cartões de estatística, badges de status com indicador pontual, botões com variantes, estados vazios e primitivas de tabela densa com hover.
+- Biblioteca própria de ícones SVG em `apps/admin-web/src/components/icons.tsx`, sem nova dependência externa.
+- Todas as páginas revisadas para o novo padrão visual: dashboard com cartões de KPI, distribuição da frota e atalhos operacionais; dispositivos e códigos com barras de ferramentas de filtro compactas e tabelas densas; auditoria com dados monoespaçados; backup com seção de zona de risco destacada; configurações e telas de autenticação com hierarquia tipográfica técnica.
+- Navegação renomeada para refletir a finalidade de cada seção: "Códigos de ativação" e "Backup e restauração" em substituição a rótulos genéricos.
+
+### Corrigido
+
+- Shells remotos e comandos executados como SYSTEM passaram a localizar o executável real do Desktop App Installer/winget em `C:\Program Files\WindowsApps` e dependências do pacote MSIX, sem importar PATH controlado por usuários comuns para um processo privilegiado.
 
 ## [0.1.16] — 2026-12-08
 

@@ -118,7 +118,7 @@ export function RemoteCommandPanel({ device, supported }: { device: Device; supp
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-slate-200">Shell</span>
             <select
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
               value={shell}
               onChange={(event) => setShell(event.target.value as ShellName)}
               disabled={running}
@@ -141,7 +141,7 @@ export function RemoteCommandPanel({ device, supported }: { device: Device; supp
         <label className="block">
           <span className="mb-2 block text-sm font-medium text-slate-200">{t("Comando")}</span>
           <textarea
-            className="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+            className="min-h-24 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60"
             value={command}
             onChange={(event) => setCommand(event.target.value)}
             placeholder={shell === "cmd" ? "ipconfig /all" : "Get-ComputerInfo | Select-Object OsName, OsVersion"}
@@ -161,7 +161,7 @@ export function RemoteCommandPanel({ device, supported }: { device: Device; supp
 
       {running ? <div className="mt-4"><Alert variant="info">{t("Comando em execução. Aguardando resultado do agente...")}</Alert></div> : null}
       {result ? (
-        <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+        <div className="mt-5 rounded-md border border-slate-800 bg-slate-950/60 p-4">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <span className={`inline-flex rounded-full border px-3 py-1 ${result.status === "completed" && result.exit_code === 0 ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200" : "border-amber-500/40 bg-amber-500/10 text-amber-200"}`}>
               {result.status}

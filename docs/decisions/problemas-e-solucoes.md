@@ -231,3 +231,59 @@ Durante a implementação da execução remota, o agente foi projetado para capt
 ### Direção registrada
 
 Limites de transporte, protocolo e captura precisam ser dimensionados em conjunto. Ao introduzir payloads maiores em um canal existente, validar também `ReadLimit`, memória, retenção e comportamento de truncamento em vez de considerar apenas o tamanho máximo da mensagem de aplicação.
+
+## 2026-12-09 — `winget` não era encontrado em shells remotos SYSTEM
+
+### Problema
+
+Comandos como `winget upgrade` funcionavam no terminal local de um usuário, mas falhavam no terminal remoto do agente com “comando não reconhecido”. O agente executa como serviço em `LocalSystem`; o `winget` normalmente aparece no PATH do usuário interativo por App Execution Alias em `%LOCALAPPDATA%\Microsoft\WindowsApps`, caminho inexistente ou inaplicável ao contexto SYSTEM.
+
+### Causa identificada
+
+O alias por usuário é apenas uma porta de entrada para o pacote MSIX real. O executável fica em uma versão/arquitetura específica de `C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_...`, junto de dependências de pacote. Importar o PATH de usuários interativos para um shell SYSTEM seria inseguro, porque diretórios controlados por usuários comuns poderiam influenciar a resolução de executáveis em um processo privilegiado.
+
+### Solução aplicada
+
+- O agente passou a localizar a versão mais nova compatível com a arquitetura do pacote Desktop App Installer em `C:\Program Files\WindowsApps`.
+- O diretório do pacote e as dependências declaradas no `AppxManifest.xml` são acrescentados ao final do PATH dos shells/comandos SYSTEM somente quando o executável real existe.
+- Nenhum PATH de usuário comum é importado no contexto SYSTEM.
+- A documentação passou a orientar que isso corrige a resolução do comando, mas não transforma o winget em uma operação de contexto de usuário; para reproduzir a sessão de uma conta específica deve-se usar o terminal como usuário.
+
+### Direção registrada
+
+Correções de PATH em contexto privilegiado devem usar somente localizações protegidas pelo sistema operacional ou controladas pelo produto. Diferenças de comportamento entre SYSTEM e usuário interativo devem ser tratadas como diferença de contexto, não apenas como ausência de executável.
+
+## 2026-12-09 — ConPTY criado como SYSTEM não representava corretamente o terminal de outro usuário
+
+### Problema
+
+A composição aparentemente simples `CreatePseudoConsole` como SYSTEM seguida de `CreateProcessAsUser` para o shell não é suficiente para um terminal de usuário correto. A criação pública do ConPTY também cria o conhost associado; sem uma variante por usuário, esse conhost pode ficar no contexto/integridade de SYSTEM e aplicativos de console do usuário podem falhar em APIs como `WriteConsoleInput`.
+
+### Solução aplicada
+
+- O agente passou a autenticar a conta com `LogonUser`, carregar o perfil com `LoadUserProfile`, montar/expandir o ambiente do usuário e criar o processo com `CreateProcessAsUser` usando token primário.
+- A criação do ConPTY no modo usuário usa `CreatePseudoConsoleAsUser`, função exportada pelo `kernelbase.dll` do Windows, mas não documentada no SDK público. A implementação do Windows Terminal mostra que ela cria o conhost com o token informado, alinhando o pseudoconsole ao contexto do shell.
+- Se a função não estiver disponível, o modo usuário falha explicitamente em vez de criar silenciosamente um terminal com contexto incorreto. O modo SYSTEM continua usando a API pública existente.
+- Referências de ambiente como `%USERPROFILE%` são expandidas antes da criação do processo, evitando PATH aninhado não resolvido.
+
+### Direção registrada
+
+A criação de terminal interativo como outro usuário exige que shell, perfil, ambiente e conhost estejam coerentes com o mesmo contexto. A dependência da função exportada não documentada deve ser reavaliada se o Windows passar a oferecer API pública equivalente ou se for implementado um processo helper por usuário.
+
+## 2026-12-09 — Credenciais de terminal não podiam virar segredo persistente ou parâmetro de URL
+
+### Problema
+
+A abertura de terminal como usuário exige senha, mas colocar esse valor em query string o exporia em histórico de navegador, logs HTTP, proxies e diagnósticos. Persistir a senha no servidor ou no agente também ampliaria desnecessariamente o impacto de uma comprometimento.
+
+### Solução aplicada
+
+- O endpoint WebSocket passou a exigir um primeiro frame JSON `open` com contexto, shell, dimensões e credenciais efêmeras. Query string continua servindo apenas para shell/dimensões padrão, nunca para senha.
+- O servidor valida limites e versão mínima do agente, encaminha a senha pelo canal protobuf autenticado e apaga as cópias gerenciadas após o envio.
+- O agente apaga o buffer protobuf e a representação UTF-16 da senha após autenticar o usuário; o buffer bruto WebSocket também é zerado após o unmarshalling.
+- A auditoria registra contexto e usuário-alvo, mas nunca senha nem campo de senha. Testes automatizados cobrem esse pipeline.
+- A interface limpa o estado da senha após iniciar a conexão e avisa quando a interface não usa HTTPS.
+
+### Direção registrada
+
+Credenciais operacionais de uso único devem ter escopo e tempo de vida mínimos. Em Go/JavaScript nem toda cópia transitória pode ser apagada de forma absoluta por causa de strings/implementações de runtime, mas nenhuma cópia deve ser persistida, registrada ou mantida intencionalmente após a abertura da sessão.
