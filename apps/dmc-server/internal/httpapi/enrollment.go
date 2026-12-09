@@ -297,7 +297,20 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 	current, _ := currentAuth(r)
 	deviceID := chi.URLParam(r, "id")
 	now := time.Now().UnixMilli()
-	updated, err := s.queries.ApproveDevice(r.Context(), storegen.ApproveDeviceParams{
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	defer tx.Rollback()
+	queries := s.queries.WithTx(tx)
+	if licenseErr := s.ensureLicenseAllowsApproval(r.Context(), queries); licenseErr != nil {
+		_ = tx.Rollback()
+		s.audit(r.Context(), nullString(current.User.ID), "license.approval_blocked", "device", deviceID, map[string]any{"code": licenseErr.code}, requestIP(r))
+		writeError(w, licenseErr.status, licenseErr.code, licenseErr.message)
+		return
+	}
+	updated, err := queries.ApproveDevice(r.Context(), storegen.ApproveDeviceParams{
 		ID:         deviceID,
 		ApprovedAt: nullInt64(now, true),
 		UpdatedAt:  now,
@@ -309,6 +322,11 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	if updated != 1 {
 		writeError(w, http.StatusConflict, "device_not_pending", "o dispositivo não está aguardando autorização")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		s.logger.Error("confirmar aprovação de dispositivo", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
 	_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_Notice{

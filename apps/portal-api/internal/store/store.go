@@ -1,0 +1,134 @@
+// Package store define a persistência do portal comercial.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+var ErrNotFound = errors.New("registro não encontrado")
+var ErrConflict = errors.New("conflito de persistência")
+var ErrCodeExhausted = errors.New("código de ativação expirado, revogado ou esgotado")
+var ErrFreeLicenseAssigned = errors.New("franquia gratuita já atribuída")
+
+type Account struct {
+	ID           string
+	Email        string
+	DisplayName  string
+	PasswordHash string
+	TotpSecret   sql.NullString
+	TotpEnabled  int64
+	IsActive     int64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
+type Session struct {
+	ID          string
+	AccountID   string
+	TokenHash   string
+	MfaVerified int64
+	ExpiresAt   int64
+	CreatedAt   int64
+	LastUsedAt  int64
+	IP          sql.NullString
+	UserAgent   sql.NullString
+}
+
+type ActivationCode struct {
+	ID        string
+	AccountID string
+	CodeHash  string
+	Label     sql.NullString
+	ExpiresAt int64
+	MaxUses   int64
+	UseCount  int64
+	RevokedAt sql.NullInt64
+	CreatedBy sql.NullString
+	CreatedAt int64
+}
+
+type Installation struct {
+	ID             string
+	AccountID      string
+	Name           string
+	PublicURL      sql.NullString
+	ServerVersion  sql.NullString
+	PublicKey      string
+	Fingerprint    string
+	CredentialHash string
+	Plan           string
+	DeviceLimit    int64
+	Status         string
+	ActivatedAt    int64
+	LastSeenAt     int64
+	RevokedAt      sql.NullInt64
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
+type License struct {
+	ID             string
+	AccountID      string
+	InstallationID string
+	Plan           string
+	DeviceLimit    int64
+	LicenseVersion int64
+	Status         string
+	IssuedAt       int64
+	ExpiresAt      int64
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
+type AuditEvent struct {
+	ID             string
+	ActorAccountID sql.NullString
+	Action         string
+	TargetType     sql.NullString
+	TargetID       sql.NullString
+	MetadataJSON   string
+	IP             sql.NullString
+	CreatedAt      int64
+}
+
+type ActivateFreeInstallationParams struct {
+	CodeHash     string
+	Now          int64
+	Installation Installation
+	License      License
+}
+
+type Store interface {
+	CountAccounts(ctx context.Context) (int64, error)
+	CreateAccount(ctx context.Context, account Account) error
+	GetAccountByEmail(ctx context.Context, email string) (Account, error)
+	GetAccountByID(ctx context.Context, id string) (Account, error)
+	SetTOTPSecret(ctx context.Context, accountID, secret string, updatedAt int64) error
+	EnableTOTP(ctx context.Context, accountID string, updatedAt int64) error
+
+	CreateSession(ctx context.Context, session Session) error
+	GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
+	TouchSession(ctx context.Context, sessionID string, lastUsedAt int64) error
+	MarkSessionMFAVerified(ctx context.Context, sessionID string, lastUsedAt int64) error
+	DeleteSession(ctx context.Context, sessionID string) error
+
+	CreateActivationCode(ctx context.Context, code ActivationCode) error
+	ListActivationCodes(ctx context.Context, accountID string, limit int64) ([]ActivationCode, error)
+	GetActivationCodeByHash(ctx context.Context, codeHash string) (ActivationCode, error)
+	ConsumeActivationCode(ctx context.Context, codeHash string, now int64) (ActivationCode, error)
+	ActivateFreeInstallation(ctx context.Context, params ActivateFreeInstallationParams) (ActivationCode, error)
+
+	HasActiveFreeInstallation(ctx context.Context, accountID string) (bool, error)
+	GetInstallationByFingerprint(ctx context.Context, fingerprint string) (Installation, error)
+	CreateInstallation(ctx context.Context, installation Installation) error
+	GetInstallationByCredentialHash(ctx context.Context, credentialHash string) (Installation, error)
+	TouchInstallation(ctx context.Context, installationID string, serverVersion string, seenAt int64) error
+
+	CreateLicense(ctx context.Context, license License) error
+	GetLatestLicense(ctx context.Context, installationID string) (License, error)
+
+	CreateAuditEvent(ctx context.Context, event AuditEvent) error
+	Close() error
+}

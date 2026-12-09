@@ -314,3 +314,36 @@ O próprio winget também possui um modo não empacotado, usado quando o process
 ### Direção registrada
 
 Para operações iniciadas por serviço, preferir um modo de execução que não dependa de implantação MSIX interativa a alterar silenciosamente registros de aplicativos por usuário. A solução deve continuar usando somente arquivos já instalados/assinados no próprio dispositivo e áreas de escrita controladas pelo produto. Se uma versão futura estável do winget oferecer comportamento oficial equivalente para sessões não interativas, reavaliar a necessidade e o escopo desse launcher de compatibilidade.
+
+## 2026-12-09 — Auditoria dentro de transação SQLite bloqueou aprovações rejeitadas por licença
+
+### Problema
+
+Ao registrar o bloqueio de aprovação de dispositivos por licença ausente, inválida ou sem capacidade, a auditoria foi inicialmente gravada enquanto a transação de aprovação ainda estava aberta. O servidor usa SQLite com pool limitado a uma conexão (`SetMaxOpenConns(1)`) para preservar consistência de escrita. A transação já ocupava essa conexão; a escrita independente de auditoria aguardava a mesma conexão e só era liberada pelo timeout HTTP do middleware, fazendo uma resposta de erro levar cerca de 30 segundos.
+
+### Solução aplicada
+
+- Em rejeições de licenciamento, a transação de aprovação passou a ser explicitamente revertida antes da gravação da auditoria.
+- O evento `license.approval_blocked` continua registrado sem alterar o estado do dispositivo.
+- O teste de capacidade passou a verificar também que o evento de auditoria foi persistido; a execução voltou a ficar abaixo de um segundo no cenário de bloqueio.
+
+### Direção registrada
+
+Com SQLite limitado a uma conexão, nunca executar escrita fora da transação enquanto ela estiver aberta no mesmo fluxo sincronizado. Auditar falhas depois de encerrar a transação ou gravar na mesma transação somente quando o evento deve ser confirmado atomicamente com a mutação principal.
+
+## 2026-12-09 — Ativação gratuita do portal precisava ser confirmada atomicamente
+
+### Problema
+
+A primeira implementação da ativação de instalação executava em passos separados: consumir o código, criar a instalação e persistir a primeira licença. Uma falha intermediária poderia consumir o código sem concluir a ativação. Além disso, a verificação da franquia gratuita antes da inserção não era suficiente isoladamente para impedir que duas requisições concorrentes da mesma conta passassem simultaneamente antes de qualquer instalação existir.
+
+### Solução aplicada
+
+- O portal passou a tratar a ativação gratuita como uma única operação transacional de persistência: código consumido, instalação criada e primeira licença persistida são confirmados juntos ou revertidos juntos.
+- A implementação PostgreSQL bloqueia a linha do código e a linha da conta durante a transação, revalidando validade/uso do código e ausência de outra instalação gratuita ativa antes da confirmação.
+- Foi adicionado índice único parcial em `installations(account_id)` para `plan='free' AND status='active'` como garantia estrutural de defesa em profundidade.
+- A implementação em memória usada nos testes passou a seguir a mesma semântica atômica sob mutex.
+
+### Direção registrada
+
+Mutações comerciais compostas não devem depender apenas de verificações prévias na aplicação. Quando várias escritas representam uma única decisão de negócio, elas devem ser transacionais e, sempre que possível, apoiadas por restrições do banco que continuem valendo sob concorrência ou falha parcial.

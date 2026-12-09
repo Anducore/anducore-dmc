@@ -6,6 +6,11 @@ LIMIT sqlc.arg(limit_count);
 -- name: CountDevices :one
 SELECT COUNT(*) FROM devices;
 
+
+-- name: CountManagedDevices :one
+SELECT COUNT(*) FROM devices
+WHERE status IN ('online', 'offline', 'disabled');
+
 -- name: CreateDevice :one
 INSERT INTO devices (
     id, name, status, hostname, os_type, os_version, agent_version,

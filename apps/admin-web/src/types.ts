@@ -27,6 +27,33 @@ export interface ServerSettingsResponse {
   settings: ServerSettings;
 }
 
+export interface LicenseStatus {
+  status: "unactivated" | "valid" | "grace" | "expired" | "revoked";
+  activation_required: boolean;
+  renewal_due: boolean;
+  grace_ends_at?: number;
+  seconds_until_end?: number;
+  installation_id?: string;
+  account_id?: string;
+  license_id?: string;
+  plan?: string;
+  device_limit: number;
+  devices_used: number;
+  devices_available: number;
+  license_version?: number;
+  issued_at?: number;
+  expires_at?: number;
+  last_validated_at?: number;
+  last_renewal_at?: number;
+  last_error?: string;
+  portal_url: string;
+  public_key_configured: boolean;
+}
+
+export interface LicenseStatusResponse {
+  license_status: LicenseStatus;
+}
+
 export interface HealthResponse {
   status: "ok" | "unavailable";
   database: "ok" | "error";

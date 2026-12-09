@@ -12,6 +12,7 @@ export type IconName =
   | "devices"
   | "hard-drive"
   | "key"
+  | "license"
   | "logout"
   | "menu"
   | "monitor"
@@ -86,6 +87,15 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="m11 12.5 8.5-8.5" />
       <path d="m16.5 7 2.5 2.5" />
       <path d="m13.8 9.7 2 2" />
+    </>
+  ),
+  license: (
+    <>
+      <rect x="4" y="3.5" width="16" height="17" rx="2" />
+      <path d="M8 8h8" />
+      <path d="M8 12h8" />
+      <path d="M8 16h4" />
+      <path d="m15.5 17.5 1.2 1.2 2.3-2.7" />
     </>
   ),
   logout: (

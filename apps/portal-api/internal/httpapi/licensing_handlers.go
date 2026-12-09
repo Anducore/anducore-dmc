@@ -1,0 +1,366 @@
+package httpapi
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/superard/anducore-dmc/packages/licensing"
+)
+
+const licenseTokenValidity = 7 * 24 * time.Hour
+
+func (s *Server) handleLicensingPublicKey(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"key_id":     s.cfg.LicenseKeyID,
+		"algorithm":  licensing.Algorithm,
+		"public_key": base64.RawURLEncoding.EncodeToString(s.publicKey),
+		"issuer":     s.cfg.Issuer,
+		"audience":   licensing.Audience,
+	})
+}
+
+type createActivationCodeRequest struct {
+	Label            string `json:"label"`
+	ExpiresInMinutes int64  `json:"expires_in_minutes"`
+	MaxUses          int64  `json:"max_uses"`
+}
+
+func (s *Server) handleCreateActivationCode(w http.ResponseWriter, r *http.Request) {
+	var request createActivationCodeRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.ExpiresInMinutes == 0 {
+		request.ExpiresInMinutes = 60
+	}
+	if request.MaxUses == 0 {
+		request.MaxUses = 1
+	}
+	if len(request.Label) > 120 || request.ExpiresInMinutes < 5 || request.ExpiresInMinutes > 7*24*60 || request.MaxUses < 1 || request.MaxUses > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "dados do código de ativação inválidos")
+		return
+	}
+	current, _ := currentAuth(r)
+	codeValue, err := portalauth.NewToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	id, err := portalauth.NewID("pac")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	now := time.Now().UnixMilli()
+	code := store.ActivationCode{
+		ID:        id,
+		AccountID: current.Account.ID,
+		CodeHash:  portalauth.HashToken(codeValue),
+		Label:     nullString(strings.TrimSpace(request.Label)),
+		ExpiresAt: time.Now().Add(time.Duration(request.ExpiresInMinutes) * time.Minute).UnixMilli(),
+		MaxUses:   request.MaxUses,
+		CreatedBy: nullString(current.Account.ID),
+		CreatedAt: now,
+	}
+	if err := s.store.CreateActivationCode(r.Context(), code); err != nil {
+		s.logger.Error("criar código de ativação do portal", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	s.audit(r.Context(), nullString(current.Account.ID), "activation_code.created", "activation_code", code.ID, map[string]any{"expires_at": code.ExpiresAt, "max_uses": code.MaxUses}, requestIP(r))
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id":         code.ID,
+		"code":       codeValue,
+		"label":      request.Label,
+		"expires_at": code.ExpiresAt,
+		"max_uses":   code.MaxUses,
+	})
+}
+
+func (s *Server) handleListActivationCodes(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	codes, err := s.store.ListActivationCodes(r.Context(), current.Account.ID, 100)
+	if err != nil {
+		s.logger.Error("listar códigos de ativação do portal", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	response := make([]map[string]any, 0, len(codes))
+	for _, code := range codes {
+		item := map[string]any{
+			"id":         code.ID,
+			"expires_at": code.ExpiresAt,
+			"max_uses":   code.MaxUses,
+			"use_count":  code.UseCount,
+			"created_at": code.CreatedAt,
+		}
+		if code.Label.Valid {
+			item["label"] = code.Label.String
+		}
+		if code.RevokedAt.Valid {
+			item["revoked_at"] = code.RevokedAt.Int64
+		}
+		response = append(response, item)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"activation_codes": response})
+}
+
+type activateInstallationRequest struct {
+	ActivationCode string `json:"activation_code"`
+	Name           string `json:"name"`
+	PublicURL      string `json:"public_url"`
+	ServerVersion  string `json:"server_version"`
+	PublicKey      string `json:"public_key"`
+	IdentityProof  string `json:"identity_proof"`
+}
+
+func (s *Server) handleActivateInstallation(w http.ResponseWriter, r *http.Request) {
+	var request activateInstallationRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Name = strings.TrimSpace(request.Name)
+	if request.ActivationCode == "" || len(request.Name) > 120 || len(request.PublicURL) > 300 || len(request.ServerVersion) > 40 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "dados de ativação inválidos")
+		return
+	}
+	publicKey, err := base64.RawURLEncoding.DecodeString(request.PublicKey)
+	if err != nil || len(publicKey) != ed25519.PublicKeySize {
+		writeError(w, http.StatusBadRequest, "invalid_public_key", "chave pública da instalação inválida")
+		return
+	}
+	fingerprintBytes := sha256.Sum256(publicKey)
+	fingerprint := hex.EncodeToString(fingerprintBytes[:])
+	proof, err := base64.RawURLEncoding.DecodeString(request.IdentityProof)
+	if err != nil || len(proof) != ed25519.SignatureSize || !ed25519.Verify(ed25519.PublicKey(publicKey), licensing.InstallationActivationMessage(fingerprint, request.ActivationCode), proof) {
+		writeError(w, http.StatusUnauthorized, "invalid_identity_proof", "prova de posse da identidade da instalação inválida")
+		return
+	}
+	now := time.Now()
+	codeHash := portalauth.HashToken(strings.TrimSpace(request.ActivationCode))
+
+	code, err := s.store.GetActivationCodeByHash(r.Context(), codeHash)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusUnauthorized, "invalid_activation_code", "código de ativação inválido")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar código de ativação do portal", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if code.RevokedAt.Valid || code.ExpiresAt <= now.UnixMilli() || code.UseCount >= code.MaxUses {
+		writeError(w, http.StatusUnauthorized, "invalid_activation_code", "código de ativação expirado, revogado ou esgotado")
+		return
+	}
+	if _, err := s.store.GetInstallationByFingerprint(r.Context(), fingerprint); err == nil {
+		writeError(w, http.StatusConflict, "installation_already_exists", "esta instalação já foi ativada; migração/reativação será tratada em etapa posterior")
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.logger.Error("consultar instalação por fingerprint", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	installationID, err := portalauth.NewID("ins")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	credential, err := portalauth.NewToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	name := request.Name
+	if name == "" {
+		name = "Servidor DMC"
+	}
+	nowMillis := now.UnixMilli()
+	installation := store.Installation{
+		ID:             installationID,
+		AccountID:      code.AccountID,
+		Name:           name,
+		PublicURL:      nullString(strings.TrimSpace(request.PublicURL)),
+		ServerVersion:  nullString(strings.TrimSpace(request.ServerVersion)),
+		PublicKey:      request.PublicKey,
+		Fingerprint:    fingerprint,
+		CredentialHash: portalauth.HashToken(credential),
+		Plan:           "free",
+		DeviceLimit:    5,
+		Status:         "active",
+		ActivatedAt:    nowMillis,
+		LastSeenAt:     nowMillis,
+		CreatedAt:      nowMillis,
+		UpdatedAt:      nowMillis,
+	}
+	licenseRow, token, err := s.issueLicenseToken(r, installation, 1, now)
+	if err != nil {
+		s.logger.Error("emitir licença inicial", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	consumedCode, err := s.store.ActivateFreeInstallation(r.Context(), store.ActivateFreeInstallationParams{
+		CodeHash:     codeHash,
+		Now:          nowMillis,
+		Installation: installation,
+		License:      licenseRow,
+	})
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrCodeExhausted) {
+		writeError(w, http.StatusUnauthorized, "invalid_activation_code", "código de ativação expirado, revogado ou esgotado")
+		return
+	}
+	if errors.Is(err, store.ErrFreeLicenseAssigned) {
+		writeError(w, http.StatusConflict, "free_license_already_assigned", "a franquia gratuita da conta já está atribuída a outra instalação")
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "installation_already_exists", "esta instalação já foi ativada; migração/reativação será tratada em etapa posterior")
+		return
+	}
+	if err != nil {
+		s.logger.Error("persistir ativação gratuita", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+
+	s.audit(r.Context(), nullString(consumedCode.AccountID), "installation.activated", "installation", installation.ID, map[string]any{"plan": installation.Plan, "device_limit": installation.DeviceLimit}, requestIP(r))
+	writeJSON(w, http.StatusCreated, licenseResponse(installation, licenseRow, token, credential))
+}
+
+type renewLicenseRequest struct {
+	ServerVersion string `json:"server_version"`
+}
+
+func (s *Server) handleRenewLicense(w http.ResponseWriter, r *http.Request) {
+	authorization := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	if authorization == "" || authorization == r.Header.Get("Authorization") {
+		writeError(w, http.StatusUnauthorized, "credential_required", "credencial de instalação obrigatória")
+		return
+	}
+	var request renewLicenseRequest
+	if r.Body != nil && r.ContentLength != 0 {
+		if !decodeJSON(w, r, &request) {
+			return
+		}
+	}
+	if len(request.ServerVersion) > 40 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "versão do servidor inválida")
+		return
+	}
+	installation, err := s.store.GetInstallationByCredentialHash(r.Context(), portalauth.HashToken(authorization))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusUnauthorized, "invalid_installation_credential", "credencial de instalação inválida")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar instalação por credencial", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if installation.Status != "active" || installation.RevokedAt.Valid {
+		writeError(w, http.StatusForbidden, "installation_revoked", "instalação revogada ou bloqueada")
+		return
+	}
+	latest, err := s.store.GetLatestLicense(r.Context(), installation.ID)
+	if err != nil {
+		s.logger.Error("consultar licença atual", "installation_id", installation.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if latest.Status != "active" {
+		writeError(w, http.StatusForbidden, "license_revoked", "licença revogada")
+		return
+	}
+	now := time.Now()
+	licenseRow, token, err := s.issueLicenseToken(r, installation, latest.LicenseVersion+1, now)
+	if err != nil {
+		s.logger.Error("renovar licença", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if err := s.store.CreateLicense(r.Context(), licenseRow); err != nil {
+		s.logger.Error("persistir licença renovada", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	_ = s.store.TouchInstallation(r.Context(), installation.ID, strings.TrimSpace(request.ServerVersion), now.UnixMilli())
+	s.audit(r.Context(), nullString(installation.AccountID), "license.renewed", "installation", installation.ID, map[string]any{"license_version": licenseRow.LicenseVersion}, requestIP(r))
+	writeJSON(w, http.StatusOK, licenseResponse(installation, licenseRow, token, ""))
+}
+
+func (s *Server) issueLicenseToken(r *http.Request, installation store.Installation, version int64, now time.Time) (store.License, string, error) {
+	rowID, err := portalauth.NewID("lrow")
+	if err != nil {
+		return store.License{}, "", err
+	}
+	tokenID, err := portalauth.NewID("tok")
+	if err != nil {
+		return store.License{}, "", err
+	}
+	licenseID := "lic_" + strings.TrimPrefix(installation.ID, "ins_")
+	issuedAt := now.Unix()
+	expiresAt := now.Add(licenseTokenValidity).Unix()
+	claims := licensing.Claims{
+		Issuer:         s.cfg.Issuer,
+		Subject:        installation.ID,
+		Audience:       licensing.Audience,
+		IssuedAt:       issuedAt,
+		NotBefore:      issuedAt,
+		ExpiresAt:      expiresAt,
+		TokenID:        tokenID,
+		LicenseID:      licenseID,
+		AccountID:      installation.AccountID,
+		InstallationID: installation.ID,
+		Plan:           installation.Plan,
+		DeviceLimit:    installation.DeviceLimit,
+		LicenseVersion: version,
+	}
+	token, err := licensing.Sign(claims, s.signingKey, s.cfg.LicenseKeyID)
+	if err != nil {
+		return store.License{}, "", err
+	}
+	nowMillis := now.UnixMilli()
+	row := store.License{
+		ID:             rowID,
+		AccountID:      installation.AccountID,
+		InstallationID: installation.ID,
+		Plan:           installation.Plan,
+		DeviceLimit:    installation.DeviceLimit,
+		LicenseVersion: version,
+		Status:         "active",
+		IssuedAt:       nowMillis,
+		ExpiresAt:      now.Add(licenseTokenValidity).UnixMilli(),
+		CreatedAt:      nowMillis,
+		UpdatedAt:      nowMillis,
+	}
+	return row, token, nil
+}
+
+func licenseResponse(installation store.Installation, licenseRow store.License, token, credential string) map[string]any {
+	response := map[string]any{
+		"installation_id": installation.ID,
+		"license_token":   token,
+		"license": map[string]any{
+			"license_id":      "lic_" + strings.TrimPrefix(installation.ID, "ins_"),
+			"account_id":      installation.AccountID,
+			"installation_id": installation.ID,
+			"plan":            licenseRow.Plan,
+			"device_limit":    licenseRow.DeviceLimit,
+			"license_version": licenseRow.LicenseVersion,
+			"issued_at":       licenseRow.IssuedAt,
+			"expires_at":      licenseRow.ExpiresAt,
+		},
+	}
+	if credential != "" {
+		response["installation_credential"] = credential
+	}
+	return response
+}

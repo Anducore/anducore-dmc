@@ -42,6 +42,18 @@ func (q *Queries) CountDevices(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countManagedDevices = `-- name: CountManagedDevices :one
+SELECT COUNT(*) FROM devices
+WHERE status IN ('online', 'offline', 'disabled')
+`
+
+func (q *Queries) CountManagedDevices(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countManagedDevices)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createDevice = `-- name: CreateDevice :one
 INSERT INTO devices (
     id, name, status, hostname, os_type, os_version, agent_version,

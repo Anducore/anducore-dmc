@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de detalhes com dados básicos, cards de ação sob demanda para monitoramento/comandos e terminal em janela dedicada, página separada de auditoria e página de configurações com idioma e tema por usuário.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de licenciamento com ativação/status/capacidade/renovação manual, página de detalhes com dados básicos, cards de ação sob demanda para monitoramento/comandos e terminal em janela dedicada, página separada de auditoria e página de configurações com idioma e tema por usuário.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
@@ -91,7 +91,9 @@ Modelo em `apps/dmc-server/configs/dmc-server.example.json`:
 - `log_level`: `debug`, `info`, `warn` ou `error`;
 - `secure_cookies`: deve ser `true` quando o servidor estiver atrás de HTTPS;
 - `web_root`: diretório da interface web compilada;
-- `update_root`: diretório contendo os pacotes e manifestos assinados de atualização de agentes. Se omitido, o servidor usa o diretório `updates` ao lado do executável, o que preserva upgrades MSI mesmo com configurações antigas.
+- `update_root`: diretório contendo os pacotes e manifestos assinados de atualização de agentes. Se omitido, o servidor usa o diretório `updates` ao lado do executável, o que preserva upgrades MSI mesmo com configurações antigas;
+- `license_portal_url`: URL base do portal comercial/serviço de licenciamento;
+- `license_public_key`: chave pública Ed25519 em base64url usada para verificar tokens de licença emitidos pelo portal.
 
 Overrides por ambiente:
 
@@ -104,6 +106,8 @@ Overrides por ambiente:
 - `DMC_SECURE_COOKIES`
 - `DMC_WEB_ROOT`
 - `DMC_UPDATE_ROOT`
+- `DMC_LICENSE_PORTAL_URL`
+- `DMC_LICENSE_PUBLIC_KEY`
 
 O caminho padrão `data/dmc-server.db` é local e está ignorado pelo Git.
 
@@ -125,6 +129,9 @@ Endpoints iniciais:
 - `GET /users/me` — usuário autenticado;
 - `GET /users/me/preferences` — preferências de interface do usuário autenticado;
 - `PUT /users/me/preferences` — salva idioma e tema de interface do usuário autenticado;
+- `GET /license` — estado operacional, capacidade e datas da licença da instalação, restrito a administradores;
+- `POST /license/activate` — ativa a instalação no portal comercial usando código de ativação e prova de posse da identidade Ed25519 local, restrito a administradores;
+- `POST /license/renew` — renova manualmente o token de licença junto ao portal, restrito a administradores;
 - `GET /server-settings` — configurações gerais da instalação, restrito a administradores;
 - `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes, restrito a administradores;
 - `GET /devices` — lista dispositivos;
@@ -146,6 +153,14 @@ Endpoints iniciais:
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
+
+### Licenciamento e capacidade
+
+A instalação gera e preserva uma identidade Ed25519 própria na tabela `installation_identity`. Na ativação, o servidor assina uma mensagem canônica contendo fingerprint e código, envia a prova ao portal configurado e valida o token JWT/JWS Ed25519 retornado antes de persistir `license_state`. O token tem validade técnica de sete dias; a renovação automática é avaliada a cada hora e executada quando a última validação online completa 24 horas. A tolerância operacional offline segue a regra de até 30 dias contados da última validação online bem-sucedida.
+
+O servidor trata o token persistido como fonte assinada do estado comercial e rejeita divergências entre token e campos locais antes de autorizar capacidade. Renovações precisam incrementar `license_version`, impedindo rollback. Aprovação de dispositivos exige licença em estado `valid` ou `grace`; dispositivos com status `online`, `offline` ou `disabled` consomem capacidade, enquanto registros `pending` não consomem. Quando o limite é atingido, a aprovação retorna `409 license_capacity_exceeded`; sem ativação retorna `412 license_activation_required`; licença inválida/adulterada ou fora da tolerância bloqueia a operação.
+
+A tela **Licenciamento** da interface mostra ativação, estado, validade, tolerância, renovação manual, último erro e capacidade usada/disponível. Para o fluxo local completo, consulte `docs/runbooks/portal-api-desenvolvimento.md`.
 
 ### Inventário e monitoramento de agentes
 
@@ -204,6 +219,8 @@ Eventos registrados neste marco inicial:
 - verificação MFA de sessões existentes;
 - criação de códigos de ativação;
 - autorregistro de dispositivos;
+- ativação, renovação manual/automática e falhas de renovação de licenças;
+- bloqueio de aprovação de dispositivos por licença ausente, inválida, vencida ou capacidade esgotada;
 - aprovação e remoção/rejeição de dispositivos;
 - primeiro inventário recebido de um dispositivo;
 - solicitação manual/automática de atualização remota de agentes, falhas de entrega automática e estados reportados pelos agentes;
@@ -248,14 +265,16 @@ A senha do backup é irrecuperável. Se ela for perdida, o conteúdo do backup t
 Este ainda não é um servidor pronto para produção. As próximas etapas devem tratar, entre outros pontos:
 
 - gerenciamento de usuários adicionais e permissões;
-- licenças e limites comerciais;
 - proteção adicional de segredos TOTP em repouso;
 - rate limiting por IP além do bloqueio por conta;
 - TLS terminado por proxy reverso ou pelo próprio servidor;
 - limpeza periódica de sessões e navegadores confiáveis expirados;
 - listagem e revogação administrativa de navegadores confiáveis;
 - rollout faseado/automático de atualizações e rollback recuperável;
-- assistente de migração/restauração de configuração, backup agendado, retenção configurável, teste periódico automatizado e licenciamento;
+- bloqueio operacional completo de telas/endpoints não essenciais antes da ativação, além do bloqueio já aplicado à aprovação de dispositivos;
+- sincronização/reconciliação de eventos de dispositivos com o serviço comercial;
+- fluxo device-authorization iniciado pelo servidor, reativação/migração assistida e revogação;
+- assistente de migração/restauração de configuração, backup agendado, retenção configurável e teste periódico automatizado;
 - inclusão de identidade do servidor, certificados e credenciais futuras no backup quando esses componentes existirem.
 
 Não expor esta versão diretamente à internet.

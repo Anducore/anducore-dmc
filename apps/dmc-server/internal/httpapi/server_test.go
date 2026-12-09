@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -16,9 +18,28 @@ import (
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/superard/anducore-dmc/packages/licensing"
 )
 
+func testLicenseKeys(t *testing.T) (string, ed25519.PrivateKey) {
+	t.Helper()
+	seed := make([]byte, ed25519.SeedSize)
+	for i := range seed {
+		seed[i] = byte(i + 1)
+	}
+	privateKey := ed25519.NewKeyFromSeed(seed)
+	publicKey := privateKey.Public().(ed25519.PublicKey)
+	return base64.RawURLEncoding.EncodeToString(publicKey), privateKey
+}
+
 func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
+	t.Helper()
+	handler, db := newTestHandlerWithoutLicense(t)
+	seedTestLicense(t, db, 100)
+	return handler, db
+}
+
+func newTestHandlerWithoutLicense(t *testing.T) (http.Handler, *sql.DB) {
 	t.Helper()
 	db, err := database.Open(":memory:")
 	if err != nil {
@@ -29,9 +50,39 @@ func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
 		t.Fatalf("aplicar migrações: %v", err)
 	}
 	cfg := config.Default()
+	licensePublicKey, _ := testLicenseKeys(t)
+	cfg.LicensePublicKey = licensePublicKey
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	server := NewServer(cfg, logger, db, storegen.New(db), "test-version")
 	return server.Handler(), db
+}
+
+func seedTestLicense(t *testing.T, db *sql.DB, deviceLimit int64) {
+	t.Helper()
+	nowTime := time.Now()
+	issuedAt := nowTime.Unix()
+	expiresAt := nowTime.Add(7 * 24 * time.Hour).Unix()
+	_, privateKey := testLicenseKeys(t)
+	token, err := licensing.Sign(licensing.Claims{
+		Issuer: "https://portal.test", Subject: "ins_test", Audience: licensing.Audience,
+		IssuedAt: issuedAt, NotBefore: issuedAt, ExpiresAt: expiresAt, TokenID: "tok_seed_test",
+		LicenseID: "lic_test", AccountID: "acc_test", InstallationID: "ins_test", Plan: "free",
+		DeviceLimit: deviceLimit, LicenseVersion: 1,
+	}, privateKey, "test-key")
+	if err != nil {
+		t.Fatalf("assinar licença de teste: %v", err)
+	}
+	now := nowTime.UnixMilli()
+	_, err = db.Exec(`INSERT INTO license_state (
+		id, installation_id, account_id, license_id, plan, device_limit, license_version,
+		token, installation_credential, issued_at, expires_at, last_validated_at, last_renewal_at,
+		last_error, created_at, updated_at
+	) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+		"ins_test", "acc_test", "lic_test", "free", deviceLimit, int64(1), token, "test-credential",
+		issuedAt*1000, expiresAt*1000, now, now, now, now)
+	if err != nil {
+		t.Fatalf("semear licença de teste: %v", err)
+	}
 }
 
 func performJSONRequest(t *testing.T, handler http.Handler, method, path string, body []byte, cookie *http.Cookie, withCSRF bool) *httptest.ResponseRecorder {

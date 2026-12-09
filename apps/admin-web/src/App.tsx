@@ -11,6 +11,7 @@ import CodesPage from "./pages/CodesPage";
 import DashboardPage from "./pages/DashboardPage";
 import DeviceDetailPage from "./pages/DeviceDetailPage";
 import DevicesPage from "./pages/DevicesPage";
+import LicensePage from "./pages/LicensePage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import RemoteTerminalPage from "./pages/RemoteTerminalPage";
@@ -18,7 +19,7 @@ import SettingsPage from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "codes" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "codes" | "license" | "advanced" | "audit" | "settings";
 
 interface AppRoute {
   page: AppPage;
@@ -30,6 +31,7 @@ const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, 
   overview: "#/",
   devices: "#/dispositivos",
   codes: "#/codigos",
+  license: "#/licenciamento",
   advanced: "#/avancado",
   audit: "#/auditoria",
   settings: "#/configuracoes",
@@ -67,6 +69,8 @@ function routeFromHash(hash: string): AppRoute {
       return { page: "devices" };
     case pageHashes.codes:
       return { page: "codes" };
+    case pageHashes.license:
+      return { page: "license" };
     case pageHashes.advanced:
       return { page: "advanced" };
     case pageHashes.audit:
@@ -223,6 +227,7 @@ export default function App() {
           id: "system",
           label: t("Sistema"),
           items: [
+            ...(user?.role === "admin" ? [{ id: "license", label: t("Licenciamento"), href: pageHashes.license, active: currentPage === "license", icon: "license" as const }] : []),
             { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" },
             { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" },
             { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings", icon: "settings" },
@@ -274,6 +279,8 @@ export default function App() {
           <DevicesPage />
         ) : currentPage === "codes" ? (
           <CodesPage />
+        ) : currentPage === "license" ? (
+          <LicensePage />
         ) : currentPage === "advanced" ? (
           <AdvancedPage />
         ) : currentPage === "audit" ? (

@@ -10,7 +10,8 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - use `ALLOWINSECUREHTTP=1` somente em laboratório isolado;
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
-- não há ainda licenciamento, backup automatizado ou rollout faseado/agendado de atualizações.
+- o licenciamento inicial exige portal-api/chave pública configurados e ainda não possui portal-web, fluxo device-authorization definitivo, pagamentos ou reconciliação comercial completa;
+- não há ainda backup automatizado ou rollout faseado/agendado de atualizações.
 
 Não exponha esta versão diretamente à internet.
 
@@ -26,22 +27,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.18
+.\tools\dev.ps1 installer 0.1.19
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.18
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.19
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.18-x64.msi
-dist\Anducore-DMC-Server-0.1.18-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.18-x64.msi
-dist\Anducore-DMC-Agent-0.1.18-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.19-x64.msi
+dist\Anducore-DMC-Server-0.1.19-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.19-x64.msi
+dist\Anducore-DMC-Agent-0.1.19-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -49,7 +50,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.18-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.19-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -67,7 +68,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.18-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.19-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -101,7 +102,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.18"}
+{"database":"ok","status":"ok","version":"0.1.19"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -129,12 +130,30 @@ Por padrão, o código expira em 60 minutos e tem uso único. Para implantação
 
 Depois que o MFA estiver habilitado, a tela de login oferece **Confiar neste navegador por 30 dias**. Para validar o recurso no laboratório, marque a opção somente em um navegador controlado, conclua o login com senha e código TOTP válidos, saia e faça login novamente: usuário e senha continuarão obrigatórios, mas o MFA não será solicitado naquele navegador enquanto o token estiver válido. Não use essa opção em dispositivos compartilhados; nesta versão ainda não há tela para listar ou revogar navegadores confiáveis.
 
-## 5. Instalar o agente Windows silenciosamente
+## 5. Ativar a licença da instalação
+
+A partir desta versão, dispositivos pendentes só podem ser aprovados depois da ativação da instalação. Para laboratório com portal-api local:
+
+1. Execute o portal-api conforme `docs/runbooks/portal-api-desenvolvimento.md` e gere/obtenha a chave pública Ed25519 de verificação.
+2. Edite `C:\Program Files\Anducore\DMC Server\dmc-server.json` e preencha `license_portal_url` com a URL base do portal e `license_public_key` com a chave pública em base64url. Em produção futura, esses valores apontarão para o serviço oficial em `www.anducore.com`.
+3. Reinicie o serviço:
+
+```powershell
+Restart-Service DMCServer
+```
+
+4. Entre no console administrativo como administrador com MFA e abra **Licenciamento**.
+5. Crie uma conta comercial no portal, conclua MFA, gere um código de ativação e cole-o na tela de licenciamento do servidor.
+6. Confirme estado `valid`, plano `free`, capacidade `5` e datas de validade/renovação.
+
+Sem essa ativação, a aprovação de dispositivos retorna `license_activation_required`. Quando a capacidade estiver esgotada, novas aprovações retornam `license_capacity_exceeded`; remova dispositivos administrados para liberar posições ou use uma licença maior quando planos comerciais estiverem implementados.
+
+## 6. Instalar o agente Windows silenciosamente
 
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.18-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.19-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -193,7 +212,7 @@ Depois reinicie o serviço:
 Restart-Service DMCAgent
 ```
 
-## 6. Aprovar o dispositivo
+## 7. Aprovar o dispositivo
 
 Todo autorregistro entra inicialmente como:
 
@@ -216,19 +235,19 @@ Se o agente for encerrado, o servidor deve marcá-lo como `Offline`.
 
 Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro temporário. Para remover um dispositivo já aprovado, use `Remover`.
 
-## 7. Testar upgrade por MSI mais novo
+## 8. Testar upgrade por MSI mais novo
 
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.18
+.\tools\dev.ps1 installer 0.1.19
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.18-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.18-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.19-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.19-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -239,7 +258,7 @@ O Windows Installer remove a versão anterior e instala a nova. Devem ser preser
 Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um agente já registrado. A instalação de uma versão mais antiga deve ser recusada pelo `MajorUpgrade`.
 
 
-## 8. Terminal remoto e execução de comandos
+## 9. Terminal remoto e execução de comandos
 
 A partir da versão 0.1.14, dispositivos Windows aprovados, online e com agente 0.1.14 ou superior podem receber terminal interativo e comandos não interativos pela página de detalhes do dispositivo.
 
@@ -301,7 +320,7 @@ Limitações iniciais:
 - saídas de comandos são limitadas a 256 KiB por fluxo no agente, com indicação de truncamento;
 - execução de scripts versionados/aprovados e políticas RBAC granulares ainda serão implementadas; nesta versão a operação é restrita ao papel administrador existente.
 
-## 9. Atualização remota de agentes Windows
+## 10. Atualização remota de agentes Windows
 
 A partir da versão 0.1.4, o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto assinado com Ed25519. Quando o servidor é atualizado, a interface passa a oferecer atualização para agentes compatíveis e desatualizados.
 
@@ -361,13 +380,13 @@ Limitações desta implementação:
 - o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode;
 - o fluxo foi projetado inicialmente para Windows x64.
 
-## 10. Desinstalação e limpeza
+## 11. Desinstalação e limpeza
 
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.18-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.18-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.19-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.19-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.
@@ -381,7 +400,7 @@ C:\ProgramData\Anducore\DMC\Agent
 
 Essa remoção apaga banco, administradores, dispositivos, identidades criptográficas e logs. Faça isso apenas em laboratório descartável.
 
-## 11. Diagnóstico rápido
+## 12. Diagnóstico rápido
 
 Servidor:
 

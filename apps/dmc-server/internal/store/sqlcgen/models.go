@@ -63,6 +63,33 @@ type EnrollmentCode struct {
 	CreatedAt int64          `json:"created_at"`
 }
 
+type InstallationIdentity struct {
+	ID          int64  `json:"id"`
+	PublicKey   string `json:"public_key"`
+	PrivateKey  string `json:"private_key"`
+	Fingerprint string `json:"fingerprint"`
+	CreatedAt   int64  `json:"created_at"`
+}
+
+type LicenseState struct {
+	ID                     int64          `json:"id"`
+	InstallationID         sql.NullString `json:"installation_id"`
+	AccountID              sql.NullString `json:"account_id"`
+	LicenseID              sql.NullString `json:"license_id"`
+	Plan                   sql.NullString `json:"plan"`
+	DeviceLimit            int64          `json:"device_limit"`
+	LicenseVersion         int64          `json:"license_version"`
+	Token                  sql.NullString `json:"token"`
+	InstallationCredential sql.NullString `json:"installation_credential"`
+	IssuedAt               sql.NullInt64  `json:"issued_at"`
+	ExpiresAt              sql.NullInt64  `json:"expires_at"`
+	LastValidatedAt        sql.NullInt64  `json:"last_validated_at"`
+	LastRenewalAt          sql.NullInt64  `json:"last_renewal_at"`
+	LastError              sql.NullString `json:"last_error"`
+	CreatedAt              int64          `json:"created_at"`
+	UpdatedAt              int64          `json:"updated_at"`
+}
+
 type ServerSetting struct {
 	Key       string `json:"key"`
 	ValueJson string `json:"value_json"`

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.18
+  version: 0.1.19
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -11,6 +11,7 @@ tags:
   - name: auth
   - name: users
   - name: settings
+  - name: licensing
   - name: devices
   - name: agents
   - name: audit
@@ -362,6 +363,112 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /license:
+    get:
+      tags: [licensing]
+      summary: Retorna estado operacional e capacidade da licença da instalação
+      description: Disponível somente para administradores. `expires_at`, `issued_at`, `last_validated_at`, `last_renewal_at` e `grace_ends_at` usam Unix em milissegundos. `seconds_until_end` é informado em segundos. Durante `grace`, a instalação pode continuar operando dentro da capacidade validada até o fim da tolerância offline.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Estado atual de licenciamento
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [license_status]
+                properties:
+                  license_status:
+                    $ref: '#/components/schemas/LicenseStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /license/activate:
+    post:
+      tags: [licensing]
+      summary: Ativa a instalação usando código de ativação comercial
+      description: Disponível somente para administradores com MFA verificado. O servidor gera/preserva uma identidade Ed25519 local, prova posse da chave privada ao portal e persiste o token de licença assinado retornado. A reativação/migração de uma instalação já ativada ainda não é permitida nesta etapa.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LicenseActivationRequest'
+      responses:
+        '201':
+          description: Licença ativada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [license_status]
+                properties:
+                  license_status:
+                    $ref: '#/components/schemas/LicenseStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          description: Chave pública do portal de licenciamento não configurada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Portal de licenciamento indisponível ou resposta inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /license/renew:
+    post:
+      tags: [licensing]
+      summary: Renova manualmente o token de licença junto ao portal
+      description: Disponível somente para administradores. Além desta operação manual, o servidor executa renovação automática quando a última validação online completa 24 horas. O token renovado precisa incrementar `license_version`; rollback é rejeitado.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Licença renovada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [license_status]
+                properties:
+                  license_status:
+                    $ref: '#/components/schemas/LicenseStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          description: Instalação não ativada ou configuração de licenciamento incompleta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Portal de licenciamento indisponível ou resposta inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices:
     get:
       tags: [devices]
@@ -757,7 +864,17 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: Dispositivo não está pendente ou capacidade licenciada esgotada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '412':
+          description: Licença da instalação ainda não ativada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}:
     get:
       tags: [devices]
@@ -1278,6 +1395,74 @@ components:
           type: boolean
           default: false
           description: Quando verdadeiro, agentes Windows aprovados e compatíveis são atualizados automaticamente na conexão, ou na aprovação enquanto já estiverem conectados, se estiverem desatualizados. O padrão em novas instalações é falso.
+    LicenseActivationRequest:
+      type: object
+      required: [activation_code]
+      properties:
+        activation_code:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Código de ativação comercial gerado no portal. Não confundir com códigos de enrollment de agentes.
+    LicenseStatus:
+      type: object
+      required: [status, activation_required, renewal_due, device_limit, devices_used, devices_available, portal_url, public_key_configured]
+      properties:
+        status:
+          type: string
+          enum: [unactivated, valid, grace, expired, revoked]
+        activation_required:
+          type: boolean
+        renewal_due:
+          type: boolean
+        grace_ends_at:
+          type: integer
+          format: int64
+        seconds_until_end:
+          type: integer
+          format: int64
+        installation_id:
+          type: string
+        account_id:
+          type: string
+        license_id:
+          type: string
+        plan:
+          type: string
+        device_limit:
+          type: integer
+          format: int64
+          minimum: 0
+        devices_used:
+          type: integer
+          format: int64
+          minimum: 0
+        devices_available:
+          type: integer
+          format: int64
+          minimum: 0
+        license_version:
+          type: integer
+          format: int64
+          minimum: 1
+        issued_at:
+          type: integer
+          format: int64
+        expires_at:
+          type: integer
+          format: int64
+        last_validated_at:
+          type: integer
+          format: int64
+        last_renewal_at:
+          type: integer
+          format: int64
+        last_error:
+          type: string
+        portal_url:
+          type: string
+        public_key_configured:
+          type: boolean
     Device:
       type: object
       required: [id, name, status, created_at]

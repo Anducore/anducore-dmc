@@ -135,6 +135,8 @@ $serverConfig = [ordered]@{
     secure_cookies = $false
     web_root       = "C:/Program Files/Anducore/DMC Server/web"
     update_root    = "C:/Program Files/Anducore/DMC Server/updates"
+    license_portal_url = "https://www.anducore.com"
+    license_public_key = ""
 }
 $configJson = ($serverConfig | ConvertTo-Json) + [Environment]::NewLine
 [System.IO.File]::WriteAllText((Join-Path $serverPayload "dmc-server.json"), $configJson, [System.Text.UTF8Encoding]::new($false))

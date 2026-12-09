@@ -61,6 +61,7 @@ func runServer(ctx context.Context, configPath string) int {
 	}
 
 	api := httpapi.NewServer(cfg, logger, db, storegen.New(db), version)
+	go api.LicenseRenewalLoop(ctx)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
 		Handler:           api.Handler(),

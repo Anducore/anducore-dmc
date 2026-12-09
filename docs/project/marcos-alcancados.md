@@ -2,6 +2,7 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+
 ## 2026-12-07 — Fundação documental e técnica do produto
 
 - Visão de produto, licenciamento, arquitetura, portal comercial e regras de desenvolvimento consolidadas em documentação estruturada.
@@ -248,3 +249,12 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Testes automatizados cobriram seleção de arquivos essenciais, cópia controlada, validação e ativação atômica do cache, remoção de versões antigas, precedência do launcher no PATH e preparação a partir da instalação real do winget no Windows.
 - Verificação instrumental no Windows confirmou que o binário copiado executa sem identidade de pacote e que `winget search`/`winget upgrade` passam a obter o índice em arquivo local; a documentação técnica, decisões e runbooks foram atualizados com a limitação e a solução.
 - Instaladores Windows 0.1.18 gerados para servidor e agente; os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.18` e o manifesto Ed25519 do pacote de atualização foi verificado com a chave pública local de release, incluindo correspondência de versão, nome, tamanho e SHA-256 do MSI.
+
+## 2026-12-09 — Licenciamento inicial ponta a ponta
+
+- `packages/licensing/` passou a implementar o formato compartilhado de licenças JWS/JWT compactas Ed25519/EdDSA, com validação de assinatura, estrutura, audience, tempo, `kid`, renovação alvo de 24 horas, tolerância offline de 30 dias e comparação anti-rollback por `license_version`.
+- O primeiro `portal-api` foi implementado com PostgreSQL/migrações, contas comerciais com Argon2id, sessões em cookie HttpOnly/CSRF, MFA TOTP, códigos de ativação, ativação pública de instalações por prova de posse Ed25519, concessão da franquia gratuita de cinco dispositivos a uma única instalação ativa por conta, emissão e renovação de licenças e auditoria comercial inicial.
+- O servidor DMC passou a gerar/preservar identidade Ed25519 de instalação, ativar-se no portal por código, validar tokens antes de persisti-los, revalidar o token armazenado antes de liberar capacidade, renovar manual/automaticamente a cada 24 horas quando devido, aplicar tolerância offline de até 30 dias e bloquear aprovações sem licença ativa ou sem capacidade.
+- A interface administrativa ganhou a página **Licenciamento**, com ativação, estado operacional, validade/tolerância, última validação/renovação, último erro e capacidade usada/disponível.
+- Os contratos `contracts/openapi/dmc-server-v1.yaml` e `contracts/openapi/portal-api-v1.yaml` passaram a documentar o fluxo implementado; o runbook `docs/runbooks/portal-api-desenvolvimento.md` registra execução, chaves e validação ponta a ponta em desenvolvimento.
+- Testes automatizados cobriram emissão/verificação de tokens, expiração e anti-rollback, fluxo do portal com MFA, rejeição de segunda instalação gratuita, ativação/renovação no servidor DMC, erro de renovação preservando estado válido e bloqueio por capacidade; suíte Go completa e build TypeScript/Vite de produção passaram.

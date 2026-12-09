@@ -1,0 +1,12 @@
+{
+  "http_address": "127.0.0.1:8090",
+  "database_url": "postgres://portal:portal@127.0.0.1:5432/portal?sslmode=disable",
+  "environment": "development",
+  "public_url": "http://127.0.0.1:8090",
+  "log_level": "info",
+  "secure_cookies": false,
+  "issuer": "https://www.anducore.com",
+  "license_key_id": "dev-key-1",
+  "license_signing_private_key": "",
+  "license_signing_private_key_file": ""
+}

@@ -1,0 +1,597 @@
+openapi: 3.1.0
+info:
+  title: Anducore Portal API
+  version: 0.1.0-dev
+  description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
+servers:
+  - url: /api/v1
+tags:
+  - name: system
+  - name: accounts
+  - name: auth
+  - name: licensing
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Verifica saúde do portal-api
+      security: []
+      responses:
+        '200':
+          description: Serviço saudável
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+                  version:
+                    type: string
+  /licensing/public-key:
+    get:
+      tags: [licensing]
+      summary: Publica a chave Ed25519 usada para verificar tokens de licença
+      security: []
+      responses:
+        '200':
+          description: Chave pública ativa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key_id, algorithm, public_key, issuer, audience]
+                properties:
+                  key_id:
+                    type: string
+                  algorithm:
+                    type: string
+                    enum: [EdDSA]
+                  public_key:
+                    type: string
+                    description: Chave pública Ed25519 em base64url sem padding.
+                  issuer:
+                    type: string
+                  audience:
+                    type: string
+  /accounts/signup:
+    post:
+      tags: [accounts]
+      summary: Cria conta comercial
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, display_name, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                display_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                password:
+                  type: string
+                  format: password
+      responses:
+        '201':
+          description: Conta criada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account]
+                properties:
+                  account:
+                    $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Autentica conta comercial e cria sessão em cookie HttpOnly
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Login realizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortalSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Encerra a sessão atual
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Sessão encerrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: Retorna a sessão autenticada atual
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Sessão válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortalSessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/mfa/setup/start:
+    post:
+      tags: [auth]
+      summary: Inicia configuração de TOTP da conta comercial
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Configuração iniciada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret:
+                    type: string
+                  otpauth_url:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/mfa/setup/verify:
+    post:
+      tags: [auth]
+      summary: Confirma TOTP e habilita MFA na conta comercial
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MFAVerifyRequest'
+      responses:
+        '200':
+          description: MFA habilitado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  totp_enabled:
+                    type: boolean
+                  mfa_verified:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/mfa/verify:
+    post:
+      tags: [auth]
+      summary: Marca a sessão atual como verificada por MFA
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MFAVerifyRequest'
+      responses:
+        '200':
+          description: MFA verificado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  mfa_verified:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /accounts/me:
+    get:
+      tags: [accounts]
+      summary: Retorna a conta comercial autenticada
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Conta atual
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account]
+                properties:
+                  account:
+                    $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /activation-codes:
+    post:
+      tags: [licensing]
+      summary: Cria código de ativação de instalação para a conta autenticada
+      description: Exige sessão com MFA verificado. O código em claro é retornado uma única vez. Nesta etapa inicial, o código é copiado pelo administrador para o assistente de licenciamento do servidor DMC; o fluxo device-authorization iniciado pelo servidor permanece como evolução posterior.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  maxLength: 120
+                expires_in_minutes:
+                  type: integer
+                  format: int64
+                  minimum: 5
+                  maximum: 10080
+                  default: 60
+                max_uses:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  maximum: 100
+                  default: 1
+      responses:
+        '201':
+          description: Código criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, code, expires_at, max_uses]
+                properties:
+                  id:
+                    type: string
+                  code:
+                    type: string
+                  label:
+                    type: string
+                  expires_at:
+                    type: integer
+                    format: int64
+                  max_uses:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [licensing]
+      summary: Lista metadados dos códigos de ativação da conta
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Códigos da conta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [activation_codes]
+                properties:
+                  activation_codes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ActivationCodeInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /installations/activate:
+    post:
+      tags: [licensing]
+      summary: Ativa uma instalação self-hosted e emite a licença inicial
+      description: Endpoint público usado pelo servidor DMC. A requisição precisa conter código válido, chave pública Ed25519 da instalação e prova de posse correspondente. Nesta primeira versão, a ativação concede a franquia gratuita de cinco dispositivos quando ela ainda não estiver atribuída a outra instalação da conta.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationActivationRequest'
+      responses:
+        '201':
+          description: Instalação ativada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationLicenseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /licenses/renew:
+    post:
+      tags: [licensing]
+      summary: Renova licença usando credencial secreta da instalação
+      description: "Endpoint público autenticado por `Authorization: Bearer <installation_credential>`. Cada renovação bem-sucedida incrementa `license_version` e emite novo token JWT/JWS Ed25519 com validade técnica de sete dias."
+      security:
+        - installationCredential: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                server_version:
+                  type: string
+                  maxLength: 40
+      responses:
+        '200':
+          description: Licença renovada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationLicenseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: portal_session
+    installationCredential:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+  parameters:
+    CSRFHeader:
+      name: X-DMC-Requested-With
+      in: header
+      required: true
+      description: Proteção CSRF exigida em requisições mutáveis baseadas em cookie.
+      schema:
+        type: string
+        enum: [XMLHttpRequest]
+  responses:
+    BadRequest:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Autenticação, código ou credencial inválidos
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: CSRF, MFA ou permissão insuficiente; também usado para instalação/licença revogada
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Operação em conflito com o estado atual
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    Account:
+      type: object
+      required: [id, email, display_name, totp_enabled, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        totp_enabled:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+    PortalSessionResponse:
+      type: object
+      required: [account, mfa_verified, mfa_setup_required, session_expires_at]
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        mfa_verified:
+          type: boolean
+        mfa_setup_required:
+          type: boolean
+        session_expires_at:
+          type: integer
+          format: int64
+    MFAVerifyRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+    ActivationCodeInfo:
+      type: object
+      required: [id, expires_at, max_uses, use_count, created_at]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
+        max_uses:
+          type: integer
+          format: int64
+        use_count:
+          type: integer
+          format: int64
+        revoked_at:
+          type: integer
+          format: int64
+        created_at:
+          type: integer
+          format: int64
+    InstallationActivationRequest:
+      type: object
+      required: [activation_code, public_key, identity_proof]
+      properties:
+        activation_code:
+          type: string
+        name:
+          type: string
+          maxLength: 120
+        public_url:
+          type: string
+          maxLength: 300
+        server_version:
+          type: string
+          maxLength: 40
+        public_key:
+          type: string
+          description: Chave pública Ed25519 da instalação em base64url sem padding.
+        identity_proof:
+          type: string
+          description: Assinatura Ed25519 da mensagem canônica de ativação sobre fingerprint e código, em base64url sem padding.
+    LicenseInfo:
+      type: object
+      required: [license_id, account_id, installation_id, plan, device_limit, license_version, issued_at, expires_at]
+      properties:
+        license_id:
+          type: string
+        account_id:
+          type: string
+        installation_id:
+          type: string
+        plan:
+          type: string
+        device_limit:
+          type: integer
+          format: int64
+        license_version:
+          type: integer
+          format: int64
+        issued_at:
+          type: integer
+          format: int64
+        expires_at:
+          type: integer
+          format: int64
+    InstallationLicenseResponse:
+      type: object
+      required: [installation_id, license_token, license]
+      properties:
+        installation_id:
+          type: string
+        license_token:
+          type: string
+          description: JWT/JWS compacto Ed25519 com validade técnica de sete dias.
+        installation_credential:
+          type: string
+          description: Credencial secreta retornada somente na ativação inicial e usada como Bearer na renovação.
+        license:
+          $ref: '#/components/schemas/LicenseInfo'

@@ -1,0 +1,143 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/ed25519"
+	"database/sql"
+	"encoding/json"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+)
+
+type Server struct {
+	cfg        config.Config
+	logger     *slog.Logger
+	store      store.Store
+	signingKey ed25519.PrivateKey
+	publicKey  ed25519.PublicKey
+	version    string
+}
+
+func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signingKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string) *Server {
+	if version == "" {
+		version = "dev"
+	}
+	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version}
+}
+
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(securityHeaders)
+
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Get("/health", s.handleHealth)
+		r.Get("/licensing/public-key", s.handleLicensingPublicKey)
+		r.Post("/installations/activate", s.handleActivateInstallation)
+		r.Post("/licenses/renew", s.handleRenewLicense)
+
+		r.Group(func(r chi.Router) {
+			r.Use(csrfProtection)
+			r.Post("/accounts/signup", s.handleSignup)
+			r.Route("/auth", func(r chi.Router) {
+				r.Post("/login", s.handleLogin)
+				r.With(s.requireSession(false)).Post("/logout", s.handleLogout)
+				r.With(s.requireSession(false)).Get("/session", s.handleSession)
+				r.With(s.requireSession(false)).Post("/mfa/setup/start", s.handleMFASetupStart)
+				r.With(s.requireSession(false)).Post("/mfa/setup/verify", s.handleMFASetupVerify)
+				r.With(s.requireSession(false)).Post("/mfa/verify", s.handleMFAVerifySession)
+			})
+			r.Group(func(r chi.Router) {
+				r.Use(s.requireSession(true))
+				r.Get("/accounts/me", s.handleAccountMe)
+				r.Post("/activation-codes", s.handleCreateActivationCode)
+				r.Get("/activation-codes", s.handleListActivationCodes)
+			})
+		})
+	})
+	return r
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func csrfProtection(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Header.Get("X-DMC-Requested-With") != "XMLHttpRequest" {
+			writeError(w, http.StatusForbidden, "csrf_rejected", "cabeçalho de proteção CSRF ausente")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "ok",
+		"version": s.version,
+	})
+}
+
+func requestIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func nullString(value string) sql.NullString {
+	if value == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: value, Valid: true}
+}
+
+func (s *Server) audit(ctx context.Context, actorAccountID sql.NullString, action, targetType, targetID string, metadata map[string]any, ip string) {
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	encoded, err := json.Marshal(metadata)
+	if err != nil {
+		encoded = []byte("{}")
+	}
+	id, err := portalauth.NewID("aud")
+	if err != nil {
+		s.logger.Error("gerar id de auditoria do portal", "error", err)
+		return
+	}
+	err = s.store.CreateAuditEvent(ctx, store.AuditEvent{
+		ID:             id,
+		ActorAccountID: actorAccountID,
+		Action:         action,
+		TargetType:     nullString(targetType),
+		TargetID:       nullString(targetID),
+		MetadataJSON:   string(encoded),
+		IP:             nullString(ip),
+		CreatedAt:      time.Now().UnixMilli(),
+	})
+	if err != nil {
+		s.logger.Error("registrar auditoria do portal", "action", action, "error", err)
+	}
+}

@@ -14,27 +14,31 @@ import (
 
 // Config reúne as opções operacionais do servidor.
 type Config struct {
-	HTTPAddress   string `json:"http_address"`
-	DatabasePath  string `json:"database_path"`
-	Environment   string `json:"environment"`
-	PublicURL     string `json:"public_url"`
-	LogLevel      string `json:"log_level"`
-	SecureCookies bool   `json:"secure_cookies"`
-	WebRoot       string `json:"web_root"`
-	UpdateRoot    string `json:"update_root"`
+	HTTPAddress      string `json:"http_address"`
+	DatabasePath     string `json:"database_path"`
+	Environment      string `json:"environment"`
+	PublicURL        string `json:"public_url"`
+	LogLevel         string `json:"log_level"`
+	SecureCookies    bool   `json:"secure_cookies"`
+	WebRoot          string `json:"web_root"`
+	UpdateRoot       string `json:"update_root"`
+	LicensePortalURL string `json:"license_portal_url"`
+	LicensePublicKey string `json:"license_public_key"`
 }
 
 // Default retorna uma configuração segura para desenvolvimento local.
 func Default() Config {
 	return Config{
-		HTTPAddress:   "127.0.0.1:8080",
-		DatabasePath:  "data/dmc-server.db",
-		Environment:   "development",
-		PublicURL:     "http://127.0.0.1:8080",
-		LogLevel:      "info",
-		SecureCookies: false,
-		WebRoot:       "apps/admin-web/dist",
-		UpdateRoot:    "",
+		HTTPAddress:      "127.0.0.1:8080",
+		DatabasePath:     "data/dmc-server.db",
+		Environment:      "development",
+		PublicURL:        "http://127.0.0.1:8080",
+		LogLevel:         "info",
+		SecureCookies:    false,
+		WebRoot:          "apps/admin-web/dist",
+		UpdateRoot:       "",
+		LicensePortalURL: "https://www.anducore.com",
+		LicensePublicKey: "",
 	}
 }
 
@@ -76,6 +80,8 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.LogLevel, "DMC_LOG_LEVEL")
 	setString(&cfg.WebRoot, "DMC_WEB_ROOT")
 	setString(&cfg.UpdateRoot, "DMC_UPDATE_ROOT")
+	setString(&cfg.LicensePortalURL, "DMC_LICENSE_PORTAL_URL")
+	setString(&cfg.LicensePublicKey, "DMC_LICENSE_PUBLIC_KEY")
 	if value := os.Getenv("DMC_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed

@@ -4,6 +4,30 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.19] — 2026-12-09
+
+### Adicionado
+
+- Núcleo compartilhado `packages/licensing/` para licenças JWS/JWT compactas assinadas com Ed25519/EdDSA, incluindo validação estrutural/temporal, audience, `kid`, regras de renovação em 24 horas, tolerância offline de 30 dias e proteção anti-rollback por `license_version`.
+- Primeiro esqueleto funcional de `apps/portal-api/` com PostgreSQL/migrações, contas comerciais Argon2id, sessões HttpOnly/CSRF, MFA TOTP, códigos de ativação, ativação de instalações por prova de posse Ed25519, concessão transacional da franquia gratuita de cinco dispositivos a uma única instalação ativa por conta, emissão/renovação de licenças e auditoria comercial inicial.
+- Identidade criptográfica Ed25519 persistente da instalação do servidor DMC, armazenamento local do token de licença e endpoints administrativos `GET /api/v1/license`, `POST /api/v1/license/activate` e `POST /api/v1/license/renew`.
+- Renovação automática de licença pelo servidor DMC quando a última validação online completa 24 horas, renovação manual pela interface, registro do último erro e verificação anti-adulteração do token persistido antes de autorizar capacidade.
+- Bloqueio de aprovação de dispositivos sem licença ativada (`412 license_activation_required`), com licença inválida/fora da tolerância ou com capacidade esgotada (`409 license_capacity_exceeded`), incluindo auditoria do bloqueio.
+- Página **Licenciamento** na interface administrativa com ativação por código, estado da licença, tolerância offline, validade, última validação/renovação, capacidade usada/disponível e tradução em inglês.
+- Contrato OpenAPI inicial `contracts/openapi/portal-api-v1.yaml` e documentação dos endpoints de licenciamento em `contracts/openapi/dmc-server-v1.yaml`.
+- Ferramenta local `dmc-license-keygen` para gerar pares Ed25519 de desenvolvimento sem armazenar chaves privadas no repositório.
+- Runbook `docs/runbooks/portal-api-desenvolvimento.md` com fluxo ponta a ponta de desenvolvimento entre portal-api e servidor DMC.
+
+### Alterado
+
+- O exemplo de configuração do servidor DMC e a configuração embutida no MSI passaram a expor `license_portal_url` e `license_public_key`.
+- Testes existentes de aprovação/enrollment passaram a executar com licença assinada válida de laboratório, refletindo o novo requisito operacional de ativação antes da administração de dispositivos.
+
+### Limitações conhecidas
+
+- O portal-web, pagamentos/planos comerciais, fluxo device-authorization iniciado pelo servidor, migração/revogação assistida, KMS/HSM e reconciliação de eventos de dispositivos ainda não fazem parte desta versão.
+- Nesta etapa o administrador gera o código na conta comercial e copia para o servidor DMC; o fluxo definitivo em que o servidor inicia a ativação e exibe código curto/URL de verificação será implementado com o portal-web.
+
 ## [0.1.18] — 2026-12-09
 
 ### Corrigido

@@ -34,6 +34,7 @@ func TestAgentUpdateCommandAndDownload(t *testing.T) {
 	if err := database.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
+	seedTestLicense(t, db, 100)
 
 	updateRoot := t.TempDir()
 	packageDir := filepath.Join(updateRoot, "windows", "x64")
@@ -62,6 +63,8 @@ func TestAgentUpdateCommandAndDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Default()
+	licensePublicKey, _ := testLicenseKeys(t)
+	cfg.LicensePublicKey = licensePublicKey
 	cfg.UpdateRoot = updateRoot
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	server := NewServer(cfg, logger, db, storegen.New(db), "test-version")
