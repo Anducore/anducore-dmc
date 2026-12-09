@@ -13,18 +13,20 @@ import DeviceDetailPage from "./pages/DeviceDetailPage";
 import DevicesPage from "./pages/DevicesPage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
+import RemoteTerminalPage from "./pages/RemoteTerminalPage";
 import SettingsPage from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "device-detail" | "codes" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "codes" | "advanced" | "audit" | "settings";
 
 interface AppRoute {
   page: AppPage;
   deviceId?: string;
+  terminalShell?: "powershell" | "cmd" | "pwsh";
 }
 
-const pageHashes: Record<Exclude<AppPage, "device-detail">, string> = {
+const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, string> = {
   overview: "#/",
   devices: "#/dispositivos",
   codes: "#/codigos",
@@ -43,6 +45,16 @@ function decodeHashComponent(value: string) {
 
 function routeFromHash(hash: string): AppRoute {
   const normalizedHash = hash.length > 2 && hash.endsWith("/") ? hash.slice(0, -1) : hash;
+  const terminalPrefix = "#/terminal/";
+  if (normalizedHash.startsWith(terminalPrefix)) {
+    const parts = normalizedHash.slice(terminalPrefix.length).split("/");
+    const encodedId = parts[0];
+    const encodedShell = parts[1] || "powershell";
+    const terminalShell = ["powershell", "cmd", "pwsh"].includes(encodedShell) ? encodedShell as "powershell" | "cmd" | "pwsh" : "powershell";
+    if (encodedId) {
+      return { page: "remote-terminal", deviceId: decodeHashComponent(encodedId), terminalShell };
+    }
+  }
   const devicePrefix = `${pageHashes.devices}/`;
   if (normalizedHash.startsWith(devicePrefix)) {
     const encodedId = normalizedHash.slice(devicePrefix.length);
@@ -238,6 +250,8 @@ export default function App() {
       content = user ? (
         currentPage === "device-detail" && currentRoute.deviceId ? (
           <DeviceDetailPage deviceId={currentRoute.deviceId} />
+        ) : currentPage === "remote-terminal" && currentRoute.deviceId ? (
+          <RemoteTerminalPage deviceId={currentRoute.deviceId} shell={currentRoute.terminalShell ?? "powershell"} />
         ) : currentPage === "devices" ? (
           <DevicesPage />
         ) : currentPage === "codes" ? (
@@ -257,9 +271,11 @@ export default function App() {
 
   return (
     <PreferencesContext.Provider value={preferencesValue}>
-      <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationItems}>
-        {content}
-      </Shell>
+      {view === "dashboard" && currentPage === "remote-terminal" ? content : (
+        <Shell user={user} onLogout={user ? handleLogout : undefined} serverVersion={serverVersion} navigation={navigationItems}>
+          {content}
+        </Shell>
+      )}
     </PreferencesContext.Provider>
   );
 }

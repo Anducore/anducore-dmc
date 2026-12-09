@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de detalhes com inventário/monitoramento, página separada de auditoria e página de configurações com idioma e tema por usuário.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de detalhes com dados básicos, cards de ação sob demanda para monitoramento/comandos e terminal em janela dedicada, página separada de auditoria e página de configurações com idioma e tema por usuário.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 

@@ -89,6 +89,16 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Registro de falhas, problemas, contornos e soluções estabelecido em `docs/decisions/problemas-e-solucoes.md`.
 - `AGENTS.md` passou a exigir atualização desses arquivos em avanços, versões e soluções relevantes.
 
+## 2026-12-08 — Ações contextuais e terminal dedicado na página do dispositivo
+
+- Página de detalhes do dispositivo passou a abrir com foco nos dados básicos de sistema/inventário e em cards de ação com ícones.
+- Monitoramento de CPU, memória, rede, gráficos, discos e interfaces passou a ser expandido somente pela ação `Monitor de recursos`.
+- Execução não interativa passou a ser exibida somente pela ação `Comando remoto`.
+- Terminal interativo passou a ter seleção simples de shell e abertura em janela/página dedicada, com cabeçalho contendo dispositivo, shell, estado da conexão e opção explícita de encerramento/reinício, permitindo navegação simultânea na interface principal.
+- A operação passou a ser preparada para recursos condicionais por plataforma/versão do agente: cards sem suporte podem ser omitidos ou exibidos desabilitados com a versão mínima exigida.
+- Typecheck e build TypeScript/Vite de produção executados com sucesso; interface incorporada ao servidor na versão 0.1.16.
+- Instaladores Windows 0.1.16 gerados para servidor e agente; os hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.16` e o manifesto Ed25519 do pacote de atualização apontou versão, tamanho e SHA-256 correspondentes ao MSI do agente.
+
 ## 2026-12-08 — Terminal remoto e execução de comandos Windows
 
 - Terminal remoto interativo implementado de ponta a ponta para agentes Windows: xterm.js na interface administrativa, WebSocket administrativo no servidor, streams protobuf multiplexados no canal do agente e ConPTY no Windows.

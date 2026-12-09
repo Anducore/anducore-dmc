@@ -4,7 +4,7 @@ import { formatBytes, formatPercent, formatRate, formatTimestamp, formatUptime }
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDetailResponse, DeviceMetrics } from "../types";
 import { Alert, Card } from "../components/ui";
-import RemoteOperationsCard from "../components/RemoteOperations";
+import { RemoteCommandPanel, supportsRemoteOperations } from "../components/RemoteOperations";
 
 function numericValue(value?: number | string) {
   const parsed = Number(value ?? 0);
@@ -77,6 +77,68 @@ function MetricChart({ label, metrics, selectValue, color }: {
   );
 }
 
+type DevicePanel = "monitor" | "command";
+type ActionIconName = "monitor" | "terminal" | "command";
+
+function ActionIcon({ name }: { name: ActionIconName }) {
+  const common = { fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, strokeWidth: 1.8 };
+  if (name === "monitor") {
+    return (
+      <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true" {...common}>
+        <path d="M3 13h3l2-7 4 12 2-5h7" />
+      </svg>
+    );
+  }
+  if (name === "terminal") {
+    return (
+      <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true" {...common}>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="m7 9 3 3-3 3" />
+        <path d="M12 15h5" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true" {...common}>
+      <path d="m8 6-5 6 5 6" />
+      <path d="m16 6 5 6-5 6" />
+      <path d="m13 4-2 16" />
+    </svg>
+  );
+}
+
+function DeviceActionButton({ icon, title, description, active, disabled, onClick }: {
+  icon: ActionIconName;
+  title: string;
+  description: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className={`rounded-2xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-55 ${
+        active
+          ? "border-cyan-400/70 bg-cyan-400/10 shadow-lg shadow-cyan-950/20"
+          : "border-slate-800 bg-slate-900/80 hover:border-cyan-500/40 hover:bg-slate-900"
+      }`}
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+    >
+      <div className="flex items-start gap-3">
+        <span className={`rounded-xl border p-2.5 ${active ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-200" : "border-slate-700 bg-slate-950 text-cyan-300"}`}>
+          <ActionIcon name={icon} />
+        </span>
+        <span className="min-w-0">
+          <span className="block font-semibold text-slate-100">{title}</span>
+          <span className="mt-1 block text-sm leading-5 text-slate-400">{description}</span>
+        </span>
+      </div>
+    </button>
+  );
+}
+
 function Field({ label, value }: { label: string; value?: string }) {
   return (
     <div className="min-w-0">
@@ -91,6 +153,9 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
   const [detail, setDetail] = useState<DeviceDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [activePanel, setActivePanel] = useState<DevicePanel | null>(null);
+  const [terminalShell, setTerminalShell] = useState<"powershell" | "cmd" | "pwsh">("powershell");
+  const [terminalOpenError, setTerminalOpenError] = useState("");
 
   async function loadData(showLoading = false) {
     if (showLoading) {
@@ -125,6 +190,25 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
       window.clearInterval(interval);
     };
   }, [deviceId]);
+
+  useEffect(() => {
+    setActivePanel(null);
+    setTerminalOpenError("");
+  }, [deviceId]);
+
+  function openTerminalWindow() {
+    if (!device) {
+      return;
+    }
+    setTerminalOpenError("");
+    const url = `${window.location.origin}${window.location.pathname}#/terminal/${encodeURIComponent(device.id)}/${terminalShell}`;
+    const terminalWindow = window.open(url, "_blank", "popup=yes,width=1280,height=800");
+    if (!terminalWindow) {
+      setTerminalOpenError(t("O navegador bloqueou a nova janela do terminal. Permita pop-ups para este servidor e tente novamente."));
+      return;
+    }
+    terminalWindow.focus();
+  }
 
   const device = detail?.device;
   const inventory = detail?.inventory ?? null;
@@ -164,8 +248,85 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
 
       {device ? (
         <>
-          {device.status !== "pending" ? <RemoteOperationsCard device={device} /> : null}
+          {terminalOpenError ? <Alert variant="error">{terminalOpenError}</Alert> : null}
 
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-lg font-semibold">{t("Sistema e inventário")}</h2>
+            <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label={t("Hostname")} value={device.hostname} />
+              <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
+              <Field label={t("Arquitetura")} value={inventory?.architecture} />
+              <Field label={t("Versão do agente")} value={device.agent_version} />
+              <Field label={t("Processador")} value={inventory?.cpuModel} />
+              <Field label={t("Núcleos lógicos")} value={inventory?.cpuLogicalCores ? String(inventory.cpuLogicalCores) : undefined} />
+              <Field label={t("Memória total")} value={inventory ? formatBytes(inventory.memoryTotalBytes) : undefined} />
+              <Field label={t("Último contato")} value={formatTimestamp(device.last_seen_at)} />
+            </dl>
+          </Card>
+
+          {device.status !== "pending" ? (
+            <div className="grid gap-3 md:grid-cols-3">
+              <DeviceActionButton
+                icon="monitor"
+                title={t("Monitor de recursos")}
+                description={t("Exibir CPU, memória, rede, discos e amostras recentes do agente.")}
+                active={activePanel === "monitor"}
+                onClick={() => setActivePanel(activePanel === "monitor" ? null : "monitor")}
+              />
+              {device.os_type === "windows" ? (
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 transition hover:border-cyan-500/40">
+                  <div className="flex items-start gap-3">
+                    <span className="rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-cyan-300"><ActionIcon name="terminal" /></span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-slate-100">{t("Terminal remoto")}</div>
+                      <p className="mt-1 text-sm leading-5 text-slate-400">{t("Abrir um shell interativo em uma janela dedicada.")}</p>
+                      <div className="mt-3 grid gap-2">
+                        <select
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60"
+                          value={terminalShell}
+                          onChange={(event) => setTerminalShell(event.target.value as "powershell" | "cmd" | "pwsh")}
+                          disabled={!supportsRemoteOperations(device) || device.status !== "online"}
+                          aria-label={t("Shell do terminal remoto")}
+                        >
+                          <option value="powershell">Windows PowerShell</option>
+                          <option value="cmd">CMD</option>
+                          <option value="pwsh">PowerShell 7 (pwsh)</option>
+                        </select>
+                        <button
+                          className="rounded-lg bg-cyan-500 px-3 py-2 text-sm font-semibold text-[#020617] transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-55"
+                          type="button"
+                          onClick={openTerminalWindow}
+                          disabled={!supportsRemoteOperations(device) || device.status !== "online"}
+                        >
+                          {t("Abrir em nova janela")}
+                        </button>
+                      </div>
+                      {!supportsRemoteOperations(device) ? <p className="mt-2 text-xs text-amber-200/80">{t("Requer agente Windows 0.1.14 ou superior.")}</p> : null}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+              {device.os_type === "windows" ? (
+                <DeviceActionButton
+                  icon="command"
+                  title={t("Comando remoto")}
+                  description={t("Executar um comando não interativo e visualizar stdout, stderr e código de saída.")}
+                  active={activePanel === "command"}
+                  disabled={!supportsRemoteOperations(device)}
+                  onClick={() => setActivePanel(activePanel === "command" ? null : "command")}
+                />
+              ) : null}
+            </div>
+          ) : null}
+
+          {activePanel === "command" && device.os_type === "windows" ? (
+            <Card className="p-5 sm:p-6">
+              <RemoteCommandPanel device={device} supported={supportsRemoteOperations(device)} />
+            </Card>
+          ) : null}
+
+          {activePanel === "monitor" ? (
+            <>
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="p-5">
               <div className="flex items-center justify-between gap-3">
@@ -199,20 +360,6 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
             <MetricChart label={t("Uso de CPU — amostras recentes")} metrics={metrics} selectValue={cpuSelect} color="#22d3ee" />
             <MetricChart label={t("Uso de memória — amostras recentes")} metrics={metrics} selectValue={memorySelect} color="#a78bfa" />
           </div>
-
-          <Card className="p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">{t("Sistema e inventário")}</h2>
-            <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label={t("Hostname")} value={device.hostname} />
-              <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
-              <Field label={t("Arquitetura")} value={inventory?.architecture} />
-              <Field label={t("Versão do agente")} value={device.agent_version} />
-              <Field label={t("Processador")} value={inventory?.cpuModel} />
-              <Field label={t("Núcleos lógicos")} value={inventory?.cpuLogicalCores ? String(inventory.cpuLogicalCores) : undefined} />
-              <Field label={t("Memória total")} value={inventory ? formatBytes(inventory.memoryTotalBytes) : undefined} />
-              <Field label={t("Último contato")} value={formatTimestamp(device.last_seen_at)} />
-            </dl>
-          </Card>
 
           <Card className="p-5 sm:p-6">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
@@ -278,6 +425,8 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
               </div>
             )}
           </Card>
+            </>
+          ) : null}
         </>
       ) : null}
     </div>

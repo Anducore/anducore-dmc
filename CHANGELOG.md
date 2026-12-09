@@ -6,6 +6,24 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.1.16] — 2026-12-08
+
+### Adicionado
+
+- Página dedicada de terminal remoto em nova janela, acessível por rota própria da interface administrativa, com cabeçalho compacto contendo nome do dispositivo, shell, estado da conexão e ação para encerrar/reiniciar o terminal.
+- Ações do dispositivo em cards com ícones na página de detalhes, preparadas para receber novos recursos por plataforma: Monitor de recursos, Terminal remoto e Comando remoto.
+- Seleção simples de shell no card de terminal, com abertura em janela independente para permitir que o operador continue navegando na interface administrativa.
+- Traduções em inglês dos novos textos operacionais.
+
+### Alterado
+
+- A página de detalhes passou a apresentar inicialmente apenas os dados básicos de sistema/inventário e as ações disponíveis do dispositivo.
+- Os painéis de CPU, memória, rede, gráficos, discos e interfaces passaram a ser exibidos somente ao acionar **Monitor de recursos**.
+- O painel de execução passou a ser exibido somente ao acionar **Comando remoto**.
+- O terminal interativo deixou de ocupar a página de detalhes e passou a abrir automaticamente na janela dedicada.
+- Em sistemas operacionais sem suporte a uma operação, o card correspondente pode ser omitido; para agentes Windows antigos, os cards são exibidos desabilitados com indicação da versão mínima.
+- A versão declarada do contrato OpenAPI foi atualizada para acompanhar a versão 0.1.16.
+
 ## [0.1.15] — 2026-12-08
 
 ### Adicionado

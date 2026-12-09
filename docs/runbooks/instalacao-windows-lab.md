@@ -26,22 +26,22 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.15
+.\tools\dev.ps1 installer 0.1.16
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.15
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.16
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.15-x64.msi
-dist\Anducore-DMC-Server-0.1.15-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.15-x64.msi
-dist\Anducore-DMC-Agent-0.1.15-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.16-x64.msi
+dist\Anducore-DMC-Server-0.1.16-x64.msi.sha256
+dist\Anducore-DMC-Agent-0.1.16-x64.msi
+dist\Anducore-DMC-Agent-0.1.16-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -49,7 +49,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.15-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.16-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -67,7 +67,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.15-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.16-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -101,7 +101,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.15"}
+{"database":"ok","status":"ok","version":"0.1.16"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -134,7 +134,7 @@ Depois que o MFA estiver habilitado, a tela de login oferece **Confiar neste nav
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.15-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.16-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -221,14 +221,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.15
+.\tools\dev.ps1 installer 0.1.16
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.15-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.15-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.16-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.16-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -242,6 +242,8 @@ Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um ag
 ## 8. Terminal remoto e execução de comandos
 
 A partir da versão 0.1.14, dispositivos Windows aprovados, online e com agente 0.1.14 ou superior podem receber terminal interativo e comandos não interativos pela página de detalhes do dispositivo.
+
+A página de detalhes do dispositivo passa a mostrar inicialmente somente os dados básicos de sistema/inventário e cards de ação. `Monitor de recursos` expande CPU, memória, rede, gráficos, discos e interfaces; `Comando remoto` expande o painel de execução; `Terminal remoto` permite escolher o shell e abrir uma janela dedicada.
 
 Requisitos operacionais:
 
@@ -261,18 +263,19 @@ O terminal é executado no contexto do serviço do agente, inicialmente `LocalSy
 Validação rápida do terminal:
 
 1. abra o dispositivo na interface administrativa;
-2. em `Terminal remoto`, mantenha `Windows PowerShell` e clique em `Abrir terminal`;
-3. aguarde o prompt aparecer;
+2. no card `Terminal remoto`, mantenha `Windows PowerShell` selecionado e clique em `Abrir em nova janela`;
+3. aguarde o prompt aparecer na janela dedicada;
 4. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
-5. redimensione a janela/painel e confirme que o layout acompanha;
+5. redimensione a janela dedicada e confirme que o layout acompanha;
 6. teste um aplicativo interativo simples compatível com console;
-7. clique em `Encerrar terminal` e confirme os eventos na página de auditoria.
+7. mantenha a janela do terminal aberta enquanto navega por outras páginas da interface administrativa na janela principal;
+8. clique em `Encerrar terminal` no cabeçalho da janela dedicada e confirme os eventos na página de auditoria.
 
 A execução remota de comandos é não interativa e adequada para ações pontuais com saída capturada. Ela oferece timeout de 1 a 300 segundos, captura stdout/stderr em UTF-8 sempre que o shell cooperar e encerra a árvore de processos quando o tempo expira. Resultados permanecem consultáveis por até 10 minutos no processo do servidor. Há limite inicial de 8 comandos simultâneos por dispositivo. Solicitações e conclusões são registradas em auditoria.
 
 Validação rápida de comandos:
 
-1. em `Execução remota de comandos`, selecione `CMD`;
+1. abra o dispositivo, clique no card `Comando remoto` e selecione `CMD`;
 2. execute `echo DMC_TESTE & hostname` com timeout 30;
 3. confirme `completed`, código de saída 0, stdout com `DMC_TESTE` e o hostname;
 4. execute `exit 7` e confirme código de saída 7;
@@ -352,8 +355,8 @@ Limitações desta implementação:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.15-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.15-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.16-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.16-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

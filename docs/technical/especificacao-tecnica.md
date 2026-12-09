@@ -120,6 +120,8 @@ A interface deve ser construída com internacionalização desde o início. Port
 
 Preferências de idioma e aparência são individuais por usuário e persistidas no servidor, separadas das configurações gerais da instalação. A interface administrativa deve permitir português (Brasil) ou inglês e tema claro, escuro ou acompanhamento do sistema operacional.
 
+A página de detalhes de um dispositivo deve priorizar dados básicos e ações contextuais. Recursos operacionais extensos, como monitoramento ou execução de comandos, devem ser expandidos sob demanda por cards/ações; o terminal interativo deve abrir em uma página/janela dedicada, com identificação do dispositivo e encerramento explícito, permitindo navegação simultânea na interface principal. Cards/ações indisponíveis para a plataforma ou versão do agente devem ser omitidos ou claramente desabilitados.
+
 ### 2.4 Agentes desktop
 
 O núcleo dos agentes Windows e Linux será implementado em Go. O núcleo concentrará:
