@@ -227,6 +227,12 @@ body {
   background: currentColor;
 }
 
+@media (min-width: 1024px) {
+  .marketing-menu-button {
+    display: none;
+  }
+}
+
 .marketing-hero {
   position: relative;
   overflow: hidden;
