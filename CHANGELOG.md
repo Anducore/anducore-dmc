@@ -22,6 +22,10 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - As telas de autenticação/cadastro/recuperação foram integradas ao site público por um palco visual escuro distinto da vitrine clara.
 - O contrato declarado `contracts/openapi/portal-api-v1.yaml` e o exemplo de implantação foram atualizados para `0.1.23`; não houve alteração de endpoints ou comportamento da API.
 
+### Corrigido
+
+- O botão de navegação móvel do site comercial passou a ser explicitamente ocultado em telas grandes, evitando que o estilo customizado do botão sobrescreva a utilidade responsiva do Tailwind.
+
 Esta versão altera principalmente o portal-web e a apresentação da implantação do portal; não exige nova geração de instaladores Windows do servidor ou agente.
 
 ## [0.1.22] — 2026-12-10

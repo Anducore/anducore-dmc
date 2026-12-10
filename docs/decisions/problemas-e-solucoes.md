@@ -429,3 +429,21 @@ A página de instalações passou a mostrar o bloco de carregamento em vez da li
 ### Direção registrada
 
 Recargas assíncronas de listas não devem desmontar formulários ou painéis que contenham estado irrepetível, especialmente segredos exibidos uma única vez. Quando uma operação retornar um segredo de uso único, a interface deve preservar o componente até o usuário copiar/descartar explicitamente o valor; recarregamento de dados deve ocorrer em segundo plano ou sem destruir esse estado.
+
+## 2026-12-10 — Utilitário responsivo do Tailwind foi sobreposto por CSS customizado do botão móvel
+
+### Problema
+
+Na primeira validação visual da vitrine comercial em tela grande, o botão hambúrguer continuava visível mesmo quando a navegação desktop já estava disponível.
+
+### Causa identificada
+
+O botão usava simultaneamente a utilidade `lg:hidden` e a classe customizada `.marketing-menu-button`. Como o CSS customizado do portal é não encapsulado em camada e define `display` diretamente, ele tinha precedência sobre a utilidade responsiva gerada pelo Tailwind em `@layer utilities`.
+
+### Solução aplicada
+
+Foi adicionada uma regra explícita no CSS customizado para aplicar `display: none` ao `.marketing-menu-button` em largura mínima de 1024 px. A validação final confirmou botão visível e menu móvel funcional em viewport de 390 px, e botão oculto/navegação principal visível em viewport desktop.
+
+### Direção registrada
+
+Quando um componente tiver classe CSS customizada que define `display`, não depender apenas de utilitários responsivos do Tailwind para sobrescrevê-la. A exceção responsiva deve ser declarada no próprio CSS customizado ou o componente deve ser estruturado sem conflito de camadas.
