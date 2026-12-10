@@ -89,10 +89,15 @@ Modelo em `apps/portal-api/configs/portal-api.example.json`:
 - `license_key_id`: `kid` da chave ativa;
 - `license_signing_private_key`: chave privada Ed25519 em base64url, somente para desenvolvimento controlado;
 - `license_signing_private_key_file`: alternativa por arquivo protegido;
-- `email_delivery`: `disabled`, `log` ou `postmark`;
+- `email_delivery`: `disabled`, `log`, `smtp` ou `postmark`;
 - `email_from`: remetente dos e-mails transacionais;
 - `postmark_server_token`: token do servidor Postmark, somente para desenvolvimento controlado;
 - `postmark_server_token_file`: alternativa por arquivo protegido para o token do Postmark;
+- `smtp_host`/`smtp_port`: servidor e porta SMTP;
+- `smtp_username`: conta/usuário SMTP, quando autenticação for exigida;
+- `smtp_password`: senha SMTP direta, somente para desenvolvimento controlado;
+- `smtp_password_file`: alternativa por arquivo protegido para a senha SMTP;
+- `smtp_tls_mode`: `starttls` — padrão —, `tls` ou `none` somente para relay local confiável;
 - `artifacts_dir`: diretório contendo `manifest.json` e `files/` dos artefatos publicados para download.
 
 Overrides por ambiente:
@@ -112,6 +117,12 @@ Overrides por ambiente:
 - `PORTAL_EMAIL_FROM`
 - `PORTAL_POSTMARK_SERVER_TOKEN`
 - `PORTAL_POSTMARK_SERVER_TOKEN_FILE`
+- `PORTAL_SMTP_HOST`
+- `PORTAL_SMTP_PORT`
+- `PORTAL_SMTP_USERNAME`
+- `PORTAL_SMTP_PASSWORD`
+- `PORTAL_SMTP_PASSWORD_FILE`
+- `PORTAL_SMTP_TLS_MODE`
 - `PORTAL_ARTIFACTS_DIR`
 
 ## 5. Execução e testes
@@ -286,7 +297,42 @@ Antes de usar esse modo, valide o endereço a partir de pontos externos independ
 
 Se depois houver nome DNS e HTTPS, ajuste `PORTAL_SITE_ADDRESS` para o domínio sem esquema e configure `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente. Antes de ativar esse modo, valide a partir de um ponto externo que as portas 80/443 realmente alcançam o servidor; acesso pela mesma rede local pode funcionar por NAT loopback mesmo quando a Internet não consegue entrar, impedindo o desafio ACME/Let's Encrypt. Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `PORTAL_EMAIL_DELIVERY=postmark` e coloque o Server Token em arquivo protegido indicado por `PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE`, preferencialmente `root:10001` com modo `640`, assim como a chave de licenciamento.
 
-### 6.5 Publicar artefatos de download
+### 6.5 Configurar entrega real de e-mails
+
+O modo `smtp` permite testar entrega real de confirmação de e-mail e recuperação de senha com Gmail, Brevo, Outlook ou outro provedor SMTP compatível. Ele é adequado para laboratório; para produção, a recomendação permanece um serviço transacional dedicado — por exemplo Postmark — com domínio autenticado, SPF/DKIM, monitoramento de entregabilidade e segredo gerenciado.
+
+Exemplo típico com Gmail:
+
+```dotenv
+PORTAL_EMAIL_DELIVERY=smtp
+PORTAL_EMAIL_FROM=Anducore DMC <seu-usuario@gmail.com>
+PORTAL_SMTP_HOST=smtp.gmail.com
+PORTAL_SMTP_PORT=587
+PORTAL_SMTP_USERNAME=seu-usuario@gmail.com
+PORTAL_SMTP_TLS_MODE=starttls
+PORTAL_SMTP_PASSWORD_HOST_FILE=/opt/anducore-portal/secrets/smtp-password
+```
+
+No Gmail, use uma **senha de aplicativo** gerada em uma conta com verificação em duas etapas. Não use a senha principal da conta. Outros provedores podem exigir usuário diferente do endereço remetente ou validação prévia do remetente; siga as instruções do provedor. `smtp_tls_mode=none` deve ser usado somente com relay local confiável, nunca para atravessar a Internet sem TLS.
+
+Não coloque a senha SMTP no `.env` nem a digite como argumento de comando, porque ela pode ficar em histórico, processos ou logs. Uma forma interativa de criar o arquivo protegido na VM é:
+
+```bash
+sudo install -m 640 -o root -g 10001 /dev/null /opt/anducore-portal/secrets/smtp-password
+sudo bash -c 'read -rsp "Senha SMTP/aplicativo: " secret; printf %s "$secret" > /opt/anducore-portal/secrets/smtp-password; unset secret; echo "senha SMTP gravada"'
+```
+
+Depois recrie a stack e valide os logs iniciais:
+
+```bash
+cd /opt/anducore-portal
+sudo docker compose --env-file .env -f docker-compose.yml up -d --no-build
+sudo docker compose logs --tail 80 portal-api
+```
+
+Solicite uma recuperação de senha ou crie uma conta descartável e confirme a entrega na caixa de entrada/spam do destinatário. Falhas de autenticação normalmente indicam senha de aplicativo incorreta, usuário incompleto ou provedor exigindo configuração adicional. O portal não registra a senha nem o corpo do e-mail quando usa `smtp`; use o modo `log` somente quando quiser inspecionar tokens em laboratório controlado.
+
+### 6.6 Publicar artefatos de download
 
 Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação Windows que gerou os MSIs, use:
 
@@ -316,7 +362,7 @@ sudo mv /opt/anducore-portal/artifacts.new /opt/anducore-portal/artifacts
 
 Em seguida reinicie ou recrie o `portal-api` se o diretório ainda não estiver montado. Na primeira leitura do catálogo, o portal valida presença, tamanho e SHA-256 dos arquivos; se o manifesto estiver inválido ou um artefato divergir, o catálogo inteiro retorna `artifact_catalog_unavailable` em vez de distribuir arquivo suspeito.
 
-### 6.6 Iniciar e verificar a stack
+### 6.7 Iniciar e verificar a stack
 
 Na primeira execução:
 
@@ -348,7 +394,7 @@ sudo ufw enable
 
 Não exponha a porta 8090 externamente; ela deve permanecer restrita a localhost no modo com Caddy.
 
-### 6.7 Inicialização automática com systemd
+### 6.8 Inicialização automática com systemd
 
 Depois de validar o `docker compose` manualmente:
 
@@ -361,7 +407,7 @@ sudo systemctl status anducore-portal.service
 
 A unidade assume `WorkingDirectory=/opt/anducore-portal`. Se outro diretório operacional for usado, ajuste a unidade antes de habilitá-la.
 
-### 6.8 Atualizações e operação
+### 6.9 Atualizações e operação
 
 Para atualizar depois de alterar o código:
 
@@ -384,7 +430,7 @@ sudo docker compose logs -f caddy
 
 O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backup automatizado ainda não faz parte desta implantação mínima; qualquer exportação manual deve ser protegida como dado sensível.
 
-### 6.9 Configurar o servidor DMC para usar a VM
+### 6.10 Configurar o servidor DMC para usar a VM
 
 No servidor DMC, configure:
 
@@ -461,7 +507,7 @@ Com interface web:
 
 O fluxo equivalente por API continua disponível para automação: `POST /accounts/signup`, login/MFA, `POST /activation-codes`, ativação no servidor e `GET /installations`.
 
-Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura e bloqueio de capacidade. O build TypeScript/Vite do portal-web também é obrigatório.
+Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura, bloqueio de capacidade e envio SMTP autenticado com envelope/mensagem MIME corretos. O build TypeScript/Vite do portal-web também é obrigatório.
 
 ## 9. Limitações conscientes deste marco
 

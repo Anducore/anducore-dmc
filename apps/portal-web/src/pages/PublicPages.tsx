@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.26", "E-mail transacional por SMTP", "O portal passa a suportar entrega real de e-mails por SMTP com autenticação e TLS, permitindo testes laboratoriais com Gmail, Brevo ou outro provedor compatível."],
     ["0.1.25", "Conteúdo comercial do MVP", "Homepage, segurança/LGPD, suporte, sobre nós, central de ajuda e planos recebem conteúdo editorial substantivo; grade responsiva móvel corrigida."],
     ["0.1.24", "Downloads autenticados", "Catálogo de artefatos com validação de integridade, hashes SHA-256 e instaladores Windows disponíveis na área do cliente."],
     ["0.1.23", "Experiência comercial do portal", "Site público reestruturado, páginas institucionais, área de downloads e tema claro/escuro/sistema na conta."],

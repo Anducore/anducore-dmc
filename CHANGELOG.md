@@ -4,6 +4,22 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.26] — 2026-12-10
+
+### Adicionado
+
+- Modo `smtp` na entrega de e-mails transacionais do portal, com SMTP AUTH PLAIN, senha por configuração ou arquivo protegido, timeout/deadline, rejeição de injeção de cabeçalho no assunto e montagem MIME de mensagens texto em UTF-8.
+- Suporte aos modos TLS `starttls`, `tls` e `none`; `starttls` permanece como padrão e `none` deve ser usado somente com relays locais confiáveis.
+- Configurações `smtp_host`, `smtp_port`, `smtp_username`, `smtp_password`, `smtp_password_file` e `smtp_tls_mode`, com overrides `PORTAL_SMTP_*` e secret Docker `portal_smtp_password`.
+- Testes automatizados com servidor SMTP falso cobrindo autenticação, envelope, destinatário, conteúdo MIME, leitura de senha por arquivo, validação de campos obrigatórios e rejeição de injeção no assunto.
+
+### Alterado
+
+- Contrato `contracts/openapi/portal-api-v1.yaml` e exemplo operacional do Compose atualizados para `0.1.26`.
+- Documentação passou a orientar SMTP genérico como opção laboratorial — incluindo Gmail com senha de aplicativo ou provedores gratuitos compatíveis — e serviço transacional dedicado como opção recomendada para produção.
+
+Esta versão altera portal-api e a implantação/configuração do portal; não há alteração de endpoints HTTP, servidor DMC ou agentes, portanto não exige nova geração de instaladores Windows.
+
 ## [0.1.25] — 2026-12-10
 
 ### Adicionado

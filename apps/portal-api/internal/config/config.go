@@ -29,6 +29,12 @@ type Config struct {
 	EmailFrom                 string `json:"email_from"`
 	PostmarkServerToken       string `json:"postmark_server_token"`
 	PostmarkServerTokenFile   string `json:"postmark_server_token_file"`
+	SMTPHost                  string `json:"smtp_host"`
+	SMTPPort                  int    `json:"smtp_port"`
+	SMTPUsername              string `json:"smtp_username"`
+	SMTPPassword              string `json:"smtp_password"`
+	SMTPPasswordFile          string `json:"smtp_password_file"`
+	SMTPTLSMode               string `json:"smtp_tls_mode"`
 	ArtifactsDir              string `json:"artifacts_dir"`
 }
 
@@ -44,6 +50,8 @@ func Default() Config {
 		LicenseKeyID:  "dev-key-1",
 		EmailDelivery: "disabled",
 		EmailFrom:     "Anducore DMC <no-reply@anducore.com>",
+		SMTPPort:      587,
+		SMTPTLSMode:   "starttls",
 		ArtifactsDir:  "./artifacts",
 	}
 }
@@ -83,6 +91,12 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 	setString(&cfg.EmailFrom, "PORTAL_EMAIL_FROM")
 	setString(&cfg.PostmarkServerToken, "PORTAL_POSTMARK_SERVER_TOKEN")
 	setString(&cfg.PostmarkServerTokenFile, "PORTAL_POSTMARK_SERVER_TOKEN_FILE")
+	setString(&cfg.SMTPHost, "PORTAL_SMTP_HOST")
+	setInt(&cfg.SMTPPort, "PORTAL_SMTP_PORT")
+	setString(&cfg.SMTPUsername, "PORTAL_SMTP_USERNAME")
+	setString(&cfg.SMTPPassword, "PORTAL_SMTP_PASSWORD")
+	setString(&cfg.SMTPPasswordFile, "PORTAL_SMTP_PASSWORD_FILE")
+	setString(&cfg.SMTPTLSMode, "PORTAL_SMTP_TLS_MODE")
 	setString(&cfg.ArtifactsDir, "PORTAL_ARTIFACTS_DIR")
 	if value := os.Getenv("PORTAL_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
@@ -103,6 +117,14 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 func setString(target *string, key string) {
 	if value := os.Getenv(key); value != "" {
 		*target = value
+	}
+}
+
+func setInt(target *int, key string) {
+	if value := os.Getenv(key); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil {
+			*target = parsed
+		}
 	}
 }
 

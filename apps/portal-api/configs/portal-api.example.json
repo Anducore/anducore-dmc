@@ -13,5 +13,11 @@
   "email_from": "Anducore DMC <no-reply@anducore.com>",
   "postmark_server_token": "",
   "postmark_server_token_file": "",
+  "smtp_host": "",
+  "smtp_port": 587,
+  "smtp_username": "",
+  "smtp_password": "",
+  "smtp_password_file": "",
+  "smtp_tls_mode": "starttls",
   "artifacts_dir": "./artifacts"
 }
