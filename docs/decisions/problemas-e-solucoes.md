@@ -483,3 +483,17 @@ A configuração do Caddy foi revertida para o modo laboratorial `PORTAL_SITE_AD
 ### Direção registrada
 
 Nunca considerar um serviço publicado externamente apenas porque ele responde pelo IP público dentro da rede local. Antes de ativar HTTPS automático ou exposição pública, validar alcance externo real das portas 80/443 a partir de ponto independente e/ou pelo desafio ACME. Durante a fase de laboratório, o portal permanece em HTTP restrito ao ambiente controlado; não vale a pena manter custo mensal de nuvem nem contornar limitações do provedor residencial até o projeto estar pronto para publicação oficial.
+
+## 2026-12-10 — Porta externa não padrão 8081 permitiu testes externos controlados
+
+### Problema
+
+As portas externas 80/443 não eram alcançáveis a partir da Internet no laboratório residencial, impedindo HTTPS automático e acesso remoto pelo caminho convencional. Ainda assim, o laboratório precisava permitir testes com máquinas de amigos/familiares fora da rede local.
+
+### Solução aplicada
+
+Foi configurado encaminhamento externo TCP `8081` para a porta interna TCP `80` da VM do portal. A URL pública laboratorial passou a ser `http://portal.anducore.com:8081`, mantendo `PORTAL_SITE_ADDRESS=:80` no Caddy e configurando `PORTAL_PUBLIC_URL`/`PORTAL_ISSUER` com a porta externa para que links de confirmação/recuperação sejam gerados corretamente. Verificadores externos independentes retornaram HTTP 200 na homepage e em `/api/v1/health`; um fluxo real de recuperação gerou link com o host e a porta esperados.
+
+### Direção registrada
+
+A porta não padrão é aceita apenas como mecanismo temporário de laboratório. Como o tráfego é HTTP não criptografado, senhas, MFA, sessões, códigos de ativação e downloads podem ser observados por intermediários; use somente contas e dados de teste e evite credenciais reais. Isso não substitui a arquitetura de produção: HTTPS, cookies seguros e entrada pública validada continuam obrigatórios quando o portal for implantado em servidor de nuvem adequado.

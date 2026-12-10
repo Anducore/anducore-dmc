@@ -328,3 +328,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Typecheck, builds TypeScript/Vite e testes/validações Go passaram; as imagens `anducore/portal-api:0.1.25` e `anducore/portal-web:0.1.25` foram construídas na VM Ubuntu do laboratório.
 - A versão `0.1.25` foi implantada no laboratório em modo HTTP deliberado; healthcheck retornou `0.1.25` e os containers portal-api/portal-web/PostgreSQL ficaram saudáveis.
 - A validação final em navegador headless confirmou todas as sete páginas públicas em viewport desktop de 1440 px e móvel de 390 px, com conteúdo esperado presente, `h1` correto, nenhum overflow horizontal e nenhum elemento ultrapassando a viewport.
+
+## 2026-12-10 — Portal laboratorial acessível externamente por porta controlada
+
+- O endereço `http://portal.anducore.com:8081` foi validado como acesso externo temporário do portal de laboratório, com encaminhamento TCP `8081` do roteador para a porta interna `80` da VM Ubuntu.
+- Verificadores independentes fora da rede local retornaram HTTP 200 para a homepage e para `/api/v1/health`, confirmando que o acesso não depende de NAT loopback.
+- O portal foi configurado com `PORTAL_PUBLIC_URL` e `PORTAL_ISSUER` contendo a porta externa, e um fluxo real de recuperação de senha confirmou que os links gerados passaram a usar `http://portal.anducore.com:8081/#/...`.
+- O modo foi documentado como exclusivamente laboratorial e não criptografado, devendo usar somente contas e dados de teste até a futura implantação de produção com HTTPS.
