@@ -131,6 +131,7 @@ type Store interface {
 
 	HasActiveFreeInstallation(ctx context.Context, accountID string) (bool, error)
 	GetInstallationByFingerprint(ctx context.Context, fingerprint string) (Installation, error)
+	ListInstallations(ctx context.Context, accountID string, limit int64) ([]Installation, error)
 	CreateInstallation(ctx context.Context, installation Installation) error
 	GetInstallationByCredentialHash(ctx context.Context, credentialHash string) (Installation, error)
 	TouchInstallation(ctx context.Context, installationID string, serverVersion string, seenAt int64) error

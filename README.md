@@ -32,6 +32,8 @@ npm ci
 npm run typecheck
 npm run build:admin
 npm run dev:admin
+npm run build:portal
+npm run dev:portal
 ```
 
 O contrato inicial da API está em `contracts/openapi/dmc-server-v1.yaml`. O fluxo operacional detalhado está em `docs/runbooks/dmc-server-desenvolvimento.md`. A instalação Windows em laboratório, incluindo MSIs, autorregistro, aprovação e upgrade, está em `docs/runbooks/instalacao-windows-lab.md`.

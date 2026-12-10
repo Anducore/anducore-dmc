@@ -319,6 +319,22 @@ func (m *Memory) GetInstallationByFingerprint(_ context.Context, fingerprint str
 	return Installation{}, ErrNotFound
 }
 
+func (m *Memory) ListInstallations(_ context.Context, accountID string, limit int64) ([]Installation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	installations := make([]Installation, 0)
+	for _, installation := range m.installations {
+		if installation.AccountID == accountID {
+			installations = append(installations, installation)
+		}
+	}
+	sort.Slice(installations, func(i, j int) bool { return installations[i].ActivatedAt > installations[j].ActivatedAt })
+	if limit > 0 && int64(len(installations)) > limit {
+		installations = installations[:limit]
+	}
+	return installations, nil
+}
+
 func (m *Memory) CreateInstallation(_ context.Context, installation Installation) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

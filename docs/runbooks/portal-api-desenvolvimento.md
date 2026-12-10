@@ -1,6 +1,6 @@
-# Runbook — desenvolvimento e implantação laboratorial do portal-api
+# Runbook — desenvolvimento e implantação laboratorial do portal
 
-Este runbook descreve como executar, testar, implantar em laboratório e evoluir o primeiro esqueleto do portal comercial e serviço de licenciamento do Anducore DMC.
+Este runbook descreve como executar, testar, implantar em laboratório e evoluir o portal comercial mínimo e o serviço de licenciamento do Anducore DMC.
 
 ## 1. Escopo implementado neste marco
 
@@ -10,6 +10,7 @@ O `apps/portal-api/` já possui:
 - sessões em cookie HttpOnly e proteção CSRF por cabeçalho;
 - MFA TOTP obrigatório para operações autenticadas de licenciamento;
 - criação e listagem de códigos de ativação de instalações;
+- listagem autenticada de instalações ativadas e da licença mais recente de cada uma;
 - endpoint público de ativação de servidores DMC;
 - identidade criptográfica Ed25519 da instalação e prova de posse na ativação;
 - concessão transacional da franquia gratuita de cinco dispositivos a uma única instalação ativa por conta, com consumo de código, criação da instalação e primeira licença confirmados ou revertidos juntos;
@@ -23,12 +24,13 @@ O `apps/portal-api/` já possui:
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web do portal (`apps/portal-web/`) ainda não foi implementada. Neste marco, as chamadas autenticadas podem ser exercitadas por testes automatizados, `curl` ou outro cliente HTTP.
+A interface web inicial do portal (`apps/portal-web/`) já possui cadastro, login/logout, configuração/verificação de MFA TOTP, visão geral da conta, emissão e listagem de códigos de ativação e listagem de instalações/licenças. Ela é uma interface operacional mínima em português; pagamentos, planos comerciais, recuperação de senha, confirmação de e-mail, migração/revogação assistida e administração comercial continuam fora deste marco.
 
 ## 2. Pré-requisitos
 
 - Go 1.27 ou superior;
 - PostgreSQL 16 ou superior acessível localmente;
+- Node.js 22 ou superior e npm para o portal-web;
 - Windows PowerShell para usar `tools/dev.ps1`, quando aplicável.
 
 Crie um banco e usuário de desenvolvimento conforme sua política local. O exemplo de configuração usa:
@@ -107,13 +109,28 @@ go run ./apps/portal-api/cmd/portal-api -config apps/portal-api/configs/portal-a
 
 As migrações PostgreSQL em `apps/portal-api/migrations/` são aplicadas automaticamente na inicialização e registradas em `schema_migrations`.
 
+Para executar a interface web do portal em desenvolvimento:
+
+```powershell
+npm ci
+npm run dev:portal
+```
+
+O Vite usa `http://127.0.0.1:5174` e encaminha `/api` para `http://127.0.0.1:8090`, mantendo cookie de sessão e proteção CSRF no mesmo caminho usado em produção. Para validar o build estático:
+
+```powershell
+npm run build:portal
+npm run typecheck
+```
+
 ## 6. Implantação mínima em VM Ubuntu/Docker
 
 Os artefatos em `infra/portal/docker/` formam a implantação mínima de laboratório, já na topologia prevista para a fase física inicial:
 
 - `apps/portal-api/Dockerfile` — imagem multiestágio do `portal-api`, compilada em Go e executada como usuário não-root;
-- `infra/portal/docker/docker-compose.yml` — PostgreSQL 16 persistente, `portal-api` e Caddy;
-- `infra/portal/docker/Caddyfile` — reverse proxy HTTP simples na porta 80 para laboratório isolado;
+- `infra/portal/docker/docker-compose.yml` — PostgreSQL 16 persistente, `portal-api` e imagem Caddy/portal-web;
+- `infra/portal/docker/Caddy.Dockerfile` — build multiestágio do portal-web React/Vite, copiado como arquivos estáticos para a imagem Caddy;
+- `infra/portal/docker/Caddyfile` — reverse proxy HTTP de `/api/*` para o portal-api e hospedagem da SPA com fallback para `index.html`, cache imutável de assets e HTML sem cache;
 - `infra/portal/docker/.env.example` — modelo de configuração operacional;
 - `infra/portal/docker/anducore-portal.service` — unidade systemd para iniciar a stack com a VM.
 
@@ -247,9 +264,10 @@ Verifique localmente:
 ```bash
 curl http://127.0.0.1/api/v1/health
 curl http://127.0.0.1/api/v1/licensing/public-key
+curl -I http://127.0.0.1/
 ```
 
-A resposta de saúde deve conter `status: ok` e a versão configurada em `PORTAL_VERSION`. De outra máquina do laboratório, use `http://IP-DA-VM/api/v1/health`.
+A resposta de saúde deve conter `status: ok` e a versão configurada em `PORTAL_VERSION`. A raiz deve responder HTML do portal-web com `Cache-Control: no-cache`; os arquivos versionados em `/assets/` devem responder com cache imutável. De outra máquina do laboratório, use `http://IP-DA-VM/api/v1/health`.
 
 Para firewall básico em laboratório, ajuste conforme sua política antes de habilitar:
 
@@ -334,7 +352,8 @@ Conta e sessão:
 Licenciamento autenticado:
 
 - `POST /activation-codes` — cria código de ativação de instalação;
-- `GET /activation-codes` — lista metadados dos códigos da conta.
+- `GET /activation-codes` — lista metadados dos códigos da conta;
+- `GET /installations` — lista instalações da conta e o resumo da licença mais recente, sem expor credencial ou hash de credencial.
 
 Requisições mutáveis baseadas em cookie precisam enviar:
 
@@ -344,22 +363,27 @@ X-DMC-Requested-With: XMLHttpRequest
 
 ## 8. Fluxo ponta a ponta de desenvolvimento
 
-1. Inicie o portal-api com PostgreSQL e chave de licenciamento estável.
-2. Obtenha a chave pública base64url configurada e coloque-a em `license_public_key` do servidor DMC ou em `DMC_LICENSE_PUBLIC_KEY`.
-3. Crie uma conta comercial em `POST /api/v1/accounts/signup`.
-4. Faça login, configure MFA e conclua a verificação da sessão.
-5. Crie um código em `POST /api/v1/activation-codes` e copie o valor retornado uma única vez.
-6. No console administrativo do servidor DMC, abra **Licenciamento**, cole o código e ative a instalação.
-7. Verifique estado `valid`, plano `free`, capacidade `5`, versão `1` e datas de emissão/expiração.
-8. Use **Renovar agora** e confirme incremento de `license_version`.
-9. Aprove dispositivos até a capacidade e confirme que a aprovação excedente retorna `license_capacity_exceeded`.
+Com interface web:
 
-Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura e bloqueio de capacidade.
+1. Inicie o portal-api com PostgreSQL e chave de licenciamento estável.
+2. Execute `npm run dev:portal` ou abra a raiz servida pelo Caddy na implantação Docker.
+3. Crie a conta comercial na tela **Criar conta** e faça login.
+4. Cadastre o QR Code/segredo TOTP no aplicativo autenticador e conclua a verificação MFA.
+5. Em **Códigos**, gere um código de ativação e copie o valor exibido uma única vez.
+6. No console administrativo do servidor DMC, abra **Licenciamento**, cole o código e ative a instalação.
+7. Verifique no servidor estado `valid`, plano `free`, capacidade `5` e datas de emissão/expiração.
+8. Use **Renovar agora** e confirme incremento de `license_version`.
+9. Em **Instalações** no portal, confirme nome, fingerprint, versão do servidor, último contato, plano, limite e versão/status da licença mais recente.
+10. Aprove dispositivos até a capacidade e confirme que a aprovação excedente retorna `license_capacity_exceeded`.
+
+O fluxo equivalente por API continua disponível para automação: `POST /accounts/signup`, login/MFA, `POST /activation-codes`, ativação no servidor e `GET /installations`.
+
+Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura e bloqueio de capacidade. O build TypeScript/Vite do portal-web também é obrigatório.
 
 ## 9. Limitações conscientes deste marco
 
-- O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado junto do portal-web.
-- Não há portal-web, pagamentos, planos comerciais, upgrade/downgrade, revogação manual, migração assistida, e-mails, painel administrativo interno ou reconciliação de eventos de dispositivos.
+- O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
+- O portal-web é operacionalmente mínimo e somente em português nesta etapa. Não há pagamentos, planos comerciais, upgrade/downgrade, confirmação de e-mail, recuperação de senha, revogação manual, migração assistida, e-mails, painel administrativo interno ou reconciliação de eventos de dispositivos.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos apenas para desenvolvimento interno. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
 - Rate limiting, proteção avançada contra enumeração e controles antifraude comerciais ainda são etapas posteriores.

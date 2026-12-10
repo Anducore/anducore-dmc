@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/accounts/me", s.handleAccountMe)
 				r.Post("/activation-codes", s.handleCreateActivationCode)
 				r.Get("/activation-codes", s.handleListActivationCodes)
+				r.Get("/installations", s.handleListInstallations)
 			})
 		})
 	})

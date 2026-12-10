@@ -244,6 +244,46 @@ func TestPortalActivationRetryReissuesCredential(t *testing.T) {
 	}
 }
 
+func TestPortalListInstallationsIncludesLatestLicense(t *testing.T) {
+	handler, _ := newPortalTestHandler(t)
+	cookie := createVerifiedAccount(t, handler)
+	activationCode := createPortalActivationCode(t, handler, cookie)
+	body := activationRequestBody(t, activationCode, "Servidor Teste")
+	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", body, nil, nil)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("ativar instalação status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodGet, "/api/v1/installations", nil, cookie, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("listar instalações status=%d body=%s", response.Code, response.Body.String())
+	}
+	decoded := portalDecode(t, response)
+	installations, ok := decoded["installations"].([]any)
+	if !ok || len(installations) != 1 {
+		t.Fatalf("listagem de instalações inesperada: %#v", decoded)
+	}
+	installation, ok := installations[0].(map[string]any)
+	if !ok {
+		t.Fatalf("item de instalação inválido: %#v", installations[0])
+	}
+	if installation["name"] != "Servidor Teste" || installation["plan"] != "free" || installation["device_limit"] != float64(5) {
+		t.Fatalf("dados da instalação inesperados: %#v", installation)
+	}
+	licenseInfo, ok := installation["latest_license"].(map[string]any)
+	if !ok || licenseInfo["license_version"] != float64(1) || licenseInfo["status"] != "active" {
+		t.Fatalf("licença mais recente inesperada: %#v", installation)
+	}
+	if _, exists := installation["credential_hash"]; exists {
+		t.Fatal("listagem não deve expor hash da credencial")
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodGet, "/api/v1/installations", nil, nil, nil)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("listagem sem sessão status=%d", response.Code)
+	}
+}
+
 func TestPortalRejectsSecondFreeInstallationAndInvalidActivation(t *testing.T) {
 	handler, _ := newPortalTestHandler(t)
 	cookie := createVerifiedAccount(t, handler)

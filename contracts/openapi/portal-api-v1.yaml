@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.0-dev
+  version: 0.1.21
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -370,6 +370,30 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /installations:
+    get:
+      tags: [licensing]
+      summary: Lista instalações self-hosted da conta autenticada
+      description: Retorna metadados operacionais das instalações da conta e o resumo da licença mais recente de cada uma. Não expõe chave privada, credencial de renovação nem hash de credencial.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Instalações da conta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [installations]
+                properties:
+                  installations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InstallationInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /installations/activate:
     post:
       tags: [licensing]
@@ -542,6 +566,67 @@ components:
         created_at:
           type: integer
           format: int64
+    InstallationLicenseSummary:
+      type: object
+      required: [license_id, plan, device_limit, license_version, status, issued_at, expires_at]
+      properties:
+        license_id:
+          type: string
+        plan:
+          type: string
+        device_limit:
+          type: integer
+          format: int64
+        license_version:
+          type: integer
+          format: int64
+        status:
+          type: string
+        issued_at:
+          type: integer
+          format: int64
+        expires_at:
+          type: integer
+          format: int64
+    InstallationInfo:
+      type: object
+      required: [id, name, fingerprint, plan, device_limit, status, activated_at, last_seen_at, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        public_url:
+          type: string
+        server_version:
+          type: string
+        fingerprint:
+          type: string
+          description: SHA-256 da chave pública Ed25519 da instalação, em hexadecimal.
+        plan:
+          type: string
+        device_limit:
+          type: integer
+          format: int64
+        status:
+          type: string
+        activated_at:
+          type: integer
+          format: int64
+        last_seen_at:
+          type: integer
+          format: int64
+        revoked_at:
+          type: integer
+          format: int64
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+        latest_license:
+          $ref: '#/components/schemas/InstallationLicenseSummary'
     InstallationActivationRequest:
       type: object
       required: [activation_code, public_key, identity_proof]

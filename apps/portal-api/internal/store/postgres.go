@@ -377,6 +377,23 @@ func (p *Postgres) GetInstallationByFingerprint(ctx context.Context, fingerprint
 	return scanInstallation(p.db.QueryRowContext(ctx, `SELECT `+installationColumns+` FROM installations WHERE fingerprint=$1 LIMIT 1`, fingerprint))
 }
 
+func (p *Postgres) ListInstallations(ctx context.Context, accountID string, limit int64) ([]Installation, error) {
+	rows, err := p.db.QueryContext(ctx, `SELECT `+installationColumns+` FROM installations WHERE account_id=$1 ORDER BY activated_at DESC LIMIT $2`, accountID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	installations := make([]Installation, 0)
+	for rows.Next() {
+		installation, err := scanInstallation(rows)
+		if err != nil {
+			return nil, err
+		}
+		installations = append(installations, installation)
+	}
+	return installations, rows.Err()
+}
+
 func (p *Postgres) CreateInstallation(ctx context.Context, installation Installation) error {
 	_, err := p.db.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, installation.ID, installation.AccountID, installation.Name, installation.PublicURL, installation.ServerVersion, installation.PublicKey, installation.Fingerprint, installation.CredentialHash, installation.ActivationCodeID, installation.Plan, installation.DeviceLimit, installation.Status, installation.ActivatedAt, installation.LastSeenAt, installation.RevokedAt, installation.CreatedAt, installation.UpdatedAt)
 	return translateErr(err)

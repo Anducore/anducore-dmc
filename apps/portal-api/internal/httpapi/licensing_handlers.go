@@ -113,6 +113,58 @@ func (s *Server) handleListActivationCodes(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]any{"activation_codes": response})
 }
 
+func (s *Server) handleListInstallations(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	installations, err := s.store.ListInstallations(r.Context(), current.Account.ID, 100)
+	if err != nil {
+		s.logger.Error("listar instalações do portal", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	response := make([]map[string]any, 0, len(installations))
+	for _, installation := range installations {
+		item := map[string]any{
+			"id":           installation.ID,
+			"name":         installation.Name,
+			"fingerprint":  installation.Fingerprint,
+			"plan":         installation.Plan,
+			"device_limit": installation.DeviceLimit,
+			"status":       installation.Status,
+			"activated_at": installation.ActivatedAt,
+			"last_seen_at": installation.LastSeenAt,
+			"created_at":   installation.CreatedAt,
+			"updated_at":   installation.UpdatedAt,
+		}
+		if installation.PublicURL.Valid {
+			item["public_url"] = installation.PublicURL.String
+		}
+		if installation.ServerVersion.Valid {
+			item["server_version"] = installation.ServerVersion.String
+		}
+		if installation.RevokedAt.Valid {
+			item["revoked_at"] = installation.RevokedAt.Int64
+		}
+		licenseRow, err := s.store.GetLatestLicense(r.Context(), installation.ID)
+		if err == nil {
+			item["latest_license"] = map[string]any{
+				"license_id":      "lic_" + strings.TrimPrefix(installation.ID, "ins_"),
+				"plan":            licenseRow.Plan,
+				"device_limit":    licenseRow.DeviceLimit,
+				"license_version": licenseRow.LicenseVersion,
+				"status":          licenseRow.Status,
+				"issued_at":       licenseRow.IssuedAt,
+				"expires_at":      licenseRow.ExpiresAt,
+			}
+		} else if !errors.Is(err, store.ErrNotFound) {
+			s.logger.Error("consultar licença mais recente da instalação", "installation_id", installation.ID, "error", err)
+			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+			return
+		}
+		response = append(response, item)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"installations": response})
+}
+
 type activateInstallationRequest struct {
 	ActivationCode string `json:"activation_code"`
 	Name           string `json:"name"`

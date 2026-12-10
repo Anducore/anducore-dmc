@@ -278,3 +278,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - No laboratório real, o servidor DMC 0.1.20 repetiu a ativação da mesma instalação com o código original, persistiu a nova credencial/licença, exibiu estado válido e renovações manuais incrementaram a versão da licença a cada renovação.
 - Um sexto dispositivo instalado permaneceu pendente e sua aprovação foi bloqueada com capacidade licenciada esgotada, confirmando a aplicação do limite de cinco dispositivos da franquia gratuita.
 - A atualização automática dos agentes para a versão 0.1.20 foi validada no laboratório.
+
+## 2026-12-10 — Portal-web mínimo operacional e integrado à implantação Docker
+
+- `apps/portal-web/` criado como workspace React/Vite/TypeScript/Tailwind com cadastro de conta, login/logout, configuração e verificação de MFA TOTP por QR Code/segredo, visão geral da conta, emissão/cópia única e listagem de códigos de ativação e visualização de instalações/licenças.
+- O portal-api ganhou `GET /api/v1/installations`, com implementação em memória e PostgreSQL, documentação OpenAPI e teste automatizado cobrindo licença mais recente, ausência de hash de credencial e exigência de sessão.
+- A implantação Docker passou a construir a imagem `anducore/portal-web` com os assets estáticos do frontend; o Caddy serve a SPA na raiz, faz reverse proxy de `/api/*` para o portal-api, aplica cache imutável em `/assets/` e `Cache-Control: no-cache` no HTML.
+- O build de produção TypeScript/Vite passou localmente e dentro do Docker build na VM Ubuntu; testes Go do portal e typecheck dos workspaces passaram.
+- Na VM do laboratório, portal-api/Caddy `0.1.21` ficaram saudáveis e a raiz HTTP passou a servir o portal-web. Fluxo real validado no navegador: criação de conta descartável, login, configuração MFA, acesso à visão geral, geração/cópia de código, listagem do código emitido e exibição de uma instalação ativada com plano/limite/licença.

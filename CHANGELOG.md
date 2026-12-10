@@ -4,6 +4,20 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.21] — 2026-12-10
+
+### Adicionado
+
+- Portal-web mínimo em React/Vite com cadastro de conta, login/logout, configuração e verificação de MFA TOTP, visão geral, emissão e listagem de códigos de ativação e visualização de instalações/licenças.
+- Endpoint autenticado `GET /api/v1/installations` no portal-api, retornando metadados das instalações da conta e o resumo da licença mais recente sem expor credenciais.
+- Imagem Docker `anducore/portal-web` com build estático do portal-web servido pelo Caddy; o reverse proxy agora encaminha `/api/*` ao portal-api e serve a SPA na raiz com cache imutável para assets e `no-cache` para o HTML.
+
+### Alterado
+
+- O monorepo passou a incluir `apps/portal-web` como workspace npm, com scripts `dev:portal` e `build:portal`.
+
+Esta versão altera apenas portal-api/portal-web e a implantação do portal; não exige nova geração de instaladores Windows do servidor ou agente.
+
 ## [0.1.20] — 2026-12-10
 
 ### Corrigido

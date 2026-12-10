@@ -392,3 +392,22 @@ Havia duas falhas combinadas:
 ### Direção registrada
 
 Validação de tempo entre sistemas distribuídos deve assumir pequenas diferenças de relógio mesmo quando NTP é exigido. Operações remotas que concedem credenciais não devem depender de uma única tentativa HTTP perfeita: a repetição segura pela mesma identidade precisa ser projetada como recuperação, com rotação de segredos entregues e sem alterar concessões comerciais.
+
+
+## 2026-12-10 — Caddy recusou a configuração da SPA por nome incorreto de diretiva
+
+### Problema
+
+Na primeira implantação do portal-web na VM, o container Caddy entrou em reinício contínuo e a raiz do portal ficou indisponível, embora o portal-api continuasse saudável.
+
+### Causa identificada
+
+O `Caddyfile` usou `fileserver`, mas a diretiva correta do Caddy é `file_server`. Como a configuração só foi validada pela inicialização real do container, o erro apareceu no deploy.
+
+### Solução aplicada
+
+A diretiva foi corrigida para `file_server`, a configuração foi validada com `caddy validate --adapter caddyfile` dentro do container e o serviço subiu corretamente. A configuração final também recebeu cache imutável para assets versionados e `Cache-Control: no-cache` para o HTML da SPA.
+
+### Direção registrada
+
+Alterações de configuração de reverse proxy devem ser validadas com o validador nativo da ferramenta antes ou durante a implantação, mesmo quando a alteração parecer pequena.
