@@ -4,6 +4,17 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.20] — 2026-12-10
+
+### Corrigido
+
+- A verificação de tokens de licença passou a tolerar diferença de relógio de até dois minutos entre portal e servidor DMC, evitando rejeição indevida de um token recém-emitido quando o relógio do servidor está alguns segundos atrás do emissor.
+
+### Adicionado
+
+- Recuperação/idempotência de ativação no portal: quando a mesma identidade criptográfica de instalação repete a ativação com código da mesma conta, o portal trata a operação como reativação, rotaciona a credencial de renovação e emite uma nova versão da licença em vez de deixar a instalação presa depois de uma falha local do servidor ou interrupção da resposta.
+- Migração PostgreSQL vinculando instalações ao código de ativação usado, permitindo repetir o mesmo código como recuperação da mesma instalação mesmo após consumo/expiração, desde que o código não tenha sido revogado e a prova de posse da identidade seja válida.
+
 ## [0.1.19] — 2026-12-09
 
 ### Adicionado

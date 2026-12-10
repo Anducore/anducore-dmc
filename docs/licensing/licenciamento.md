@@ -66,6 +66,20 @@ Isso permitirá:
 - reduzir uso fraudulento;
 - manter o mesmo fluxo operacional para licenças gratuitas e comerciais.
 
+### 3.2 Recuperação da ativação da instalação
+
+A ativação envolve dois sistemas independentes: o portal precisa registrar a instalação e o servidor precisa persistir o token/credencial retornados. Como não há transação distribuída entre eles, a repetição da ativação pela **mesma identidade criptográfica de instalação** deve ser tratada como recuperação quando autorizada por código da mesma conta comercial.
+
+Nessa recuperação:
+
+1. a prova de posse da chave privada da instalação continua obrigatória;
+2. o portal rotaciona a credencial secreta de renovação, invalidando a credencial anterior;
+3. uma nova versão monotônica da licença é emitida;
+4. o mesmo código original pode ser reapresentado para recuperar a mesma instalação mesmo depois de consumido ou expirado, desde que não tenha sido revogado;
+5. um código novo, válido e não consumido da mesma conta também pode ser usado e passa a ser a referência de recuperação da instalação.
+
+Isso não cria uma segunda instalação nem concede capacidade adicional; serve apenas para concluir ou refazer a entrega da licença da mesma instalação. Migração para uma identidade/instalação diferente continuará exigindo fluxo assistido e revogação da instalação anterior.
+
 ## 4. Comunicação com os serviços de licenciamento
 
 O servidor self-hosted precisará de conexão com a internet para:

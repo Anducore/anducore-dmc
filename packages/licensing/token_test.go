@@ -88,11 +88,29 @@ func TestVerifyRejectsExpirationAndAudience(t *testing.T) {
 	if err != nil {
 		t.Fatalf("assinar token: %v", err)
 	}
-	if _, err := Verify(token, publicKey, time.Unix(claims.ExpiresAt, 0), Audience); err == nil {
-		t.Fatal("token expirado foi aceito")
+	if _, err := Verify(token, publicKey, time.Unix(claims.ExpiresAt+int64(ClockSkewTolerance/time.Second)+1, 0), Audience); err == nil {
+		t.Fatal("token expirado além da tolerância foi aceito")
 	}
 	if _, err := Verify(token, publicKey, time.Unix(claims.IssuedAt+60, 0), "outro-audience"); err == nil {
 		t.Fatal("audience incorreta foi aceita")
+	}
+}
+
+func TestVerifyToleratesSmallClockSkew(t *testing.T) {
+	publicKey, privateKey := testKeys(t)
+	claims := validClaims()
+	token, err := Sign(claims, privateKey, "dev-key-1")
+	if err != nil {
+		t.Fatalf("assinar token: %v", err)
+	}
+
+	withinSkew := time.Unix(claims.NotBefore-int64(ClockSkewTolerance/time.Second)+1, 0)
+	if _, err := Verify(token, publicKey, withinSkew, Audience); err != nil {
+		t.Fatalf("token dentro da tolerância de relógio foi rejeitado: %v", err)
+	}
+	beyondSkew := time.Unix(claims.NotBefore-int64(ClockSkewTolerance/time.Second)-1, 0)
+	if _, err := Verify(token, publicKey, beyondSkew, Audience); err == nil {
+		t.Fatal("token futuro além da tolerância de relógio foi aceito")
 	}
 }
 

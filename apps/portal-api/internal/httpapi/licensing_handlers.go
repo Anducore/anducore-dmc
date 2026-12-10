@@ -157,16 +157,18 @@ func (s *Server) handleActivateInstallation(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
-	if code.RevokedAt.Valid || code.ExpiresAt <= now.UnixMilli() || code.UseCount >= code.MaxUses {
-		writeError(w, http.StatusUnauthorized, "invalid_activation_code", "código de ativação expirado, revogado ou esgotado")
+	existing, existingErr := s.store.GetInstallationByFingerprint(r.Context(), fingerprint)
+	if existingErr == nil {
+		s.handleReactivateInstallation(w, r, request, code, codeHash, fingerprint, existing, now)
 		return
 	}
-	if _, err := s.store.GetInstallationByFingerprint(r.Context(), fingerprint); err == nil {
-		writeError(w, http.StatusConflict, "installation_already_exists", "esta instalação já foi ativada; migração/reativação será tratada em etapa posterior")
-		return
-	} else if !errors.Is(err, store.ErrNotFound) {
-		s.logger.Error("consultar instalação por fingerprint", "error", err)
+	if !errors.Is(existingErr, store.ErrNotFound) {
+		s.logger.Error("consultar instalação por fingerprint", "error", existingErr)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if code.RevokedAt.Valid || code.ExpiresAt <= now.UnixMilli() || code.UseCount >= code.MaxUses {
+		writeError(w, http.StatusUnauthorized, "invalid_activation_code", "código de ativação expirado, revogado ou esgotado")
 		return
 	}
 	installationID, err := portalauth.NewID("ins")
@@ -185,21 +187,22 @@ func (s *Server) handleActivateInstallation(w http.ResponseWriter, r *http.Reque
 	}
 	nowMillis := now.UnixMilli()
 	installation := store.Installation{
-		ID:             installationID,
-		AccountID:      code.AccountID,
-		Name:           name,
-		PublicURL:      nullString(strings.TrimSpace(request.PublicURL)),
-		ServerVersion:  nullString(strings.TrimSpace(request.ServerVersion)),
-		PublicKey:      request.PublicKey,
-		Fingerprint:    fingerprint,
-		CredentialHash: portalauth.HashToken(credential),
-		Plan:           "free",
-		DeviceLimit:    5,
-		Status:         "active",
-		ActivatedAt:    nowMillis,
-		LastSeenAt:     nowMillis,
-		CreatedAt:      nowMillis,
-		UpdatedAt:      nowMillis,
+		ID:               installationID,
+		AccountID:        code.AccountID,
+		Name:             name,
+		PublicURL:        nullString(strings.TrimSpace(request.PublicURL)),
+		ServerVersion:    nullString(strings.TrimSpace(request.ServerVersion)),
+		PublicKey:        request.PublicKey,
+		Fingerprint:      fingerprint,
+		CredentialHash:   portalauth.HashToken(credential),
+		ActivationCodeID: nullString(code.ID),
+		Plan:             "free",
+		DeviceLimit:      5,
+		Status:           "active",
+		ActivatedAt:      nowMillis,
+		LastSeenAt:       nowMillis,
+		CreatedAt:        nowMillis,
+		UpdatedAt:        nowMillis,
 	}
 	licenseRow, token, err := s.issueLicenseToken(r, installation, 1, now)
 	if err != nil {
@@ -233,6 +236,67 @@ func (s *Server) handleActivateInstallation(w http.ResponseWriter, r *http.Reque
 
 	s.audit(r.Context(), nullString(consumedCode.AccountID), "installation.activated", "installation", installation.ID, map[string]any{"plan": installation.Plan, "device_limit": installation.DeviceLimit}, requestIP(r))
 	writeJSON(w, http.StatusCreated, licenseResponse(installation, licenseRow, token, credential))
+}
+
+func (s *Server) handleReactivateInstallation(w http.ResponseWriter, r *http.Request, request activateInstallationRequest, code store.ActivationCode, codeHash, fingerprint string, existing store.Installation, now time.Time) {
+	if existing.AccountID != code.AccountID {
+		writeError(w, http.StatusConflict, "installation_already_exists", "esta instalação já está vinculada a outra conta comercial")
+		return
+	}
+	if existing.Status != "active" || existing.RevokedAt.Valid {
+		writeError(w, http.StatusConflict, "installation_not_active", "a instalação existente não está ativa; migração/revogação assistida será tratada em etapa posterior")
+		return
+	}
+	latest, err := s.store.GetLatestLicense(r.Context(), existing.ID)
+	if err != nil {
+		s.logger.Error("consultar licença atual para reativação", "installation_id", existing.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	credential, err := portalauth.NewToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	nowMillis := now.UnixMilli()
+	installation := existing
+	if strings.TrimSpace(request.Name) != "" {
+		installation.Name = strings.TrimSpace(request.Name)
+	}
+	installation.PublicURL = nullString(strings.TrimSpace(request.PublicURL))
+	installation.ServerVersion = nullString(strings.TrimSpace(request.ServerVersion))
+	installation.CredentialHash = portalauth.HashToken(credential)
+	installation.ActivationCodeID = nullString(code.ID)
+	installation.LastSeenAt = nowMillis
+	installation.UpdatedAt = nowMillis
+	licenseRow, token, err := s.issueLicenseToken(r, installation, latest.LicenseVersion+1, now)
+	if err != nil {
+		s.logger.Error("emitir licença de reativação", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	consumedCode, err := s.store.ReactivateInstallation(r.Context(), store.ReactivateInstallationParams{
+		CodeHash:     codeHash,
+		Now:          nowMillis,
+		Installation: installation,
+		License:      licenseRow,
+	})
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrCodeExhausted) {
+		writeError(w, http.StatusUnauthorized, "invalid_activation_code", "código de ativação expirado, revogado ou esgotado")
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "installation_already_exists", "esta instalação não pode ser reativada com este código ou estado atual")
+		return
+	}
+	if err != nil {
+		s.logger.Error("persistir reativação da instalação", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+
+	s.audit(r.Context(), nullString(consumedCode.AccountID), "installation.reactivated", "installation", installation.ID, map[string]any{"license_version": licenseRow.LicenseVersion}, requestIP(r))
+	writeJSON(w, http.StatusOK, licenseResponse(installation, licenseRow, token, credential))
 }
 
 type renewLicenseRequest struct {

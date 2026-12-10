@@ -1023,6 +1023,7 @@ As regras estão em `docs/licensing/licenciamento.md`. Esta seção resume impli
 - Revogação por lista, versão de licença e renovação.
 - Anti-rollback por contador/versão persistente.
 - Validade técnica inicial de 7 dias.
+- Tolerância de clock skew de até 2 minutos na validação temporal do token, sem eliminar a exigência operacional de relógio sincronizado.
 - Renovação automática a cada 24 horas quando houver conectividade.
 - Tolerância operacional de até 30 dias contados da última validação online bem-sucedida.
 

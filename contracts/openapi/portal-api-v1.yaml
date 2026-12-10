@@ -374,7 +374,7 @@ paths:
     post:
       tags: [licensing]
       summary: Ativa uma instalação self-hosted e emite a licença inicial
-      description: Endpoint público usado pelo servidor DMC. A requisição precisa conter código válido, chave pública Ed25519 da instalação e prova de posse correspondente. Nesta primeira versão, a ativação concede a franquia gratuita de cinco dispositivos quando ela ainda não estiver atribuída a outra instalação da conta.
+      description: Endpoint público usado pelo servidor DMC. A requisição precisa conter código válido, chave pública Ed25519 da instalação e prova de posse correspondente. Nesta primeira versão, a ativação concede a franquia gratuita de cinco dispositivos quando ela ainda não estiver atribuída a outra instalação da conta. Se a mesma identidade de instalação repetir a ativação, o portal trata a operação como recuperação/reativação, rotaciona a credencial de renovação e emite uma nova versão da licença.
       security: []
       requestBody:
         required: true
@@ -383,6 +383,12 @@ paths:
             schema:
               $ref: '#/components/schemas/InstallationActivationRequest'
       responses:
+        '200':
+          description: Instalação reativada/recuperada, com nova credencial e nova versão de licença
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationLicenseResponse'
         '201':
           description: Instalação ativada
           content:

@@ -15,6 +15,7 @@ O `apps/portal-api/` já possui:
 - concessão transacional da franquia gratuita de cinco dispositivos a uma única instalação ativa por conta, com consumo de código, criação da instalação e primeira licença confirmados ou revertidos juntos;
 - emissão de licenças como JWS/JWT compactos Ed25519/EdDSA com validade técnica de sete dias;
 - credencial secreta de instalação para renovação;
+- recuperação/idempotência da ativação da mesma instalação com rotação da credencial de renovação;
 - renovação com incremento monotônico de `license_version`;
 - publicação da chave pública de verificação;
 - persistência PostgreSQL com migrações embutidas;
@@ -316,7 +317,7 @@ Públicos ou de servidor self-hosted:
 
 - `GET /health` — saúde do serviço;
 - `GET /licensing/public-key` — chave pública Ed25519, `kid`, emissor e audience;
-- `POST /installations/activate` — ativação de instalação por código, chave pública e prova de posse;
+- `POST /installations/activate` — ativação de instalação por código, chave pública e prova de posse; repetição pela mesma identidade é tratada como recuperação/reativação com rotação da credencial;
 - `POST /licenses/renew` — renovação por `Authorization: Bearer <installation_credential>`.
 
 Conta e sessão:
@@ -353,7 +354,7 @@ X-DMC-Requested-With: XMLHttpRequest
 8. Use **Renovar agora** e confirme incremento de `license_version`.
 9. Aprove dispositivos até a capacidade e confirme que a aprovação excedente retorna `license_capacity_exceeded`.
 
-Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda instalação gratuita, código inválido, ativação/renovação no cliente do servidor DMC, verificação de assinatura e bloqueio de capacidade.
+Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura e bloqueio de capacidade.
 
 ## 9. Limitações conscientes deste marco
 

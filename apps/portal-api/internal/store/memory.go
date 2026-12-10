@@ -240,6 +240,63 @@ func (m *Memory) ActivateFreeInstallation(_ context.Context, params ActivateFree
 	return code, nil
 }
 
+func (m *Memory) ReactivateInstallation(_ context.Context, params ReactivateInstallationParams) (ActivationCode, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var code ActivationCode
+	found := false
+	for _, candidate := range m.activation {
+		if candidate.CodeHash == params.CodeHash {
+			code = candidate
+			found = true
+			break
+		}
+	}
+	if !found {
+		return ActivationCode{}, ErrNotFound
+	}
+	if code.RevokedAt.Valid {
+		return ActivationCode{}, ErrCodeExhausted
+	}
+
+	var existing Installation
+	found = false
+	for _, candidate := range m.installations {
+		if candidate.Fingerprint == params.Installation.Fingerprint {
+			existing = candidate
+			found = true
+			break
+		}
+	}
+	if !found {
+		return ActivationCode{}, ErrConflict
+	}
+	if existing.ID != params.Installation.ID || existing.AccountID != code.AccountID || existing.Status != "active" || existing.RevokedAt.Valid {
+		return ActivationCode{}, ErrConflict
+	}
+
+	for _, existingLicense := range m.licenses {
+		if existingLicense.InstallationID == params.License.InstallationID && existingLicense.LicenseVersion == params.License.LicenseVersion {
+			return ActivationCode{}, ErrConflict
+		}
+	}
+
+	sameActivationCode := existing.ActivationCodeID.Valid && existing.ActivationCodeID.String == code.ID
+	consumeCode := !sameActivationCode
+	if consumeCode {
+		if code.ExpiresAt <= params.Now || code.UseCount >= code.MaxUses {
+			return ActivationCode{}, ErrCodeExhausted
+		}
+		code.UseCount++
+		m.activation[code.ID] = code
+	}
+	updated := params.Installation
+	updated.ActivationCodeID = stringNull(code.ID)
+	m.installations[updated.ID] = updated
+	m.licenses[params.License.ID] = params.License
+	return code, nil
+}
+
 func (m *Memory) HasActiveFreeInstallation(_ context.Context, accountID string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

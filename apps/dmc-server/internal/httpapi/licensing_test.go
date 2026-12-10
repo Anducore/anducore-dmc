@@ -31,6 +31,7 @@ type fakeLicensePortal struct {
 	installationCredential string
 	licenseVersion         int64
 	renewalUnauthorized    bool
+	notBeforeOffset        time.Duration
 }
 
 func newFakeLicensePortal(t *testing.T) *fakeLicensePortal {
@@ -53,14 +54,14 @@ func newFakeLicensePortal(t *testing.T) *fakeLicensePortal {
 }
 
 func (p *fakeLicensePortal) issueToken(version int64) (string, error) {
-	issuedAt := time.Now().Unix()
+	issuedAt := time.Now().Add(p.notBeforeOffset).Unix()
 	return licensing.Sign(licensing.Claims{
 		Issuer:         "https://portal.test",
 		Subject:        p.installationID,
 		Audience:       licensing.Audience,
 		IssuedAt:       issuedAt,
 		NotBefore:      issuedAt,
-		ExpiresAt:      time.Now().Add(7 * 24 * time.Hour).Unix(),
+		ExpiresAt:      time.Now().Add(p.notBeforeOffset + 7*24*time.Hour).Unix(),
 		TokenID:        "tok_test",
 		LicenseID:      "lic_test",
 		AccountID:      "acc_test",
@@ -229,6 +230,21 @@ func TestLicenseActivationStatusAndManualRenewal(t *testing.T) {
 	withError := decodeResponse(t, response)["license_status"].(map[string]any)
 	if withError["last_error"] == "" || withError["license_version"].(float64) != 2 {
 		t.Fatalf("erro de renovação não preservou estado válido: %#v", withError)
+	}
+}
+
+func TestLicenseActivationAcceptsSmallPortalClockSkew(t *testing.T) {
+	handler, portal := newLicensingTestHandler(t)
+	portal.notBeforeOffset = 30 * time.Second
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/license/activate", []byte(`{"activation_code":"codigo-valido"}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("ativação com pequena diferença de relógio status=%d body=%s", response.Code, response.Body.String())
+	}
+	activated := decodeResponse(t, response)["license_status"].(map[string]any)
+	if activated["status"] != "valid" {
+		t.Fatalf("estado ativado inesperado com clock skew: %#v", activated)
 	}
 }
 

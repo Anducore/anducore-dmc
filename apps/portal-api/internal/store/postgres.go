@@ -286,7 +286,7 @@ func (p *Postgres) ActivateFreeInstallation(ctx context.Context, params Activate
 	if affected == 0 {
 		return ActivationCode{}, ErrCodeExhausted
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, params.Installation.ID, params.Installation.AccountID, params.Installation.Name, params.Installation.PublicURL, params.Installation.ServerVersion, params.Installation.PublicKey, params.Installation.Fingerprint, params.Installation.CredentialHash, params.Installation.Plan, params.Installation.DeviceLimit, params.Installation.Status, params.Installation.ActivatedAt, params.Installation.LastSeenAt, params.Installation.RevokedAt, params.Installation.CreatedAt, params.Installation.UpdatedAt); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, params.Installation.ID, params.Installation.AccountID, params.Installation.Name, params.Installation.PublicURL, params.Installation.ServerVersion, params.Installation.PublicKey, params.Installation.Fingerprint, params.Installation.CredentialHash, params.Installation.ActivationCodeID, params.Installation.Plan, params.Installation.DeviceLimit, params.Installation.Status, params.Installation.ActivatedAt, params.Installation.LastSeenAt, params.Installation.RevokedAt, params.Installation.CreatedAt, params.Installation.UpdatedAt); err != nil {
 		return ActivationCode{}, translateErr(err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO licenses (`+licenseColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, params.License.ID, params.License.AccountID, params.License.InstallationID, params.License.Plan, params.License.DeviceLimit, params.License.LicenseVersion, params.License.Status, params.License.IssuedAt, params.License.ExpiresAt, params.License.CreatedAt, params.License.UpdatedAt); err != nil {
@@ -299,11 +299,71 @@ func (p *Postgres) ActivateFreeInstallation(ctx context.Context, params Activate
 	return code, nil
 }
 
-const installationColumns = `id, account_id, name, public_url, server_version, public_key, fingerprint, credential_hash, plan, device_limit, status, activated_at, last_seen_at, revoked_at, created_at, updated_at`
+func (p *Postgres) ReactivateInstallation(ctx context.Context, params ReactivateInstallationParams) (ActivationCode, error) {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ActivationCode{}, err
+	}
+	defer tx.Rollback()
+
+	code, err := scanActivationCode(tx.QueryRowContext(ctx, `SELECT `+activationColumns+` FROM activation_codes WHERE code_hash=$1 FOR UPDATE`, params.CodeHash))
+	if err != nil {
+		return ActivationCode{}, err
+	}
+	if code.RevokedAt.Valid {
+		return ActivationCode{}, ErrCodeExhausted
+	}
+
+	existing, err := scanInstallation(tx.QueryRowContext(ctx, `SELECT `+installationColumns+` FROM installations WHERE fingerprint=$1 FOR UPDATE`, params.Installation.Fingerprint))
+	if errors.Is(err, ErrNotFound) {
+		return ActivationCode{}, ErrConflict
+	}
+	if err != nil {
+		return ActivationCode{}, err
+	}
+	if existing.ID != params.Installation.ID || existing.AccountID != code.AccountID || existing.Status != "active" || existing.RevokedAt.Valid {
+		return ActivationCode{}, ErrConflict
+	}
+
+	sameActivationCode := existing.ActivationCodeID.Valid && existing.ActivationCodeID.String == code.ID
+	consumeCode := !sameActivationCode
+	if consumeCode {
+		if code.ExpiresAt <= params.Now || code.UseCount >= code.MaxUses {
+			return ActivationCode{}, ErrCodeExhausted
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE activation_codes SET use_count=use_count+1 WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 AND use_count<max_uses`, code.ID, params.Now)
+		if err != nil {
+			return ActivationCode{}, err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return ActivationCode{}, err
+		}
+		if affected == 0 {
+			return ActivationCode{}, ErrCodeExhausted
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx, `UPDATE installations SET name=$1, public_url=$2, server_version=$3, credential_hash=$4, activation_code_id=$5, last_seen_at=$6, updated_at=$6 WHERE id=$7`, params.Installation.Name, params.Installation.PublicURL, params.Installation.ServerVersion, params.Installation.CredentialHash, code.ID, params.Now, params.Installation.ID); err != nil {
+		return ActivationCode{}, translateErr(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO licenses (`+licenseColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, params.License.ID, params.License.AccountID, params.License.InstallationID, params.License.Plan, params.License.DeviceLimit, params.License.LicenseVersion, params.License.Status, params.License.IssuedAt, params.License.ExpiresAt, params.License.CreatedAt, params.License.UpdatedAt); err != nil {
+		return ActivationCode{}, translateErr(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return ActivationCode{}, err
+	}
+	if consumeCode {
+		code.UseCount++
+	}
+	return code, nil
+}
+
+const installationColumns = `id, account_id, name, public_url, server_version, public_key, fingerprint, credential_hash, activation_code_id, plan, device_limit, status, activated_at, last_seen_at, revoked_at, created_at, updated_at`
 
 func scanInstallation(row interface{ Scan(...any) error }) (Installation, error) {
 	var installation Installation
-	err := row.Scan(&installation.ID, &installation.AccountID, &installation.Name, &installation.PublicURL, &installation.ServerVersion, &installation.PublicKey, &installation.Fingerprint, &installation.CredentialHash, &installation.Plan, &installation.DeviceLimit, &installation.Status, &installation.ActivatedAt, &installation.LastSeenAt, &installation.RevokedAt, &installation.CreatedAt, &installation.UpdatedAt)
+	err := row.Scan(&installation.ID, &installation.AccountID, &installation.Name, &installation.PublicURL, &installation.ServerVersion, &installation.PublicKey, &installation.Fingerprint, &installation.CredentialHash, &installation.ActivationCodeID, &installation.Plan, &installation.DeviceLimit, &installation.Status, &installation.ActivatedAt, &installation.LastSeenAt, &installation.RevokedAt, &installation.CreatedAt, &installation.UpdatedAt)
 	return installation, translateErr(err)
 }
 
@@ -318,7 +378,7 @@ func (p *Postgres) GetInstallationByFingerprint(ctx context.Context, fingerprint
 }
 
 func (p *Postgres) CreateInstallation(ctx context.Context, installation Installation) error {
-	_, err := p.db.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, installation.ID, installation.AccountID, installation.Name, installation.PublicURL, installation.ServerVersion, installation.PublicKey, installation.Fingerprint, installation.CredentialHash, installation.Plan, installation.DeviceLimit, installation.Status, installation.ActivatedAt, installation.LastSeenAt, installation.RevokedAt, installation.CreatedAt, installation.UpdatedAt)
+	_, err := p.db.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, installation.ID, installation.AccountID, installation.Name, installation.PublicURL, installation.ServerVersion, installation.PublicKey, installation.Fingerprint, installation.CredentialHash, installation.ActivationCodeID, installation.Plan, installation.DeviceLimit, installation.Status, installation.ActivatedAt, installation.LastSeenAt, installation.RevokedAt, installation.CreatedAt, installation.UpdatedAt)
 	return translateErr(err)
 }
 

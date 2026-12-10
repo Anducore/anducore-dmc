@@ -129,6 +129,11 @@ func installationKey(t *testing.T) (string, ed25519.PrivateKey) {
 func activationRequestBody(t *testing.T, activationCode, name string) []byte {
 	t.Helper()
 	encodedPublicKey, privateKey := installationKey(t)
+	return activationRequestBodyForKey(t, activationCode, name, encodedPublicKey, privateKey)
+}
+
+func activationRequestBodyForKey(t *testing.T, activationCode, name, encodedPublicKey string, privateKey ed25519.PrivateKey) []byte {
+	t.Helper()
 	publicKey, err := base64.RawURLEncoding.DecodeString(encodedPublicKey)
 	if err != nil {
 		t.Fatalf("decodificar chave pública: %v", err)
@@ -191,6 +196,51 @@ func TestPortalActivationAndRenewalFlow(t *testing.T) {
 	}
 	if _, ok := renewal["installation_credential"]; ok {
 		t.Fatal("renovação não deve reemitir credencial de instalação")
+	}
+}
+
+func TestPortalActivationRetryReissuesCredential(t *testing.T) {
+	handler, portalPublicKey := newPortalTestHandler(t)
+	cookie := createVerifiedAccount(t, handler)
+	activationCode := createPortalActivationCode(t, handler, cookie)
+	encodedPublicKey, privateKey := installationKey(t)
+	body := activationRequestBodyForKey(t, activationCode, "Servidor Teste", encodedPublicKey, privateKey)
+
+	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", body, nil, nil)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("ativação inicial status=%d body=%s", response.Code, response.Body.String())
+	}
+	first := portalDecode(t, response)
+	firstCredential, _ := first["installation_credential"].(string)
+	if firstCredential == "" {
+		t.Fatal("primeira credencial ausente")
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", body, nil, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("repetição da ativação status=%d body=%s", response.Code, response.Body.String())
+	}
+	retry := portalDecode(t, response)
+	retryCredential, _ := retry["installation_credential"].(string)
+	retryToken, _ := retry["license_token"].(string)
+	if retryCredential == "" || retryCredential == firstCredential || retryToken == "" {
+		t.Fatalf("reativação não reemitiu credencial/token: %#v", retry)
+	}
+	claims, err := licensing.Verify(retryToken, portalPublicKey, time.Now(), licensing.Audience)
+	if err != nil {
+		t.Fatalf("verificar token de reativação: %v", err)
+	}
+	if claims.LicenseVersion != 2 {
+		t.Fatalf("versão da licença de reativação=%d", claims.LicenseVersion)
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.19"}`), nil, map[string]string{"Authorization": "Bearer " + firstCredential})
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("credencial anterior deveria ser inválida, status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.19"}`), nil, map[string]string{"Authorization": "Bearer " + retryCredential})
+	if response.Code != http.StatusOK {
+		t.Fatalf("renovação com credencial reemitida status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

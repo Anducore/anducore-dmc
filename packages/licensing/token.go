@@ -20,6 +20,8 @@ const (
 	Audience = "dmc-server"
 	// MaxTokenSize evita decodificação ilimitada de entradas externas.
 	MaxTokenSize = 16 * 1024
+	// ClockSkewTolerance tolera pequenas diferenças de relógio entre portal e servidor.
+	ClockSkewTolerance = 2 * time.Minute
 )
 
 var (
@@ -86,11 +88,18 @@ func (c Claims) ValidateStructure() error {
 
 // ValidateTime aplica validade temporal usando segundos Unix, conforme JWT.
 func (c Claims) ValidateTime(now time.Time) error {
+	return c.ValidateTimeWithLeeway(now, 0)
+}
+
+// ValidateTimeWithLeeway aplica validade temporal com tolerância explícita para
+// diferenças pequenas de relógio entre emissor e verificador.
+func (c Claims) ValidateTimeWithLeeway(now time.Time, leeway time.Duration) error {
 	unixNow := now.Unix()
-	if unixNow < c.NotBefore {
+	leewaySeconds := int64(leeway / time.Second)
+	if unixNow+leewaySeconds < c.NotBefore {
 		return fmt.Errorf("%w em %d", ErrNotYetValid, c.NotBefore)
 	}
-	if unixNow >= c.ExpiresAt {
+	if unixNow-leewaySeconds >= c.ExpiresAt {
 		return fmt.Errorf("%w em %d", ErrExpired, c.ExpiresAt)
 	}
 	return nil
@@ -195,7 +204,7 @@ func verify(token string, resolveKey func(keyID string) (ed25519.PublicKey, bool
 		return Claims{}, fmt.Errorf("%w: audience inesperada", ErrInvalidClaims)
 	}
 	if checkTime {
-		if err := claims.ValidateTime(now); err != nil {
+		if err := claims.ValidateTimeWithLeeway(now, ClockSkewTolerance); err != nil {
 			return Claims{}, err
 		}
 	}

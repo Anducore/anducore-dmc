@@ -365,3 +365,29 @@ A primeira implantação Docker do portal definiu `mode: 0444` no secret da chav
 ### Direção registrada
 
 Não assumir que recursos de secrets do Swarm valem igualmente em Docker Compose simples. Quando um secret for bind-mount do host, as permissões precisam ser projetadas a partir do UID/GID real do processo no container. É preferível fixar UID/GID de serviço na imagem a executar o serviço como root ou tornar a chave privada legível para todos no host.
+
+## 2026-12-10 — Token recém-emitido foi rejeitado por pequeno desvio de relógio e a ativação ficou sem recuperação
+
+### Problema
+
+Na primeira ativação real do laboratório com portal em VM dedicada, o portal consumiu o código, criou a instalação e emitiu a licença inicial, mas o servidor DMC não persistiu o resultado. O log mostrou `token de licença ainda não é válido`: o relógio do servidor estava alguns segundos atrás do portal e a validação de `nbf` não tinha tolerância de clock skew. Na tentativa seguinte, o mesmo código já aparecia como consumido, deixando a instalação presa entre portal ativado e servidor sem licença.
+
+### Causa identificada
+
+Havia duas falhas combinadas:
+
+1. o verificador JWS/JWT não aplicava tolerância de clock skew entre emissor e verificador, embora portal e servidor sejam máquinas independentes;
+2. a ativação não era idempotente do ponto de vista da instalação: depois que o portal confirmava a operação, qualquer falha local do servidor ou interrupção da resposta impedia repetir a entrega da licença/credencial sem intervenção manual.
+
+### Solução aplicada
+
+- `packages/licensing` passou a aplicar tolerância de dois minutos na validação temporal de tokens verificados online, mantendo rejeição de tokens futuros ou expirados além dessa margem e sem remover a exigência operacional de sincronização de relógio.
+- O portal passou a vincular a instalação ao código de ativação usado na migração `000002_installation_activation_code.sql`.
+- A repetição da ativação pela mesma identidade Ed25519 passou a ser tratada como recuperação/reativação quando o código pertence à mesma conta e a prova de posse é válida. O portal rotaciona a credencial de renovação, invalida a credencial anterior e emite nova versão monotônica da licença, sem criar segunda instalação nem conceder capacidade adicional.
+- O mesmo código original pode ser reapresentado para recuperar a mesma instalação mesmo após consumo/expiração, desde que não revogado; um código novo válido da mesma conta também pode ser usado e passa a ser a referência de recuperação.
+- Testes automatizados foram adicionados para clock skew, ativação do servidor com token levemente futuro, reemissão de credencial na repetição da ativação, invalidação da credencial anterior e incremento da licença.
+- A migração real foi aplicada na VM Ubuntu do laboratório com portal-api `0.1.20` saudável; a instalação de teste criada antes da migração foi vinculada manualmente ao código que já a havia ativado, preservando o histórico e permitindo a recuperação do laboratório.
+
+### Direção registrada
+
+Validação de tempo entre sistemas distribuídos deve assumir pequenas diferenças de relógio mesmo quando NTP é exigido. Operações remotas que concedem credenciais não devem depender de uma única tentativa HTTP perfeita: a repetição segura pela mesma identidade precisa ser projetada como recuperação, com rotação de segredos entregues e sem alterar concessões comerciais.

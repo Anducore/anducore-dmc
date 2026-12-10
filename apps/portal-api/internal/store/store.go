@@ -50,22 +50,23 @@ type ActivationCode struct {
 }
 
 type Installation struct {
-	ID             string
-	AccountID      string
-	Name           string
-	PublicURL      sql.NullString
-	ServerVersion  sql.NullString
-	PublicKey      string
-	Fingerprint    string
-	CredentialHash string
-	Plan           string
-	DeviceLimit    int64
-	Status         string
-	ActivatedAt    int64
-	LastSeenAt     int64
-	RevokedAt      sql.NullInt64
-	CreatedAt      int64
-	UpdatedAt      int64
+	ID               string
+	AccountID        string
+	Name             string
+	PublicURL        sql.NullString
+	ServerVersion    sql.NullString
+	PublicKey        string
+	Fingerprint      string
+	CredentialHash   string
+	ActivationCodeID sql.NullString
+	Plan             string
+	DeviceLimit      int64
+	Status           string
+	ActivatedAt      int64
+	LastSeenAt       int64
+	RevokedAt        sql.NullInt64
+	CreatedAt        int64
+	UpdatedAt        int64
 }
 
 type License struct {
@@ -100,6 +101,13 @@ type ActivateFreeInstallationParams struct {
 	License      License
 }
 
+type ReactivateInstallationParams struct {
+	CodeHash     string
+	Now          int64
+	Installation Installation
+	License      License
+}
+
 type Store interface {
 	CountAccounts(ctx context.Context) (int64, error)
 	CreateAccount(ctx context.Context, account Account) error
@@ -119,6 +127,7 @@ type Store interface {
 	GetActivationCodeByHash(ctx context.Context, codeHash string) (ActivationCode, error)
 	ConsumeActivationCode(ctx context.Context, codeHash string, now int64) (ActivationCode, error)
 	ActivateFreeInstallation(ctx context.Context, params ActivateFreeInstallationParams) (ActivationCode, error)
+	ReactivateInstallation(ctx context.Context, params ReactivateInstallationParams) (ActivationCode, error)
 
 	HasActiveFreeInstallation(ctx context.Context, accountID string) (bool, error)
 	GetInstallationByFingerprint(ctx context.Context, fingerprint string) (Installation, error)
