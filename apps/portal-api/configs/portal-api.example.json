@@ -12,5 +12,6 @@
   "email_delivery": "log",
   "email_from": "Anducore DMC <no-reply@anducore.com>",
   "postmark_server_token": "",
-  "postmark_server_token_file": ""
+  "postmark_server_token_file": "",
+  "artifacts_dir": "./artifacts"
 }

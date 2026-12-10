@@ -1,67 +1,251 @@
-import { Alert, Badge, Button, Card, Panel } from "../components/ui";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Badge, Button, Card, LoadingBlock, Panel } from "../components/ui";
+import { api, errorMessage } from "../lib/api";
+import type { DownloadArtifact, DownloadArtifactListResponse } from "../types";
 
-function DownloadCard({ title, platform, description, status, primary = false }: { title: string; platform: string; description: string; status: string; primary?: boolean }) {
+function formatBytes(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "—";
+  }
+  const units = ["B", "KiB", "MiB", "GiB"];
+  let size = value;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(size >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+function formatDate(value?: string) {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(date);
+}
+
+function compareVersionsDescending(left: string, right: string) {
+  const a = left.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const b = right.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (b[index] ?? 0) - (a[index] ?? 0);
+    if (difference !== 0) {
+      return difference;
+    }
+  }
+  return 0;
+}
+
+function productOrder(product: string) {
+  switch (product) {
+    case "server":
+      return 0;
+    case "agent":
+      return 1;
+    default:
+      return 2;
+  }
+}
+
+async function copyText(value: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+  const element = document.createElement("textarea");
+  element.value = value;
+  element.setAttribute("readonly", "");
+  element.style.position = "fixed";
+  element.style.opacity = "0";
+  document.body.appendChild(element);
+  element.select();
+  try {
+    document.execCommand("copy");
+  } finally {
+    element.remove();
+  }
+}
+
+function artifactDownloadURL(artifact: DownloadArtifact) {
+  return `/api/v1/downloads/${encodeURIComponent(artifact.id)}/file`;
+}
+
+function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifact: DownloadArtifact; copied: string; onCopyHash: (artifact: DownloadArtifact) => void; onCopyCommand: (artifact: DownloadArtifact) => void }) {
+  const primary = artifact.product === "server";
   return (
     <Card className="flex h-full flex-col p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{platform}</div>
-          <h3 className="mt-2 text-lg font-semibold text-slate-100">{title}</h3>
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{artifact.os === "windows" ? "Windows" : artifact.os} {artifact.arch}</div>
+          <h3 className="mt-2 text-lg font-semibold text-slate-100">{artifact.name}</h3>
         </div>
-        <Badge tone={primary ? "info" : "neutral"}>{status}</Badge>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Badge tone={artifact.channel === "stable" ? "success" : "info"}>{artifact.channel}</Badge>
+          <Badge tone={primary ? "info" : "neutral"}>v{artifact.version}</Badge>
+        </div>
       </div>
-      <p className="mt-3 flex-1 text-sm leading-6 text-slate-400">{description}</p>
-      <div className="mt-5 rounded-xl border border-dashed border-slate-700 bg-slate-950/45 px-4 py-4 text-sm leading-6 text-slate-400">
-        A publicação de artefatos será conectada a esta área quando o canal de distribuição comercial estiver habilitado.
+      <p className="mt-3 text-sm leading-6 text-slate-400">{artifact.description}</p>
+
+      <dl className="mt-5 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/45 p-4 text-sm sm:grid-cols-2">
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Arquivo</dt>
+          <dd className="mt-1 break-all font-medium text-slate-200">{artifact.file_name}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tamanho</dt>
+          <dd className="mt-1 text-slate-200">{formatBytes(artifact.size_bytes)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Publicado em</dt>
+          <dd className="mt-1 text-slate-200">{formatDate(artifact.released_at)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tipo</dt>
+          <dd className="mt-1 text-slate-200">{artifact.content_type}</dd>
+        </div>
+      </dl>
+
+      <div className="mt-4 rounded-xl border border-cyan-500/20 bg-cyan-500/8 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-300">SHA-256</div>
+          <button className="text-xs font-semibold text-cyan-300 transition hover:text-cyan-200" type="button" onClick={() => onCopyHash(artifact)}>
+            {copied === `hash:${artifact.id}` ? "Copiado" : "Copiar hash"}
+          </button>
+        </div>
+        <code className="mt-2 block break-all font-mono text-xs leading-5 text-cyan-100">{artifact.sha256}</code>
       </div>
-      <Button className="mt-4" variant={primary ? "primary" : "secondary"} disabled type="button">Download em preparação</Button>
+
+      <div className="mt-auto pt-5">
+        <div className="flex flex-wrap gap-2">
+          <a className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-300 focus:outline-none focus:ring-4 focus:ring-cyan-300/20" href={artifactDownloadURL(artifact)}>
+            Baixar instalador
+          </a>
+          <Button variant="secondary" type="button" onClick={() => onCopyCommand(artifact)}>
+            {copied === `command:${artifact.id}` ? "Comando copiado" : "Copiar verificação"}
+          </Button>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-slate-500">
+          Após baixar, compare o hash antes de executar o instalador. Em compartilhamentos ou unidades mapeadas, copie o MSI para um disco local antes da instalação.
+        </p>
+      </div>
     </Card>
   );
 }
 
 export default function DownloadsPage() {
+  const [artifacts, setArtifacts] = useState<DownloadArtifact[]>([]);
+  const [generatedAt, setGeneratedAt] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api<DownloadArtifactListResponse>("/downloads");
+      const sorted = [...(response.artifacts ?? [])].sort((left, right) => {
+        const productDifference = productOrder(left.product) - productOrder(right.product);
+        if (productDifference !== 0) {
+          return productDifference;
+        }
+        return compareVersionsDescending(left.version, right.version);
+      });
+      setArtifacts(sorted);
+      setGeneratedAt(response.generated_at ?? "");
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível carregar o catálogo de downloads."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function copyValue(key: string, value: string) {
+    try {
+      await copyText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied((current) => current === key ? "" : current), 2200);
+    } catch {
+      setError("Não foi possível copiar para a área de transferência.");
+    }
+  }
+
+  function copyHash(artifact: DownloadArtifact) {
+    void copyValue(`hash:${artifact.id}`, artifact.sha256);
+  }
+
+  function copyVerificationCommand(artifact: DownloadArtifact) {
+    const command = `(Get-FileHash '.\\${artifact.file_name}' -Algorithm SHA256).Hash.ToLowerInvariant()`;
+    void copyValue(`command:${artifact.id}`, `${command}\n# esperado: ${artifact.sha256}`);
+  }
+
   return (
     <div className="space-y-6">
       <Alert variant="info">
-        <div className="font-semibold">Área de downloads estruturada</div>
-        <div className="mt-1">Esta página já reserva o destino autenticado para instaladores, agentes, metadados de versão e instruções de verificação. Os botões serão ativados quando a distribuição pelo portal estiver implementada.</div>
+        <div className="font-semibold">Distribuição autenticada do produto</div>
+        <div className="mt-1">Os artefatos listados aqui são publicados pelo canal operacional da Anducore e exigem sessão com MFA. Verifique o SHA-256 antes da instalação e use a central de ajuda para o procedimento de implantação.</div>
       </Alert>
 
-      <div className="grid gap-5 xl:grid-cols-3">
-        <DownloadCard
-          primary
-          title="Servidor DMC"
-          platform="Windows x64"
-          status="canal principal"
-          description="Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacote de atualização compatível de agentes."
-        />
-        <DownloadCard
-          title="Agente Windows"
-          platform="Windows x64"
-          status="estruturado"
-          description="Agente para estações e servidores Windows, com suporte a instalação interativa, silenciosa e autorregistro pendente de aprovação."
-        />
-        <DownloadCard
-          title="Agente Linux"
-          platform="DEB/systemd"
-          status="planejado"
-          description="Entrada reservada para pacotes Linux e instruções de repositório/assinatura quando a distribuição correspondente estiver disponível."
-        />
-      </div>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {loading ? <LoadingBlock message="Carregando catálogo de downloads..." /> : null}
 
-      <Panel title="Verificação e distribuição segura" description="Estrutura editorial e operacional que acompanhará os artefatos publicados.">
+      {!loading && !error && artifacts.length === 0 ? (
+        <Alert variant="warning">
+          <div className="font-semibold">Nenhum artefato publicado</div>
+          <div className="mt-1">O catálogo está íntegro, mas ainda não há instaladores disponibilizados para esta implantação do portal. A publicação operacional precisa ser executada antes do download.</div>
+        </Alert>
+      ) : null}
+
+      {!loading && artifacts.length > 0 ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm text-slate-400">
+              {artifacts.length} artefato(s) publicado(s){generatedAt ? ` · catálogo gerado em ${formatDate(generatedAt)}` : ""}
+            </div>
+            <Button variant="secondary" size="sm" type="button" onClick={() => void load()}>Atualizar catálogo</Button>
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            {artifacts.map((artifact) => (
+              <ArtifactCard key={artifact.id} artifact={artifact} copied={copied} onCopyHash={copyHash} onCopyCommand={copyVerificationCommand} />
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      <Panel title="Verificação e instalação segura" description="Procedimento recomendado antes de executar qualquer artefato baixado.">
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-cyan-300">Hashes e assinaturas</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Espaço para SHA-256, chaves públicas, instruções de verificação e assinatura de pacotes de atualização.</p>
+            <div className="font-semibold text-cyan-300">1. Verifique a integridade</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">No Windows, execute <code className="font-mono text-cyan-200">Get-FileHash</code> no arquivo baixado e compare o resultado com o SHA-256 exibido no cartão do artefato.</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-cyan-300">Canais de versão</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Preparado para stable/beta, histórico de versões, notas públicas e compatibilidade mínima entre servidor e agentes.</p>
+            <div className="font-semibold text-cyan-300">2. Instale localmente</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Copie o MSI para um disco local do servidor ou estação antes de executar. Não instale diretamente de unidade mapeada ou compartilhamento de rede.</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-cyan-300">Instalação orientada</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Links para a central de ajuda, parâmetros de instalação silenciosa e procedimento de ativação da licença.</p>
+            <div className="font-semibold text-cyan-300">3. Ative a instalação</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Após instalar o servidor, gere um código em <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/conta/codigos">Códigos de ativação</a> e use-o na página Licenciamento do console DMC. Consulte a <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/ajuda">central de ajuda</a>.</p>
+          </div>
+        </div>
+      </Panel>
+
+      <Panel title="Compatibilidade e canais" description="Orientações iniciais para escolha dos artefatos.">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <div className="font-semibold text-slate-100">Servidor antes dos agentes</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Instale ou atualize primeiro o servidor DMC. O pacote do servidor já carrega o artefato de atualização compatível dos agentes Windows para a mesma versão.</p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+            <div className="font-semibold text-slate-100">Canais adicionais em evolução</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">A estrutura já admite canal, sistema operacional, arquitetura e múltiplas versões. Pacotes Linux, histórico ampliado e canais beta/stable separados serão publicados quando a distribuição correspondente estiver disponível.</p>
           </div>
         </div>
       </Panel>

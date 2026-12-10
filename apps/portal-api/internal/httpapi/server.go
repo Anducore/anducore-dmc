@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/email"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
@@ -26,6 +28,7 @@ type Server struct {
 	publicKey   ed25519.PublicKey
 	version     string
 	emailSender email.Sender
+	artifacts   *artifacts.Manager
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signingKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, senders ...email.Sender) *Server {
@@ -38,14 +41,14 @@ func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signin
 	} else {
 		sender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender}
+	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir)}
 }
 
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
+	r.Use(timeoutExceptArtifactDownloads(30 * time.Second))
 	r.Use(securityHeaders)
 
 	r.Route("/api/v1", func(r chi.Router) {
@@ -75,12 +78,27 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/activation-codes", s.handleCreateActivationCode)
 				r.Get("/activation-codes", s.handleListActivationCodes)
 				r.Get("/installations", s.handleListInstallations)
+				r.Get("/downloads", s.handleListDownloadArtifacts)
+				r.Get("/downloads/{artifactID}/file", s.handleDownloadArtifactFile)
 				r.Post("/installations/{installationID}/revoke", s.handleRevokeInstallation)
 				r.Post("/installations/{installationID}/migrate", s.handleMigrateInstallation)
 			})
 		})
 	})
 	return r
+}
+
+func timeoutExceptArtifactDownloads(timeout time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		limited := middleware.Timeout(timeout)(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/v1/downloads/") && strings.HasSuffix(r.URL.Path, "/file") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			limited.ServeHTTP(w, r)
+		})
+	}
 }
 
 func securityHeaders(next http.Handler) http.Handler {

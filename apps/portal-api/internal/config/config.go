@@ -29,6 +29,7 @@ type Config struct {
 	EmailFrom                 string `json:"email_from"`
 	PostmarkServerToken       string `json:"postmark_server_token"`
 	PostmarkServerTokenFile   string `json:"postmark_server_token_file"`
+	ArtifactsDir              string `json:"artifacts_dir"`
 }
 
 func Default() Config {
@@ -43,6 +44,7 @@ func Default() Config {
 		LicenseKeyID:  "dev-key-1",
 		EmailDelivery: "disabled",
 		EmailFrom:     "Anducore DMC <no-reply@anducore.com>",
+		ArtifactsDir:  "./artifacts",
 	}
 }
 
@@ -81,6 +83,7 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 	setString(&cfg.EmailFrom, "PORTAL_EMAIL_FROM")
 	setString(&cfg.PostmarkServerToken, "PORTAL_POSTMARK_SERVER_TOKEN")
 	setString(&cfg.PostmarkServerTokenFile, "PORTAL_POSTMARK_SERVER_TOKEN_FILE")
+	setString(&cfg.ArtifactsDir, "PORTAL_ARTIFACTS_DIR")
 	if value := os.Getenv("PORTAL_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed
@@ -124,6 +127,9 @@ func (c Config) Validate() error {
 	}
 	if c.EmailFrom == "" {
 		return errors.New("email_from não pode ser vazio")
+	}
+	if c.ArtifactsDir == "" {
+		return errors.New("artifacts_dir não pode ser vazio")
 	}
 	return nil
 }

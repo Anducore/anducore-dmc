@@ -4,6 +4,23 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.24] — 2026-12-10
+
+### Adicionado
+
+- Catálogo autenticado de artefatos no portal-api, publicado por `manifest.json` e diretório `files/` montado somente leitura; presença, tipo regular, tamanho e SHA-256 são validados antes de o catálogo ser disponibilizado.
+- Endpoints `GET /api/v1/downloads` e `GET /api/v1/downloads/{artifactID}/file`, exigindo sessão com MFA, ocultando caminhos internos, retornando `Content-Disposition`/`X-Checksum-Sha256` e auditando solicitações de download.
+- Ferramenta `tools/release/export-portal-artifacts.ps1` para exportar os MSIs versionados de servidor/agente Windows de `dist/` para um diretório operacional de publicação do portal.
+- Página `#/conta/downloads` funcional com catálogo dinâmico, versão, canal, sistema/arquitetura, tamanho, data, hash copiável, comando de verificação, instruções de instalação e links para códigos de ativação/central de ajuda.
+- Configuração `artifacts_dir`/`PORTAL_ARTIFACTS_DIR` e montagem `/artifacts:ro` no Docker Compose do portal.
+
+### Alterado
+
+- O timeout HTTP de requisições do portal passou a ser omitido somente para arquivos de download autenticados, evitando interrupção indevida de artefatos grandes; o `WriteTimeout` do serviço foi ampliado para cinco minutos.
+- Contrato `contracts/openapi/portal-api-v1.yaml` atualizado para `0.1.24` com o catálogo e download de artefatos.
+
+Esta versão altera portal-api/portal-web e a implantação do portal. Os artefatos distribuídos continuam sendo os instaladores Windows `0.1.20`, pois servidor e agente não foram alterados; não é necessária nova geração de instaladores.
+
 ## [0.1.23] — 2026-12-10
 
 ### Adicionado

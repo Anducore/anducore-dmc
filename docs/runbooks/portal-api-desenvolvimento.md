@@ -22,11 +22,13 @@ O `apps/portal-api/` já possui:
 - renovação com incremento monotônico de `license_version`;
 - publicação da chave pública de verificação;
 - persistência PostgreSQL com migrações embutidas;
+- catálogo autenticado de artefatos de produto com validação de manifesto, tamanho e SHA-256 antes da disponibilização;
+- download autenticado de instaladores publicados operacionalmente, com auditoria da solicitação;
 - auditoria comercial inicial;
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial e área do cliente. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração e a página reservada de downloads. Ela possui seleção de aparência claro/escuro/sistema. Pagamentos, ativação real de downloads pelo portal, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
+A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial e área do cliente. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração e downloads autenticados de artefatos publicados. Ela possui seleção de aparência claro/escuro/sistema. Pagamentos, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
 
 Estrutura de rotas implementada:
 
@@ -90,7 +92,8 @@ Modelo em `apps/portal-api/configs/portal-api.example.json`:
 - `email_delivery`: `disabled`, `log` ou `postmark`;
 - `email_from`: remetente dos e-mails transacionais;
 - `postmark_server_token`: token do servidor Postmark, somente para desenvolvimento controlado;
-- `postmark_server_token_file`: alternativa por arquivo protegido para o token do Postmark.
+- `postmark_server_token_file`: alternativa por arquivo protegido para o token do Postmark;
+- `artifacts_dir`: diretório contendo `manifest.json` e `files/` dos artefatos publicados para download.
 
 Overrides por ambiente:
 
@@ -109,6 +112,7 @@ Overrides por ambiente:
 - `PORTAL_EMAIL_FROM`
 - `PORTAL_POSTMARK_SERVER_TOKEN`
 - `PORTAL_POSTMARK_SERVER_TOKEN_FILE`
+- `PORTAL_ARTIFACTS_DIR`
 
 ## 5. Execução e testes
 
@@ -170,6 +174,8 @@ O diretório operacional conterá:
 /opt/anducore-portal/.env
 /opt/anducore-portal/secrets/license-signing-private-key
 /opt/anducore-portal/secrets/license-signing-public-key
+/opt/anducore-portal/artifacts/manifest.json
+/opt/anducore-portal/artifacts/files/...
 ```
 
 ### 6.2 Preparar a VM Ubuntu 24.04
@@ -262,13 +268,44 @@ PORTAL_SECURE_COOKIES=false
 PORTAL_EMAIL_DELIVERY=log
 PORTAL_EMAIL_FROM=Anducore DMC <no-reply@anducore.com>
 PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE=/dev/null
+PORTAL_ARTIFACTS_HOST_DIR=/opt/anducore-portal/artifacts
 ```
 
 Como o Caddy publica o serviço na porta 80, a URL normalmente **não** deve conter `:8090`. O container do `portal-api` é publicado apenas em `127.0.0.1:8090` para depuração local; o acesso dos servidores DMC passa pelo Caddy.
 
 Se depois houver nome DNS e HTTPS, ajuste `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente. Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `PORTAL_EMAIL_DELIVERY=postmark` e coloque o Server Token em arquivo protegido indicado por `PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE`, preferencialmente `root:10001` com modo `640`, assim como a chave de licenciamento.
 
-### 6.5 Iniciar e verificar a stack
+### 6.5 Publicar artefatos de download
+
+Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação Windows que gerou os MSIs, use:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/release/export-portal-artifacts.ps1 -Version 0.1.20
+```
+
+Sem `-OutputRoot`, o script gera `dist/portal-artifacts/` com:
+
+```text
+manifest.json
+files/<artifact-id>.msi
+```
+
+O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Copie o diretório completo para a VM e instale-o como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo grupo/usuário do container; como o volume é montado somente leitura, o portal não altera esse conteúdo em tempo de execução. Exemplo operacional:
+
+```bash
+sudo rm -rf /opt/anducore-portal/artifacts.new
+sudo mkdir -p /opt/anducore-portal/artifacts.new
+sudo cp -a /tmp/portal-artifacts/. /opt/anducore-portal/artifacts.new/
+sudo chown -R root:root /opt/anducore-portal/artifacts.new
+sudo chmod 755 /opt/anducore-portal/artifacts.new /opt/anducore-portal/artifacts.new/files
+sudo chmod 644 /opt/anducore-portal/artifacts.new/manifest.json /opt/anducore-portal/artifacts.new/files/*
+if [ -d /opt/anducore-portal/artifacts ]; then sudo mv /opt/anducore-portal/artifacts /opt/anducore-portal/artifacts.old; fi
+sudo mv /opt/anducore-portal/artifacts.new /opt/anducore-portal/artifacts
+```
+
+Em seguida reinicie ou recrie o `portal-api` se o diretório ainda não estiver montado. Na primeira leitura do catálogo, o portal valida presença, tamanho e SHA-256 dos arquivos; se o manifesto estiver inválido ou um artefato divergir, o catálogo inteiro retorna `artifact_catalog_unavailable` em vez de distribuir arquivo suspeito.
+
+### 6.6 Iniciar e verificar a stack
 
 Na primeira execução:
 
@@ -300,7 +337,7 @@ sudo ufw enable
 
 Não exponha a porta 8090 externamente; ela deve permanecer restrita a localhost no modo com Caddy.
 
-### 6.6 Inicialização automática com systemd
+### 6.7 Inicialização automática com systemd
 
 Depois de validar o `docker compose` manualmente:
 
@@ -313,7 +350,7 @@ sudo systemctl status anducore-portal.service
 
 A unidade assume `WorkingDirectory=/opt/anducore-portal`. Se outro diretório operacional for usado, ajuste a unidade antes de habilitá-la.
 
-### 6.7 Atualizações e operação
+### 6.8 Atualizações e operação
 
 Para atualizar depois de alterar o código:
 
@@ -336,7 +373,7 @@ sudo docker compose logs -f caddy
 
 O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backup automatizado ainda não faz parte desta implantação mínima; qualquer exportação manual deve ser protegida como dado sensível.
 
-### 6.8 Configurar o servidor DMC para usar a VM
+### 6.9 Configurar o servidor DMC para usar a VM
 
 No servidor DMC, configure:
 
@@ -381,6 +418,11 @@ Licenciamento autenticado:
 - `POST /installations/{installationID}/revoke` — revoga instalação e licenças ativas depois de confirmação textual `REVOGAR` e código TOTP válido;
 - `POST /installations/{installationID}/migrate` — revoga a instalação atual e retorna uma única vez um código de migração de uso único válido por uma hora, depois de confirmação textual `MIGRAR` e código TOTP válido.
 
+Downloads autenticados:
+
+- `GET /downloads` — lista metadados dos artefatos publicados, sem expor caminhos internos;
+- `GET /downloads/{artifactID}/file` — baixa o artefato autenticado, retornando `Content-Disposition` e `X-Checksum-Sha256`.
+
 Requisições mutáveis baseadas em cookie precisam enviar:
 
 ```text
@@ -404,6 +446,7 @@ Com interface web:
 11. Para testar recuperação de senha, use **Esqueci minha senha**, abra o link recebido e confirme que as sessões antigas são invalidadas.
 12. Para testar revogação, em **Instalações** escolha **Revogar**, digite `REVOGAR` e um código MFA válido; a renovação do servidor deve passar a falhar.
 13. Para testar migração, escolha **Migrar instalação**, digite `MIGRAR` e um código MFA válido, copie o código de migração exibido uma única vez e use-o na página **Licenciamento** do servidor restaurado/novo. Se a restauração preservar a identidade criptográfica da instalação, o portal reativará essa identidade com nova credencial e próxima versão de licença; se for uma instalação nova, o código criará uma nova instalação ativa.
+14. Em **Downloads**, confirme que os artefatos publicados aparecem com versão, tamanho, canal e SHA-256; baixe um MSI, compare o hash e valide que usuários não autenticados recebem `401` no endpoint do arquivo.
 
 O fluxo equivalente por API continua disponível para automação: `POST /accounts/signup`, login/MFA, `POST /activation-codes`, ativação no servidor e `GET /installations`.
 
@@ -411,7 +454,7 @@ Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, co
 
 ## 9. Limitações conscientes deste marco
 
-- O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
+- A publicação de artefatos ainda é operacional/manual por manifesto e diretório montado, sem upload, revisão editorial ou administração de canal pela interface web. O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
 - O portal-web é operacionalmente mínimo e somente em português nesta etapa. Não há pagamentos, planos comerciais, upgrade/downgrade, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos apenas para desenvolvimento interno. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.

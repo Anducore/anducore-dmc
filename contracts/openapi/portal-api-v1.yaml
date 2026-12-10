@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.23
+  version: 0.1.24
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -10,6 +10,7 @@ tags:
   - name: accounts
   - name: auth
   - name: licensing
+  - name: downloads
 paths:
   /health:
     get:
@@ -478,6 +479,77 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /downloads:
+    get:
+      tags: [downloads]
+      summary: Lista artefatos de produto publicados para download autenticado
+      description: Retorna metadados verificados do catálogo operacional de artefatos. Caminhos internos do armazenamento nunca são expostos; o arquivo deve ser obtido pelo endpoint específico de download.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Catálogo de artefatos disponíveis
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [artifacts]
+                properties:
+                  generated_at:
+                    type: string
+                    format: date-time
+                  artifacts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DownloadArtifact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /downloads/{artifactID}/file:
+    get:
+      tags: [downloads]
+      summary: Baixa um artefato publicado
+      description: Exige sessão com MFA verificado. O servidor valida o manifesto, o tamanho e o SHA-256 do arquivo antes de disponibilizá-lo no catálogo e registra auditoria da solicitação.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: artifactID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Arquivo binário do artefato
+          headers:
+            Content-Disposition:
+              description: Nome do arquivo para download.
+              schema:
+                type: string
+            X-Checksum-Sha256:
+              description: SHA-256 hexadecimal esperado do artefato.
+              schema:
+                type: string
+          content:
+            application/x-msi:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /installations:
     get:
       tags: [licensing]
@@ -682,6 +754,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Catálogo ou serviço operacional temporariamente indisponível
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
     ErrorResponse:
       type: object
@@ -808,6 +886,40 @@ components:
         created_at:
           type: integer
           format: int64
+    DownloadArtifact:
+      type: object
+      required: [id, product, name, description, version, os, arch, channel, file_name, content_type, size_bytes, sha256]
+      properties:
+        id:
+          type: string
+        product:
+          type: string
+          enum: [server, agent]
+        name:
+          type: string
+        description:
+          type: string
+        version:
+          type: string
+        os:
+          type: string
+        arch:
+          type: string
+        channel:
+          type: string
+        file_name:
+          type: string
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        released_at:
+          type: string
+          format: date-time
     InstallationLicenseSummary:
       type: object
       required: [license_id, plan, device_limit, license_version, status, issued_at, expires_at]

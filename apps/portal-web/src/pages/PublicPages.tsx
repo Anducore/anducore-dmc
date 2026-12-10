@@ -124,6 +124,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.24", "Downloads autenticados", "Catálogo de artefatos com validação de integridade, hashes SHA-256 e instaladores Windows disponíveis na área do cliente."],
     ["0.1.23", "Experiência comercial do portal", "Site público reestruturado, páginas institucionais, área de downloads e tema claro/escuro/sistema na conta."],
     ["0.1.22", "Ciclo de vida de contas", "Confirmação de e-mail, recuperação de senha, revogação e migração controlada de instalações."],
     ["0.1.21", "Portal operacional inicial", "Cadastro, MFA, emissão de códigos e visualização de instalações pelo navegador."],

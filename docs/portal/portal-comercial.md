@@ -39,6 +39,8 @@ A estrutura de navegação do portal deve separar claramente vitrine comercial, 
 
 A vitrine pública deve usar identidade visual comercial clara, com ciano e branco como base. A área autenticada pode manter um console operacional mais denso, mas deve oferecer seleção de aparência claro/escuro/sistema com preferência persistente. Novos recursos devem nascer já dentro dessa separação, evitando misturar conteúdo institucional, autenticação e operação da conta.
 
+A área `#/conta/downloads` deve distribuir artefatos somente para sessões autenticadas com MFA. A primeira implementação operacional usa um manifesto versionado e arquivos montados somente leitura no portal-api, com validação de tamanho e SHA-256 antes da disponibilização; upload pela interface, administração editorial de versões/canais e object storage gerenciado permanecem evoluções posteriores. O catálogo nunca deve expor caminhos internos de armazenamento, e o download deve exibir nome do arquivo, versão, canal, tamanho, hash e instruções de verificação.
+
 ## 2. Perfis de usuários comerciais
 
 ### 2.1 Fase inicial

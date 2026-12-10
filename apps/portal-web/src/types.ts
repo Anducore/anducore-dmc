@@ -88,3 +88,24 @@ export interface InstallationActionResponse {
   revoked_at: number;
   migration_code?: MigrationCodeResponse;
 }
+
+export interface DownloadArtifact {
+  id: string;
+  product: string;
+  name: string;
+  description: string;
+  version: string;
+  os: string;
+  arch: string;
+  channel: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  sha256: string;
+  released_at?: string;
+}
+
+export interface DownloadArtifactListResponse {
+  generated_at?: string;
+  artifacts: DownloadArtifact[];
+}
