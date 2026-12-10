@@ -359,5 +359,6 @@ Regras estruturais:
 - Sempre que uma alteração exigir atualização do servidor ou do agente para passar a vigorar, gere novos instaladores Windows correspondentes, registre a versão no `CHANGELOG.md` e deixe os artefatos atuais disponíveis em `dist/`; não é necessário pedir uma solicitação adicional para isso.
 - Atualize `docs/project/marcos-alcancados.md` sempre que um novo avanço ou marco do projeto for concluído; registre apenas o que deu certo.
 - Atualize `CHANGELOG.md` sempre que uma nova versão for criada, inclusive versões menores, correções e mudanças operacionais relevantes.
+- Atualize o conteúdo da página pública `#/evolucao` do portal comercial sempre que uma nova versão for criada, para que clientes possam acompanhar as novidades e melhorias de cada versão.
 - Atualize `docs/decisions/problemas-e-solucoes.md` sempre que uma falha, problema, contorno ou solução relevante for identificado/aplicado, preservando o motivo da direção escolhida.
 - Sempre que novos instaladores forem gerados, os artefatos de versões anteriores devem ser movidos de `dist/` para `dist/versoes-anteriores/`, mantendo o histórico sem acumular arquivos na pasta dos instaladores finais. Essa movimentação já é feita automaticamente por `tools/build-windows-installers.ps1` no início de cada build; ao manipular instaladores manualmente, siga a mesma regra.

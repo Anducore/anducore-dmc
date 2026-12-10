@@ -22,7 +22,7 @@ O portal não deverá acessar nem armazenar dados operacionais dos dispositivos 
 
 **Nomenclatura:** o nome comercial completo exibido no portal será **Anducore DMC**. A marca **Anducore** ficará restrita ao nome comercial completo do produto e à identidade do site **www.anducore.com**. Áreas técnicas, telas operacionais, documentação interna e identificadores do produto devem usar **DMC** ou **Device Management Center**.
 
-O portal também terá sessões destinadas a reportar atualizações de versão do software com as alterações implementadas, uma sessão para que os usuários possam se informar sobre as novidades e melhorias.
+O portal também terá sessões destinadas a reportar atualizações de versão do software com as alterações implementadas, uma sessão para que os usuários possam se informar sobre as novidades e melhorias. Todas as novas versões devem ser adicionadas ao conteúdo da página pública de evolução do produto (`#/evolucao`), inclusive versões menores e correções relevantes.
 O portal também terá uma área de contato para que os usuários possam entrar em contato com a equipe de suporte.
 O portal também deve ter uma página com a política de segurança dos dados, incluindo menções a LGPD e outros regulamentos aplicáveis.
 O portal deve ter uma página com os termos de uso e condições de serviço.
