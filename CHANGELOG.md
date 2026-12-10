@@ -4,6 +4,26 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.23] — 2026-12-10
+
+### Adicionado
+
+- Reestruturação do portal-web como vitrine comercial e área do cliente: homepage em tema ciano/branco, páginas públicas de segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços.
+- Nova estrutura de rotas públicas em português (`#/seguranca`, `#/evolucao`, `#/suporte`, `#/sobre`, `#/ajuda` e `#/planos`), rotas de autenticação separadas e área autenticada sob `#/conta`.
+- Página autenticada `#/conta/downloads`, reservada para distribuição futura de servidor, agentes, metadados de versão, hashes e instruções de verificação.
+- Seleção de aparência claro/escuro/sistema na área autenticada, com preferência persistente, acompanhamento da preferência do sistema e inversão controlada do tema escuro existente.
+- Identidade visual própria do site público, com navegação responsiva, rodapé comercial, cartões, linha do tempo de versões, CTA e visual ilustrado do console DMC.
+
+### Alterado
+
+- As páginas operacionais existentes foram preservadas e passaram a usar o shell da área do cliente: visão geral, códigos de ativação e instalações.
+- Os atalhos antigos `#/codigos` e `#/instalacoes` continuam funcionando e são canonicalizados para `#/conta/codigos` e `#/conta/instalacoes`.
+- Os links já emitidos por e-mail para `#/confirmar-email` e `#/recuperar-senha` continuam compatíveis, preservando o token na query do hash.
+- As telas de autenticação/cadastro/recuperação foram integradas ao site público por um palco visual escuro distinto da vitrine clara.
+- O contrato declarado `contracts/openapi/portal-api-v1.yaml` e o exemplo de implantação foram atualizados para `0.1.23`; não houve alteração de endpoints ou comportamento da API.
+
+Esta versão altera principalmente o portal-web e a apresentação da implantação do portal; não exige nova geração de instaladores Windows do servidor ou agente.
+
 ## [0.1.22] — 2026-12-10
 
 ### Adicionado

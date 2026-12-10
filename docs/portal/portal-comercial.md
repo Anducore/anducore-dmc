@@ -28,6 +28,17 @@ O portal também deve ter uma página com a política de segurança dos dados, i
 O portal deve ter uma página com os termos de uso e condições de serviço.
 A página inicial do portal deve conter informações sobre o Anducore DMC, seus benefícios e como funciona.
 
+### 1.1 Estrutura pública e área do cliente
+
+A estrutura de navegação do portal deve separar claramente vitrine comercial, autenticação e operações autenticadas. Na implementação em hash routing, a estrutura de referência é:
+
+- páginas públicas: `#/` para homepage, `#/seguranca` para segurança/LGPD, `#/evolucao` para evolução do produto, `#/suporte` para suporte, `#/sobre` para apresentação institucional, `#/ajuda` para instruções e manuais, e `#/planos` para planos/preços;
+- autenticação: `#/entrar`, `#/criar-conta`, `#/solicitar-recuperacao`, `#/recuperar-senha` e `#/confirmar-email`;
+- área autenticada: `#/conta` para visão geral, `#/conta/codigos` para códigos de ativação, `#/conta/instalacoes` para instalações e `#/conta/downloads` para artefatos do produto;
+- compatibilidade temporária: `#/codigos` e `#/instalacoes` podem ser canonicalizados para as rotas equivalentes sob `#/conta`.
+
+A vitrine pública deve usar identidade visual comercial clara, com ciano e branco como base. A área autenticada pode manter um console operacional mais denso, mas deve oferecer seleção de aparência claro/escuro/sistema com preferência persistente. Novos recursos devem nascer já dentro dessa separação, evitando misturar conteúdo institucional, autenticação e operação da conta.
+
 ## 2. Perfis de usuários comerciais
 
 ### 2.1 Fase inicial

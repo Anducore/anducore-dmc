@@ -1,0 +1,91 @@
+export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "about" | "help" | "pricing";
+export type AccountPage = "overview" | "codes" | "installations" | "downloads";
+export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
+
+export type PortalRoute =
+  | { kind: "marketing"; page: MarketingPageKey }
+  | { kind: "auth"; view: AuthRouteView; token: string }
+  | { kind: "account"; page: AccountPage };
+
+export function parsePortalRoute(hash: string): PortalRoute {
+  const [path, query = ""] = hash.split("?");
+  const token = new URLSearchParams(query).get("token") ?? "";
+
+  switch (path) {
+    case "#/seguranca":
+      return { kind: "marketing", page: "security" };
+    case "#/evolucao":
+      return { kind: "marketing", page: "changelog" };
+    case "#/suporte":
+      return { kind: "marketing", page: "support" };
+    case "#/sobre":
+      return { kind: "marketing", page: "about" };
+    case "#/ajuda":
+      return { kind: "marketing", page: "help" };
+    case "#/planos":
+      return { kind: "marketing", page: "pricing" };
+    case "#/entrar":
+      return { kind: "auth", view: "login", token };
+    case "#/criar-conta":
+      return { kind: "auth", view: "signup", token };
+    case "#/solicitar-recuperacao":
+      return { kind: "auth", view: "forgot-password", token };
+    case "#/recuperar-senha":
+      return { kind: "auth", view: "reset-password", token };
+    case "#/confirmar-email":
+      return { kind: "auth", view: "confirm-email", token };
+    case "#/conta/codigos":
+    case "#/codigos":
+      return { kind: "account", page: "codes" };
+    case "#/conta/instalacoes":
+    case "#/instalacoes":
+      return { kind: "account", page: "installations" };
+    case "#/conta/downloads":
+      return { kind: "account", page: "downloads" };
+    case "#/conta":
+    case "#/visao-geral":
+      return { kind: "account", page: "overview" };
+    default:
+      return { kind: "marketing", page: "home" };
+  }
+}
+
+export function accountPageHash(page: AccountPage): string {
+  switch (page) {
+    case "codes":
+      return "#/conta/codigos";
+    case "installations":
+      return "#/conta/instalacoes";
+    case "downloads":
+      return "#/conta/downloads";
+    default:
+      return "#/conta";
+  }
+}
+
+export function canonicalHashForRoute(route: PortalRoute): string {
+  const tokenSuffix = route.kind === "auth" && route.token ? `?token=${encodeURIComponent(route.token)}` : "";
+  if (route.kind === "marketing") {
+    switch (route.page) {
+      case "security": return "#/seguranca";
+      case "changelog": return "#/evolucao";
+      case "support": return "#/suporte";
+      case "about": return "#/sobre";
+      case "help": return "#/ajuda";
+      case "pricing": return "#/planos";
+      default: return "#/";
+    }
+  }
+  if (route.kind === "auth") {
+    switch (route.view) {
+      case "signup": return "#/criar-conta" + tokenSuffix;
+      case "forgot-password": return "#/solicitar-recuperacao" + tokenSuffix;
+      case "reset-password": return "#/recuperar-senha" + tokenSuffix;
+      case "confirm-email": return "#/confirmar-email" + tokenSuffix;
+      default: return "#/entrar" + tokenSuffix;
+    }
+  }
+  return accountPageHash(route.page);
+}
+
+export const routeFromHash = parsePortalRoute;

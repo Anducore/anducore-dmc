@@ -26,7 +26,14 @@ O `apps/portal-api/` já possui:
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web inicial do portal (`apps/portal-web/`) já possui cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças e ações confirmadas de revogação/migração. Ela é uma interface operacional mínima em português; pagamentos, planos comerciais, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
+A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial e área do cliente. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração e a página reservada de downloads. Ela possui seleção de aparência claro/escuro/sistema. Pagamentos, ativação real de downloads pelo portal, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
+
+Estrutura de rotas implementada:
+
+- públicas: `#/`, `#/seguranca`, `#/evolucao`, `#/suporte`, `#/sobre`, `#/ajuda` e `#/planos`;
+- autenticação: `#/entrar`, `#/criar-conta`, `#/solicitar-recuperacao`, `#/recuperar-senha` e `#/confirmar-email`;
+- conta autenticada: `#/conta`, `#/conta/codigos`, `#/conta/instalacoes` e `#/conta/downloads`;
+- compatibilidade: `#/codigos` e `#/instalacoes` são canonicalizados para as rotas equivalentes sob `#/conta`.
 
 ## 2. Pré-requisitos
 

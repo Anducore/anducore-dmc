@@ -296,3 +296,13 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A abstração de e-mail transacional passou a suportar `disabled`, `log` restrito a laboratório e Postmark por token direto ou arquivo protegido; o Compose do portal documenta e monta o secret opcional do Postmark.
 - A migração PostgreSQL `000003_account_security_tokens.sql` foi aplicada na VM Ubuntu do laboratório com portal-api/portal-web `0.1.22` saudáveis.
 - Validação real no navegador e na API do laboratório confirmou: bloqueio de emissão antes da confirmação de e-mail, confirmação por link, emissão de código após confirmação, ativação PostgreSQL de instalação de teste, renovação antes da revogação, revogação com erro `installation_revoked` na renovação, migração com exibição única do código, reativação da mesma identidade com credencial rotacionada e versão incrementada, recuperação de senha com invalidação da sessão antiga, consumo único do token e login somente com a nova senha+MFA.
+
+## 2026-12-10 — Portal-web reestruturado como vitrine comercial e área do cliente
+
+- O portal-web ganhou uma homepage comercial em ciano/branco com visual ilustrado do produto, navegação pública responsiva, rodapé estruturado, cartões de capacidades, etapas de uso e chamadas para criação de conta.
+- As páginas públicas de segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços foram criadas com conteúdo editorial inicial/placeholder, mas já na estrutura definitiva esperada para futuras implementações.
+- A área autenticada foi separada sob `#/conta`, preservando visão geral, códigos de ativação e instalações; os atalhos antigos `#/codigos` e `#/instalacoes` foram canonicalizados sem quebrar links existentes.
+- A página autenticada `#/conta/downloads` foi criada como destino estrutural para instaladores de servidor/agentes, canais de versão, hashes/assinaturas e instruções de verificação.
+- As telas de login, cadastro, MFA, recuperação de senha e confirmação de e-mail foram integradas ao site público em um palco visual escuro; os links de e-mail `#/confirmar-email` e `#/recuperar-senha` continuaram compatíveis com token preservado.
+- A área do cliente ganhou seletor claro/escuro/sistema com preferência persistente e sincronização entre componentes; a validação visual confirmou alternância dinâmica entre tema claro e escuro.
+- Typecheck e build TypeScript/Vite do portal passaram; a estrutura foi validada no navegador local em páginas públicas, autenticação, conta, downloads, tema claro/escuro e aliases de rotas.

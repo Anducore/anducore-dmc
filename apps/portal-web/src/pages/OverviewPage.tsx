@@ -93,7 +93,7 @@ export default function OverviewPage({ account }: { account: Account }) {
       <Panel
         title="Primeiros passos"
         description="Fluxo mínimo para ativar um servidor DMC self-hosted."
-        actions={<Button size="sm" variant="secondary" onClick={() => { window.location.hash = "#/codigos"; }}>Gerar código</Button>}
+        actions={<Button size="sm" variant="secondary" onClick={() => { window.location.hash = "#/conta/codigos"; }}>Gerar código</Button>}
       >
         <ol className="grid gap-3 text-sm leading-6 text-slate-300 md:grid-cols-3">
           <li className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
@@ -111,7 +111,7 @@ export default function OverviewPage({ account }: { account: Account }) {
         </ol>
       </Panel>
 
-      <Panel title="Instalações recentes" description="Resumo das instalações associadas à conta." actions={<Button size="sm" variant="secondary" onClick={() => { window.location.hash = "#/instalacoes"; }}>Ver todas</Button>}>
+      <Panel title="Instalações recentes" description="Resumo das instalações associadas à conta." actions={<Button size="sm" variant="secondary" onClick={() => { window.location.hash = "#/conta/instalacoes"; }}>Ver todas</Button>}>
         {activeInstallations.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-700 px-4 py-8 text-center text-sm text-slate-400">
             Nenhuma instalação ativa ainda. Gere um código e ative o primeiro servidor DMC.

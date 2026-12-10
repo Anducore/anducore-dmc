@@ -144,7 +144,7 @@ export default function InstallationsPage() {
             <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-400">
               Gere um código de ativação e informe-o na página Licenciamento do console administrativo do servidor DMC.
             </p>
-            <Button className="mt-5" size="sm" onClick={() => { window.location.hash = "#/codigos"; }}>Gerar código de ativação</Button>
+            <Button className="mt-5" size="sm" onClick={() => { window.location.hash = "#/conta/codigos"; }}>Gerar código de ativação</Button>
           </div>
         ) : (
           <div className="space-y-4">

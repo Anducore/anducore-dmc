@@ -2,24 +2,27 @@ import { FormEvent, ReactNode, useEffect, useState } from "react";
 import QRCode from "react-qr-code";
 import { api, ApiError, errorMessage } from "../lib/api";
 import type { MFASetupResponse, PortalSessionResponse } from "../types";
+import { BrandMark } from "../components/Brand";
 import { Alert, Button, Card, TextField } from "../components/ui";
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-400 text-xl font-black text-slate-950 shadow-xl shadow-cyan-950/40">A</div>
-          <div className="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">Anducore</div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50">Portal do cliente</h1>
-        </div>
-        <Card className="p-6 sm:p-7">
-          <div className="mb-6">
-            <h2 className="text-xl font-semibold text-slate-100">{title}</h2>
-            <p className="mt-1.5 text-sm leading-6 text-slate-400">{subtitle}</p>
+    <main className="auth-stage">
+      <div className="auth-stage-inner">
+        <div className="w-full max-w-md">
+          <div className="mb-8 text-center">
+            <div className="mx-auto mb-4 w-fit"><BrandMark size="lg" /></div>
+            <div className="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">Anducore</div>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50">Portal do cliente</h1>
           </div>
-          {children}
-        </Card>
+          <Card className="p-6 sm:p-7">
+            <div className="mb-6">
+              <h2 className="text-xl font-semibold text-slate-100">{title}</h2>
+              <p className="mt-1.5 text-sm leading-6 text-slate-400">{subtitle}</p>
+            </div>
+            {children}
+          </Card>
+        </div>
       </div>
     </main>
   );
