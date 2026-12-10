@@ -258,3 +258,12 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A interface administrativa ganhou a página **Licenciamento**, com ativação, estado operacional, validade/tolerância, última validação/renovação, último erro e capacidade usada/disponível.
 - Os contratos `contracts/openapi/dmc-server-v1.yaml` e `contracts/openapi/portal-api-v1.yaml` passaram a documentar o fluxo implementado; o runbook `docs/runbooks/portal-api-desenvolvimento.md` registra execução, chaves e validação ponta a ponta em desenvolvimento.
 - Testes automatizados cobriram emissão/verificação de tokens, expiração e anti-rollback, fluxo do portal com MFA, rejeição de segunda instalação gratuita, ativação/renovação no servidor DMC, erro de renovação preservando estado válido e bloqueio por capacidade; suíte Go completa e build TypeScript/Vite de produção passaram.
+
+## 2026-12-09 — Artefatos mínimos Linux/Docker do portal-api
+
+- `apps/portal-api/Dockerfile` criado como imagem multiestágio: compilação Go estática para Linux, runtime Alpine enxuto, certificados/fuso horário e execução como usuário não-root.
+- `infra/portal/docker/docker-compose.yml` criado com PostgreSQL 16 persistente, healthchecks, `portal-api`, Caddy como reverse proxy, volumes nomeados, logs rotacionados e chave privada de licenciamento montada como Docker secret fora da imagem.
+- Modelo operacional `.env.example`, `Caddyfile` de laboratório HTTP na porta 80 e unidade systemd `anducore-portal.service` adicionados para inicialização automática da stack em VM Ubuntu.
+- `dmc-license-keygen` passou a permitir gravar chave privada/pública diretamente em arquivos novos, com permissão restrita para a privada e proteção contra sobrescrita acidental.
+- Runbook do portal ampliado com layout recomendado `/opt/anducore-dmc` + `/opt/anducore-portal`, instalação do Docker em Ubuntu 24.04, geração de segredos, configuração, verificação, firewall, systemd e operação/atualização.
+- Compilação Linux `CGO_ENABLED=0` do portal-api validada; testes Go do portal, núcleo de licenciamento e ferramenta de chave passaram; estrutura YAML do Compose e caminho de healthcheck foram verificados estaticamente.

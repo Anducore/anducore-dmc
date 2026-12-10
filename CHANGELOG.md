@@ -15,8 +15,9 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Bloqueio de aprovação de dispositivos sem licença ativada (`412 license_activation_required`), com licença inválida/fora da tolerância ou com capacidade esgotada (`409 license_capacity_exceeded`), incluindo auditoria do bloqueio.
 - Página **Licenciamento** na interface administrativa com ativação por código, estado da licença, tolerância offline, validade, última validação/renovação, capacidade usada/disponível e tradução em inglês.
 - Contrato OpenAPI inicial `contracts/openapi/portal-api-v1.yaml` e documentação dos endpoints de licenciamento em `contracts/openapi/dmc-server-v1.yaml`.
-- Ferramenta local `dmc-license-keygen` para gerar pares Ed25519 de desenvolvimento sem armazenar chaves privadas no repositório.
-- Runbook `docs/runbooks/portal-api-desenvolvimento.md` com fluxo ponta a ponta de desenvolvimento entre portal-api e servidor DMC.
+- Ferramenta local `dmc-license-keygen` para gerar pares Ed25519 de desenvolvimento sem armazenar chaves privadas no repositório, incluindo gravação opcional da chave privada em arquivo novo com permissão restrita.
+- Artefatos mínimos de implantação Linux/Docker do portal-api para laboratório: imagem multiestágio não-root, Docker Compose com PostgreSQL 16 persistente/portal-api/Caddy, Docker secret para a chave privada de licenciamento, modelo `.env` e unidade systemd de inicialização automática.
+- Runbook `docs/runbooks/portal-api-desenvolvimento.md` com fluxo ponta a ponta de desenvolvimento entre portal-api e servidor DMC e procedimento inicial de implantação em VM Ubuntu 24.04.
 
 ### Alterado
 

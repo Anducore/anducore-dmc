@@ -1,0 +1,36 @@
+# Controle de versão e metadados locais
+.git
+.gitattributes
+.gitignore
+.editorconfig
+
+# Artefatos e caches de build
+.wix
+bin
+build
+dist
+out
+coverage
+coverage.out
+node_modules
+**/node_modules
+**/dist
+target
+
+# Dados, segredos e arquivos locais
+data
+tmp
+AnducoreDMC
+secrets
+.env
+.env.*
+!.env.example
+*.log
+*.dmcbackup
+*.bak
+*.tmp
+
+# Pacotes e artefatos pesados
+*.msi
+*.deb
+*.zip

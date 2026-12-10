@@ -1,6 +1,6 @@
-# Runbook — desenvolvimento local do portal-api
+# Runbook — desenvolvimento e implantação laboratorial do portal-api
 
-Este runbook descreve como executar, testar e evoluir o primeiro esqueleto do portal comercial e serviço de licenciamento do Anducore DMC.
+Este runbook descreve como executar, testar, implantar em laboratório e evoluir o primeiro esqueleto do portal comercial e serviço de licenciamento do Anducore DMC.
 
 ## 1. Escopo implementado neste marco
 
@@ -19,7 +19,8 @@ O `apps/portal-api/` já possui:
 - publicação da chave pública de verificação;
 - persistência PostgreSQL com migrações embutidas;
 - auditoria comercial inicial;
-- contrato em `contracts/openapi/portal-api-v1.yaml`.
+- contrato em `contracts/openapi/portal-api-v1.yaml`;
+- artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
 A interface web do portal (`apps/portal-web/`) ainda não foi implementada. Neste marco, as chamadas autenticadas podem ser exercitadas por testes automatizados, `curl` ou outro cliente HTTP.
 
@@ -47,10 +48,16 @@ Para gerar um par estável de desenvolvimento:
 go run ./tools/signing/cmd/dmc-license-keygen -kid dev-key-1
 ```
 
-A saída contém:
+Também é possível gravar os artefatos diretamente em arquivos novos, evitando exibir a chave privada no terminal:
 
-- `private_key_base64url`: configure somente no portal, preferencialmente por variável de ambiente, gerenciador de segredos ou arquivo com permissão restrita;
-- `public_key_base64url`: configure no servidor DMC para verificação dos tokens.
+```powershell
+go run ./tools/signing/cmd/dmc-license-keygen -kid dev-key-1 -private-out tmp/license-private.key -public-out tmp/license-public.key
+```
+
+Os arquivos de saída não são sobrescritos por segurança; remova-os conscientemente antes de gerar outro par. Na saída padrão ou nos arquivos gerados:
+
+- a chave privada em base64url deve ser configurada somente no portal, preferencialmente por gerenciador de segredos ou arquivo com permissão restrita;
+- a chave pública em base64url deve ser configurada no servidor DMC para verificação dos tokens.
 
 Nunca commite chaves privadas reais no repositório.
 
@@ -99,7 +106,204 @@ go run ./apps/portal-api/cmd/portal-api -config apps/portal-api/configs/portal-a
 
 As migrações PostgreSQL em `apps/portal-api/migrations/` são aplicadas automaticamente na inicialização e registradas em `schema_migrations`.
 
-## 6. Endpoints implementados
+## 6. Implantação mínima em VM Ubuntu/Docker
+
+Os artefatos em `infra/portal/docker/` formam a implantação mínima de laboratório, já na topologia prevista para a fase física inicial:
+
+- `apps/portal-api/Dockerfile` — imagem multiestágio do `portal-api`, compilada em Go e executada como usuário não-root;
+- `infra/portal/docker/docker-compose.yml` — PostgreSQL 16 persistente, `portal-api` e Caddy;
+- `infra/portal/docker/Caddyfile` — reverse proxy HTTP simples na porta 80 para laboratório isolado;
+- `infra/portal/docker/.env.example` — modelo de configuração operacional;
+- `infra/portal/docker/anducore-portal.service` — unidade systemd para iniciar a stack com a VM.
+
+Esta implantação ainda é de laboratório. Ela usa chave privada em arquivo protegido e HTTP interno; KMS/HSM, HTTPS definitivo, backups automatizados, monitoramento e Ansible continuam pendentes.
+
+### 6.1 Layout recomendado na VM
+
+Use dois diretórios separados:
+
+```text
+/opt/anducore-dmc       # checkout/cópia do repositório usado para build
+/opt/anducore-portal    # configuração operacional, segredos e docker-compose.yml
+```
+
+O diretório operacional conterá:
+
+```text
+/opt/anducore-portal/docker-compose.yml
+/opt/anducore-portal/Caddyfile
+/opt/anducore-portal/.env
+/opt/anducore-portal/secrets/license-signing-private-key
+/opt/anducore-portal/secrets/license-signing-public-key
+```
+
+### 6.2 Preparar a VM Ubuntu 24.04
+
+A VM precisa de acesso de saída à internet durante instalação/build e deve ser alcançável pelos servidores DMC do laboratório. Preferencialmente use rede bridge e IP fixo ou reserva DHCP.
+
+Instale Docker Engine e o plugin Compose seguindo o repositório oficial:
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl git openssl
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker run hello-world
+```
+
+Crie os diretórios e copie o repositório. Se o GitHub estiver configurado na VM, o repositório pode ser clonado diretamente; caso contrário, copie o checkout por `scp`/outro meio controlado:
+
+```bash
+sudo mkdir -p /opt/anducore-dmc /opt/anducore-portal/secrets
+sudo chown -R "$USER:$USER" /opt/anducore-dmc /opt/anducore-portal
+# git clone git@github.com:Superard/anducore-dmc.git /opt/anducore-dmc
+```
+
+Copie os artefatos operacionais:
+
+```bash
+cd /opt/anducore-dmc
+cp infra/portal/docker/docker-compose.yml /opt/anducore-portal/
+cp infra/portal/docker/Caddyfile /opt/anducore-portal/
+cp infra/portal/docker/.env.example /opt/anducore-portal/.env
+chmod 600 /opt/anducore-portal/.env
+```
+
+### 6.3 Gerar senha e chave de licenciamento
+
+Gere uma senha hexadecimal para o PostgreSQL e coloque-a em `PORTAL_POSTGRES_PASSWORD` no `.env`:
+
+```bash
+openssl rand -hex 32
+```
+
+Gere a chave Ed25519 estável sem exibir a chave privada no terminal:
+
+```bash
+sudo docker run --rm \
+  -v /opt/anducore-dmc:/src \
+  -v /opt/anducore-portal/secrets:/secrets \
+  -w /src \
+  golang:1.27-alpine \
+  go run ./tools/signing/cmd/dmc-license-keygen \
+    -kid lab-key-1 \
+    -private-out /secrets/license-signing-private-key \
+    -public-out /secrets/license-signing-public-key
+
+sudo chown root:root /opt/anducore-portal/secrets/license-signing-private-key
+sudo chmod 600 /opt/anducore-portal/secrets/license-signing-private-key
+```
+
+O arquivo não é sobrescrito em uma segunda execução. Para gerar outro par, remova os arquivos conscientemente e entenda que licenças emitidas pela chave anterior deixarão de ser verificáveis se ela não for preservada.
+
+Leia somente a chave pública para configurar o servidor DMC:
+
+```bash
+cat /opt/anducore-portal/secrets/license-signing-public-key
+```
+
+### 6.4 Configurar o `.env`
+
+Edite `/opt/anducore-portal/.env`. Para uma VM com IP `192.168.0.50`, o mínimo a ajustar normalmente será:
+
+```dotenv
+PORTAL_REPO_ROOT=/opt/anducore-dmc
+PORTAL_POSTGRES_PASSWORD=senha-hexadecimal-gerada
+PORTAL_PUBLIC_URL=http://192.168.0.50
+PORTAL_ISSUER=http://192.168.0.50
+PORTAL_LICENSE_KEY_ID=lab-key-1
+PORTAL_LICENSE_SIGNING_PRIVATE_KEY_HOST_FILE=/opt/anducore-portal/secrets/license-signing-private-key
+PORTAL_SECURE_COOKIES=false
+```
+
+Como o Caddy publica o serviço na porta 80, a URL normalmente **não** deve conter `:8090`. O container do `portal-api` é publicado apenas em `127.0.0.1:8090` para depuração local; o acesso dos servidores DMC passa pelo Caddy.
+
+Se depois houver nome DNS e HTTPS, ajuste `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente.
+
+### 6.5 Iniciar e verificar a stack
+
+Na primeira execução:
+
+```bash
+cd /opt/anducore-portal
+sudo docker compose up -d --build
+sudo docker compose ps
+sudo docker compose logs -f portal-api
+```
+
+Verifique localmente:
+
+```bash
+curl http://127.0.0.1/api/v1/health
+curl http://127.0.0.1/api/v1/licensing/public-key
+```
+
+A resposta de saúde deve conter `status: ok` e a versão configurada em `PORTAL_VERSION`. De outra máquina do laboratório, use `http://IP-DA-VM/api/v1/health`.
+
+Para firewall básico em laboratório, ajuste conforme sua política antes de habilitar:
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+```
+
+Não exponha a porta 8090 externamente; ela deve permanecer restrita a localhost no modo com Caddy.
+
+### 6.6 Inicialização automática com systemd
+
+Depois de validar o `docker compose` manualmente:
+
+```bash
+sudo cp /opt/anducore-dmc/infra/portal/docker/anducore-portal.service /etc/systemd/system/anducore-portal.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now anducore-portal.service
+sudo systemctl status anducore-portal.service
+```
+
+A unidade assume `WorkingDirectory=/opt/anducore-portal`. Se outro diretório operacional for usado, ajuste a unidade antes de habilitá-la.
+
+### 6.7 Atualizações e operação
+
+Para atualizar depois de alterar o código:
+
+```bash
+cd /opt/anducore-dmc
+git pull   # ou copie o novo checkout
+cd /opt/anducore-portal
+sudo docker compose up -d --build
+```
+
+Se `docker-compose.yml`, `Caddyfile` ou a unidade systemd mudarem no repositório, copie novamente os artefatos alterados para `/opt/anducore-portal` ou `/etc/systemd/system` antes de reiniciar.
+
+Logs:
+
+```bash
+sudo docker compose logs -f portal-api
+sudo docker compose logs -f postgres
+sudo docker compose logs -f caddy
+```
+
+O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backup automatizado ainda não faz parte desta implantação mínima; qualquer exportação manual deve ser protegida como dado sensível.
+
+### 6.8 Configurar o servidor DMC para usar a VM
+
+No servidor DMC, configure:
+
+```json
+"license_portal_url": "http://192.168.0.50",
+"license_public_key": "conteúdo-de-license-signing-public-key"
+```
+
+Substitua o IP pelo endereço real da VM. Em seguida reinicie o serviço do servidor DMC e siga o fluxo de criação de conta, MFA, código de ativação e ativação descrito abaixo.
+
+## 7. Endpoints implementados
 
 API base: `/api/v1`.
 
@@ -132,10 +336,10 @@ Requisições mutáveis baseadas em cookie precisam enviar:
 X-DMC-Requested-With: XMLHttpRequest
 ```
 
-## 7. Fluxo ponta a ponta de desenvolvimento
+## 8. Fluxo ponta a ponta de desenvolvimento
 
 1. Inicie o portal-api com PostgreSQL e chave de licenciamento estável.
-2. Obtenha `public_key_base64url` da chave configurada e coloque-a em `license_public_key` do servidor DMC ou em `DMC_LICENSE_PUBLIC_KEY`.
+2. Obtenha a chave pública base64url configurada e coloque-a em `license_public_key` do servidor DMC ou em `DMC_LICENSE_PUBLIC_KEY`.
 3. Crie uma conta comercial em `POST /api/v1/accounts/signup`.
 4. Faça login, configure MFA e conclua a verificação da sessão.
 5. Crie um código em `POST /api/v1/activation-codes` e copie o valor retornado uma única vez.
@@ -146,7 +350,7 @@ X-DMC-Requested-With: XMLHttpRequest
 
 Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda instalação gratuita, código inválido, ativação/renovação no cliente do servidor DMC, verificação de assinatura e bloqueio de capacidade.
 
-## 8. Limitações conscientes deste marco
+## 9. Limitações conscientes deste marco
 
 - O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado junto do portal-web.
 - Não há portal-web, pagamentos, planos comerciais, upgrade/downgrade, revogação manual, migração assistida, e-mails, painel administrativo interno ou reconciliação de eventos de dispositivos.
