@@ -370,12 +370,13 @@ body {
 
 .marketing-steps {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 .marketing-step {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
   border: 1px solid rgb(165 243 252 / 0.75);

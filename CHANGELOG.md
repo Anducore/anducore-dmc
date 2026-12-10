@@ -4,6 +4,20 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.25] — 2026-12-10
+
+### Adicionado
+
+- Conteúdo editorial MVP das páginas públicas do portal: homepage com capacidades atuais, segurança/LGPD com separação de dados e recomendações, suporte com checklist e limites de segurança, página institucional, central de ajuda com início rápido/verificação e planos com regras de capacidade.
+- Transparência comercial sobre franquia gratuita operacional, planos pagos em definição, limitações da fase atual e necessidade de verificação SHA-256 dos instaladores.
+- Título, descrição e cor de tema do HTML do portal ajustados para a identidade pública Anducore DMC.
+
+### Corrigido
+
+- Grades responsivas do portal-web passaram a declarar fallback explícito de uma coluna e trilhas `minmax(0, 1fr)` onde necessário, evitando overflow horizontal e corte de conteúdo em telas móveis estreitas.
+
+Esta versão altera somente portal-web, sua apresentação pública e a versão operacional da implantação do portal; não há alteração de servidor DMC, agentes ou endpoints da API.
+
 ## [0.1.24] — 2026-12-10
 
 ### Adicionado

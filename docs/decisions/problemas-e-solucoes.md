@@ -447,3 +447,21 @@ Foi adicionada uma regra explícita no CSS customizado para aplicar `display: no
 ### Direção registrada
 
 Quando um componente tiver classe CSS customizada que define `display`, não depender apenas de utilitários responsivos do Tailwind para sobrescrevê-la. A exceção responsiva deve ser declarada no próprio CSS customizado ou o componente deve ser estruturado sem conflito de camadas.
+
+## 2026-12-10 — Conteúdo editorial novo revelou overflow horizontal em grades móveis
+
+### Problema
+
+Depois que as páginas comerciais receberam textos e cartões mais longos, a validação em viewport de 390 px mostrou conteúdo cortado/estendido além da largura em algumas páginas, embora o documento não apresentasse rolagem horizontal explícita.
+
+### Causa identificada
+
+Vários containers usavam `grid` do Tailwind apenas com classes responsivas como `lg:grid-cols-...`, sem declarar `grid-cols-1` como fallback. Em viewport estreito, os itens eram colocados em uma trilha implícita `auto`, dimensionada pela contribuição de conteúdo. Textos longos e blocos de comando podiam expandir essa trilha além do container. Além disso, os passos editoriais usavam `grid-template-columns: auto 1fr`, e a trilha `1fr` podia preservar mínimo de conteúdo em vez de encolher.
+
+### Solução aplicada
+
+As grades do portal-web passaram a declarar fallback explícito `grid-cols-1` antes das variações responsivas; as trilhas editoriais passaram a usar `minmax(0, 1fr)`. A validação CDP em 390 px confirmou `innerWidth`/`scrollWidth` iguais a 390, botão móvel visível e nenhum elemento ultrapassando a viewport, mantendo as colunas responsivas em telas maiores.
+
+### Direção registrada
+
+Em Tailwind/CSS Grid, `grid` sozinho não define uma trilha responsiva segura. Layouts com classes de coluna apenas em breakpoints devem declarar explicitamente o fallback móvel `grid-cols-1`, e trilhas que precisam encolher devem usar `minmax(0, 1fr)` ou equivalente.
