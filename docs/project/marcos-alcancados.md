@@ -318,3 +318,13 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A configuração `artifacts_dir`/`PORTAL_ARTIFACTS_DIR` e a montagem `/artifacts:ro` foram integradas ao exemplo de configuração, Docker Compose e runbook operacional; timeouts foram ajustados para não interromper downloads grandes.
 - Testes Go cobriram manifesto ausente/válido/inválido, traversal, arquivo divergente, listagem autenticada, download com cabeçalhos e hash, artefato inexistente e exigência de autenticação; suíte Go completa, vet, typecheck e builds de produção passaram.
 - Na VM Ubuntu do laboratório, portal-api/portal-web `0.1.24` foram implantados saudáveis com os instaladores Windows `0.1.20`; a listagem exigiu autenticação, o navegador autenticado exibiu os dois artefatos e ambos os downloads retornaram HTTP 200 com nome, tipo, tamanho e SHA-256 exatamente correspondentes aos arquivos baixados.
+
+## 2026-12-10 — Conteúdo editorial comercial validado no portal 0.1.25
+
+- As páginas públicas do portal deixaram o estado de placeholder estrutural e passaram a apresentar conteúdo editorial MVP transparente e comercialmente apresentável: capacidades atuais, segurança/LGPD, evolução de versões, suporte, institucional, ajuda operacional e regras de capacidade/planos.
+- A homepage passou a explicar o estágio beta/laboratorial do produto sem inventar preços, contatos, manuais completos ou recursos ainda não implementados.
+- Metadados públicos do HTML foram ajustados para a identidade Anducore DMC; a página `#/evolucao` passou a registrar a versão `0.1.25` conforme a regra permanente de evolução pública.
+- A implementação revelou e corrigiu um problema real de responsividade: grades passaram a declarar fallback de uma coluna e trilhas redutíveis, eliminando overflow/corte em telas móveis estreitas.
+- Typecheck, builds TypeScript/Vite e testes/validações Go passaram; as imagens `anducore/portal-api:0.1.25` e `anducore/portal-web:0.1.25` foram construídas na VM Ubuntu do laboratório.
+- A versão `0.1.25` foi implantada no laboratório em modo HTTP deliberado; healthcheck retornou `0.1.25` e os containers portal-api/portal-web/PostgreSQL ficaram saudáveis.
+- A validação final em navegador headless confirmou todas as sete páginas públicas em viewport desktop de 1440 px e móvel de 390 px, com conteúdo esperado presente, `h1` correto, nenhum overflow horizontal e nenhum elemento ultrapassando a viewport.

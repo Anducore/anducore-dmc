@@ -465,3 +465,21 @@ As grades do portal-web passaram a declarar fallback explícito `grid-cols-1` an
 ### Direção registrada
 
 Em Tailwind/CSS Grid, `grid` sozinho não define uma trilha responsiva segura. Layouts com classes de coluna apenas em breakpoints devem declarar explicitamente o fallback móvel `grid-cols-1`, e trilhas que precisam encolher devem usar `minmax(0, 1fr)` ou equivalente.
+
+## 2026-12-10 — Encaminhamento de portas do laboratório doméstico não era alcançável pela Internet
+
+### Problema
+
+`portal.anducore.com` passou a resolver para o IP público informado pelo laboratório e o portal respondia corretamente quando acessado da rede local. Entretanto a emissão de certificado Let's Encrypt falhou tanto em `http-01` quanto em `tls-alpn-01` com timeout de conexão. Uma verificação externa independente em vários pontos da Internet também retornou timeout para HTTP.
+
+### Causa identificada
+
+O acesso bem-sucedido a partir da própria rede não comprovava publicação externa: roteadores domésticos frequentemente fazem NAT loopback/hairpin, permitindo que o IP público seja acessado internamente mesmo quando pacotes vindos da Internet não chegam. Em conexão residencial, isso pode ocorrer por CGNAT do provedor, duplo NAT, encaminhamento configurado no equipamento errado ou bloqueio de portas de entrada. Não foi necessário esgotar o diagnóstico porque a decisão operacional mudou antes da produção.
+
+### Solução aplicada
+
+A configuração do Caddy foi revertida para o modo laboratorial `PORTAL_SITE_ADDRESS=:80`, com URL/issuer HTTP locais e `PORTAL_SECURE_COOKIES=false`. O projeto passou a tratar HTTPS, cookies seguros e URL pública `https://` como requisitos da futura implantação de produção em servidor de nuvem adequado, não como requisito do laboratório doméstico. O `Caddyfile` permanece parametrizado para permitir essa transição sem reescrever a configuração.
+
+### Direção registrada
+
+Nunca considerar um serviço publicado externamente apenas porque ele responde pelo IP público dentro da rede local. Antes de ativar HTTPS automático ou exposição pública, validar alcance externo real das portas 80/443 a partir de ponto independente e/ou pelo desafio ACME. Durante a fase de laboratório, o portal permanece em HTTP restrito ao ambiente controlado; não vale a pena manter custo mensal de nuvem nem contornar limitações do provedor residencial até o projeto estar pronto para publicação oficial.
