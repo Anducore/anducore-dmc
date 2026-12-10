@@ -268,3 +268,13 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Runbook do portal ampliado com layout recomendado `/opt/anducore-dmc` + `/opt/anducore-portal`, instalação do Docker em Ubuntu 24.04, geração de segredos, configuração, verificação, firewall, systemd e operação/atualização.
 - Compilação Linux `CGO_ENABLED=0` do portal-api validada; testes Go do portal, núcleo de licenciamento e ferramenta de chave passaram; estrutura YAML do Compose e caminho de healthcheck foram verificados estaticamente.
 - A implantação foi validada em VM Ubuntu Server 24.04 LTS do laboratório: Docker/Compose instalados, imagem construída, PostgreSQL/portal-api/Caddy executando com containers saudáveis, chave privada legível somente pelo UID/GID fixo do serviço, firewall ativo, systemd habilitado e `/api/v1/health`/`/api/v1/licensing/public-key` acessíveis pela rede do laboratório pela porta 80.
+
+## 2026-12-10 — Recuperação real de ativação e validação operacional do licenciamento 0.1.20
+
+- A validação temporal de licenças passou a tolerar diferença de relógio de até dois minutos entre portal e servidor DMC, preservando rejeição de tokens futuros/expirados além dessa margem e a exigência operacional de relógio sincronizado.
+- O portal passou a vincular instalações ao código de ativação usado e a tratar repetição da ativação pela mesma identidade Ed25519 como recuperação/reativação: a prova de posse continua obrigatória, a credencial de renovação é rotacionada, a credencial anterior é invalidada e uma nova versão monotônica da licença é emitida sem criar segunda instalação ou conceder capacidade adicional.
+- A migração PostgreSQL `000002_installation_activation_code.sql` foi aplicada na VM Ubuntu do laboratório, e a instalação criada antes da migração foi vinculada manualmente ao código que já a havia ativado.
+- Instaladores Windows 0.1.20 gerados para servidor e agente; hashes SHA-256 conferiram com os arquivos `.sha256`, os binários retornaram `0.1.20` e o manifesto do pacote de atualização apontou versão, tamanho e SHA-256 correspondentes ao MSI do agente.
+- No laboratório real, o servidor DMC 0.1.20 repetiu a ativação da mesma instalação com o código original, persistiu a nova credencial/licença, exibiu estado válido e renovações manuais incrementaram a versão da licença a cada renovação.
+- Um sexto dispositivo instalado permaneceu pendente e sua aprovação foi bloqueada com capacidade licenciada esgotada, confirmando a aplicação do limite de cinco dispositivos da franquia gratuita.
+- A atualização automática dos agentes para a versão 0.1.20 foi validada no laboratório.

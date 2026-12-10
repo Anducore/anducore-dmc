@@ -387,6 +387,7 @@ Havia duas falhas combinadas:
 - O mesmo código original pode ser reapresentado para recuperar a mesma instalação mesmo após consumo/expiração, desde que não revogado; um código novo válido da mesma conta também pode ser usado e passa a ser a referência de recuperação.
 - Testes automatizados foram adicionados para clock skew, ativação do servidor com token levemente futuro, reemissão de credencial na repetição da ativação, invalidação da credencial anterior e incremento da licença.
 - A migração real foi aplicada na VM Ubuntu do laboratório com portal-api `0.1.20` saudável; a instalação de teste criada antes da migração foi vinculada manualmente ao código que já a havia ativado, preservando o histórico e permitindo a recuperação do laboratório.
+- A validação real no laboratório confirmou a recuperação: o servidor DMC `0.1.20` repetiu a ativação da mesma instalação com o código original, persistiu a nova licença/credencial, renovações manuais incrementaram a versão da licença e a tentativa de aprovar um sexto dispositivo foi bloqueada por capacidade esgotada.
 
 ### Direção registrada
 
