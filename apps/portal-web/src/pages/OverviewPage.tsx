@@ -9,6 +9,21 @@ export default function OverviewPage({ account }: { account: Account }) {
   const [codes, setCodes] = useState<ActivationCodeInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [verificationMessage, setVerificationMessage] = useState("");
+  const [sendingVerification, setSendingVerification] = useState(false);
+
+  async function resendVerification() {
+    setVerificationMessage("");
+    setSendingVerification(true);
+    try {
+      await api("/auth/email-verifications", { method: "POST" });
+      setVerificationMessage("Se a entrega de e-mail estiver configurada, um novo link de confirmação será enviado.");
+    } catch (cause) {
+      setVerificationMessage(errorMessage(cause, "Não foi possível reenviar a confirmação."));
+    } finally {
+      setSendingVerification(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,6 +57,18 @@ export default function OverviewPage({ account }: { account: Account }) {
   return (
     <div className="space-y-6">
       {error ? <Alert variant="error">{error}</Alert> : null}
+      {!account.email_verified ? (
+        <Alert variant="warning">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="font-semibold">E-mail ainda não confirmado</div>
+              <div className="mt-1">Confirme o e-mail antes de emitir códigos de ativação, revogar ou migrar instalações.</div>
+              {verificationMessage ? <div className="mt-1 text-xs">{verificationMessage}</div> : null}
+            </div>
+            <Button size="sm" variant="secondary" loading={sendingVerification} onClick={() => void resendVerification()}>Reenviar confirmação</Button>
+          </div>
+        </Alert>
+      ) : null}
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5">
           <div className="text-sm text-slate-400">Instalações ativas</div>
@@ -109,7 +136,7 @@ export default function OverviewPage({ account }: { account: Account }) {
       </Panel>
 
       <Card className="p-5 text-sm leading-6 text-slate-400">
-        Conta autenticada como <span className="font-medium text-slate-200">{account.display_name}</span> ({account.email}). Nesta etapa inicial, pagamentos, alteração de planos e migração/revogação assistida ainda não estão disponíveis na interface.
+        Conta autenticada como <span className="font-medium text-slate-200">{account.display_name}</span> ({account.email}). Pagamentos, alteração de planos e recuperação de MFA por suporte ainda não estão disponíveis nesta etapa.
       </Card>
     </div>
   );

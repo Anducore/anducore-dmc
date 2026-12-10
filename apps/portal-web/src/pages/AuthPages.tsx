@@ -4,7 +4,7 @@ import { api, ApiError, errorMessage } from "../lib/api";
 import type { MFASetupResponse, PortalSessionResponse } from "../types";
 import { Alert, Button, Card, TextField } from "../components/ui";
 
-function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
@@ -25,11 +25,12 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
   );
 }
 
-export function LoginPage({ notice, initialEmail = "", onAuthenticated, onShowSignup }: {
+export function LoginPage({ notice, initialEmail = "", onAuthenticated, onShowSignup, onForgotPassword }: {
   notice?: string;
   initialEmail?: string;
   onAuthenticated: (session: PortalSessionResponse) => void;
   onShowSignup: () => void;
+  onForgotPassword: () => void;
 }) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
@@ -86,6 +87,11 @@ export function LoginPage({ notice, initialEmail = "", onAuthenticated, onShowSi
         ) : null}
         <Button className="w-full" loading={loading} type="submit">Entrar</Button>
       </form>
+      <div className="mt-4 text-center text-sm">
+        <button className="text-cyan-300 transition hover:text-cyan-200" type="button" onClick={onForgotPassword}>
+          Esqueci minha senha
+        </button>
+      </div>
       <div className="mt-6 border-t border-slate-800 pt-5 text-center text-sm text-slate-400">
         Ainda não tem conta?{" "}
         <button className="font-medium text-cyan-300 transition hover:text-cyan-200" type="button" onClick={onShowSignup}>

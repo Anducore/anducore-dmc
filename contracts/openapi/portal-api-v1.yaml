@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.21
+  version: 0.1.22
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -99,6 +99,91 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+  /accounts/email-verifications/confirm:
+    post:
+      tags: [accounts]
+      summary: Confirma o e-mail da conta com token de uso único
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: E-mail confirmado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  account:
+                    $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /accounts/password-resets:
+    post:
+      tags: [accounts]
+      summary: Solicita recuperação de senha com resposta não enumerável
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Solicitação aceita; e-mail é enviado somente se a conta existir
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOK'
+  /accounts/password-resets/confirm:
+    post:
+      tags: [accounts]
+      summary: Redefine senha, consome o token e invalida sessões antigas
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Senha redefinida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOK'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /auth/login:
     post:
       tags: [auth]
@@ -269,6 +354,29 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+  /auth/email-verifications:
+    post:
+      tags: [auth]
+      summary: Reenvia link de confirmação de e-mail para a conta autenticada
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: E-mail já confirmado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOK'
+        '202':
+          description: Reenvio aceito
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOK'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /accounts/me:
     get:
       tags: [accounts]
@@ -394,6 +502,75 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /installations/{installationID}/revoke:
+    post:
+      tags: [licensing]
+      summary: Revoga uma instalação ativa após confirmação textual e step-up MFA
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: installationID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationActionRequest'
+      responses:
+        '200':
+          description: Instalação revogada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationActionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /installations/{installationID}/migrate:
+    post:
+      tags: [licensing]
+      summary: Revoga a instalação atual e emite código de migração de uso único
+      description: Fluxo manual inicial de migração. O código retornado é exibido uma única vez e permite ativar o novo servidor ou reativar a identidade restaurada, que passa por rotação de credencial e incremento de versão da licença.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: installationID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationActionRequest'
+      responses:
+        '200':
+          description: Migração preparada e código emitido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationActionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /installations/activate:
     post:
       tags: [licensing]
@@ -493,6 +670,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Recurso não encontrado ou não pertencente à conta autenticada
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     Conflict:
       description: Operação em conflito com o estado atual
       content:
@@ -508,9 +691,63 @@ components:
           type: string
         message:
           type: string
+    GenericOK:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+        already_verified:
+          type: boolean
+        sessions_invalidated:
+          type: boolean
+    InstallationActionRequest:
+      type: object
+      required: [confirmation, totp_code]
+      properties:
+        confirmation:
+          type: string
+          description: Texto exato REVOGAR ou MIGRAR, conforme a operação.
+        totp_code:
+          type: string
+          description: Código TOTP atual para step-up authentication.
+        reason:
+          type: string
+          maxLength: 300
+    InstallationActionResponse:
+      type: object
+      required: [ok, installation_id, status, revoked_at]
+      properties:
+        ok:
+          type: boolean
+        installation_id:
+          type: string
+        status:
+          type: string
+          enum: [revoked]
+        revoked_at:
+          type: integer
+          format: int64
+        migration_code:
+          type: object
+          properties:
+            id:
+              type: string
+            code:
+              type: string
+              description: Segredo de ativação/migração exibido uma única vez.
+            label:
+              type: string
+            expires_at:
+              type: integer
+              format: int64
+            max_uses:
+              type: integer
+              format: int64
     Account:
       type: object
-      required: [id, email, display_name, totp_enabled, created_at]
+      required: [id, email, display_name, totp_enabled, email_verified, created_at]
       properties:
         id:
           type: string
@@ -521,6 +758,11 @@ components:
           type: string
         totp_enabled:
           type: boolean
+        email_verified:
+          type: boolean
+        email_verified_at:
+          type: integer
+          format: int64
         created_at:
           type: integer
           format: int64

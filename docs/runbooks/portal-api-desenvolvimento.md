@@ -9,8 +9,10 @@ O `apps/portal-api/` já possui:
 - contas comerciais com senha Argon2id;
 - sessões em cookie HttpOnly e proteção CSRF por cabeçalho;
 - MFA TOTP obrigatório para operações autenticadas de licenciamento;
-- criação e listagem de códigos de ativação de instalações;
+- confirmação de e-mail por token de uso único e recuperação de senha com invalidação das sessões antigas;
+- criação e listagem de códigos de ativação de instalações, exigindo e-mail confirmado;
 - listagem autenticada de instalações ativadas e da licença mais recente de cada uma;
+- revogação manual de instalações e preparação de migração controlada, ambas exigindo e-mail confirmado, sessão verificada por MFA, novo código TOTP e confirmação textual;
 - endpoint público de ativação de servidores DMC;
 - identidade criptográfica Ed25519 da instalação e prova de posse na ativação;
 - concessão transacional da franquia gratuita de cinco dispositivos a uma única instalação ativa por conta, com consumo de código, criação da instalação e primeira licença confirmados ou revertidos juntos;
@@ -24,7 +26,7 @@ O `apps/portal-api/` já possui:
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web inicial do portal (`apps/portal-web/`) já possui cadastro, login/logout, configuração/verificação de MFA TOTP, visão geral da conta, emissão e listagem de códigos de ativação e listagem de instalações/licenças. Ela é uma interface operacional mínima em português; pagamentos, planos comerciais, recuperação de senha, confirmação de e-mail, migração/revogação assistida e administração comercial continuam fora deste marco.
+A interface web inicial do portal (`apps/portal-web/`) já possui cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças e ações confirmadas de revogação/migração. Ela é uma interface operacional mínima em português; pagamentos, planos comerciais, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
 
 ## 2. Pré-requisitos
 
@@ -77,7 +79,11 @@ Modelo em `apps/portal-api/configs/portal-api.example.json`:
 - `issuer`: emissor (`iss`) dos tokens;
 - `license_key_id`: `kid` da chave ativa;
 - `license_signing_private_key`: chave privada Ed25519 em base64url, somente para desenvolvimento controlado;
-- `license_signing_private_key_file`: alternativa por arquivo protegido.
+- `license_signing_private_key_file`: alternativa por arquivo protegido;
+- `email_delivery`: `disabled`, `log` ou `postmark`;
+- `email_from`: remetente dos e-mails transacionais;
+- `postmark_server_token`: token do servidor Postmark, somente para desenvolvimento controlado;
+- `postmark_server_token_file`: alternativa por arquivo protegido para o token do Postmark.
 
 Overrides por ambiente:
 
@@ -92,6 +98,10 @@ Overrides por ambiente:
 - `PORTAL_LICENSE_KEY_ID`
 - `PORTAL_LICENSE_SIGNING_PRIVATE_KEY`
 - `PORTAL_LICENSE_SIGNING_PRIVATE_KEY_FILE`
+- `PORTAL_EMAIL_DELIVERY`
+- `PORTAL_EMAIL_FROM`
+- `PORTAL_POSTMARK_SERVER_TOKEN`
+- `PORTAL_POSTMARK_SERVER_TOKEN_FILE`
 
 ## 5. Execução e testes
 
@@ -242,11 +252,14 @@ PORTAL_ISSUER=http://192.168.0.50
 PORTAL_LICENSE_KEY_ID=lab-key-1
 PORTAL_LICENSE_SIGNING_PRIVATE_KEY_HOST_FILE=/opt/anducore-portal/secrets/license-signing-private-key
 PORTAL_SECURE_COOKIES=false
+PORTAL_EMAIL_DELIVERY=log
+PORTAL_EMAIL_FROM=Anducore DMC <no-reply@anducore.com>
+PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE=/dev/null
 ```
 
 Como o Caddy publica o serviço na porta 80, a URL normalmente **não** deve conter `:8090`. O container do `portal-api` é publicado apenas em `127.0.0.1:8090` para depuração local; o acesso dos servidores DMC passa pelo Caddy.
 
-Se depois houver nome DNS e HTTPS, ajuste `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente.
+Se depois houver nome DNS e HTTPS, ajuste `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente. Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `PORTAL_EMAIL_DELIVERY=postmark` e coloque o Server Token em arquivo protegido indicado por `PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE`, preferencialmente `root:10001` com modo `640`, assim como a chave de licenciamento.
 
 ### 6.5 Iniciar e verificar a stack
 
@@ -340,20 +353,26 @@ Públicos ou de servidor self-hosted:
 
 Conta e sessão:
 
-- `POST /accounts/signup` — cria conta comercial;
+- `POST /accounts/signup` — cria conta comercial e emite e-mail de confirmação;
+- `POST /accounts/email-verifications/confirm` — confirma e-mail por token de uso único;
+- `POST /accounts/password-resets` — solicita recuperação de senha sem revelar se o e-mail existe;
+- `POST /accounts/password-resets/confirm` — redefine senha, consome o token e invalida sessões antigas;
 - `POST /auth/login` — autentica por e-mail/senha e TOTP quando habilitado;
 - `POST /auth/logout` — encerra sessão;
 - `GET /auth/session` — consulta sessão;
 - `POST /auth/mfa/setup/start` — inicia configuração TOTP;
 - `POST /auth/mfa/setup/verify` — confirma e habilita TOTP;
 - `POST /auth/mfa/verify` — marca sessão existente como verificada por MFA;
+- `POST /auth/email-verifications` — reenvia a confirmação da conta autenticada, invalidando tokens anteriores;
 - `GET /accounts/me` — dados da conta autenticada.
 
 Licenciamento autenticado:
 
-- `POST /activation-codes` — cria código de ativação de instalação;
+- `POST /activation-codes` — cria código de ativação de instalação, somente depois da confirmação de e-mail;
 - `GET /activation-codes` — lista metadados dos códigos da conta;
-- `GET /installations` — lista instalações da conta e o resumo da licença mais recente, sem expor credencial ou hash de credencial.
+- `GET /installations` — lista instalações da conta e o resumo da licença mais recente, sem expor credencial ou hash de credencial;
+- `POST /installations/{installationID}/revoke` — revoga instalação e licenças ativas depois de confirmação textual `REVOGAR` e código TOTP válido;
+- `POST /installations/{installationID}/migrate` — revoga a instalação atual e retorna uma única vez um código de migração de uso único válido por uma hora, depois de confirmação textual `MIGRAR` e código TOTP válido.
 
 Requisições mutáveis baseadas em cookie precisam enviar:
 
@@ -367,23 +386,26 @@ Com interface web:
 
 1. Inicie o portal-api com PostgreSQL e chave de licenciamento estável.
 2. Execute `npm run dev:portal` ou abra a raiz servida pelo Caddy na implantação Docker.
-3. Crie a conta comercial na tela **Criar conta** e faça login.
-4. Cadastre o QR Code/segredo TOTP no aplicativo autenticador e conclua a verificação MFA.
+3. Crie a conta comercial na tela **Criar conta**. Abra o link de confirmação enviado por e-mail; em laboratório com entrega `log`, copie o link dos logs do container `portal-api`.
+4. Faça login, cadastre o QR Code/segredo TOTP no aplicativo autenticador e conclua a verificação MFA.
 5. Em **Códigos**, gere um código de ativação e copie o valor exibido uma única vez.
 6. No console administrativo do servidor DMC, abra **Licenciamento**, cole o código e ative a instalação.
 7. Verifique no servidor estado `valid`, plano `free`, capacidade `5` e datas de emissão/expiração.
 8. Use **Renovar agora** e confirme incremento de `license_version`.
 9. Em **Instalações** no portal, confirme nome, fingerprint, versão do servidor, último contato, plano, limite e versão/status da licença mais recente.
 10. Aprove dispositivos até a capacidade e confirme que a aprovação excedente retorna `license_capacity_exceeded`.
+11. Para testar recuperação de senha, use **Esqueci minha senha**, abra o link recebido e confirme que as sessões antigas são invalidadas.
+12. Para testar revogação, em **Instalações** escolha **Revogar**, digite `REVOGAR` e um código MFA válido; a renovação do servidor deve passar a falhar.
+13. Para testar migração, escolha **Migrar instalação**, digite `MIGRAR` e um código MFA válido, copie o código de migração exibido uma única vez e use-o na página **Licenciamento** do servidor restaurado/novo. Se a restauração preservar a identidade criptográfica da instalação, o portal reativará essa identidade com nova credencial e próxima versão de licença; se for uma instalação nova, o código criará uma nova instalação ativa.
 
 O fluxo equivalente por API continua disponível para automação: `POST /accounts/signup`, login/MFA, `POST /activation-codes`, ativação no servidor e `GET /installations`.
 
-Os testes automatizados cobrem o fluxo do portal com MFA, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura e bloqueio de capacidade. O build TypeScript/Vite do portal-web também é obrigatório.
+Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura e bloqueio de capacidade. O build TypeScript/Vite do portal-web também é obrigatório.
 
 ## 9. Limitações conscientes deste marco
 
 - O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
-- O portal-web é operacionalmente mínimo e somente em português nesta etapa. Não há pagamentos, planos comerciais, upgrade/downgrade, confirmação de e-mail, recuperação de senha, revogação manual, migração assistida, e-mails, painel administrativo interno ou reconciliação de eventos de dispositivos.
+- O portal-web é operacionalmente mínimo e somente em português nesta etapa. Não há pagamentos, planos comerciais, upgrade/downgrade, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos apenas para desenvolvimento interno. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
 - Rate limiting, proteção avançada contra enumeração e controles antifraude comerciais ainda são etapas posteriores.

@@ -411,3 +411,21 @@ A diretiva foi corrigida para `file_server`, a configuração foi validada com `
 ### Direção registrada
 
 Alterações de configuração de reverse proxy devem ser validadas com o validador nativo da ferramenta antes ou durante a implantação, mesmo quando a alteração parecer pequena.
+
+## 2026-12-10 — Código de migração desaparecia da interface após a operação ser concluída
+
+### Problema
+
+Na validação real do portal 0.1.22, a migração era concluída corretamente no backend: a instalação era revogada e o código de migração era criado no PostgreSQL. Entretanto a interface voltava ao formulário vazio e não exibia o código de uso único, fazendo o operador perder o segredo necessário para concluir a migração.
+
+### Causa identificada
+
+Depois de receber a resposta bem-sucedida, o formulário chamava a recarga da lista de instalações. Essa recarga colocava a página inteira em estado `loading`, substituía a lista pelo componente de carregamento e desmontava o formulário. Como o código de migração existia apenas no estado local daquele formulário, ele era descartado antes de ser renderizado/copiado.
+
+### Solução aplicada
+
+A página de instalações passou a mostrar o bloco de carregamento em vez da lista somente quando ainda não há instalações carregadas. Em recargas posteriores, a lista existente permanece montada enquanto o botão indica carregamento, preservando formulários e estados locais. A correção foi validada no navegador: após confirmar `MIGRAR`+TOTP, a interface exibiu o código de migração, e o código foi usado com sucesso para reativar a mesma identidade com credencial rotacionada.
+
+### Direção registrada
+
+Recargas assíncronas de listas não devem desmontar formulários ou painéis que contenham estado irrepetível, especialmente segredos exibidos uma única vez. Quando uma operação retornar um segredo de uso único, a interface deve preservar o componente até o usuário copiar/descartar explicitamente o valor; recarregamento de dados deve ocorrer em segundo plano ou sem destruir esse estado.

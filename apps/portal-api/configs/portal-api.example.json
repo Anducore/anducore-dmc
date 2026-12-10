@@ -8,5 +8,9 @@
   "issuer": "https://www.anducore.com",
   "license_key_id": "dev-key-1",
   "license_signing_private_key": "",
-  "license_signing_private_key_file": ""
+  "license_signing_private_key_file": "",
+  "email_delivery": "log",
+  "email_from": "Anducore DMC <no-reply@anducore.com>",
+  "postmark_server_token": "",
+  "postmark_server_token_file": ""
 }

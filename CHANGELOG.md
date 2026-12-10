@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.22] — 2026-12-10
+
+### Adicionado
+
+- Confirmação de e-mail da conta comercial por token de uso único, com reenvio autenticado e invalidação de tokens anteriores; emissão de códigos de ativação e ações sobre instalações agora exigem e-mail confirmado.
+- Recuperação de senha por link de uso único com validade curta, resposta indistinguível para e-mails inexistentes, invalidação de sessões antigas e consumo dos demais tokens de recuperação ao concluir.
+- Abstração de e-mail transacional do portal-api com modos `disabled`, `log` para laboratório controlado e `postmark`; token do Postmark pode ser lido de arquivo protegido.
+- Revogação manual de instalações no portal, exigindo sessão verificada por MFA, novo código TOTP e confirmação textual `REVOGAR`; a revogação bloqueia renovações e marca licenças ativas como revogadas.
+- Migração controlada de instalações no portal, exigindo confirmação textual `MIGRAR` e código TOTP; a instalação atual é revogada e um código de migração de uso único/validade de uma hora é exibido uma única vez. A reativação da identidade restaurada rotaciona credencial e incrementa a versão da licença.
+- Telas do portal-web para confirmação de e-mail, solicitação/confirmação de recuperação de senha, aviso e reenvio de confirmação pendente, revogação e migração de instalações.
+- Migração PostgreSQL `000003_account_security_tokens.sql` para e-mail verificado e tokens de segurança da conta.
+
+### Alterado
+
+- Contrato `contracts/openapi/portal-api-v1.yaml` atualizado para `0.1.22` com os novos endpoints e esquemas.
+- Docker Compose do portal passou a configurar entrega de e-mail e secret opcional do Postmark; `.env.example` documenta o modo `log` restrito a laboratório.
+
+Esta versão altera apenas portal-api/portal-web e a implantação do portal; não exige nova geração de instaladores Windows do servidor ou agente.
+
 ## [0.1.21] — 2026-12-10
 
 ### Adicionado

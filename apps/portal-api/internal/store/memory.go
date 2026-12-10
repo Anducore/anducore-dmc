@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"sort"
 	"strings"
 	"sync"
@@ -12,22 +13,24 @@ import (
 type Memory struct {
 	mu sync.Mutex
 
-	accounts      map[string]Account
-	sessions      map[string]Session
-	activation    map[string]ActivationCode
-	installations map[string]Installation
-	licenses      map[string]License
-	auditEvents   map[string]AuditEvent
+	accounts       map[string]Account
+	sessions       map[string]Session
+	activation     map[string]ActivationCode
+	installations  map[string]Installation
+	licenses       map[string]License
+	auditEvents    map[string]AuditEvent
+	securityTokens map[string]AccountSecurityToken
 }
 
 func NewMemory() *Memory {
 	return &Memory{
-		accounts:      map[string]Account{},
-		sessions:      map[string]Session{},
-		activation:    map[string]ActivationCode{},
-		installations: map[string]Installation{},
-		licenses:      map[string]License{},
-		auditEvents:   map[string]AuditEvent{},
+		accounts:       map[string]Account{},
+		sessions:       map[string]Session{},
+		activation:     map[string]ActivationCode{},
+		installations:  map[string]Installation{},
+		licenses:       map[string]License{},
+		auditEvents:    map[string]AuditEvent{},
+		securityTokens: map[string]AccountSecurityToken{},
 	}
 }
 
@@ -271,7 +274,11 @@ func (m *Memory) ReactivateInstallation(_ context.Context, params ReactivateInst
 	if !found {
 		return ActivationCode{}, ErrConflict
 	}
-	if existing.ID != params.Installation.ID || existing.AccountID != code.AccountID || existing.Status != "active" || existing.RevokedAt.Valid {
+	if existing.ID != params.Installation.ID || existing.AccountID != code.AccountID {
+		return ActivationCode{}, ErrConflict
+	}
+	wasRevoked := existing.Status == "revoked" || existing.RevokedAt.Valid
+	if existing.Status != "active" && !wasRevoked {
 		return ActivationCode{}, ErrConflict
 	}
 
@@ -282,6 +289,9 @@ func (m *Memory) ReactivateInstallation(_ context.Context, params ReactivateInst
 	}
 
 	sameActivationCode := existing.ActivationCodeID.Valid && existing.ActivationCodeID.String == code.ID
+	if wasRevoked && sameActivationCode {
+		return ActivationCode{}, ErrCodeExhausted
+	}
 	consumeCode := !sameActivationCode
 	if consumeCode {
 		if code.ExpiresAt <= params.Now || code.UseCount >= code.MaxUses {
@@ -291,6 +301,9 @@ func (m *Memory) ReactivateInstallation(_ context.Context, params ReactivateInst
 		m.activation[code.ID] = code
 	}
 	updated := params.Installation
+	updated.Status = "active"
+	updated.RevokedAt.Valid = false
+	updated.RevokedAt.Int64 = 0
 	updated.ActivationCodeID = stringNull(code.ID)
 	m.installations[updated.ID] = updated
 	m.licenses[params.License.ID] = params.License
@@ -407,5 +420,152 @@ func (m *Memory) CreateAuditEvent(_ context.Context, event AuditEvent) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.auditEvents[event.ID] = event
+	return nil
+}
+
+func (m *Memory) CreateAccountSecurityToken(_ context.Context, token AccountSecurityToken) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, existing := range m.securityTokens {
+		if existing.Type == token.Type && existing.TokenHash == token.TokenHash {
+			return ErrConflict
+		}
+	}
+	m.securityTokens[token.ID] = token
+	return nil
+}
+
+func (m *Memory) ConsumeEmailVerificationToken(_ context.Context, tokenHash string, now int64) (AccountSecurityToken, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, token := range m.securityTokens {
+		if token.Type != "email_verification" || token.TokenHash != tokenHash {
+			continue
+		}
+		if token.UsedAt.Valid || token.ExpiresAt <= now {
+			return AccountSecurityToken{}, ErrNotFound
+		}
+		account, ok := m.accounts[token.AccountID]
+		if !ok {
+			return AccountSecurityToken{}, ErrNotFound
+		}
+		token.UsedAt = sql.NullInt64{Int64: now, Valid: true}
+		m.securityTokens[id] = token
+		account.EmailVerifiedAt = sql.NullInt64{Int64: now, Valid: true}
+		account.UpdatedAt = now
+		m.accounts[account.ID] = account
+		return token, nil
+	}
+	return AccountSecurityToken{}, ErrNotFound
+}
+
+func (m *Memory) ConsumePasswordResetToken(_ context.Context, tokenHash, passwordHash string, now int64) (AccountSecurityToken, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, token := range m.securityTokens {
+		if token.Type != "password_reset" || token.TokenHash != tokenHash {
+			continue
+		}
+		if token.UsedAt.Valid || token.ExpiresAt <= now {
+			return AccountSecurityToken{}, ErrNotFound
+		}
+		account, ok := m.accounts[token.AccountID]
+		if !ok {
+			return AccountSecurityToken{}, ErrNotFound
+		}
+		token.UsedAt = sql.NullInt64{Int64: now, Valid: true}
+		m.securityTokens[id] = token
+		account.PasswordHash = passwordHash
+		account.UpdatedAt = now
+		m.accounts[account.ID] = account
+		for sessionID, session := range m.sessions {
+			if session.AccountID == account.ID {
+				delete(m.sessions, sessionID)
+			}
+		}
+		for otherID, other := range m.securityTokens {
+			if other.AccountID == account.ID && other.Type == "password_reset" && !other.UsedAt.Valid {
+				other.UsedAt = sql.NullInt64{Int64: now, Valid: true}
+				m.securityTokens[otherID] = other
+			}
+		}
+		return token, nil
+	}
+	return AccountSecurityToken{}, ErrNotFound
+}
+
+func (m *Memory) InvalidateAccountSecurityTokens(_ context.Context, accountID, tokenType string, now int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, token := range m.securityTokens {
+		if token.AccountID == accountID && token.Type == tokenType && !token.UsedAt.Valid {
+			token.UsedAt = sql.NullInt64{Int64: now, Valid: true}
+			m.securityTokens[id] = token
+		}
+	}
+	return nil
+}
+
+func (m *Memory) GetInstallationByID(_ context.Context, id string) (Installation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	installation, ok := m.installations[id]
+	if !ok {
+		return Installation{}, ErrNotFound
+	}
+	return installation, nil
+}
+
+func (m *Memory) RevokeInstallation(_ context.Context, installationID, accountID string, now int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	installation, ok := m.installations[installationID]
+	if !ok || installation.AccountID != accountID {
+		return ErrNotFound
+	}
+	if installation.Status != "active" || installation.RevokedAt.Valid {
+		return ErrConflict
+	}
+	installation.Status = "revoked"
+	installation.RevokedAt = sql.NullInt64{Int64: now, Valid: true}
+	installation.UpdatedAt = now
+	m.installations[installationID] = installation
+	for id, license := range m.licenses {
+		if license.InstallationID == installationID && license.Status == "active" {
+			license.Status = "revoked"
+			license.UpdatedAt = now
+			m.licenses[id] = license
+		}
+	}
+	return nil
+}
+
+func (m *Memory) MigrateInstallation(_ context.Context, installationID, accountID string, now int64, code ActivationCode) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	installation, ok := m.installations[installationID]
+	if !ok || installation.AccountID != accountID {
+		return ErrNotFound
+	}
+	if installation.Status != "active" || installation.RevokedAt.Valid {
+		return ErrConflict
+	}
+	for _, existing := range m.activation {
+		if existing.CodeHash == code.CodeHash {
+			return ErrConflict
+		}
+	}
+	installation.Status = "revoked"
+	installation.RevokedAt = sql.NullInt64{Int64: now, Valid: true}
+	installation.UpdatedAt = now
+	m.installations[installationID] = installation
+	for id, license := range m.licenses {
+		if license.InstallationID == installationID && license.Status == "active" {
+			license.Status = "revoked"
+			license.UpdatedAt = now
+			m.licenses[id] = license
+		}
+	}
+	m.activation[code.ID] = code
 	return nil
 }

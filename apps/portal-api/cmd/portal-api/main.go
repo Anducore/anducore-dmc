@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/email"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/httpapi"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
 )
@@ -50,7 +51,12 @@ func runServer(ctx context.Context, configPath string) int {
 	}
 	defer portalStore.Close()
 
-	api := httpapi.NewServer(cfg, logger, portalStore, signingKey, publicKey, version)
+	emailSender, err := email.NewSender(cfg, logger)
+	if err != nil {
+		logger.Error("configurar entrega de e-mail", "error", err)
+		return 1
+	}
+	api := httpapi.NewServer(cfg, logger, portalStore, signingKey, publicKey, version, emailSender)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
 		Handler:           api.Handler(),

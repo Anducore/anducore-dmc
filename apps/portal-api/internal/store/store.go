@@ -13,15 +13,27 @@ var ErrCodeExhausted = errors.New("código de ativação expirado, revogado ou e
 var ErrFreeLicenseAssigned = errors.New("franquia gratuita já atribuída")
 
 type Account struct {
-	ID           string
-	Email        string
-	DisplayName  string
-	PasswordHash string
-	TotpSecret   sql.NullString
-	TotpEnabled  int64
-	IsActive     int64
-	CreatedAt    int64
-	UpdatedAt    int64
+	ID              string
+	Email           string
+	DisplayName     string
+	PasswordHash    string
+	TotpSecret      sql.NullString
+	TotpEnabled     int64
+	IsActive        int64
+	EmailVerifiedAt sql.NullInt64
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
+type AccountSecurityToken struct {
+	ID        string
+	AccountID string
+	Type      string
+	TokenHash string
+	ExpiresAt int64
+	UsedAt    sql.NullInt64
+	CreatedIP sql.NullString
+	CreatedAt int64
 }
 
 type Session struct {
@@ -116,6 +128,11 @@ type Store interface {
 	SetTOTPSecret(ctx context.Context, accountID, secret string, updatedAt int64) error
 	EnableTOTP(ctx context.Context, accountID string, updatedAt int64) error
 
+	CreateAccountSecurityToken(ctx context.Context, token AccountSecurityToken) error
+	ConsumeEmailVerificationToken(ctx context.Context, tokenHash string, now int64) (AccountSecurityToken, error)
+	ConsumePasswordResetToken(ctx context.Context, tokenHash, passwordHash string, now int64) (AccountSecurityToken, error)
+	InvalidateAccountSecurityTokens(ctx context.Context, accountID, tokenType string, now int64) error
+
 	CreateSession(ctx context.Context, session Session) error
 	GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
 	TouchSession(ctx context.Context, sessionID string, lastUsedAt int64) error
@@ -132,6 +149,10 @@ type Store interface {
 	HasActiveFreeInstallation(ctx context.Context, accountID string) (bool, error)
 	GetInstallationByFingerprint(ctx context.Context, fingerprint string) (Installation, error)
 	ListInstallations(ctx context.Context, accountID string, limit int64) ([]Installation, error)
+
+	GetInstallationByID(ctx context.Context, id string) (Installation, error)
+	RevokeInstallation(ctx context.Context, installationID, accountID string, now int64) error
+	MigrateInstallation(ctx context.Context, installationID, accountID string, now int64, code ActivationCode) error
 	CreateInstallation(ctx context.Context, installation Installation) error
 	GetInstallationByCredentialHash(ctx context.Context, credentialHash string) (Installation, error)
 	TouchInstallation(ctx context.Context, installationID string, serverVersion string, seenAt int64) error

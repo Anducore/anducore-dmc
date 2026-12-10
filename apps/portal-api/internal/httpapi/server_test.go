@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +23,22 @@ import (
 	"github.com/superard/anducore-dmc/packages/licensing"
 )
 
-func newPortalTestHandler(t *testing.T) (http.Handler, ed25519.PublicKey) {
+type capturedEmail struct {
+	To      string
+	Subject string
+	Body    string
+}
+
+type captureEmailSender struct {
+	messages []capturedEmail
+}
+
+func (s *captureEmailSender) Send(_ context.Context, to, subject, body string) error {
+	s.messages = append(s.messages, capturedEmail{To: to, Subject: subject, Body: body})
+	return nil
+}
+
+func newPortalTestHandler(t *testing.T) (http.Handler, ed25519.PublicKey, *captureEmailSender) {
 	t.Helper()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -30,8 +47,9 @@ func newPortalTestHandler(t *testing.T) (http.Handler, ed25519.PublicKey) {
 	cfg := config.Default()
 	cfg.Environment = "test"
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	server := NewServer(cfg, logger, store.NewMemory(), privateKey, publicKey, "test-version")
-	return server.Handler(), publicKey
+	sender := &captureEmailSender{}
+	server := NewServer(cfg, logger, store.NewMemory(), privateKey, publicKey, "test-version", sender)
+	return server.Handler(), publicKey, sender
 }
 
 func portalJSONRequest(t *testing.T, handler http.Handler, method, path string, body []byte, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
@@ -72,12 +90,41 @@ func portalSessionCookie(t *testing.T, response *httptest.ResponseRecorder) *htt
 	return nil
 }
 
-func createVerifiedAccount(t *testing.T, handler http.Handler) *http.Cookie {
+func latestEmailToken(t *testing.T, sender *captureEmailSender) string {
+	t.Helper()
+	if len(sender.messages) == 0 {
+		t.Fatal("nenhum e-mail capturado")
+	}
+	body := sender.messages[len(sender.messages)-1].Body
+	marker := "token="
+	index := strings.Index(body, marker)
+	if index < 0 {
+		t.Fatalf("token ausente no e-mail capturado: %q", body)
+	}
+	fields := strings.Fields(body[index+len(marker):])
+	if len(fields) == 0 {
+		t.Fatal("token vazio no e-mail capturado")
+	}
+	return fields[0]
+}
+
+func createVerifiedAccount(t *testing.T, handler http.Handler, sender *captureEmailSender) *http.Cookie {
+	t.Helper()
+	cookie, _ := createVerifiedAccountWithSecret(t, handler, sender)
+	return cookie
+}
+
+func createVerifiedAccountWithSecret(t *testing.T, handler http.Handler, sender *captureEmailSender) (*http.Cookie, string) {
 	t.Helper()
 	signup := []byte(`{"email":"cliente@example.com","display_name":"Cliente","password":"SenhaForte#2026!"}`)
 	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/signup", signup, nil, nil)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("signup status=%d body=%s", response.Code, response.Body.String())
+	}
+	token := latestEmailToken(t, sender)
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/email-verifications/confirm", []byte(`{"token":"`+token+`"}`), nil, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("confirmar e-mail status=%d body=%s", response.Code, response.Body.String())
 	}
 	login := []byte(`{"email":"CLIENTE@example.com","password":"SenhaForte#2026!"}`)
 	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", login, nil, nil)
@@ -101,7 +148,7 @@ func createVerifiedAccount(t *testing.T, handler http.Handler) *http.Cookie {
 	if response.Code != http.StatusOK {
 		t.Fatalf("mfa verify status=%d body=%s", response.Code, response.Body.String())
 	}
-	return cookie
+	return cookie, secret
 }
 
 func createPortalActivationCode(t *testing.T, handler http.Handler, cookie *http.Cookie) string {
@@ -157,8 +204,8 @@ func activationRequestBodyForKey(t *testing.T, activationCode, name, encodedPubl
 }
 
 func TestPortalActivationAndRenewalFlow(t *testing.T) {
-	handler, portalPublicKey := newPortalTestHandler(t)
-	cookie := createVerifiedAccount(t, handler)
+	handler, portalPublicKey, sender := newPortalTestHandler(t)
+	cookie := createVerifiedAccount(t, handler, sender)
 	activationCode := createPortalActivationCode(t, handler, cookie)
 
 	body := activationRequestBody(t, activationCode, "Servidor Teste")
@@ -200,8 +247,8 @@ func TestPortalActivationAndRenewalFlow(t *testing.T) {
 }
 
 func TestPortalActivationRetryReissuesCredential(t *testing.T) {
-	handler, portalPublicKey := newPortalTestHandler(t)
-	cookie := createVerifiedAccount(t, handler)
+	handler, portalPublicKey, sender := newPortalTestHandler(t)
+	cookie := createVerifiedAccount(t, handler, sender)
 	activationCode := createPortalActivationCode(t, handler, cookie)
 	encodedPublicKey, privateKey := installationKey(t)
 	body := activationRequestBodyForKey(t, activationCode, "Servidor Teste", encodedPublicKey, privateKey)
@@ -245,8 +292,8 @@ func TestPortalActivationRetryReissuesCredential(t *testing.T) {
 }
 
 func TestPortalListInstallationsIncludesLatestLicense(t *testing.T) {
-	handler, _ := newPortalTestHandler(t)
-	cookie := createVerifiedAccount(t, handler)
+	handler, _, sender := newPortalTestHandler(t)
+	cookie := createVerifiedAccount(t, handler, sender)
 	activationCode := createPortalActivationCode(t, handler, cookie)
 	body := activationRequestBody(t, activationCode, "Servidor Teste")
 	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", body, nil, nil)
@@ -285,8 +332,8 @@ func TestPortalListInstallationsIncludesLatestLicense(t *testing.T) {
 }
 
 func TestPortalRejectsSecondFreeInstallationAndInvalidActivation(t *testing.T) {
-	handler, _ := newPortalTestHandler(t)
-	cookie := createVerifiedAccount(t, handler)
+	handler, _, sender := newPortalTestHandler(t)
+	cookie := createVerifiedAccount(t, handler, sender)
 
 	firstCode := createPortalActivationCode(t, handler, cookie)
 	firstBody := activationRequestBody(t, firstCode, "Servidor 1")
@@ -313,7 +360,7 @@ func TestPortalRejectsSecondFreeInstallationAndInvalidActivation(t *testing.T) {
 }
 
 func TestPortalActivationCodesRequireMFA(t *testing.T) {
-	handler, _ := newPortalTestHandler(t)
+	handler, _, _ := newPortalTestHandler(t)
 	signup := []byte(`{"email":"cliente@example.com","display_name":"Cliente","password":"SenhaForte#2026!"}`)
 	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/signup", signup, nil, nil)
 	if response.Code != http.StatusCreated {
@@ -325,5 +372,146 @@ func TestPortalActivationCodesRequireMFA(t *testing.T) {
 	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/activation-codes", []byte(`{"label":"teste"}`), cookie, nil)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("criação sem MFA status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestPortalPasswordResetInvalidatesSessions(t *testing.T) {
+	handler, _, sender := newPortalTestHandler(t)
+	signup := []byte(`{"email":"reset@example.com","display_name":"Reset","password":"SenhaForte#2026!"}`)
+	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/signup", signup, nil, nil)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("signup status=%d body=%s", response.Code, response.Body.String())
+	}
+	login := []byte(`{"email":"reset@example.com","password":"SenhaForte#2026!"}`)
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", login, nil, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login inicial status=%d body=%s", response.Code, response.Body.String())
+	}
+	cookie := portalSessionCookie(t, response)
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/password-resets", []byte(`{"email":"reset@example.com"}`), nil, nil)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("solicitar reset status=%d body=%s", response.Code, response.Body.String())
+	}
+	token := latestEmailToken(t, sender)
+	confirm := []byte(`{"token":"` + token + `","password":"NovaSenhaForte#2027!"}`)
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/password-resets/confirm", confirm, nil, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("confirmar reset status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodGet, "/api/v1/auth/session", nil, cookie, nil)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("sessão antiga após reset status=%d", response.Code)
+	}
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", login, nil, nil)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("senha antiga após reset status=%d", response.Code)
+	}
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/auth/login", []byte(`{"email":"reset@example.com","password":"NovaSenhaForte#2027!"}`), nil, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login com nova senha status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/accounts/password-resets/confirm", confirm, nil, nil)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("reuso do token de reset status=%d", response.Code)
+	}
+}
+
+func TestPortalRevokeInstallationBlocksRenewal(t *testing.T) {
+	handler, _, sender := newPortalTestHandler(t)
+	cookie, secret := createVerifiedAccountWithSecret(t, handler, sender)
+	activationCode := createPortalActivationCode(t, handler, cookie)
+	body := activationRequestBody(t, activationCode, "Servidor Revogado")
+	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", body, nil, nil)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("ativar instalação status=%d body=%s", response.Code, response.Body.String())
+	}
+	activation := portalDecode(t, response)
+	installationID, _ := activation["installation_id"].(string)
+	credential, _ := activation["installation_credential"].(string)
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("gerar TOTP: %v", err)
+	}
+	payload, _ := json.Marshal(map[string]any{"confirmation": "REVOGAR", "totp_code": code, "reason": "teste de revogação"})
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/"+installationID+"/revoke", payload, cookie, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("revogar instalação status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.21"}`), nil, map[string]string{"Authorization": "Bearer " + credential})
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("renovar instalação revogada status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = portalJSONRequest(t, handler, http.MethodGet, "/api/v1/installations", nil, cookie, nil)
+	decoded := portalDecode(t, response)
+	installations, _ := decoded["installations"].([]any)
+	installation, _ := installations[0].(map[string]any)
+	if installation["status"] != "revoked" {
+		t.Fatalf("instalação não ficou revogada: %#v", installation)
+	}
+	licenseInfo, _ := installation["latest_license"].(map[string]any)
+	if licenseInfo["status"] != "revoked" {
+		t.Fatalf("licença não ficou revogada: %#v", licenseInfo)
+	}
+}
+
+func TestPortalMigrationReactivatesRestoredIdentity(t *testing.T) {
+	handler, portalPublicKey, sender := newPortalTestHandler(t)
+	cookie, secret := createVerifiedAccountWithSecret(t, handler, sender)
+	activationCode := createPortalActivationCode(t, handler, cookie)
+	encodedPublicKey, privateKey := installationKey(t)
+	body := activationRequestBodyForKey(t, activationCode, "Servidor Migrado", encodedPublicKey, privateKey)
+	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", body, nil, nil)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("ativar instalação status=%d body=%s", response.Code, response.Body.String())
+	}
+	activation := portalDecode(t, response)
+	installationID, _ := activation["installation_id"].(string)
+	oldCredential, _ := activation["installation_credential"].(string)
+
+	code, err := totp.GenerateCode(secret, time.Now())
+	if err != nil {
+		t.Fatalf("gerar TOTP: %v", err)
+	}
+	payload, _ := json.Marshal(map[string]any{"confirmation": "MIGRAR", "totp_code": code, "reason": "restauração em nova VM"})
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/"+installationID+"/migrate", payload, cookie, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("iniciar migração status=%d body=%s", response.Code, response.Body.String())
+	}
+	migration := portalDecode(t, response)
+	migrationCodeInfo, _ := migration["migration_code"].(map[string]any)
+	migrationCode, _ := migrationCodeInfo["code"].(string)
+	if migrationCode == "" {
+		t.Fatalf("código de migração ausente: %#v", migration)
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.21"}`), nil, map[string]string{"Authorization": "Bearer " + oldCredential})
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("renovar credencial antiga status=%d", response.Code)
+	}
+
+	reactivationBody := activationRequestBodyForKey(t, migrationCode, "Servidor Migrado", encodedPublicKey, privateKey)
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", reactivationBody, nil, nil)
+	if response.Code != http.StatusOK {
+		t.Fatalf("concluir migração status=%d body=%s", response.Code, response.Body.String())
+	}
+	reactivation := portalDecode(t, response)
+	newCredential, _ := reactivation["installation_credential"].(string)
+	newToken, _ := reactivation["license_token"].(string)
+	if newCredential == "" || newCredential == oldCredential || newToken == "" {
+		t.Fatalf("migração não rotacionou credencial/token: %#v", reactivation)
+	}
+	claims, err := licensing.Verify(newToken, portalPublicKey, time.Now(), licensing.Audience)
+	if err != nil {
+		t.Fatalf("verificar token migrado: %v", err)
+	}
+	if claims.LicenseVersion != 2 {
+		t.Fatalf("versão da licença migrada=%d", claims.LicenseVersion)
+	}
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.21"}`), nil, map[string]string{"Authorization": "Bearer " + newCredential})
+	if response.Code != http.StatusOK {
+		t.Fatalf("renovar nova credencial status=%d body=%s", response.Code, response.Body.String())
 	}
 }

@@ -60,7 +60,8 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r.Context(), sql.NullString{String: account.ID, Valid: true}, "account.created", "account", account.ID, nil, requestIP(r))
-	writeJSON(w, http.StatusCreated, map[string]any{"account": newAccountResponse(account)})
+	s.sendEmailVerification(r, account)
+	writeJSON(w, http.StatusCreated, map[string]any{"account": newAccountResponse(account), "email_verification_required": true})
 }
 
 type loginRequest struct {
@@ -158,15 +159,21 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 }
 
 type accountResponse struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	DisplayName string `json:"display_name"`
-	TOTPEnabled bool   `json:"totp_enabled"`
-	CreatedAt   int64  `json:"created_at"`
+	ID              string `json:"id"`
+	Email           string `json:"email"`
+	DisplayName     string `json:"display_name"`
+	TOTPEnabled     bool   `json:"totp_enabled"`
+	EmailVerified   bool   `json:"email_verified"`
+	EmailVerifiedAt int64  `json:"email_verified_at,omitempty"`
+	CreatedAt       int64  `json:"created_at"`
 }
 
 func newAccountResponse(account store.Account) accountResponse {
-	return accountResponse{ID: account.ID, Email: account.Email, DisplayName: account.DisplayName, TOTPEnabled: account.TotpEnabled == 1, CreatedAt: account.CreatedAt}
+	response := accountResponse{ID: account.ID, Email: account.Email, DisplayName: account.DisplayName, TOTPEnabled: account.TotpEnabled == 1, EmailVerified: account.EmailVerifiedAt.Valid, CreatedAt: account.CreatedAt}
+	if account.EmailVerifiedAt.Valid {
+		response.EmailVerifiedAt = account.EmailVerifiedAt.Int64
+	}
+	return response
 }
 
 func (s *Server) handleAccountMe(w http.ResponseWriter, r *http.Request) {

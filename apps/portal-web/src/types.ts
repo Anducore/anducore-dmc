@@ -3,6 +3,8 @@ export interface Account {
   email: string;
   display_name: string;
   totp_enabled: boolean;
+  email_verified: boolean;
+  email_verified_at?: number;
   created_at: number;
 }
 
@@ -69,4 +71,20 @@ export interface InstallationInfo {
 
 export interface InstallationListResponse {
   installations: InstallationInfo[];
+}
+
+export interface MigrationCodeResponse {
+  id: string;
+  code: string;
+  label?: string;
+  expires_at: number;
+  max_uses: number;
+}
+
+export interface InstallationActionResponse {
+  ok: boolean;
+  installation_id: string;
+  status: string;
+  revoked_at: number;
+  migration_code?: MigrationCodeResponse;
 }

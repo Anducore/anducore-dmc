@@ -132,16 +132,16 @@ func (p *Postgres) CountAccounts(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const accountColumns = `id, email, display_name, password_hash, totp_secret, totp_enabled, is_active, created_at, updated_at`
+const accountColumns = `id, email, display_name, password_hash, totp_secret, totp_enabled, is_active, email_verified_at, created_at, updated_at`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var account Account
-	err := row.Scan(&account.ID, &account.Email, &account.DisplayName, &account.PasswordHash, &account.TotpSecret, &account.TotpEnabled, &account.IsActive, &account.CreatedAt, &account.UpdatedAt)
+	err := row.Scan(&account.ID, &account.Email, &account.DisplayName, &account.PasswordHash, &account.TotpSecret, &account.TotpEnabled, &account.IsActive, &account.EmailVerifiedAt, &account.CreatedAt, &account.UpdatedAt)
 	return account, translateErr(err)
 }
 
 func (p *Postgres) CreateAccount(ctx context.Context, account Account) error {
-	_, err := p.db.ExecContext(ctx, `INSERT INTO accounts (`+accountColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, account.ID, account.Email, account.DisplayName, account.PasswordHash, account.TotpSecret, account.TotpEnabled, account.IsActive, account.CreatedAt, account.UpdatedAt)
+	_, err := p.db.ExecContext(ctx, `INSERT INTO accounts (`+accountColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, account.ID, account.Email, account.DisplayName, account.PasswordHash, account.TotpSecret, account.TotpEnabled, account.IsActive, account.EmailVerifiedAt, account.CreatedAt, account.UpdatedAt)
 	return translateErr(err)
 }
 
@@ -321,11 +321,18 @@ func (p *Postgres) ReactivateInstallation(ctx context.Context, params Reactivate
 	if err != nil {
 		return ActivationCode{}, err
 	}
-	if existing.ID != params.Installation.ID || existing.AccountID != code.AccountID || existing.Status != "active" || existing.RevokedAt.Valid {
+	if existing.ID != params.Installation.ID || existing.AccountID != code.AccountID {
+		return ActivationCode{}, ErrConflict
+	}
+	wasRevoked := existing.Status == "revoked" || existing.RevokedAt.Valid
+	if existing.Status != "active" && !wasRevoked {
 		return ActivationCode{}, ErrConflict
 	}
 
 	sameActivationCode := existing.ActivationCodeID.Valid && existing.ActivationCodeID.String == code.ID
+	if wasRevoked && sameActivationCode {
+		return ActivationCode{}, ErrCodeExhausted
+	}
 	consumeCode := !sameActivationCode
 	if consumeCode {
 		if code.ExpiresAt <= params.Now || code.UseCount >= code.MaxUses {
@@ -344,7 +351,7 @@ func (p *Postgres) ReactivateInstallation(ctx context.Context, params Reactivate
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE installations SET name=$1, public_url=$2, server_version=$3, credential_hash=$4, activation_code_id=$5, last_seen_at=$6, updated_at=$6 WHERE id=$7`, params.Installation.Name, params.Installation.PublicURL, params.Installation.ServerVersion, params.Installation.CredentialHash, code.ID, params.Now, params.Installation.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE installations SET name=$1, public_url=$2, server_version=$3, credential_hash=$4, activation_code_id=$5, status='active', revoked_at=NULL, last_seen_at=$6, updated_at=$6 WHERE id=$7`, params.Installation.Name, params.Installation.PublicURL, params.Installation.ServerVersion, params.Installation.CredentialHash, code.ID, params.Now, params.Installation.ID); err != nil {
 		return ActivationCode{}, translateErr(err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO licenses (`+licenseColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, params.License.ID, params.License.AccountID, params.License.InstallationID, params.License.Plan, params.License.DeviceLimit, params.License.LicenseVersion, params.License.Status, params.License.IssuedAt, params.License.ExpiresAt, params.License.CreatedAt, params.License.UpdatedAt); err != nil {
@@ -405,6 +412,133 @@ func (p *Postgres) GetInstallationByCredentialHash(ctx context.Context, credenti
 
 func (p *Postgres) TouchInstallation(ctx context.Context, installationID string, serverVersion string, seenAt int64) error {
 	_, err := p.db.ExecContext(ctx, `UPDATE installations SET last_seen_at=$1, updated_at=$1, server_version=COALESCE(NULLIF($2,''), server_version) WHERE id=$3`, seenAt, serverVersion, installationID)
+	return err
+}
+
+func (p *Postgres) GetInstallationByID(ctx context.Context, id string) (Installation, error) {
+	return scanInstallation(p.db.QueryRowContext(ctx, `SELECT `+installationColumns+` FROM installations WHERE id=$1 LIMIT 1`, id))
+}
+
+func (p *Postgres) RevokeInstallation(ctx context.Context, installationID, accountID string, now int64) error {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := revokeInstallationTx(ctx, tx, installationID, accountID, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (p *Postgres) MigrateInstallation(ctx context.Context, installationID, accountID string, now int64, code ActivationCode) error {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := revokeInstallationTx(ctx, tx, installationID, accountID, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO activation_codes (`+activationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, code.ID, code.AccountID, code.CodeHash, code.Label, code.ExpiresAt, code.MaxUses, code.UseCount, code.RevokedAt, code.CreatedBy, code.CreatedAt); err != nil {
+		return translateErr(err)
+	}
+	return tx.Commit()
+}
+
+func revokeInstallationTx(ctx context.Context, tx *sql.Tx, installationID, accountID string, now int64) error {
+	result, err := tx.ExecContext(ctx, `UPDATE installations SET status='revoked', revoked_at=$1, updated_at=$1 WHERE id=$2 AND account_id=$3 AND status='active' AND revoked_at IS NULL`, now, installationID, accountID)
+	if err != nil {
+		return translateErr(err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		var count int64
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM installations WHERE id=$1 AND account_id=$2`, installationID, accountID).Scan(&count); err != nil {
+			return err
+		}
+		if count == 0 {
+			return ErrNotFound
+		}
+		return ErrConflict
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE licenses SET status='revoked', updated_at=$1 WHERE installation_id=$2 AND status='active'`, now, installationID)
+	return err
+}
+
+const securityTokenColumns = `id, account_id, type, token_hash, expires_at, used_at, created_ip, created_at`
+
+func scanSecurityToken(row interface{ Scan(...any) error }) (AccountSecurityToken, error) {
+	var token AccountSecurityToken
+	err := row.Scan(&token.ID, &token.AccountID, &token.Type, &token.TokenHash, &token.ExpiresAt, &token.UsedAt, &token.CreatedIP, &token.CreatedAt)
+	return token, translateErr(err)
+}
+
+func (p *Postgres) CreateAccountSecurityToken(ctx context.Context, token AccountSecurityToken) error {
+	_, err := p.db.ExecContext(ctx, `INSERT INTO account_security_tokens (`+securityTokenColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, token.ID, token.AccountID, token.Type, token.TokenHash, token.ExpiresAt, token.UsedAt, token.CreatedIP, token.CreatedAt)
+	return translateErr(err)
+}
+
+func (p *Postgres) ConsumeEmailVerificationToken(ctx context.Context, tokenHash string, now int64) (AccountSecurityToken, error) {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AccountSecurityToken{}, err
+	}
+	defer tx.Rollback()
+	token, err := scanSecurityToken(tx.QueryRowContext(ctx, `SELECT `+securityTokenColumns+` FROM account_security_tokens WHERE type='email_verification' AND token_hash=$1 FOR UPDATE`, tokenHash))
+	if err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if token.UsedAt.Valid || token.ExpiresAt <= now {
+		return AccountSecurityToken{}, ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE account_security_tokens SET used_at=$1 WHERE id=$2`, now, token.ID); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET email_verified_at=$1, updated_at=$1 WHERE id=$2`, now, token.AccountID); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	token.UsedAt = sql.NullInt64{Int64: now, Valid: true}
+	return token, nil
+}
+
+func (p *Postgres) ConsumePasswordResetToken(ctx context.Context, tokenHash, passwordHash string, now int64) (AccountSecurityToken, error) {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AccountSecurityToken{}, err
+	}
+	defer tx.Rollback()
+	token, err := scanSecurityToken(tx.QueryRowContext(ctx, `SELECT `+securityTokenColumns+` FROM account_security_tokens WHERE type='password_reset' AND token_hash=$1 FOR UPDATE`, tokenHash))
+	if err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if token.UsedAt.Valid || token.ExpiresAt <= now {
+		return AccountSecurityToken{}, ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE account_security_tokens SET used_at=$1 WHERE account_id=$2 AND type='password_reset' AND used_at IS NULL`, now, token.AccountID); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET password_hash=$1, updated_at=$2 WHERE id=$3`, passwordHash, now, token.AccountID); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id=$1`, token.AccountID); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	token.UsedAt = sql.NullInt64{Int64: now, Valid: true}
+	return token, nil
+}
+
+func (p *Postgres) InvalidateAccountSecurityTokens(ctx context.Context, accountID, tokenType string, now int64) error {
+	_, err := p.db.ExecContext(ctx, `UPDATE account_security_tokens SET used_at=$1 WHERE account_id=$2 AND type=$3 AND used_at IS NULL`, now, accountID, tokenType)
 	return err
 }
 

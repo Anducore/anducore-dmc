@@ -25,6 +25,10 @@ type Config struct {
 	LicenseKeyID              string `json:"license_key_id"`
 	LicenseSigningPrivateKey  string `json:"license_signing_private_key"`
 	LicenseSigningPrivateFile string `json:"license_signing_private_key_file"`
+	EmailDelivery             string `json:"email_delivery"`
+	EmailFrom                 string `json:"email_from"`
+	PostmarkServerToken       string `json:"postmark_server_token"`
+	PostmarkServerTokenFile   string `json:"postmark_server_token_file"`
 }
 
 func Default() Config {
@@ -37,6 +41,8 @@ func Default() Config {
 		SecureCookies: false,
 		Issuer:        "https://www.anducore.com",
 		LicenseKeyID:  "dev-key-1",
+		EmailDelivery: "disabled",
+		EmailFrom:     "Anducore DMC <no-reply@anducore.com>",
 	}
 }
 
@@ -71,6 +77,10 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 	setString(&cfg.LicenseKeyID, "PORTAL_LICENSE_KEY_ID")
 	setString(&cfg.LicenseSigningPrivateKey, "PORTAL_LICENSE_SIGNING_PRIVATE_KEY")
 	setString(&cfg.LicenseSigningPrivateFile, "PORTAL_LICENSE_SIGNING_PRIVATE_KEY_FILE")
+	setString(&cfg.EmailDelivery, "PORTAL_EMAIL_DELIVERY")
+	setString(&cfg.EmailFrom, "PORTAL_EMAIL_FROM")
+	setString(&cfg.PostmarkServerToken, "PORTAL_POSTMARK_SERVER_TOKEN")
+	setString(&cfg.PostmarkServerTokenFile, "PORTAL_POSTMARK_SERVER_TOKEN_FILE")
 	if value := os.Getenv("PORTAL_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed
@@ -108,6 +118,12 @@ func (c Config) Validate() error {
 	}
 	if c.LicenseKeyID == "" {
 		return errors.New("license_key_id não pode ser vazio")
+	}
+	if c.EmailDelivery == "" {
+		return errors.New("email_delivery não pode ser vazio")
+	}
+	if c.EmailFrom == "" {
+		return errors.New("email_from não pode ser vazio")
 	}
 	return nil
 }

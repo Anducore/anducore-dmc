@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
 	"github.com/superard/anducore-dmc/packages/licensing"
@@ -49,6 +50,10 @@ func (s *Server) handleCreateActivationCode(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	current, _ := currentAuth(r)
+	if !current.Account.EmailVerifiedAt.Valid {
+		writeError(w, http.StatusForbidden, "email_verification_required", "confirme o e-mail da conta antes de emitir códigos de ativação")
+		return
+	}
 	codeValue, err := portalauth.NewToken()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -163,6 +168,134 @@ func (s *Server) handleListInstallations(w http.ResponseWriter, r *http.Request)
 		response = append(response, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"installations": response})
+}
+
+func (s *Server) sendInstallationActionNotification(r *http.Request, account store.Account, installation store.Installation, action, reason string) {
+	if strings.TrimSpace(reason) == "" {
+		reason = "não informado"
+	}
+	body := "Olá, " + account.DisplayName + ".\n\nA instalação \"" + installation.Name + "\" (" + installation.ID + ") foi " + action + " no portal Anducore DMC.\n\nMotivo informado: " + reason + "\n\nSe você não reconhece esta operação, acesse o portal, altere sua senha e revise a conta imediatamente."
+	if err := s.emailSender.Send(r.Context(), account.Email, "Alteração em instalação — Anducore DMC", body); err != nil {
+		s.logger.Error("enviar notificação de alteração de instalação", "installation_id", installation.ID, "error", err)
+	}
+}
+
+type installationActionRequest struct {
+	Confirmation string `json:"confirmation"`
+	TOTPCode     string `json:"totp_code"`
+	Reason       string `json:"reason"`
+}
+
+func (s *Server) validateInstallationAction(w http.ResponseWriter, r *http.Request, expectedConfirmation string) (authContext, store.Installation, installationActionRequest, bool) {
+	current, _ := currentAuth(r)
+	if !current.Account.EmailVerifiedAt.Valid {
+		writeError(w, http.StatusForbidden, "email_verification_required", "confirme o e-mail da conta antes de alterar instalações")
+		return current, store.Installation{}, installationActionRequest{}, false
+	}
+	var request installationActionRequest
+	if !decodeJSON(w, r, &request) {
+		return current, store.Installation{}, request, false
+	}
+	request.Confirmation = strings.ToUpper(strings.TrimSpace(request.Confirmation))
+	request.Reason = strings.TrimSpace(request.Reason)
+	if request.Confirmation != expectedConfirmation || len(request.Reason) > 300 {
+		writeError(w, http.StatusBadRequest, "invalid_confirmation", "confirmação da operação inválida")
+		return current, store.Installation{}, request, false
+	}
+	if !current.Account.TotpSecret.Valid || !portalauth.ValidateTOTP(current.Account.TotpSecret.String, request.TOTPCode) {
+		writeError(w, http.StatusUnauthorized, "invalid_totp", "código MFA inválido para confirmar a operação")
+		return current, store.Installation{}, request, false
+	}
+	installationID := chi.URLParam(r, "installationID")
+	installation, err := s.store.GetInstallationByID(r.Context(), installationID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "installation_not_found", "instalação não encontrada")
+		return current, store.Installation{}, request, false
+	}
+	if err != nil {
+		s.logger.Error("consultar instalação para ação administrativa", "installation_id", installationID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return current, store.Installation{}, request, false
+	}
+	if installation.AccountID != current.Account.ID {
+		writeError(w, http.StatusNotFound, "installation_not_found", "instalação não encontrada")
+		return current, store.Installation{}, request, false
+	}
+	return current, installation, request, true
+}
+
+func (s *Server) handleRevokeInstallation(w http.ResponseWriter, r *http.Request) {
+	current, installation, request, ok := s.validateInstallationAction(w, r, "REVOGAR")
+	if !ok {
+		return
+	}
+	now := time.Now().UnixMilli()
+	if err := s.store.RevokeInstallation(r.Context(), installation.ID, current.Account.ID, now); errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "installation_not_active", "a instalação já está revogada ou bloqueada")
+		return
+	} else if err != nil {
+		s.logger.Error("revogar instalação", "installation_id", installation.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	s.audit(r.Context(), nullString(current.Account.ID), "installation.revoked", "installation", installation.ID, map[string]any{"reason": request.Reason}, requestIP(r))
+	s.sendInstallationActionNotification(r, current.Account, installation, "revogada", request.Reason)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "installation_id": installation.ID, "status": "revoked", "revoked_at": now})
+}
+
+func (s *Server) handleMigrateInstallation(w http.ResponseWriter, r *http.Request) {
+	current, installation, request, ok := s.validateInstallationAction(w, r, "MIGRAR")
+	if !ok {
+		return
+	}
+	codeValue, err := portalauth.NewToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	codeID, err := portalauth.NewID("pac")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	now := time.Now()
+	label := "Migração de " + installation.Name
+	if len(label) > 120 {
+		label = label[:120]
+	}
+	code := store.ActivationCode{
+		ID:        codeID,
+		AccountID: current.Account.ID,
+		CodeHash:  portalauth.HashToken(codeValue),
+		Label:     nullString(label),
+		ExpiresAt: now.Add(time.Hour).UnixMilli(),
+		MaxUses:   1,
+		CreatedBy: nullString(current.Account.ID),
+		CreatedAt: now.UnixMilli(),
+	}
+	if err := s.store.MigrateInstallation(r.Context(), installation.ID, current.Account.ID, now.UnixMilli(), code); errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "installation_not_active", "a instalação já está revogada ou bloqueada")
+		return
+	} else if err != nil {
+		s.logger.Error("iniciar migração de instalação", "installation_id", installation.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	s.audit(r.Context(), nullString(current.Account.ID), "installation.migration_started", "installation", installation.ID, map[string]any{"reason": request.Reason, "activation_code_id": code.ID}, requestIP(r))
+	s.sendInstallationActionNotification(r, current.Account, installation, "preparada para migração e revogada", request.Reason)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"installation_id": installation.ID,
+		"status":          "revoked",
+		"revoked_at":      now.UnixMilli(),
+		"migration_code": map[string]any{
+			"id":         code.ID,
+			"code":       codeValue,
+			"label":      label,
+			"expires_at": code.ExpiresAt,
+			"max_uses":   code.MaxUses,
+		},
+	})
 }
 
 type activateInstallationRequest struct {
@@ -295,8 +428,9 @@ func (s *Server) handleReactivateInstallation(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusConflict, "installation_already_exists", "esta instalação já está vinculada a outra conta comercial")
 		return
 	}
-	if existing.Status != "active" || existing.RevokedAt.Valid {
-		writeError(w, http.StatusConflict, "installation_not_active", "a instalação existente não está ativa; migração/revogação assistida será tratada em etapa posterior")
+	wasRevoked := existing.Status == "revoked" || existing.RevokedAt.Valid
+	if existing.Status != "active" && !wasRevoked {
+		writeError(w, http.StatusConflict, "installation_not_active", "a instalação existente não está em estado ativável")
 		return
 	}
 	latest, err := s.store.GetLatestLicense(r.Context(), existing.ID)
