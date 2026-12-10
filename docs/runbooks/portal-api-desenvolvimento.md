@@ -160,7 +160,10 @@ Crie os diretórios e copie o repositório. Se o GitHub estiver configurado na V
 
 ```bash
 sudo mkdir -p /opt/anducore-dmc /opt/anducore-portal/secrets
-sudo chown -R "$USER:$USER" /opt/anducore-dmc /opt/anducore-portal
+sudo chown -R "$USER:$USER" /opt/anducore-dmc
+sudo chown -R root:root /opt/anducore-portal
+sudo chmod 750 /opt/anducore-portal
+sudo chmod 700 /opt/anducore-portal/secrets
 # git clone git@github.com:Superard/anducore-dmc.git /opt/anducore-dmc
 ```
 
@@ -168,10 +171,10 @@ Copie os artefatos operacionais:
 
 ```bash
 cd /opt/anducore-dmc
-cp infra/portal/docker/docker-compose.yml /opt/anducore-portal/
-cp infra/portal/docker/Caddyfile /opt/anducore-portal/
-cp infra/portal/docker/.env.example /opt/anducore-portal/.env
-chmod 600 /opt/anducore-portal/.env
+sudo cp infra/portal/docker/docker-compose.yml /opt/anducore-portal/
+sudo cp infra/portal/docker/Caddyfile /opt/anducore-portal/
+sudo cp infra/portal/docker/.env.example /opt/anducore-portal/.env
+sudo chmod 600 /opt/anducore-portal/.env
 ```
 
 ### 6.3 Gerar senha e chave de licenciamento
@@ -195,16 +198,18 @@ sudo docker run --rm \
     -private-out /secrets/license-signing-private-key \
     -public-out /secrets/license-signing-public-key
 
-sudo chown root:root /opt/anducore-portal/secrets/license-signing-private-key
-sudo chmod 600 /opt/anducore-portal/secrets/license-signing-private-key
+sudo chown root:10001 /opt/anducore-portal/secrets/license-signing-private-key
+sudo chmod 640 /opt/anducore-portal/secrets/license-signing-private-key
 ```
 
 O arquivo não é sobrescrito em uma segunda execução. Para gerar outro par, remova os arquivos conscientemente e entenda que licenças emitidas pela chave anterior deixarão de ser verificáveis se ela não for preservada.
 
+Em Compose fora de modo Swarm, o secret é montado como arquivo do host preservando dono/permissões. Por isso a imagem usa UID/GID fixo `10001` para o usuário `portal`: a chave privada fica `root:10001` com modo `640`, legível apenas pelo processo correto dentro do container e inacessível a usuários comuns do host, inclusive porque o diretório `secrets` permanece `700`.
+
 Leia somente a chave pública para configurar o servidor DMC:
 
 ```bash
-cat /opt/anducore-portal/secrets/license-signing-public-key
+sudo cat /opt/anducore-portal/secrets/license-signing-public-key
 ```
 
 ### 6.4 Configurar o `.env`

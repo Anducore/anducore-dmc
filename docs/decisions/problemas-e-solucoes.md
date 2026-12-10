@@ -347,3 +347,21 @@ A primeira implementação da ativação de instalação executava em passos sep
 ### Direção registrada
 
 Mutações comerciais compostas não devem depender apenas de verificações prévias na aplicação. Quando várias escritas representam uma única decisão de negócio, elas devem ser transacionais e, sempre que possível, apoiadas por restrições do banco que continuem valendo sob concorrência ou falha parcial.
+
+## 2026-12-09 — Docker Compose fora de Swarm não aplicou permissão de secret ao arquivo de licença
+
+### Problema
+
+A primeira implantação Docker do portal definiu `mode: 0444` no secret da chave privada de licenciamento. Em Docker Compose fora de modo Swarm essa opção não é suportada e foi ignorada com aviso. O arquivo montado em `/run/secrets/portal_license_signing_key` preservou as permissões do host (`root:root` modo `600`), tornando-se ilegível para o processo `portal-api` executando como usuário não-root; o container entrava em reinício com `permission denied` antes de abrir o serviço.
+
+### Solução aplicada
+
+- A opção `mode` foi removida do Compose para não sugerir comportamento inexistente fora de Swarm.
+- A imagem do portal passou a criar usuário/grupo `portal` com UID/GID fixo `10001`.
+- A chave privada no host passou a ser configurada como `root:10001` com modo `640`, permitindo leitura somente pelo grupo usado pelo processo correto dentro do container.
+- O diretório operacional `secrets` permanece com modo `700`, impedindo acesso de usuários comuns do host mesmo sem depender apenas das permissões do arquivo.
+- O ajuste foi validado em VM Ubuntu real: o container passou a ficar `healthy`, o processo executou como `uid=10001 gid=10001`, o secret apareceu como `root:portal` modo `640` e os endpoints de saúde/chave pública responderam pela VM e pela rede do laboratório.
+
+### Direção registrada
+
+Não assumir que recursos de secrets do Swarm valem igualmente em Docker Compose simples. Quando um secret for bind-mount do host, as permissões precisam ser projetadas a partir do UID/GID real do processo no container. É preferível fixar UID/GID de serviço na imagem a executar o serviço como root ou tornar a chave privada legível para todos no host.

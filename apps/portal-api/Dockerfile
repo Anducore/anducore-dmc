@@ -22,8 +22,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 FROM ${RUNTIME_IMAGE}
 
 RUN apk add --no-cache ca-certificates tzdata \
-    && addgroup -S portal \
-    && adduser -S -G portal -H -h /nonexistent -s /sbin/nologin portal
+    && addgroup -g 10001 -S portal \
+    && adduser -u 10001 -S -G portal -H -h /nonexistent -s /sbin/nologin portal
 
 COPY --from=build /out/portal-api /usr/local/bin/portal-api
 
