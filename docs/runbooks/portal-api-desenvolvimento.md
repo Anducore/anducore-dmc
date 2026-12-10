@@ -151,7 +151,7 @@ Os artefatos em `infra/portal/docker/` formam a implantação mínima de laborat
 - `apps/portal-api/Dockerfile` — imagem multiestágio do `portal-api`, compilada em Go e executada como usuário não-root;
 - `infra/portal/docker/docker-compose.yml` — PostgreSQL 16 persistente, `portal-api` e imagem Caddy/portal-web;
 - `infra/portal/docker/Caddy.Dockerfile` — build multiestágio do portal-web React/Vite, copiado como arquivos estáticos para a imagem Caddy;
-- `infra/portal/docker/Caddyfile` — reverse proxy HTTP de `/api/*` para o portal-api e hospedagem da SPA com fallback para `index.html`, cache imutável de assets e HTML sem cache;
+- `infra/portal/docker/Caddyfile` — reverse proxy de `/api/*` para o portal-api e hospedagem da SPA com fallback para `index.html`, cache imutável de assets e HTML sem cache; o endereço vem de `PORTAL_SITE_ADDRESS`, usando `:80` em laboratório HTTP ou o domínio público para HTTPS automático;
 - `infra/portal/docker/.env.example` — modelo de configuração operacional;
 - `infra/portal/docker/anducore-portal.service` — unidade systemd para iniciar a stack com a VM.
 
@@ -273,7 +273,7 @@ PORTAL_ARTIFACTS_HOST_DIR=/opt/anducore-portal/artifacts
 
 Como o Caddy publica o serviço na porta 80, a URL normalmente **não** deve conter `:8090`. O container do `portal-api` é publicado apenas em `127.0.0.1:8090` para depuração local; o acesso dos servidores DMC passa pelo Caddy.
 
-Se depois houver nome DNS e HTTPS, ajuste `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente. Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `PORTAL_EMAIL_DELIVERY=postmark` e coloque o Server Token em arquivo protegido indicado por `PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE`, preferencialmente `root:10001` com modo `640`, assim como a chave de licenciamento.
+Se depois houver nome DNS e HTTPS, ajuste `PORTAL_SITE_ADDRESS` para o domínio sem esquema e configure `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente. Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `PORTAL_EMAIL_DELIVERY=postmark` e coloque o Server Token em arquivo protegido indicado por `PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE`, preferencialmente `root:10001` com modo `640`, assim como a chave de licenciamento.
 
 ### 6.5 Publicar artefatos de download
 

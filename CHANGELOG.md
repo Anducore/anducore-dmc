@@ -11,6 +11,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Conteúdo editorial MVP das páginas públicas do portal: homepage com capacidades atuais, segurança/LGPD com separação de dados e recomendações, suporte com checklist e limites de segurança, página institucional, central de ajuda com início rápido/verificação e planos com regras de capacidade.
 - Transparência comercial sobre franquia gratuita operacional, planos pagos em definição, limitações da fase atual e necessidade de verificação SHA-256 dos instaladores.
 - Título, descrição e cor de tema do HTML do portal ajustados para a identidade pública Anducore DMC.
+- `PORTAL_SITE_ADDRESS` parametriza o endereço do Caddy, permitindo laboratório HTTP em `:80` ou domínio público com HTTPS automático sem editar manualmente o `Caddyfile`.
 
 ### Corrigido
 
