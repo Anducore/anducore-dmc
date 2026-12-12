@@ -41,7 +41,7 @@ A estrutura de navegação do portal deve separar claramente vitrine comercial, 
 
 A vitrine pública deve usar identidade visual comercial clara, com ciano e branco como base. A área autenticada pode manter um console operacional mais denso, mas deve oferecer seleção de aparência claro/escuro/sistema com preferência persistente. Novos recursos devem nascer já dentro dessa separação, evitando misturar conteúdo institucional, autenticação e operação da conta.
 
-As páginas públicas já possuem conteúdo editorial MVP em português, escrito para ser comercialmente apresentável sem inventar disponibilidade futura: capacidades implementadas são separadas de roadmap, limitações da fase de validação são explícitas e informações jurídicas/preços definitivos continuam marcados como pendentes até revisão formal. Novas versões devem preservar esse padrão de transparência.
+As páginas públicas já possuem conteúdo editorial MVP em português, escrito para ser comercialmente apresentável sem inventar disponibilidade futura: capacidades implementadas são separadas de roadmap e limitações da fase de validação são explícitas. O catálogo comercial Beta implementado usa os preços internos definidos neste documento, mas a operação pública continua dependente da aprovação/configuração da conta Paddle e da revisão jurídica/contratual final. Novas versões devem preservar esse padrão de transparência.
 
 A área `#/conta/downloads` deve distribuir artefatos somente para sessões autenticadas com MFA. A primeira implementação operacional usa um manifesto versionado e arquivos montados somente leitura no portal-api, com validação de tamanho e SHA-256 antes da disponibilização; upload pela interface, administração editorial de versões/canais e object storage gerenciado permanecem evoluções posteriores. O catálogo nunca deve expor caminhos internos de armazenamento, e o download deve exibir nome do arquivo, versão, canal, tamanho, hash e instruções de verificação.
 
@@ -260,6 +260,28 @@ Fluxo definido:
 4. Manter tolerância inicial conforme política comercial.
 5. Reduzir capacidade comercial somente após vencimento da tolerância.
 6. Preservar dados e permitir regularização.
+
+### 6.5 Implementação inicial de cobrança
+
+A primeira implementação de billing do portal segue este modelo:
+
+- o catálogo interno fica no backend e representa licença individual, Pacote 10, Pacote 50 e Pacote 100 nos ciclos mensal/anual, sempre em centavos de USD;
+- a área autenticada `#/conta/assinaturas` exibe capacidade gratuita/paga por instalação, pedidos recentes, assinaturas, período vigente e estado de contribuição para capacidade;
+- a compra exige sessão com MFA e e-mail confirmado, escolha explícita de instalação ativa, produto, ciclo e quantidade;
+- o portal cria a transação no Paddle pela API server-side, nunca no navegador, usando o price ID correspondente, quantidade inicial e `custom_data` com identificadores internos;
+- como uma transação Paddle não pode ser finalizada como `billed` antes de ter cliente/endereço completos, o overlay pode permitir ajuste de quantidade antes do pagamento; eventos de transação reconciliam o pedido com a quantidade cobrada e a capacidade é calculada somente a partir dos itens reais da assinatura criada pelo Paddle;
+- a URL retornada aponta para a rota pública `/checkout` do portal, que carrega Paddle.js com token client-side público e abre o checkout da transação; API key e segredo de webhook nunca são expostos ao frontend;
+- webhooks Paddle são verificados por `Paddle-Signature` HMAC-SHA256 sobre `ts:corpo-bruto`, com tolerância de cinco segundos e suporte a múltiplos `h1` durante rotação de segredo;
+- eventos são persistidos em `billing_webhook_events` antes do processamento e eventos repetidos já processados são descartados idempotentemente;
+- `subscription.created/activated/updated/resumed/trialing/past_due/paused/canceled` atualizam a assinatura local, usando a quantidade real informada pelo Paddle e proteção contra aplicação fora de ordem por `occurred_at`;
+- `transaction.paid/completed/payment_failed/past_due/canceled` atualizam o pedido inicial correspondente sem transformar novamente em falha um pedido inicial já concluído;
+- a capacidade comercial soma assinaturas `active`/`trialing` e assinaturas `past_due` dentro de até sete dias de tolerância medidos conservadoramente a partir do início do período em cobrança;
+- a capacidade efetiva é incorporada somente quando o portal emite um novo token de licença; o servidor self-hosted a recebe na renovação automática em até 24 horas ou em renovação manual;
+- cancelamento pelo cliente exige novo TOTP, chama `POST /subscriptions/{id}/cancel` no Paddle com `effective_from=next_billing_period`, agenda o fim da renovação e preserva capacidade até o encerramento confirmado;
+- o portal envia e-mails essenciais de assinatura ativada, falha de pagamento/tolerância, cancelamento solicitado e encerramento; recibos/faturas fiscais continuam sendo emitidos pelo Paddle;
+- sem credenciais, segredo de webhook, token client-side ou os oito price IDs configurados, o catálogo permanece consultável, mas o checkout retorna indisponibilidade explícita em vez de simular cobrança.
+
+Limitações conscientes desta implementação inicial: upgrade/downgrade de uma assinatura existente com proration, alteração de método de pagamento pela área do cliente, histórico completo de cobranças/faturas, processamento automático de reembolsos/chargebacks, reprocessamento operacional de webhooks pela interface interna e fila persistente de e-mails continuam na Etapa 2 comercial. Revogar uma instalação não cancela automaticamente suas assinaturas; o titular deve cancelar a renovação em **Assinaturas** quando não quiser continuar a cobrança. Migrações que preservam a identidade criptográfica da instalação mantêm o vínculo porque reutilizam o mesmo registro, mas uma migração para identidade/instalação nova ainda não transfere assinaturas automaticamente — nesse caso excepcional, a capacidade deve ser cancelada/recontratada ou tratada pelo suporte até que a transferência assistida seja implementada. Essas limitações não impedem a compra inicial, renovação automática pelo Paddle, cancelamento ao fim do ciclo nem o fluxo de tolerância definido para a primeira versão.
 
 ## 7. Instalações self-hosted
 

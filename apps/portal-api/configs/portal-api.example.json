@@ -19,5 +19,21 @@
   "smtp_password": "",
   "smtp_password_file": "",
   "smtp_tls_mode": "starttls",
-  "artifacts_dir": "./artifacts"
+  "artifacts_dir": "./artifacts",
+  "paddle_environment": "disabled",
+  "paddle_api_base_url": "",
+  "paddle_client_token": "",
+  "paddle_checkout_url": "",
+  "paddle_api_key": "",
+  "paddle_api_key_file": "",
+  "paddle_webhook_secret": "",
+  "paddle_webhook_secret_file": "",
+  "paddle_price_device_monthly": "",
+  "paddle_price_device_annual": "",
+  "paddle_price_pack10_monthly": "",
+  "paddle_price_pack10_annual": "",
+  "paddle_price_pack50_monthly": "",
+  "paddle_price_pack50_annual": "",
+  "paddle_price_pack100_monthly": "",
+  "paddle_price_pack100_annual": ""
 }

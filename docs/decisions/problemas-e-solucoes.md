@@ -4,6 +4,41 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-12 — Transação Paddle não pode ser faturada antes dos dados de cobrança
+
+### Problema
+
+A primeira concepção do checkout criava a transação server-side já com status `billed` para impedir alteração de itens/quantidades. A documentação do Paddle, porém, exige que uma transação esteja `ready` — com cliente, endereço e itens — antes de ser marcada como `billed`. Como o checkout overlay é justamente o responsável por capturar esses dados, criar a transação somente com itens não garante nem o estado `billed` nem o bloqueio esperado; depender disso deixaria a integração inconsistente ou quebrada em ambiente real.
+
+### Solução aplicada
+
+- A transação inicial passou a ser criada como checkout automático sem forçar `billed`, contendo price ID, quantidade inicial e `custom_data` interno.
+- O portal deixou de tratar a quantidade escolhida antes do checkout como autoritativa.
+- Eventos `transaction.*` passaram a reconciliar quantidade e valor interno do pedido com os itens reais informados pelo Paddle.
+- A concessão de capacidade continua usando exclusivamente a quantidade real dos itens da assinatura criada pelos webhooks, nunca dados do navegador.
+- O runbook passou a orientar limites máximos de quantidade nos preços Paddle correspondentes aos limites do catálogo interno.
+
+### Direção registrada
+
+O bloqueio absoluto de edição no overlay não é um requisito de segurança nesta versão. Alteração consciente de quantidade no checkout altera também o valor cobrado pelo Paddle; o risco inaceitável seria confiar em dados de cliente/navegador para conceder capacidade, o que continua proibido. Se uma evolução futura exigir quantidade imutável, será necessário capturar antes os dados de cobrança ou implementar um fluxo de marcação como `billed` quando a transação estiver `ready`, validado em sandbox real.
+
+## 2026-12-12 — Webhooks de cobrança não têm ordem garantida
+
+### Problema
+
+A implementação de billing depende de eventos Paddle para ativar, renovar, reter ou encerrar capacidade paga. A documentação do provedor não garante ordem de entrega e pode reenviar eventos; aplicar o último evento recebido sem controle poderia reverter uma assinatura mais nova para um estado antigo, gerar notificações incorretas ou manter capacidade além do período pago.
+
+### Solução aplicada
+
+- Eventos passaram a ser persistidos por `event_id` antes do processamento e eventos repetidos já processados são descartados.
+- Assinaturas passaram a aplicar apenas eventos com `occurred_at` posterior ao último evento efetivamente aplicado.
+- O cancelamento local passou a considerar o fim do período pago: uma assinatura ativa com cancelamento agendado não contribui capacidade depois de `current_period_end`, mesmo que o webhook final de encerramento atrase.
+- Testes automatizados foram adicionados para evento fora de ordem e fim da capacidade após o período pago.
+
+### Direção registrada
+
+Webhooks de cobrança devem ser tratados como fonte assíncrona, reordenável e repetível. A conclusão visual do checkout no navegador nunca deve conceder capacidade; somente eventos assinados, persistidos e aplicados com controle de ordem podem alterar estado comercial.
+
 ## 2026-12-07 — Código MFA rejeitado apesar de aparentemente correto
 
 ### Problema

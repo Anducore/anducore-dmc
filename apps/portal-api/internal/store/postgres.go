@@ -264,7 +264,7 @@ func (p *Postgres) ActivateFreeInstallation(ctx context.Context, params Activate
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM installations WHERE account_id=$1 AND plan='free' AND status='active'`, code.AccountID).Scan(&freeInstallations); err != nil {
 		return ActivationCode{}, err
 	}
-	if freeInstallations > 0 {
+	if params.Installation.Plan == "free" && freeInstallations > 0 {
 		return ActivationCode{}, ErrFreeLicenseAssigned
 	}
 	var fingerprintConflicts int64

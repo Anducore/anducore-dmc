@@ -3,6 +3,16 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Licenciamento pago inicial no portal 0.1.28
+
+- Catálogo comercial Beta implementado no portal com licença individual e pacotes 10/50/100, ciclos mensal/anual em USD e regras de quantidade/capacidade centralizadas no backend.
+- Integração Paddle implementada com criação server-side de transações, página `/checkout` com Paddle.js, token client-side separado das credenciais secretas, cancelamento ao fim do ciclo e configuração operacional por ambiente/arquivos de segredo.
+- Webhooks Paddle implementados com verificação HMAC, persistência/deduplicação de eventos, proteção contra eventos fora de ordem, processamento de assinaturas/transações e tolerância comercial de sete dias para `past_due`.
+- Capacidade paga passou a compor o `device_limit` dos novos tokens de licença junto à franquia gratuita atribuída, permitindo que instalações comerciais sem franquia operem exclusivamente com capacidade contratada.
+- Área autenticada `#/conta/assinaturas` implementada com visão de capacidade por instalação, compra de capacidade, pedidos, assinaturas e cancelamento com novo código MFA.
+- Testes automatizados validaram catálogo, checkout, assinatura, webhooks idempotentes/fora de ordem, tolerância, fim de capacidade após período cancelado, cancelamento com TOTP e token renovado com capacidade somada.
+- Contrato OpenAPI, especificação do portal, runbook operacional, páginas públicas de planos/evolução e configuração Docker foram atualizados; operação real continua dependente da aprovação/configuração externa da conta Paddle.
+
 ## 2026-12-12 — Agente Linux inicial e pacotes DEB 0.1.27
 
 - Agente Linux implementado sobre o núcleo compartilhado, com autorregistro por código, identidade Ed25519, canal seguro agente-servidor, heartbeat, inventário, métricas e reconexão controlada.

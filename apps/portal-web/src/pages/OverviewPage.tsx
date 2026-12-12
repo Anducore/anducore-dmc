@@ -136,7 +136,7 @@ export default function OverviewPage({ account }: { account: Account }) {
       </Panel>
 
       <Card className="p-5 text-sm leading-6 text-slate-400">
-        Conta autenticada como <span className="font-medium text-slate-200">{account.display_name}</span> ({account.email}). Pagamentos, alteração de planos e recuperação de MFA por suporte ainda não estão disponíveis nesta etapa.
+        Conta autenticada como <span className="font-medium text-slate-200">{account.display_name}</span> ({account.email}). Use a página Assinaturas para comprar capacidade adicional, acompanhar cobranças ou cancelar renovações. Recuperação de MFA por suporte ainda não está disponível nesta etapa.
       </Card>
     </div>
   );

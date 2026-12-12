@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.27
+  version: 0.1.28
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -11,6 +11,7 @@ tags:
   - name: auth
   - name: licensing
   - name: downloads
+  - name: billing
 paths:
   /health:
     get:
@@ -704,6 +705,191 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /billing/checkout-config:
+    get:
+      tags: [billing]
+      summary: Retorna configuração pública necessária à página de checkout Paddle
+      description: Endpoint público usado pela rota `/checkout` do portal-web. Expõe somente o token client-side público do Paddle, nunca a API key nem o segredo de webhook.
+      security: []
+      responses:
+        '200':
+          description: Configuração pública de checkout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCheckoutConfig'
+  /billing/catalog:
+    get:
+      tags: [billing]
+      summary: Lista catálogo interno de licenças e pacotes contratáveis
+      description: Preços internos são expressos em USD e em centavos. `checkout_available` indica se API key, segredos, token client-side e todos os preços Paddle necessários estão configurados neste ambiente.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Catálogo comercial
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCatalogResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /billing/overview:
+    get:
+      tags: [billing]
+      summary: Retorna capacidade, assinaturas e pedidos recentes da conta
+      description: A capacidade comercial considera assinaturas ativas/em trial e assinaturas `past_due` dentro da tolerância inicial de sete dias. A capacidade efetiva é aplicada aos servidores somente nos próximos tokens de licença emitidos/renovados.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Visão consolidada de billing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingOverviewResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /billing/checkouts:
+    post:
+      tags: [billing]
+      summary: Cria pedido e transação Paddle para compra de capacidade adicional
+      description: Exige sessão com MFA verificado e e-mail confirmado. O portal cria uma transação Paddle server-side com price ID, quantidade inicial e `custom_data` interno, retornando a URL de pagamento na página `/checkout`, que carrega Paddle.js. A quantidade/valor finais são reconciliados pelos webhooks e a assinatura é ativada assincronamente após pagamento.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BillingCheckoutCreateRequest'
+      responses:
+        '201':
+          description: Checkout criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingCheckoutCreateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: Provedor de pagamento recusou ou não conseguiu criar o checkout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /billing/subscriptions/{subscriptionID}/cancel:
+    post:
+      tags: [billing]
+      summary: Agenda cancelamento da renovação de uma assinatura para o fim do ciclo
+      description: Exige sessão com MFA verificado, e-mail confirmado e novo código TOTP. O cancelamento é executado no Paddle com `effective_from=next_billing_period`; a capacidade permanece até o fim do período já pago e o webhook posterior confirma o encerramento.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: subscriptionID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totp_code]
+              properties:
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Cancelamento de renovação solicitado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, subscription]
+                properties:
+                  ok:
+                    type: boolean
+                  subscription:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: Provedor de pagamento recusou o cancelamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /billing/webhooks/paddle:
+    post:
+      tags: [billing]
+      summary: Recebe notificações assinadas do Paddle
+      description: Endpoint operacional chamado somente pelo Paddle. O corpo bruto é verificado por HMAC-SHA256 usando `Paddle-Signature` no formato `ts=...;h1=...`, com tolerância de cinco segundos e suporte a múltiplos `h1` durante rotação de segredo. Eventos são persistidos antes do processamento e eventos repetidos já processados retornam `duplicate=true`.
+      security: []
+      parameters:
+        - name: Paddle-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaddleWebhookEvent'
+      responses:
+        '200':
+          description: Evento aceito ou duplicado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                  duplicate:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          description: Evento válido não pôde ser processado; o Paddle deve tentar novamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     sessionCookie:
@@ -944,7 +1130,7 @@ components:
           format: int64
     InstallationInfo:
       type: object
-      required: [id, name, fingerprint, plan, device_limit, status, activated_at, last_seen_at, created_at, updated_at]
+      required: [id, name, fingerprint, plan, device_limit, base_device_limit, free_capacity, commercial_capacity, status, activated_at, last_seen_at, created_at, updated_at]
       properties:
         id:
           type: string
@@ -960,6 +1146,17 @@ components:
         plan:
           type: string
         device_limit:
+          type: integer
+          format: int64
+          description: Capacidade efetiva total atual da instalação, incluindo franquia gratuita e assinaturas elegíveis.
+        base_device_limit:
+          type: integer
+          format: int64
+          description: Capacidade base persistida no cadastro da instalação antes da composição comercial.
+        free_capacity:
+          type: integer
+          format: int64
+        commercial_capacity:
           type: integer
           format: int64
         status:
@@ -1026,6 +1223,248 @@ components:
         expires_at:
           type: integer
           format: int64
+    BillingCheckoutConfig:
+      type: object
+      required: [provider, provider_environment, checkout_available, paddle_client_token]
+      properties:
+        provider:
+          type: string
+          enum: [paddle]
+        provider_environment:
+          type: string
+          enum: [disabled, sandbox, production]
+        checkout_available:
+          type: boolean
+        checkout_unavailable_reason:
+          type: string
+        paddle_client_token:
+          type: string
+          description: Token client-side público usado apenas pelo Paddle.js; não é uma API key secreta.
+    BillingProduct:
+      type: object
+      required: [code, name, description, unit_capacity, max_quantity, currency, monthly_amount_cents, annual_amount_cents]
+      properties:
+        code:
+          type: string
+          enum: [device, pack10, pack50, pack100]
+        name:
+          type: string
+        description:
+          type: string
+        unit_capacity:
+          type: integer
+          format: int64
+        max_quantity:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [USD]
+        monthly_amount_cents:
+          type: integer
+          format: int64
+        annual_amount_cents:
+          type: integer
+          format: int64
+          description: Valor de doze meses com 20% de desconto, cobrado anualmente.
+        annual_discount_notes:
+          type: string
+    BillingCatalogResponse:
+      type: object
+      required: [currency, products, provider, provider_environment, checkout_available]
+      properties:
+        currency:
+          type: string
+          enum: [USD]
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingProduct'
+        provider:
+          type: string
+          enum: [paddle]
+        provider_environment:
+          type: string
+          enum: [disabled, sandbox, production]
+        checkout_available:
+          type: boolean
+        checkout_unavailable_reason:
+          type: string
+    BillingInstallationCapacity:
+      type: object
+      required: [id, name, status, plan, free_capacity, commercial_capacity, total_capacity]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        plan:
+          type: string
+        free_capacity:
+          type: integer
+          format: int64
+        commercial_capacity:
+          type: integer
+          format: int64
+        total_capacity:
+          type: integer
+          format: int64
+    BillingSubscription:
+      type: object
+      required: [id, installation_id, product_code, billing_cycle, quantity, unit_capacity, capacity, status, provider, cancel_at_period_end, contributes_capacity, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        installation_id:
+          type: string
+        order_id:
+          type: string
+        product_code:
+          type: string
+        billing_cycle:
+          type: string
+          enum: [monthly, annual]
+        quantity:
+          type: integer
+          format: int64
+        unit_capacity:
+          type: integer
+          format: int64
+        capacity:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [active, trialing, past_due, paused, canceled, expired]
+        provider:
+          type: string
+          enum: [paddle]
+        provider_subscription_id:
+          type: string
+        current_period_start:
+          type: integer
+          format: int64
+        current_period_end:
+          type: integer
+          format: int64
+        cancel_at_period_end:
+          type: boolean
+        canceled_at:
+          type: integer
+          format: int64
+        contributes_capacity:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    BillingOrder:
+      type: object
+      required: [id, installation_id, product_code, billing_cycle, quantity, unit_capacity, capacity, amount_cents, currency, status, provider, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        installation_id:
+          type: string
+        product_code:
+          type: string
+        billing_cycle:
+          type: string
+          enum: [monthly, annual]
+        quantity:
+          type: integer
+          format: int64
+        unit_capacity:
+          type: integer
+          format: int64
+        capacity:
+          type: integer
+          format: int64
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [USD]
+        status:
+          type: string
+          enum: [pending_provider, checkout_created, checkout_failed, paid, completed, payment_failed, canceled]
+        provider:
+          type: string
+          enum: [paddle]
+        provider_transaction_id:
+          type: string
+        checkout_url:
+          type: string
+          format: uri
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    BillingOverviewResponse:
+      type: object
+      required: [installations, subscriptions, orders]
+      properties:
+        installations:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingInstallationCapacity'
+        subscriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingSubscription'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingOrder'
+    BillingCheckoutCreateRequest:
+      type: object
+      required: [installation_id, product_code, billing_cycle, quantity]
+      properties:
+        installation_id:
+          type: string
+        product_code:
+          type: string
+          enum: [device, pack10, pack50, pack100]
+        billing_cycle:
+          type: string
+          enum: [monthly, annual]
+        quantity:
+          type: integer
+          format: int64
+          minimum: 1
+    BillingCheckoutCreateResponse:
+      type: object
+      required: [order, checkout_url]
+      properties:
+        order:
+          $ref: '#/components/schemas/BillingOrder'
+        checkout_url:
+          type: string
+          format: uri
+    PaddleWebhookEvent:
+      type: object
+      required: [event_id, event_type, data]
+      properties:
+        event_id:
+          type: string
+        event_type:
+          type: string
+          description: Exemplos processados incluem transaction.completed, transaction.payment_failed, subscription.created, subscription.updated, subscription.past_due e subscription.canceled.
+        occurred_at:
+          type: string
+          format: date-time
+        notification_id:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
     InstallationLicenseResponse:
       type: object
       required: [installation_id, license_token, license]

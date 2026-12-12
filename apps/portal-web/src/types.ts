@@ -109,3 +109,91 @@ export interface DownloadArtifactListResponse {
   generated_at?: string;
   artifacts: DownloadArtifact[];
 }
+
+export interface BillingProduct {
+  code: string;
+  name: string;
+  description: string;
+  unit_capacity: number;
+  max_quantity: number;
+  currency: string;
+  monthly_amount_cents: number;
+  annual_amount_cents: number;
+}
+
+export interface BillingCatalogResponse {
+  currency: string;
+  products: BillingProduct[];
+  provider: string;
+  provider_environment: string;
+  checkout_available: boolean;
+  checkout_unavailable_reason?: string;
+}
+
+export interface BillingInstallationCapacity {
+  id: string;
+  name: string;
+  status: string;
+  plan: string;
+  free_capacity: number;
+  commercial_capacity: number;
+  total_capacity: number;
+}
+
+export interface BillingSubscription {
+  id: string;
+  installation_id: string;
+  order_id?: string;
+  product_code: string;
+  billing_cycle: string;
+  quantity: number;
+  unit_capacity: number;
+  capacity: number;
+  status: string;
+  provider: string;
+  provider_subscription_id?: string;
+  cancel_at_period_end: boolean;
+  contributes_capacity: boolean;
+  current_period_start?: number;
+  current_period_end?: number;
+  canceled_at?: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BillingOrder {
+  id: string;
+  installation_id: string;
+  product_code: string;
+  billing_cycle: string;
+  quantity: number;
+  unit_capacity: number;
+  capacity: number;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  provider: string;
+  provider_transaction_id?: string;
+  checkout_url?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BillingOverviewResponse {
+  installations: BillingInstallationCapacity[];
+  subscriptions: BillingSubscription[];
+  orders: BillingOrder[];
+}
+
+export interface BillingCheckoutResponse {
+  order: BillingOrder;
+  checkout_url: string;
+}
+
+export interface BillingCheckoutConfigResponse {
+  provider: string;
+  provider_environment: string;
+  checkout_available: boolean;
+  checkout_unavailable_reason?: string;
+  paddle_client_token: string;
+}

@@ -95,6 +95,58 @@ type License struct {
 	UpdatedAt      int64
 }
 
+type BillingOrder struct {
+	ID                    string
+	AccountID             string
+	InstallationID        string
+	ProductCode           string
+	BillingCycle          string
+	Quantity              int64
+	UnitCapacity          int64
+	AmountCents           int64
+	Currency              string
+	Status                string
+	Provider              string
+	ProviderTransactionID sql.NullString
+	CheckoutURL           sql.NullString
+	CreatedAt             int64
+	UpdatedAt             int64
+}
+
+type BillingSubscription struct {
+	ID                     string
+	AccountID              string
+	InstallationID         string
+	OrderID                sql.NullString
+	Provider               string
+	ProviderSubscriptionID string
+	ProviderCustomerID     sql.NullString
+	ProductCode            string
+	BillingCycle           string
+	Quantity               int64
+	UnitCapacity           int64
+	Capacity               int64
+	Status                 string
+	CurrentPeriodStart     sql.NullInt64
+	CurrentPeriodEnd       sql.NullInt64
+	CancelAtPeriodEnd      int64
+	CanceledAt             sql.NullInt64
+	LastEventAt            int64
+	CreatedAt              int64
+	UpdatedAt              int64
+}
+
+type BillingWebhookEvent struct {
+	EventID         string
+	EventType       string
+	NotificationID  sql.NullString
+	OccurredAt      sql.NullInt64
+	PayloadJSON     string
+	ProcessedAt     sql.NullInt64
+	ProcessingError sql.NullString
+	CreatedAt       int64
+}
+
 type AuditEvent struct {
 	ID             string
 	ActorAccountID sql.NullString
@@ -159,6 +211,22 @@ type Store interface {
 
 	CreateLicense(ctx context.Context, license License) error
 	GetLatestLicense(ctx context.Context, installationID string) (License, error)
+
+	CreateBillingOrder(ctx context.Context, order BillingOrder) error
+	SaveBillingOrder(ctx context.Context, order BillingOrder) error
+	GetBillingOrderByID(ctx context.Context, id string) (BillingOrder, error)
+	GetBillingOrderByTransactionID(ctx context.Context, transactionID string) (BillingOrder, error)
+	ListBillingOrders(ctx context.Context, accountID string, limit int64) ([]BillingOrder, error)
+
+	UpsertBillingSubscription(ctx context.Context, subscription BillingSubscription) error
+	GetBillingSubscriptionByID(ctx context.Context, id string) (BillingSubscription, error)
+	GetBillingSubscriptionByProviderID(ctx context.Context, providerSubscriptionID string) (BillingSubscription, error)
+	ListBillingSubscriptions(ctx context.Context, accountID string, limit int64) ([]BillingSubscription, error)
+	ListInstallationBillingSubscriptions(ctx context.Context, installationID string) ([]BillingSubscription, error)
+
+	CreateBillingWebhookEvent(ctx context.Context, event BillingWebhookEvent) error
+	GetBillingWebhookEvent(ctx context.Context, eventID string) (BillingWebhookEvent, error)
+	MarkBillingWebhookEventProcessed(ctx context.Context, eventID string, processingError string, processedAt int64) error
 
 	CreateAuditEvent(ctx context.Context, event AuditEvent) error
 	Close() error

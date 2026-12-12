@@ -57,3 +57,35 @@ export function licenseStatusLabel(status: string) {
       return status;
   }
 }
+
+export function formatUsdCents(value: number) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" }).format(value / 100);
+}
+
+export function billingCycleLabel(cycle: string) {
+  return cycle === "annual" ? "anual" : "mensal";
+}
+
+export function billingSubscriptionStatusLabel(status: string) {
+  switch (status) {
+    case "active": return "Ativa";
+    case "trialing": return "Em avaliação";
+    case "past_due": return "Pagamento pendente";
+    case "paused": return "Pausada";
+    case "canceled": return "Cancelada";
+    default: return status;
+  }
+}
+
+export function billingOrderStatusLabel(status: string) {
+  switch (status) {
+    case "pending_provider": return "Iniciando";
+    case "checkout_created": return "Aguardando pagamento";
+    case "checkout_failed": return "Falha no checkout";
+    case "paid": return "Pago";
+    case "completed": return "Concluído";
+    case "payment_failed": return "Pagamento falhou";
+    case "canceled": return "Cancelado";
+    default: return status;
+  }
+}

@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -36,23 +37,40 @@ type Config struct {
 	SMTPPasswordFile          string `json:"smtp_password_file"`
 	SMTPTLSMode               string `json:"smtp_tls_mode"`
 	ArtifactsDir              string `json:"artifacts_dir"`
+	PaddleEnvironment         string `json:"paddle_environment"`
+	PaddleAPIBaseURL          string `json:"paddle_api_base_url"`
+	PaddleClientToken         string `json:"paddle_client_token"`
+	PaddleCheckoutURL         string `json:"paddle_checkout_url"`
+	PaddleAPIKey              string `json:"paddle_api_key"`
+	PaddleAPIKeyFile          string `json:"paddle_api_key_file"`
+	PaddleWebhookSecret       string `json:"paddle_webhook_secret"`
+	PaddleWebhookSecretFile   string `json:"paddle_webhook_secret_file"`
+	PaddlePriceDeviceMonthly  string `json:"paddle_price_device_monthly"`
+	PaddlePriceDeviceAnnual   string `json:"paddle_price_device_annual"`
+	PaddlePricePack10Monthly  string `json:"paddle_price_pack10_monthly"`
+	PaddlePricePack10Annual   string `json:"paddle_price_pack10_annual"`
+	PaddlePricePack50Monthly  string `json:"paddle_price_pack50_monthly"`
+	PaddlePricePack50Annual   string `json:"paddle_price_pack50_annual"`
+	PaddlePricePack100Monthly string `json:"paddle_price_pack100_monthly"`
+	PaddlePricePack100Annual  string `json:"paddle_price_pack100_annual"`
 }
 
 func Default() Config {
 	return Config{
-		HTTPAddress:   "127.0.0.1:8090",
-		DatabaseURL:   "postgres://portal:portal@127.0.0.1:5432/portal?sslmode=disable",
-		Environment:   "development",
-		PublicURL:     "http://127.0.0.1:8090",
-		LogLevel:      "info",
-		SecureCookies: false,
-		Issuer:        "https://www.anducore.com",
-		LicenseKeyID:  "dev-key-1",
-		EmailDelivery: "disabled",
-		EmailFrom:     "Anducore DMC <no-reply@anducore.com>",
-		SMTPPort:      587,
-		SMTPTLSMode:   "starttls",
-		ArtifactsDir:  "./artifacts",
+		HTTPAddress:       "127.0.0.1:8090",
+		DatabaseURL:       "postgres://portal:portal@127.0.0.1:5432/portal?sslmode=disable",
+		Environment:       "development",
+		PublicURL:         "http://127.0.0.1:8090",
+		LogLevel:          "info",
+		SecureCookies:     false,
+		Issuer:            "https://www.anducore.com",
+		LicenseKeyID:      "dev-key-1",
+		EmailDelivery:     "disabled",
+		EmailFrom:         "Anducore DMC <no-reply@anducore.com>",
+		SMTPPort:          587,
+		SMTPTLSMode:       "starttls",
+		ArtifactsDir:      "./artifacts",
+		PaddleEnvironment: "disabled",
 	}
 }
 
@@ -98,6 +116,22 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 	setString(&cfg.SMTPPasswordFile, "PORTAL_SMTP_PASSWORD_FILE")
 	setString(&cfg.SMTPTLSMode, "PORTAL_SMTP_TLS_MODE")
 	setString(&cfg.ArtifactsDir, "PORTAL_ARTIFACTS_DIR")
+	setString(&cfg.PaddleEnvironment, "PORTAL_PADDLE_ENVIRONMENT")
+	setString(&cfg.PaddleAPIBaseURL, "PORTAL_PADDLE_API_BASE_URL")
+	setString(&cfg.PaddleClientToken, "PORTAL_PADDLE_CLIENT_TOKEN")
+	setString(&cfg.PaddleCheckoutURL, "PORTAL_PADDLE_CHECKOUT_URL")
+	setString(&cfg.PaddleAPIKey, "PORTAL_PADDLE_API_KEY")
+	setString(&cfg.PaddleAPIKeyFile, "PORTAL_PADDLE_API_KEY_FILE")
+	setString(&cfg.PaddleWebhookSecret, "PORTAL_PADDLE_WEBHOOK_SECRET")
+	setString(&cfg.PaddleWebhookSecretFile, "PORTAL_PADDLE_WEBHOOK_SECRET_FILE")
+	setString(&cfg.PaddlePriceDeviceMonthly, "PORTAL_PADDLE_PRICE_DEVICE_MONTHLY")
+	setString(&cfg.PaddlePriceDeviceAnnual, "PORTAL_PADDLE_PRICE_DEVICE_ANNUAL")
+	setString(&cfg.PaddlePricePack10Monthly, "PORTAL_PADDLE_PRICE_PACK10_MONTHLY")
+	setString(&cfg.PaddlePricePack10Annual, "PORTAL_PADDLE_PRICE_PACK10_ANNUAL")
+	setString(&cfg.PaddlePricePack50Monthly, "PORTAL_PADDLE_PRICE_PACK50_MONTHLY")
+	setString(&cfg.PaddlePricePack50Annual, "PORTAL_PADDLE_PRICE_PACK50_ANNUAL")
+	setString(&cfg.PaddlePricePack100Monthly, "PORTAL_PADDLE_PRICE_PACK100_MONTHLY")
+	setString(&cfg.PaddlePricePack100Annual, "PORTAL_PADDLE_PRICE_PACK100_ANNUAL")
 	if value := os.Getenv("PORTAL_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed
@@ -153,6 +187,11 @@ func (c Config) Validate() error {
 	if c.ArtifactsDir == "" {
 		return errors.New("artifacts_dir não pode ser vazio")
 	}
+	switch c.PaddleEnvironment {
+	case "disabled", "sandbox", "production":
+	default:
+		return errors.New("paddle_environment deve ser disabled, sandbox ou production")
+	}
 	return nil
 }
 
@@ -184,4 +223,60 @@ func (c Config) SigningKeys() (ed25519.PrivateKey, ed25519.PublicKey, error) {
 		return nil, nil, fmt.Errorf("gerar chave temporária de licenciamento: %w", err)
 	}
 	return privateKey, publicKey, nil
+}
+
+func (c Config) PaddleCheckoutPageURL() string {
+	if c.PaddleCheckoutURL != "" {
+		return c.PaddleCheckoutURL
+	}
+	return strings.TrimRight(c.PublicURL, "/") + "/checkout"
+}
+
+func (c Config) PaddleBaseURL() string {
+	if c.PaddleAPIBaseURL != "" {
+		return c.PaddleAPIBaseURL
+	}
+	if c.PaddleEnvironment == "production" {
+		return "https://api.paddle.com"
+	}
+	return "https://sandbox-api.paddle.com"
+}
+
+func (c Config) PaddlePriceIDs() map[string]string {
+	return map[string]string{
+		"device.monthly":  c.PaddlePriceDeviceMonthly,
+		"device.annual":   c.PaddlePriceDeviceAnnual,
+		"pack10.monthly":  c.PaddlePricePack10Monthly,
+		"pack10.annual":   c.PaddlePricePack10Annual,
+		"pack50.monthly":  c.PaddlePricePack50Monthly,
+		"pack50.annual":   c.PaddlePricePack50Annual,
+		"pack100.monthly": c.PaddlePricePack100Monthly,
+		"pack100.annual":  c.PaddlePricePack100Annual,
+	}
+}
+
+func (c Config) PaddleEnabled() bool {
+	return c.PaddleEnvironment == "sandbox" || c.PaddleEnvironment == "production"
+}
+
+func readSecretInlineOrFile(inline, file string) (string, error) {
+	if inline != "" {
+		return inline, nil
+	}
+	if file == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes.TrimSpace(data)), nil
+}
+
+func (c Config) PaddleAPIKeyValue() (string, error) {
+	return readSecretInlineOrFile(c.PaddleAPIKey, c.PaddleAPIKeyFile)
+}
+
+func (c Config) PaddleWebhookSecretValue() (string, error) {
+	return readSecretInlineOrFile(c.PaddleWebhookSecret, c.PaddleWebhookSecretFile)
 }

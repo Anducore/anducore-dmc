@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,6 +46,21 @@ func runServer(ctx context.Context, configPath string) int {
 		return 1
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: parseLogLevel(cfg.LogLevel)}))
+	if cfg.PaddleEnabled() {
+		apiKey, keyErr := cfg.PaddleAPIKeyValue()
+		webhookSecret, webhookErr := cfg.PaddleWebhookSecretValue()
+		missingPrices := make([]string, 0)
+		for key, priceID := range cfg.PaddlePriceIDs() {
+			if strings.TrimSpace(priceID) == "" {
+				missingPrices = append(missingPrices, key)
+			}
+		}
+		sort.Strings(missingPrices)
+		if keyErr != nil || webhookErr != nil || apiKey == "" || webhookSecret == "" || strings.TrimSpace(cfg.PaddleClientToken) == "" || len(missingPrices) > 0 {
+			logger.Error("configuração Paddle incompleta", "api_key_error", keyErr, "webhook_secret_error", webhookErr, "api_key_configured", apiKey != "", "webhook_secret_configured", webhookSecret != "", "client_token_configured", strings.TrimSpace(cfg.PaddleClientToken) != "", "missing_price_ids", missingPrices)
+			return 1
+		}
+	}
 	portalStore, err := store.OpenPostgres(ctx, cfg.DatabaseURL)
 	if err != nil {
 		logger.Error("abrir PostgreSQL do portal", "error", err)

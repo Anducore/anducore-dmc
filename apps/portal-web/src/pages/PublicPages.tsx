@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.28", "Licenciamento pago inicial", "Compra de capacidade adicional no portal com licenças individuais e pacotes, checkout Paddle, webhooks assinados, assinaturas mensais/anuais, cancelamento ao fim do ciclo e capacidade somada aos tokens de licença."],
     ["0.1.27", "Agente Linux inicial", "Agente Linux com enrollment, identidade Ed25519, inventário, monitoramento, terminal PTY e comandos remotos; pacotes DEB amd64/arm64 e distribuição autenticada preparada no portal."],
     ["0.1.26", "E-mail transacional por SMTP", "O portal passa a suportar entrega real de e-mails por SMTP com autenticação e TLS, permitindo testes laboratoriais com Gmail, Brevo ou outro provedor compatível."],
     ["0.1.25", "Conteúdo comercial do MVP", "Homepage, segurança/LGPD, suporte, sobre nós, central de ajuda e planos recebem conteúdo editorial substantivo; grade responsiva móvel corrigida."],
@@ -514,7 +515,7 @@ function PricingPage() {
     {
       name: "Free",
       highlight: "Para avaliação, laboratório e pequenos ambientes",
-      price: "R$ 0",
+      price: "USD 0",
       description: "Franquia gratuita ativada online e vinculada a uma instalação designada da conta.",
       features: ["Até 5 dispositivos aprovados simultaneamente", "Uma instalação ativa com franquia por vez", "Ativação e renovação online", "Portal do cliente e downloads autenticados", "Funcionalidades principais sem limitação artificial"],
       action: "Começar gratuitamente",
@@ -523,11 +524,11 @@ function PricingPage() {
     {
       name: "Professional",
       highlight: "Para equipes que precisam ampliar capacidade",
-      price: "Em definição",
-      description: "Licenças adicionais e assinaturas para operação recorrente com upgrade/downgrade controlado.",
-      features: ["Capacidade somada à franquia gratuita quando aplicável", "Licenças individuais e pacotes", "Gestão comercial pelo portal", "Condições de suporte conforme plano", "Preços públicos antes da abertura comercial ampla"],
-      action: "Acompanhar evolução",
-      href: "#/evolucao",
+      price: "a partir de USD 1/dispositivo/mês",
+      description: "Licenças adicionais e pacotes por assinatura mensal ou anual, somados à franquia gratuita quando aplicável.",
+      features: ["Capacidade somada à franquia gratuita quando aplicável", "Licenças individuais e pacotes", "Gestão comercial pelo portal", "Pacote 10 por USD 9/mês, Pacote 50 por USD 40/mês e Pacote 100 por USD 75/mês", "Assinatura anual com 20% de desconto sobre doze meses"],
+      action: "Entrar para contratar",
+      href: "#/conta/assinaturas",
       featured: true,
     },
     {
@@ -545,7 +546,7 @@ function PricingPage() {
       <PageHero
         eyebrow="Planos e preços"
         title="Capacidade por dispositivo, licença verificável e portal de gestão."
-        description="O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. A franquia gratuita já está operacional; preços e condições comerciais definitivos serão publicados antes da abertura ampla das assinaturas."
+        description="O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. A franquia gratuita já está operacional e a capacidade adicional é contratada por assinatura mensal ou anual no portal."
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -556,7 +557,7 @@ function PricingPage() {
                   <h2 className="text-2xl font-bold tracking-tight text-slate-950">{plan.name}</h2>
                   <p className="mt-1 text-sm font-medium text-cyan-700">{plan.highlight}</p>
                 </div>
-                {plan.featured ? <span className="marketing-version-pill">em breve</span> : null}
+                {plan.featured ? <span className="marketing-version-pill">assinatura</span> : null}
               </div>
               <div className="mt-7 border-y border-cyan-100 py-6">
                 <div className="text-sm uppercase tracking-[0.16em] text-slate-400">Preço</div>
@@ -595,14 +596,15 @@ function PricingPage() {
               "Reinstalações corretamente vinculadas podem reaproveitar posição sem consumir capacidade adicional.",
               "Migração para outra instalação exige fluxo controlado e revogação da instalação anterior.",
               "A licença é renovada periodicamente; há tolerância operacional para indisponibilidade temporária, conforme implementação vigente.",
-              "Preços, impostos, formas de pagamento, cancelamento e reembolso serão publicados antes da abertura comercial ampla.",
+              "O catálogo interno é em dólar americano; impostos, moeda de cobrança e meios de pagamento são apresentados pelo checkout Paddle conforme a jurisdição.",
+              "Cancelamento interrompe renovações futuras e mantém a capacidade até o fim do período já pago; não há reembolso automático proporcional.",
             ]} />
           </ContentPanel>
         </div>
 
         <div className="mt-10">
           <div className="rounded-2xl border border-cyan-100 bg-white/80 p-5 text-sm leading-7 text-slate-600 shadow-sm">
-            <strong className="text-slate-950">Fase atual:</strong> a franquia gratuita já pode ser ativada pelo portal. Planos pagos ainda não estão em cobrança; as páginas comerciais serão atualizadas quando valores, condições e disponibilidade estiverem formalmente definidos.
+            <strong className="text-slate-950">Contratação:</strong> a franquia gratuita e as assinaturas pagas são gerenciadas na área do cliente. A disponibilidade efetiva do checkout depende da configuração/aprovação operacional do Paddle no ambiente; condições jurídicas e fiscais definitivas continuam sujeitas à revisão antes da abertura comercial ampla.
           </div>
         </div>
       </section>

@@ -20,6 +20,12 @@ O `apps/portal-api/` já possui:
 - credencial secreta de instalação para renovação;
 - recuperação/idempotência da ativação da mesma instalação com rotação da credencial de renovação;
 - renovação com incremento monotônico de `license_version`;
+- catálogo comercial interno em USD para licença individual e pacotes 10/50/100, mensais ou anuais;
+- checkout Paddle criado server-side com price ID/quantidade iniciais, reconciliação da quantidade real por webhooks e página pública `/checkout` usando Paddle.js;
+- webhooks Paddle verificados por assinatura, persistidos e processados idempotentemente com proteção contra eventos fora de ordem;
+- composição da capacidade por franquia gratuita e assinaturas elegíveis, refletida no `device_limit` dos próximos tokens de licença;
+- visão autenticada de capacidade, pedidos e assinaturas, com cancelamento da renovação ao fim do ciclo após novo TOTP;
+- tolerância comercial de sete dias para assinaturas `past_due` e notificações essenciais de billing por e-mail;
 - publicação da chave pública de verificação;
 - persistência PostgreSQL com migrações embutidas;
 - catálogo autenticado de artefatos de produto com validação de manifesto, tamanho e SHA-256 antes da disponibilização;
@@ -28,13 +34,13 @@ O `apps/portal-api/` já possui:
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial e área do cliente. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração e downloads autenticados de artefatos publicados. Ela possui seleção de aparência claro/escuro/sistema. Pagamentos, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
+A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial e área do cliente. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração, downloads autenticados de artefatos publicados e a página **Assinaturas** para compra/cancelamento de capacidade adicional. Ela possui seleção de aparência claro/escuro/sistema. Upgrade/downgrade de assinatura com proration, alteração de método de pagamento pela área do cliente, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
 
 Estrutura de rotas implementada:
 
-- públicas: `#/`, `#/seguranca`, `#/evolucao`, `#/suporte`, `#/sobre`, `#/ajuda` e `#/planos`;
+- públicas: `#/`, `#/seguranca`, `#/evolucao`, `#/suporte`, `#/sobre`, `#/ajuda` e `#/planos`; adicionalmente `/checkout` é rota real da SPA usada como payment link do Paddle e lê `_ptxn` da query string;
 - autenticação: `#/entrar`, `#/criar-conta`, `#/solicitar-recuperacao`, `#/recuperar-senha` e `#/confirmar-email`;
-- conta autenticada: `#/conta`, `#/conta/codigos`, `#/conta/instalacoes` e `#/conta/downloads`;
+- conta autenticada: `#/conta`, `#/conta/codigos`, `#/conta/instalacoes`, `#/conta/downloads` e `#/conta/assinaturas`;
 - compatibilidade: `#/codigos` e `#/instalacoes` são canonicalizados para as rotas equivalentes sob `#/conta`.
 
 ## 2. Pré-requisitos
@@ -98,7 +104,14 @@ Modelo em `apps/portal-api/configs/portal-api.example.json`:
 - `smtp_password`: senha SMTP direta, somente para desenvolvimento controlado;
 - `smtp_password_file`: alternativa por arquivo protegido para a senha SMTP;
 - `smtp_tls_mode`: `starttls` — padrão —, `tls` ou `none` somente para relay local confiável;
-- `artifacts_dir`: diretório contendo `manifest.json` e `files/` dos artefatos publicados para download.
+- `artifacts_dir`: diretório contendo `manifest.json` e `files/` dos artefatos publicados para download;
+- `paddle_environment`: `disabled`, `sandbox` ou `production`;
+- `paddle_api_base_url`: override opcional da API Paddle, principalmente para testes;
+- `paddle_client_token`: token client-side público usado pelo Paddle.js na página `/checkout`;
+- `paddle_checkout_url`: override opcional da URL aprovada de checkout; por padrão, `public_url` + `/checkout`;
+- `paddle_api_key`/`paddle_api_key_file`: API key secreta do Paddle;
+- `paddle_webhook_secret`/`paddle_webhook_secret_file`: segredo do destino de notificação Paddle;
+- `paddle_price_device_monthly`, `paddle_price_device_annual`, `paddle_price_pack10_monthly`, `paddle_price_pack10_annual`, `paddle_price_pack50_monthly`, `paddle_price_pack50_annual`, `paddle_price_pack100_monthly` e `paddle_price_pack100_annual`: price IDs recorrentes correspondentes ao catálogo interno.
 
 Overrides por ambiente:
 
@@ -124,6 +137,22 @@ Overrides por ambiente:
 - `PORTAL_SMTP_PASSWORD_FILE`
 - `PORTAL_SMTP_TLS_MODE`
 - `PORTAL_ARTIFACTS_DIR`
+- `PORTAL_PADDLE_ENVIRONMENT`
+- `PORTAL_PADDLE_API_BASE_URL`
+- `PORTAL_PADDLE_CLIENT_TOKEN`
+- `PORTAL_PADDLE_CHECKOUT_URL`
+- `PORTAL_PADDLE_API_KEY`
+- `PORTAL_PADDLE_API_KEY_FILE`
+- `PORTAL_PADDLE_WEBHOOK_SECRET`
+- `PORTAL_PADDLE_WEBHOOK_SECRET_FILE`
+- `PORTAL_PADDLE_PRICE_DEVICE_MONTHLY`
+- `PORTAL_PADDLE_PRICE_DEVICE_ANNUAL`
+- `PORTAL_PADDLE_PRICE_PACK10_MONTHLY`
+- `PORTAL_PADDLE_PRICE_PACK10_ANNUAL`
+- `PORTAL_PADDLE_PRICE_PACK50_MONTHLY`
+- `PORTAL_PADDLE_PRICE_PACK50_ANNUAL`
+- `PORTAL_PADDLE_PRICE_PACK100_MONTHLY`
+- `PORTAL_PADDLE_PRICE_PACK100_ANNUAL`
 
 ## 5. Execução e testes
 
@@ -356,7 +385,41 @@ sudo docker compose logs --tail 80 portal-api
 
 Solicite uma recuperação de senha ou crie uma conta descartável e confirme a entrega na caixa de entrada/spam do destinatário. Falhas de autenticação normalmente indicam senha de aplicativo incorreta, usuário incompleto ou provedor exigindo configuração adicional. Rejeição `550`/`SPF Record ... is not proper` após autenticação bem-sucedida indica problema de autorização do remetente no DNS, não erro de senha; verifique se existe apenas um SPF e se ele inclui o provedor SMTP usado. O portal não registra a senha nem o corpo do e-mail quando usa `smtp`; use o modo `log` somente quando quiser inspecionar tokens em laboratório controlado.
 
-### 6.6 Publicar artefatos de download
+### 6.6 Configurar Paddle e checkout
+
+A integração permanece inoperante enquanto `PORTAL_PADDLE_ENVIRONMENT=disabled`. Nesse modo o catálogo e a página **Assinaturas** podem ser validados internamente, mas a criação de checkout retorna `billing_unavailable` de forma explícita. Para sandbox ou produção:
+
+1. Crie no Paddle os produtos/preços recorrentes correspondentes ao catálogo interno: licença individual, Pacote 10, Pacote 50 e Pacote 100, cada um com preço mensal e anual em USD. Os valores devem ser USD 1/9/40/75 por mês e USD 9,60/86,40/384/720 por ano, respectivamente. Configure também os limites de quantidade dos preços para não exceder o máximo interno de cada produto: 1000 unidades da licença individual, 100 do Pacote 10, 40 do Pacote 50 e 20 do Pacote 100.
+2. Crie uma API key server-side com as permissões mínimas necessárias para criar transações e cancelar assinaturas. Nunca coloque essa chave no portal-web nem no Git.
+3. Crie/copie o token client-side em **Paddle > My account > Settings > Authentication**. Ele é público por natureza e é usado apenas para inicializar o Paddle.js.
+4. Configure e obtenha aprovação do domínio/payment link `https://portal.anducore.com/checkout` — ou outra URL informada em `PORTAL_PADDLE_CHECKOUT_URL`. A rota existe na SPA e usa o parâmetro `_ptxn` gerado pelo Paddle.
+5. Crie o destino de notificação `https://portal.anducore.com/api/v1/billing/webhooks/paddle`, habilite os eventos de transações e assinaturas consumidos pelo portal e copie o segredo específico desse destino.
+6. Grave API key e segredo do webhook em arquivos protegidos `root:10001` modo `640`, por exemplo `/opt/anducore-portal/secrets/paddle-api-key` e `/opt/anducore-portal/secrets/paddle-webhook-secret`.
+7. Preencha `PORTAL_PADDLE_ENVIRONMENT=sandbox` ou `production`, `PORTAL_PADDLE_CLIENT_TOKEN`, os oito `PORTAL_PADDLE_PRICE_*` e os caminhos `PORTAL_PADDLE_API_KEY_HOST_FILE`/`PORTAL_PADDLE_WEBHOOK_SECRET_HOST_FILE` no `.env` operacional.
+
+Exemplo sem segredos reais:
+
+```dotenv
+PORTAL_PADDLE_ENVIRONMENT=sandbox
+PORTAL_PADDLE_CLIENT_TOKEN=token_client_side_publico
+PORTAL_PADDLE_CHECKOUT_URL=https://portal.anducore.com/checkout
+PORTAL_PADDLE_API_KEY_HOST_FILE=/opt/anducore-portal/secrets/paddle-api-key
+PORTAL_PADDLE_WEBHOOK_SECRET_HOST_FILE=/opt/anducore-portal/secrets/paddle-webhook-secret
+PORTAL_PADDLE_PRICE_DEVICE_MONTHLY=pri_...
+PORTAL_PADDLE_PRICE_DEVICE_ANNUAL=pri_...
+PORTAL_PADDLE_PRICE_PACK10_MONTHLY=pri_...
+PORTAL_PADDLE_PRICE_PACK10_ANNUAL=pri_...
+PORTAL_PADDLE_PRICE_PACK50_MONTHLY=pri_...
+PORTAL_PADDLE_PRICE_PACK50_ANNUAL=pri_...
+PORTAL_PADDLE_PRICE_PACK100_MONTHLY=pri_...
+PORTAL_PADDLE_PRICE_PACK100_ANNUAL=pri_...
+```
+
+O checkout só é reportado como disponível quando a API key, o segredo do webhook, o token client-side e todos os price IDs estiverem configurados. Quando `PORTAL_PADDLE_ENVIRONMENT` é `sandbox` ou `production`, o portal-api falha na inicialização se algum desses itens estiver ausente, evitando operar parcialmente configurado. O token client-side pode circular no navegador; a API key e o segredo de webhook são montados como Docker secrets. A criação da transação usa `custom_data` interno, price ID e quantidade iniciais. Como uma transação não pode ser marcada como `billed` antes de possuir cliente/endereço completos, o overlay Paddle pode permitir ajuste de quantidade antes do pagamento; o portal reconcilia pedido e assinatura com a quantidade real informada pelos webhooks, nunca com a conclusão visual do navegador. A concessão de capacidade depende exclusivamente de webhooks assinados e processados com sucesso.
+
+Em sandbox, o fluxo de validação é criar o checkout em **Assinaturas**, abrir o link, pagar com cartão de teste do Paddle, confirmar `transaction.completed`/`subscription.created` nos logs e na auditoria, ver a assinatura ativa no portal e usar **Renovar agora** no servidor DMC para observar o novo `device_limit`. Em produção, repita inicialmente com uma compra real controlada de baixo valor somente depois da aprovação contratual do Paddle e da revisão jurídica/fiscal.
+
+### 6.7 Publicar artefatos de download
 
 Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação que gerou os MSIs Windows e os DEBs Linux, use:
 
@@ -389,7 +452,7 @@ sudo mv /opt/anducore-portal/artifacts.new /opt/anducore-portal/artifacts
 
 Em seguida reinicie ou recrie o `portal-api` se o diretório ainda não estiver montado. Na primeira leitura do catálogo, o portal valida presença, tamanho e SHA-256 dos arquivos; se o manifesto estiver inválido ou um artefato divergir, o catálogo inteiro retorna `artifact_catalog_unavailable` em vez de distribuir arquivo suspeito.
 
-### 6.7 Iniciar e verificar a stack
+### 6.8 Iniciar e verificar a stack
 
 Na primeira execução:
 
@@ -421,7 +484,7 @@ sudo ufw enable
 
 Não exponha a porta 8090 externamente; ela deve permanecer restrita a localhost no modo com Caddy.
 
-### 6.8 Inicialização automática com systemd
+### 6.9 Inicialização automática com systemd
 
 Depois de validar o `docker compose` manualmente:
 
@@ -434,7 +497,7 @@ sudo systemctl status anducore-portal.service
 
 A unidade assume `WorkingDirectory=/opt/anducore-portal`. Se outro diretório operacional for usado, ajuste a unidade antes de habilitá-la.
 
-### 6.9 Atualizações e operação
+### 6.10 Atualizações e operação
 
 Para atualizar depois de alterar o código:
 
@@ -457,7 +520,7 @@ sudo docker compose logs -f caddy
 
 O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backup automatizado ainda não faz parte desta implantação mínima; qualquer exportação manual deve ser protegida como dado sensível.
 
-### 6.10 Migração validada para a VPS Oracle
+### 6.11 Migração validada para a VPS Oracle
 
 A migração do laboratório doméstico para a VPS Oracle foi concluída em 2026-12-12 com estes pontos operacionais:
 
@@ -473,7 +536,7 @@ Depois da migração inicial, o DNS raiz também foi consolidado na VPS: `anduco
 
 Ao repetir uma migração, não copie dumps, pacotes ou arquivos de segredos para repositório nem os deixe em `/tmp` depois da restauração. Remova arquivos temporários sensíveis conscientemente e confirme contagem de contas/instalações/licenças antes de desligar a instalação anterior.
 
-### 6.11 Configurar o servidor DMC para usar o portal
+### 6.12 Configurar o servidor DMC para usar o portal
 
 No servidor DMC, configure preferencialmente o endereço HTTPS operacional:
 
@@ -493,7 +556,9 @@ Públicos ou de servidor self-hosted:
 - `GET /health` — saúde do serviço;
 - `GET /licensing/public-key` — chave pública Ed25519, `kid`, emissor e audience;
 - `POST /installations/activate` — ativação de instalação por código, chave pública e prova de posse; repetição pela mesma identidade é tratada como recuperação/reativação com rotação da credencial;
-- `POST /licenses/renew` — renovação por `Authorization: Bearer <installation_credential>`.
+- `POST /licenses/renew` — renovação por `Authorization: Bearer <installation_credential>`;
+- `GET /billing/checkout-config` — configuração pública mínima da página `/checkout`, incluindo somente o token client-side público;
+- `POST /billing/webhooks/paddle` — destino operacional das notificações Paddle, verificado por HMAC e idempotente.
 
 Conta e sessão:
 
@@ -517,6 +582,13 @@ Licenciamento autenticado:
 - `GET /installations` — lista instalações da conta e o resumo da licença mais recente, sem expor credencial ou hash de credencial;
 - `POST /installations/{installationID}/revoke` — revoga instalação e licenças ativas depois de confirmação textual `REVOGAR` e código TOTP válido;
 - `POST /installations/{installationID}/migrate` — revoga a instalação atual e retorna uma única vez um código de migração de uso único válido por uma hora, depois de confirmação textual `MIGRAR` e código TOTP válido.
+
+Billing autenticado:
+
+- `GET /billing/catalog` — catálogo interno de produtos, preços e disponibilidade do checkout;
+- `GET /billing/overview` — capacidade gratuita/paga por instalação, assinaturas e pedidos recentes;
+- `POST /billing/checkouts` — cria pedido e transação Paddle para uma instalação ativa da conta, exigindo e-mail confirmado;
+- `POST /billing/subscriptions/{subscriptionID}/cancel` — agenda o cancelamento da renovação para o fim do ciclo após novo TOTP.
 
 Downloads autenticados:
 
@@ -543,20 +615,27 @@ Com interface web:
 8. Use **Renovar agora** e confirme incremento de `license_version`.
 9. Em **Instalações** no portal, confirme nome, fingerprint, versão do servidor, último contato, plano, limite e versão/status da licença mais recente.
 10. Aprove dispositivos até a capacidade e confirme que a aprovação excedente retorna `license_capacity_exceeded`.
-11. Para testar recuperação de senha, use **Esqueci minha senha**, abra o link recebido e confirme que as sessões antigas são invalidadas.
-12. Para testar revogação, em **Instalações** escolha **Revogar**, digite `REVOGAR` e um código MFA válido; a renovação do servidor deve passar a falhar.
-13. Para testar migração, escolha **Migrar instalação**, digite `MIGRAR` e um código MFA válido, copie o código de migração exibido uma única vez e use-o na página **Licenciamento** do servidor restaurado/novo. Se a restauração preservar a identidade criptográfica da instalação, o portal reativará essa identidade com nova credencial e próxima versão de licença; se for uma instalação nova, o código criará uma nova instalação ativa.
-14. Em **Downloads**, confirme que os artefatos publicados aparecem com versão, tamanho, canal e SHA-256; baixe um MSI, compare o hash e valide que usuários não autenticados recebem `401` no endpoint do arquivo.
+11. Com Paddle sandbox configurado, em **Assinaturas** selecione instalação, produto, ciclo e quantidade; crie o checkout, conclua o pagamento de teste em `/checkout`, aguarde os webhooks e confirme assinatura ativa, pedido concluído e e-mail de ativação.
+12. Use **Renovar agora** no servidor DMC e confirme que o `device_limit` passou a somar franquia gratuita e capacidade comercial. Sem renovação manual, a renovação automática continua ocorrendo no ciclo normal de até 24 horas.
+13. Simule ou aguarde um evento `subscription.past_due` e confirme que a capacidade permanece durante a tolerância de até sete dias, mas deixa de entrar nos próximos tokens depois dela.
+14. Cancele a renovação em **Assinaturas** com novo código MFA e confirme `cancel_at_period_end`; a capacidade deve permanecer somente até o fim do período já pago.
+15. Para testar recuperação de senha, use **Esqueci minha senha**, abra o link recebido e confirme que as sessões antigas são invalidadas.
+16. Para testar revogação, em **Instalações** escolha **Revogar**, digite `REVOGAR` e um código MFA válido; a renovação do servidor deve passar a falhar.
+17. Para testar migração, escolha **Migrar instalação**, digite `MIGRAR` e um código MFA válido, copie o código de migração exibido uma única vez e use-o na página **Licenciamento** do servidor restaurado/novo. Se a restauração preservar a identidade criptográfica da instalação, o portal reativará essa identidade com nova credencial e próxima versão de licença; se for uma instalação nova, o código criará uma nova instalação ativa.
+18. Em **Downloads**, confirme que os artefatos publicados aparecem com versão, tamanho, canal e SHA-256; baixe um MSI ou DEB, compare o hash e valide que usuários não autenticados recebem `401` no endpoint do arquivo.
 
 O fluxo equivalente por API continua disponível para automação: `POST /accounts/signup`, login/MFA, `POST /activation-codes`, ativação no servidor e `GET /installations`.
 
-Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura, bloqueio de capacidade e envio SMTP autenticado com envelope/mensagem MIME corretos. O build TypeScript/Vite do portal-web também é obrigatório.
+Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura, bloqueio de capacidade e envio SMTP autenticado com envelope/mensagem MIME corretos. Em billing, cobrem catálogo autenticado, criação de checkout, verificação HMAC do webhook, idempotência, rejeição de evento fora de ordem, capacidade somada no token renovado, tolerância `past_due`, fim da capacidade após período cancelado e cancelamento com TOTP. O build TypeScript/Vite do portal-web também é obrigatório.
 
 ## 9. Limitações conscientes deste marco
 
 - A publicação de artefatos ainda é operacional/manual por manifesto e diretório montado, sem upload, revisão editorial ou administração de canal pela interface web. O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
-- O portal-web é operacionalmente mínimo e somente em português nesta etapa. Não há pagamentos, planos comerciais, upgrade/downgrade, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos.
+- O portal-web é operacionalmente mínimo e somente em português nesta etapa. A compra inicial, renovação automática pelo Paddle e cancelamento ao fim do ciclo já existem; não há upgrade/downgrade com proration, alteração de método de pagamento pela área do cliente, histórico completo de faturas, tratamento automatizado de reembolsos/chargebacks, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos. Revogar uma instalação não cancela assinaturas automaticamente. A migração que preserva a identidade criptográfica mantém o vínculo; migração para identidade/instalação nova ainda não transfere assinaturas automaticamente.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos para desenvolvimento interno e no ambiente operacional controlado atual, mas KMS/HSM continua obrigatório antes de beta pública ou produção formal. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
 - Backups automatizados com cópia externa criptografada, testes periódicos de restauração, monitoramento/alertas e provisionamento reproduzível por Ansible ainda são etapas posteriores e são requisitos antes de beta pública ou produção formal.
+- A redução de capacidade passa a ser refletida nos próximos tokens emitidos, mas o estado de adequação/excesso de capacidade de sete dias descrito no modelo de licenciamento ainda não está implementado no servidor DMC; atualmente novas aprovações acima da capacidade são bloqueadas e dispositivos já administrados não são desativados automaticamente.
+- Notificações de billing são enviadas de forma síncrona no processamento do webhook e não possuem fila persistente/reentrega própria; falhas são registradas em log, enquanto o Paddle reentrega apenas o evento de webhook conforme sua política.
+- A operação real de cobrança depende de conta Paddle aprovada, domínio/payment link aprovado, price IDs corretos, segredos configurados e revisão jurídica/fiscal antes da abertura comercial ampla.
 - Rate limiting, proteção avançada contra enumeração e controles antifraude comerciais ainda são etapas posteriores.

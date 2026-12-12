@@ -12,6 +12,7 @@ const pageTitles: Record<AccountPage, { title: string; subtitle: string }> = {
   codes: { title: "Códigos de ativação", subtitle: "Emita e acompanhe códigos usados pelos servidores DMC." },
   installations: { title: "Instalações", subtitle: "Servidores self-hosted vinculados à conta comercial." },
   downloads: { title: "Downloads", subtitle: "Instaladores, agentes, versões e verificação de integridade." },
+  billing: { title: "Assinaturas", subtitle: "Capacidade contratada, compras, renovação e cancelamento." },
 };
 
 function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
@@ -54,6 +55,7 @@ export default function AccountLayout({ session, page, onLogout, children }: { s
     { id: "codes" as const, label: "Códigos" },
     { id: "installations" as const, label: "Instalações" },
     { id: "downloads" as const, label: "Downloads" },
+    { id: "billing" as const, label: "Assinaturas" },
   ];
   const current = pageTitles[page];
 

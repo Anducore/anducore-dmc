@@ -4,6 +4,39 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.28] — 2026-12-12
+
+### Adicionado
+
+- Licenciamento pago inicial no portal comercial: catálogo interno em USD para licença individual e pacotes 10/50/100, nos ciclos mensal e anual, com valores Beta documentados e limites máximos de quantidade.
+- Persistência PostgreSQL de pedidos, assinaturas e eventos de webhook de billing na migração `000004_billing.sql`, incluindo implementações equivalentes no armazenamento em memória usado pelos testes.
+- Integração Paddle server-side para criação de transações de checkout com price ID e quantidade iniciais, `custom_data` interno, URL de checkout aprovada, reconciliação da quantidade real informada pelos webhooks e cancelamento de assinatura com `effective_from=next_billing_period`.
+- Página pública `/checkout` do portal-web com `@paddle/paddle-js` fixado em `1.6.6`, token client-side público, abertura da transação recebida por `_ptxn` e separação completa das credenciais secretas do navegador.
+- Endpoint de webhook Paddle com verificação HMAC-SHA256 de `Paddle-Signature`, tolerância de timestamp, persistência do evento bruto, deduplicação por `event_id` e proteção contra aplicação de eventos de assinatura fora de ordem por `occurred_at`.
+- Processamento de eventos de transação e assinatura para ativação, atualização de período, `past_due`, cancelamento e encerramento; assinaturas `past_due` conservam capacidade por até sete dias de tolerância comercial.
+- API autenticada de billing com catálogo, visão de capacidade/assinaturas/pedidos, criação de checkout e cancelamento de renovação confirmado por novo código TOTP.
+- Página autenticada `#/conta/assinaturas` com capacidade gratuita/paga/total por instalação, formulário de compra, estado das assinaturas, cancelamento com MFA e pedidos recentes.
+- Composição automática do `device_limit` dos novos tokens de licença como franquia gratuita atribuída (0 ou 5) mais capacidade de assinaturas elegíveis da instalação; servidores recebem a nova capacidade na renovação manual ou automática.
+- E-mails transacionais essenciais de assinatura ativada, falha de pagamento/tolerância, solicitação de cancelamento e encerramento; recibos e documentos fiscais continuam emitidos pelo Paddle.
+- Configuração operacional Paddle por ambiente/arquivo de segredo, variáveis `PORTAL_PADDLE_*`, Docker secrets para API key/segredo de webhook e documentação de price IDs, payment link e destino de notificação.
+
+### Alterado
+
+- Instalações adicionais da mesma conta passam a ser criadas como `commercial` com capacidade base zero quando a franquia gratuita já estiver atribuída, permitindo que dependam exclusivamente de capacidade paga sem bloquear sua ativação.
+- A listagem autenticada de instalações passa a expor capacidade gratuita, comercial, total e capacidade base separadamente.
+- O contrato `contracts/openapi/portal-api-v1.yaml` foi atualizado para `0.1.28` com endpoints e esquemas de billing.
+- As páginas públicas de planos/preços passaram a apresentar a contratação de capacidade por assinatura e as condições transparentes da integração Paddle.
+- A especificação do portal comercial e o runbook operacional passaram a documentar o fluxo real de checkout, webhooks, cancelamento, tolerância, validação sandbox e limitações da primeira versão.
+
+### Limitações conhecidas
+
+- A operação real de cobrança ainda depende de conta Paddle aprovada, criação dos oito preços, aprovação do domínio/payment link, configuração dos segredos e revisão jurídica/fiscal antes da abertura comercial ampla.
+- Upgrade/downgrade de assinatura existente com proration, alteração de método de pagamento pela área do cliente, histórico completo de faturas, reembolsos/chargebacks automatizados e painel administrativo comercial continuam pendentes. Revogar uma instalação não cancela suas assinaturas automaticamente; migrações que não preservam a identidade criptográfica ainda não transferem capacidade paga para o novo registro de instalação.
+- A redução de capacidade entra nos próximos tokens renovados, mas o estado de adequação/excesso de capacidade de sete dias do modelo de licenciamento ainda não está implementado no servidor DMC; nesta versão, novas aprovações acima da capacidade são bloqueadas e dispositivos já administrados não são desativados automaticamente.
+- A renovação automática de licença do servidor continua ocorrendo no ciclo de até 24 horas; a capacidade comprada pode ser aplicada imediatamente pelo administrador usando a renovação manual.
+
+Esta versão altera portal-api, portal-web, contrato do portal e implantação/configuração do portal; não altera servidor DMC nem agentes, portanto não exige nova geração de instaladores Windows ou pacotes DEB Linux.
+
 ## [0.1.27] — 2026-12-12
 
 ### Adicionado

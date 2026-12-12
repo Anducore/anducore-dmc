@@ -13,24 +13,30 @@ import (
 type Memory struct {
 	mu sync.Mutex
 
-	accounts       map[string]Account
-	sessions       map[string]Session
-	activation     map[string]ActivationCode
-	installations  map[string]Installation
-	licenses       map[string]License
-	auditEvents    map[string]AuditEvent
-	securityTokens map[string]AccountSecurityToken
+	accounts             map[string]Account
+	sessions             map[string]Session
+	activation           map[string]ActivationCode
+	installations        map[string]Installation
+	licenses             map[string]License
+	auditEvents          map[string]AuditEvent
+	securityTokens       map[string]AccountSecurityToken
+	billingOrders        map[string]BillingOrder
+	billingSubscriptions map[string]BillingSubscription
+	billingEvents        map[string]BillingWebhookEvent
 }
 
 func NewMemory() *Memory {
 	return &Memory{
-		accounts:       map[string]Account{},
-		sessions:       map[string]Session{},
-		activation:     map[string]ActivationCode{},
-		installations:  map[string]Installation{},
-		licenses:       map[string]License{},
-		auditEvents:    map[string]AuditEvent{},
-		securityTokens: map[string]AccountSecurityToken{},
+		accounts:             map[string]Account{},
+		sessions:             map[string]Session{},
+		activation:           map[string]ActivationCode{},
+		installations:        map[string]Installation{},
+		licenses:             map[string]License{},
+		auditEvents:          map[string]AuditEvent{},
+		securityTokens:       map[string]AccountSecurityToken{},
+		billingOrders:        map[string]BillingOrder{},
+		billingSubscriptions: map[string]BillingSubscription{},
+		billingEvents:        map[string]BillingWebhookEvent{},
 	}
 }
 
@@ -229,7 +235,7 @@ func (m *Memory) ActivateFreeInstallation(_ context.Context, params ActivateFree
 		if existing.Fingerprint == params.Installation.Fingerprint || existing.ID == params.Installation.ID {
 			return ActivationCode{}, ErrConflict
 		}
-		if existing.AccountID == code.AccountID && existing.Plan == "free" && existing.Status == "active" {
+		if params.Installation.Plan == "free" && existing.AccountID == code.AccountID && existing.Plan == "free" && existing.Status == "active" {
 			return ActivationCode{}, ErrFreeLicenseAssigned
 		}
 	}
@@ -414,6 +420,167 @@ func (m *Memory) GetLatestLicense(_ context.Context, installationID string) (Lic
 		return License{}, ErrNotFound
 	}
 	return latest, nil
+}
+
+func (m *Memory) CreateBillingOrder(_ context.Context, order BillingOrder) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.billingOrders[order.ID]; exists {
+		return ErrConflict
+	}
+	m.billingOrders[order.ID] = order
+	return nil
+}
+
+func (m *Memory) SaveBillingOrder(_ context.Context, order BillingOrder) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.billingOrders[order.ID]; !exists {
+		return ErrNotFound
+	}
+	m.billingOrders[order.ID] = order
+	return nil
+}
+
+func (m *Memory) GetBillingOrderByID(_ context.Context, id string) (BillingOrder, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	order, ok := m.billingOrders[id]
+	if !ok {
+		return BillingOrder{}, ErrNotFound
+	}
+	return order, nil
+}
+
+func (m *Memory) GetBillingOrderByTransactionID(_ context.Context, transactionID string) (BillingOrder, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, order := range m.billingOrders {
+		if order.ProviderTransactionID.Valid && order.ProviderTransactionID.String == transactionID {
+			return order, nil
+		}
+	}
+	return BillingOrder{}, ErrNotFound
+}
+
+func (m *Memory) ListBillingOrders(_ context.Context, accountID string, limit int64) ([]BillingOrder, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	orders := make([]BillingOrder, 0)
+	for _, order := range m.billingOrders {
+		if order.AccountID == accountID {
+			orders = append(orders, order)
+		}
+	}
+	sort.Slice(orders, func(i, j int) bool { return orders[i].CreatedAt > orders[j].CreatedAt })
+	if limit > 0 && int64(len(orders)) > limit {
+		orders = orders[:limit]
+	}
+	return orders, nil
+}
+
+func (m *Memory) UpsertBillingSubscription(_ context.Context, subscription BillingSubscription) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, existing := range m.billingSubscriptions {
+		if existing.ProviderSubscriptionID == subscription.ProviderSubscriptionID && id != subscription.ID {
+			if subscription.LastEventAt < existing.LastEventAt {
+				return nil
+			}
+			subscription.ID = id
+			break
+		}
+	}
+	if existing, ok := m.billingSubscriptions[subscription.ID]; ok && subscription.LastEventAt < existing.LastEventAt {
+		return nil
+	}
+	m.billingSubscriptions[subscription.ID] = subscription
+	return nil
+}
+
+func (m *Memory) GetBillingSubscriptionByID(_ context.Context, id string) (BillingSubscription, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	subscription, ok := m.billingSubscriptions[id]
+	if !ok {
+		return BillingSubscription{}, ErrNotFound
+	}
+	return subscription, nil
+}
+
+func (m *Memory) GetBillingSubscriptionByProviderID(_ context.Context, providerSubscriptionID string) (BillingSubscription, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, subscription := range m.billingSubscriptions {
+		if subscription.ProviderSubscriptionID == providerSubscriptionID {
+			return subscription, nil
+		}
+	}
+	return BillingSubscription{}, ErrNotFound
+}
+
+func (m *Memory) ListBillingSubscriptions(_ context.Context, accountID string, limit int64) ([]BillingSubscription, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	subscriptions := make([]BillingSubscription, 0)
+	for _, subscription := range m.billingSubscriptions {
+		if subscription.AccountID == accountID {
+			subscriptions = append(subscriptions, subscription)
+		}
+	}
+	sort.Slice(subscriptions, func(i, j int) bool { return subscriptions[i].CreatedAt > subscriptions[j].CreatedAt })
+	if limit > 0 && int64(len(subscriptions)) > limit {
+		subscriptions = subscriptions[:limit]
+	}
+	return subscriptions, nil
+}
+
+func (m *Memory) ListInstallationBillingSubscriptions(_ context.Context, installationID string) ([]BillingSubscription, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	subscriptions := make([]BillingSubscription, 0)
+	for _, subscription := range m.billingSubscriptions {
+		if subscription.InstallationID == installationID {
+			subscriptions = append(subscriptions, subscription)
+		}
+	}
+	sort.Slice(subscriptions, func(i, j int) bool { return subscriptions[i].CreatedAt > subscriptions[j].CreatedAt })
+	return subscriptions, nil
+}
+
+func (m *Memory) CreateBillingWebhookEvent(_ context.Context, event BillingWebhookEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.billingEvents[event.EventID]; exists {
+		return ErrConflict
+	}
+	m.billingEvents[event.EventID] = event
+	return nil
+}
+
+func (m *Memory) GetBillingWebhookEvent(_ context.Context, eventID string) (BillingWebhookEvent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	event, ok := m.billingEvents[eventID]
+	if !ok {
+		return BillingWebhookEvent{}, ErrNotFound
+	}
+	return event, nil
+}
+
+func (m *Memory) MarkBillingWebhookEventProcessed(_ context.Context, eventID string, processingError string, processedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	event, ok := m.billingEvents[eventID]
+	if !ok {
+		return ErrNotFound
+	}
+	event.ProcessedAt = sql.NullInt64{Int64: processedAt, Valid: true}
+	if processingError != "" {
+		event.ProcessingError = stringNull(processingError)
+	}
+	m.billingEvents[eventID] = event
+	return nil
 }
 
 func (m *Memory) CreateAuditEvent(_ context.Context, event AuditEvent) error {

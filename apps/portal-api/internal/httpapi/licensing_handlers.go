@@ -128,17 +128,26 @@ func (s *Server) handleListInstallations(w http.ResponseWriter, r *http.Request)
 	}
 	response := make([]map[string]any, 0, len(installations))
 	for _, installation := range installations {
+		freeCapacity, commercialCapacity, totalCapacity, capacityErr := s.installationCapacity(r, installation, time.Now())
+		if capacityErr != nil {
+			s.logger.Error("calcular capacidade atual da instalação", "installation_id", installation.ID, "error", capacityErr)
+			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+			return
+		}
 		item := map[string]any{
-			"id":           installation.ID,
-			"name":         installation.Name,
-			"fingerprint":  installation.Fingerprint,
-			"plan":         installation.Plan,
-			"device_limit": installation.DeviceLimit,
-			"status":       installation.Status,
-			"activated_at": installation.ActivatedAt,
-			"last_seen_at": installation.LastSeenAt,
-			"created_at":   installation.CreatedAt,
-			"updated_at":   installation.UpdatedAt,
+			"id":                  installation.ID,
+			"name":                installation.Name,
+			"fingerprint":         installation.Fingerprint,
+			"plan":                installation.Plan,
+			"device_limit":        totalCapacity,
+			"base_device_limit":   installation.DeviceLimit,
+			"free_capacity":       freeCapacity,
+			"commercial_capacity": commercialCapacity,
+			"status":              installation.Status,
+			"activated_at":        installation.ActivatedAt,
+			"last_seen_at":        installation.LastSeenAt,
+			"created_at":          installation.CreatedAt,
+			"updated_at":          installation.UpdatedAt,
 		}
 		if installation.PublicURL.Valid {
 			item["public_url"] = installation.PublicURL.String
@@ -370,6 +379,18 @@ func (s *Server) handleActivateInstallation(w http.ResponseWriter, r *http.Reque
 	if name == "" {
 		name = "Servidor DMC"
 	}
+	hasFreeInstallation, err := s.store.HasActiveFreeInstallation(r.Context(), code.AccountID)
+	if err != nil {
+		s.logger.Error("verificar franquia gratuita da conta", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	plan := "free"
+	baseDeviceLimit := int64(5)
+	if hasFreeInstallation {
+		plan = "commercial"
+		baseDeviceLimit = 0
+	}
 	nowMillis := now.UnixMilli()
 	installation := store.Installation{
 		ID:               installationID,
@@ -381,8 +402,8 @@ func (s *Server) handleActivateInstallation(w http.ResponseWriter, r *http.Reque
 		Fingerprint:      fingerprint,
 		CredentialHash:   portalauth.HashToken(credential),
 		ActivationCodeID: nullString(code.ID),
-		Plan:             "free",
-		DeviceLimit:      5,
+		Plan:             plan,
+		DeviceLimit:      baseDeviceLimit,
 		Status:           "active",
 		ActivatedAt:      nowMillis,
 		LastSeenAt:       nowMillis,
@@ -558,6 +579,10 @@ func (s *Server) issueLicenseToken(r *http.Request, installation store.Installat
 	licenseID := "lic_" + strings.TrimPrefix(installation.ID, "ins_")
 	issuedAt := now.Unix()
 	expiresAt := now.Add(licenseTokenValidity).Unix()
+	_, _, totalCapacity, err := s.installationCapacity(r, installation, now)
+	if err != nil {
+		return store.License{}, "", err
+	}
 	claims := licensing.Claims{
 		Issuer:         s.cfg.Issuer,
 		Subject:        installation.ID,
@@ -570,7 +595,7 @@ func (s *Server) issueLicenseToken(r *http.Request, installation store.Installat
 		AccountID:      installation.AccountID,
 		InstallationID: installation.ID,
 		Plan:           installation.Plan,
-		DeviceLimit:    installation.DeviceLimit,
+		DeviceLimit:    totalCapacity,
 		LicenseVersion: version,
 	}
 	token, err := licensing.Sign(claims, s.signingKey, s.cfg.LicenseKeyID)
@@ -583,7 +608,7 @@ func (s *Server) issueLicenseToken(r *http.Request, installation store.Installat
 		AccountID:      installation.AccountID,
 		InstallationID: installation.ID,
 		Plan:           installation.Plan,
-		DeviceLimit:    installation.DeviceLimit,
+		DeviceLimit:    totalCapacity,
 		LicenseVersion: version,
 		Status:         "active",
 		IssuedAt:       nowMillis,

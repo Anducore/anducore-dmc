@@ -7,6 +7,8 @@ import { canonicalHashForRoute, parsePortalRoute } from "./lib/routes";
 import { EmailConfirmationPage, PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/AccountSecurityPages";
 import ActivationCodesPage from "./pages/ActivationCodesPage";
 import { LoginPage, MFASetupPage, MFAVerifyPage, SignupPage } from "./pages/AuthPages";
+import BillingPage from "./pages/BillingPage";
+import CheckoutPage from "./pages/CheckoutPage";
 import DownloadsPage from "./pages/DownloadsPage";
 import InstallationsPage from "./pages/InstallationsPage";
 import OverviewPage from "./pages/OverviewPage";
@@ -67,7 +69,13 @@ export default function App() {
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
+  const checkoutPath = window.location.pathname === "/checkout" && (window.location.hash === "" || window.location.hash === "#");
+
   useEffect(() => {
+    if (checkoutPath) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
     const canonical = canonicalHashForRoute(route);
     if (canonical && canonical !== hash) {
       window.history.replaceState(null, "", canonical);
@@ -75,7 +83,7 @@ export default function App() {
       return;
     }
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [hash]);
+  }, [hash, checkoutPath]);
 
   const initialize = useCallback(async () => {
     setStartupError("");
@@ -168,6 +176,14 @@ export default function App() {
     );
   }
 
+  if (checkoutPath) {
+    return (
+      <MarketingLayout page="home" authenticated={authState === "authenticated"}>
+        <CheckoutPage />
+      </MarketingLayout>
+    );
+  }
+
   if (route.kind === "marketing") {
     return (
       <MarketingLayout page={route.page} authenticated={authState === "authenticated"}>
@@ -210,6 +226,7 @@ export default function App() {
       {route.page === "codes" ? <ActivationCodesPage /> : null}
       {route.page === "installations" ? <InstallationsPage /> : null}
       {route.page === "downloads" ? <DownloadsPage /> : null}
+      {route.page === "billing" ? <BillingPage /> : null}
     </AccountLayout>
   );
 }

@@ -318,6 +318,8 @@ As regras operacionais iniciais de alteração de capacidade são:
 - não haverá reembolso automático proporcional em cancelamentos comuns;
 - exceções legais de reembolso serão tratadas conforme legislação aplicável e política comercial publicada.
 
+Na implementação inicial de billing do portal (`0.1.28`), cada compra cria uma assinatura independente vinculada a uma instalação ativa. O portal reconhece a capacidade assim que o webhook assinado do pagamento/assinatura é processado e a inclui nos próximos tokens emitidos; o administrador pode usar a renovação manual no servidor para aplicá-la sem aguardar o ciclo automático. Upgrade/downgrade de uma assinatura existente com proration e alteração de método de pagamento pela área do cliente ainda não estão implementados; as regras acima representam a política alvo dessas evoluções, não uma disponibilidade já existente. A transferência de assinaturas em migração é preservada quando a mesma identidade criptográfica da instalação é restaurada, mas ainda não é automática quando a migração cria uma identidade/instalação nova.
+
 Quando uma redução, expiração ou cancelamento diminuir a capacidade total abaixo da quantidade de dispositivos administrados, o servidor entrará primeiro em estado de adequação de capacidade por 7 dias. Durante esse período, a operação continuará com avisos. Ao final, se a contagem continuar acima da capacidade, aplicam-se as regras de excesso de capacidade deste documento.
 
 ## 11. Expiração, cancelamento e inadimplência

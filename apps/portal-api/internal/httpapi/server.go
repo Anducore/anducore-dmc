@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
+	"github.com/superard/anducore-dmc/apps/portal-api/internal/billing"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/email"
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
@@ -29,6 +30,7 @@ type Server struct {
 	version     string
 	emailSender email.Sender
 	artifacts   *artifacts.Manager
+	payments    billing.PaymentProvider
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signingKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, senders ...email.Sender) *Server {
@@ -41,7 +43,16 @@ func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signin
 	} else {
 		sender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir)}
+	var payments billing.PaymentProvider
+	if cfg.PaddleEnabled() {
+		apiKey, err := cfg.PaddleAPIKeyValue()
+		if err != nil {
+			logger.Error("ler chave API Paddle", "error", err)
+		} else {
+			payments = billing.NewPaddleClient(cfg.PaddleBaseURL(), apiKey, cfg.PaddlePriceIDs())
+		}
+	}
+	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -56,6 +67,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/licensing/public-key", s.handleLicensingPublicKey)
 		r.Post("/installations/activate", s.handleActivateInstallation)
 		r.Post("/licenses/renew", s.handleRenewLicense)
+		r.Post("/billing/webhooks/paddle", s.handlePaddleWebhook)
+		r.Get("/billing/checkout-config", s.handleBillingCheckoutConfig)
 
 		r.Group(func(r chi.Router) {
 			r.Use(csrfProtection)
@@ -79,6 +92,10 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/activation-codes", s.handleListActivationCodes)
 				r.Get("/installations", s.handleListInstallations)
 				r.Get("/downloads", s.handleListDownloadArtifacts)
+				r.Get("/billing/catalog", s.handleBillingCatalog)
+				r.Get("/billing/overview", s.handleBillingOverview)
+				r.Post("/billing/checkouts", s.handleCreateBillingCheckout)
+				r.Post("/billing/subscriptions/{subscriptionID}/cancel", s.handleCancelBillingSubscription)
 				r.Get("/downloads/{artifactID}/file", s.handleDownloadArtifactFile)
 				r.Post("/installations/{installationID}/revoke", s.handleRevokeInstallation)
 				r.Post("/installations/{installationID}/migrate", s.handleMigrateInstallation)

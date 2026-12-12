@@ -331,7 +331,7 @@ func TestPortalListInstallationsIncludesLatestLicense(t *testing.T) {
 	}
 }
 
-func TestPortalRejectsSecondFreeInstallationAndInvalidActivation(t *testing.T) {
+func TestPortalActivatesCommercialInstallationWithoutFreeFranchiseAndRejectsInvalidActivation(t *testing.T) {
 	handler, _, sender := newPortalTestHandler(t)
 	cookie := createVerifiedAccount(t, handler, sender)
 
@@ -345,11 +345,13 @@ func TestPortalRejectsSecondFreeInstallationAndInvalidActivation(t *testing.T) {
 	secondCode := createPortalActivationCode(t, handler, cookie)
 	secondBody := activationRequestBody(t, secondCode, "Servidor 2")
 	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", secondBody, nil, nil)
-	if response.Code != http.StatusConflict {
-		t.Fatalf("segunda ativação gratuita status=%d body=%s", response.Code, response.Body.String())
+	if response.Code != http.StatusCreated {
+		t.Fatalf("segunda ativação comercial status=%d body=%s", response.Code, response.Body.String())
 	}
-	if got := portalDecode(t, response)["error"]; got != "free_license_already_assigned" {
-		t.Fatalf("erro da segunda ativação inesperado: %#v", got)
+	second := portalDecode(t, response)
+	licenseInfo, ok := second["license"].(map[string]any)
+	if !ok || licenseInfo["plan"] != "commercial" || licenseInfo["device_limit"] != float64(0) {
+		t.Fatalf("licença da segunda instalação inesperada: %#v", second)
 	}
 
 	invalidBody := activationRequestBody(t, "invalido", "Servidor")
