@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.30", "Preservação de configuração em upgrades", "Correção crítica: o instalador do servidor preserva o arquivo de configuração em atualizações, evitando a perda dos parâmetros de licenciamento; URL padrão do portal de licenciamento corrigida."],
     ["0.1.29", "Plano Ilimitado e plano dinâmico", "Plano Ilimitado por instalação (USD 350/mês ou USD 3.360/ano) com aviso pré-compra e cancelamento automático das demais assinaturas da instalação ao fim do período pago; tokens de licença passam a refletir o plano comercial atual (free/commercial/unlimited) e a composição da capacidade."],
     ["0.1.28", "Licenciamento pago inicial", "Compra de capacidade adicional no portal com licenças individuais e pacotes, checkout Paddle, webhooks assinados, assinaturas mensais/anuais, cancelamento ao fim do ciclo e capacidade somada aos tokens de licença."],
     ["0.1.27", "Agente Linux inicial", "Agente Linux com enrollment, identidade Ed25519, inventário, monitoramento, terminal PTY e comandos remotos; pacotes DEB amd64/arm64 e distribuição autenticada preparada no portal."],
