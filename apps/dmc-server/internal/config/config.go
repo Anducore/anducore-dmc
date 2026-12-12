@@ -37,7 +37,7 @@ func Default() Config {
 		SecureCookies:    false,
 		WebRoot:          "apps/admin-web/dist",
 		UpdateRoot:       "",
-		LicensePortalURL: "https://www.anducore.com",
+		LicensePortalURL: "https://portal.anducore.com",
 		LicensePublicKey: "",
 	}
 }

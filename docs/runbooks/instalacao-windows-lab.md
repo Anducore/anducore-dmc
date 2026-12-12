@@ -253,7 +253,16 @@ msiexec /i Anducore-DMC-Agent-0.1.27-x64.msi /qn /l*v dmc-agent-upgrade.log
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
 
 - banco e dados do servidor em `C:\ProgramData\Anducore\DMC\Server\`;
-- identidade e configuração do agente em `C:\ProgramData\Anducore\DMC\Agent\`.
+- identidade e configuração do agente em `C:\ProgramData\Anducore\DMC\Agent\`;
+- configuração do servidor `dmc-server.json` na pasta de instalação, preservada em upgrades entre versões iguais ou posteriores a 0.1.30.
+
+**Atenção — transição para 0.1.30:** versões até 0.1.29 instalavam o `dmc-server.json` como componente comum, removido na desinstalação da versão antiga durante o upgrade. Ao atualizar de qualquer versão até 0.1.29 (inclusive) para 0.1.30 ou superior, o arquivo é resetado para o placeholder de fábrica uma última vez. Antes dessa atualização específica:
+
+1. Copie `C:\Program Files\Anducore\DMC Server\dmc-server.json` para um local temporário.
+2. Execute a atualização normalmente.
+3. Restaure o arquivo copiado por cima do placeholder e reinicie o serviço `DMCServer` (ou, alternativamente, anote `license_portal_url` e `license_public_key` e edite o placeholder após o upgrade).
+
+Sem essa precaução, o servidor perde a configuração de licenciamento: a validação local do token falha ("licença local inválida ou adulterada") e a renovação fica indisponível até a correção, embora os dados em ProgramData permaneçam intactos.
 
 Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um agente já registrado. A instalação de uma versão mais antiga deve ser recusada pelo `MajorUpgrade`.
 

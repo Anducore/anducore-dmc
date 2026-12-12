@@ -4,6 +4,17 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.30] — 2026-12-12
+
+### Corrigido
+
+- **Correção operacional crítica:** o instalador MSI do servidor não preserva mais o `dmc-server.json` em atualizações. Nas versões até 0.1.29, o arquivo de configuração era instalado como componente comum: na atualização (desinstalação da versão antiga seguida da instalação da nova), o config personalizado era removido e substituído pelo placeholder de fábrica — apagando `license_portal_url` e `license_public_key`, o que invalidava a validação local da licença ("licença local inválida ou adulterada") e impossibilitava renovações. O componente passa a ser `Permanent`/`NeverOverwrite` e a remoção curinga de arquivos na desinstalação foi eliminada; o config passa a sobreviver a upgrades e até a desinstalações, coerente com a preservação do banco de dados em ProgramData.
+- A URL padrão do portal de licenciamento passa a ser `https://portal.anducore.com` tanto no config gerado pelo build do MSI quanto no default do servidor: o valor anterior (`https://www.anducore.com`) responde com redirecionamento 301, que quebra chamadas POST de ativação/renovação.
+
+### Limitações conhecidas
+
+- A atualização de uma versão até 0.1.29 (inclusive) para a 0.1.30 ainda reseta o config uma última vez, porque o MSI antigo já instalado não tem a proteção. Antes dessa atualização específica, faça backup manual do `dmc-server.json` e restaure-o após a instalação, ou anote `license_portal_url`/`license_public_key` e reconfigure conforme o runbook. Upgrades entre versões iguais ou posteriores a 0.1.30 preservam a configuração.
+
 ## [0.1.29] — 2026-12-12
 
 ### Adicionado

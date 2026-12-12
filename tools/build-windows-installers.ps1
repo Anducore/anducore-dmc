@@ -135,7 +135,7 @@ $serverConfig = [ordered]@{
     secure_cookies = $false
     web_root       = "C:/Program Files/Anducore/DMC Server/web"
     update_root    = "C:/Program Files/Anducore/DMC Server/updates"
-    license_portal_url = "https://www.anducore.com"
+    license_portal_url = "https://portal.anducore.com"
     license_public_key = ""
 }
 $configJson = ($serverConfig | ConvertTo-Json) + [Environment]::NewLine

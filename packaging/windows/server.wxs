@@ -91,9 +91,8 @@
                         Remove="uninstall"
                         Name="DMCServer"
                         Wait="true" />
-        <RemoveFile Id="RemoveServerExtraFiles" Name="*.*" On="uninstall" />
       </Component>
-      <Component Id="ServerConfig" Guid="F7F32476-896B-4FAC-810B-D15C5F811C16" Bitness="always64">
+      <Component Id="ServerConfig" Guid="F7F32476-896B-4FAC-810B-D15C5F811C16" Bitness="always64" Permanent="yes" NeverOverwrite="yes">
         <File Id="DmcServerConfig" Source="$(var.ServerPayload)\dmc-server.json" KeyPath="yes" />
       </Component>
     </DirectoryRef>

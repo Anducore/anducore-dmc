@@ -4,6 +4,22 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-12 — Upgrade do MSI do servidor resetava a configuração de licenciamento
+
+### Problema
+
+Após a atualização do servidor de 0.1.27 para 0.1.29, a interface administrativa passou a exibir "licença local inválida ou adulterada" e o estado operacional ficou bloqueado, embora o token renovado fosse válido. O log mostrava `chave pública de licenciamento não configurada`. Causa raiz: o MSI instalava `dmc-server.json` como componente comum e o `MajorUpgrade` usava `afterInstallInitialize`, ou seja, a versão antiga era completamente desinstalada antes da instalação da nova. O arquivo de configuração personalizado era removido e substituído pelo placeholder de fábrica (`license_portal_url` apontando para o host de redirecionamento e `license_public_key` vazia), apagando os valores necessários para validar tokens e renovar licenças. Um `<RemoveFile Name="*.*">` na desinstalação agravava o problema ao apagar qualquer arquivo remanescente da pasta. O banco SQLite em ProgramData nunca foi afetado.
+
+### Solução aplicada
+
+- Reparo imediato do laboratório: restauração manual de `license_portal_url` (`https://portal.anducore.com`) e `license_public_key` no config, seguida de reinício do serviço; validação e licenciamento voltaram ao normal sem necessidade de reativação.
+- Na versão 0.1.30, o componente do config passou a ser `Permanent`/`NeverOverwrite` e o `<RemoveFile>` curinga foi removido: o arquivo sobrevive a upgrades e até a desinstalações, coerente com a preservação do banco em ProgramData. O agendamento tardio (`afterInstallFinalize`) foi considerado e descartado por introduzir riscos às ações de firewall e ao ciclo do serviço; com o componente permanente, o agendamento original já garante preservação em upgrades futuros.
+- A URL padrão do portal foi corrigida para `https://portal.anducore.com` no config de fábrica e no default do código, porque `www.anducore.com` responde 301 e clientes HTTP convertem POST em GET ao seguir esse redirecionamento, quebrando ativação e renovação.
+
+### Direção registrada
+
+Arquivos de configuração editados pelo administrador não devem ser gerenciados como componentes comuns de instalador: ou são permanentes desde o início, ou gerados pela aplicação na primeira execução. O upgrade de qualquer versão até 0.1.29 para 0.1.30 ainda apaga o config uma última vez (o MSI antigo já está instalado sem proteção); o runbook orienta backup manual do `dmc-server.json` antes dessa transição específica.
+
 ## 2026-12-12 — Transação Paddle não pode ser faturada antes dos dados de cobrança
 
 ### Problema
