@@ -424,7 +424,9 @@ A política de retenção deve definir prazos para:
 
 ## 11. E-mails e notificações
 
-O provedor selecionado para e-mail transacional da primeira versão é **Postmark**, por seu foco em entregabilidade de e-mails transacionais, API simples e separação de fluxos. Caso haja impedimento contratual ou operacional, outro provedor SMTP/API equivalente poderá ser configurado sem alterar o modelo funcional.
+O provedor selecionado para e-mail transacional da primeira versão pública é **Postmark**, por seu foco em entregabilidade de e-mails transacionais, API simples e separação de fluxos. Caso haja impedimento contratual ou operacional, outro provedor SMTP/API equivalente poderá ser configurado sem alterar o modelo funcional.
+
+No ambiente operacional de desenvolvimento controlado em Oracle Cloud, a entrega foi validada temporariamente por SMTP autenticado da caixa Titan `support@anducore.com` em `smtp.titan.email:587` com STARTTLS. Essa configuração é suficiente para os testes atuais, mas não substitui a decisão de usar serviço transacional dedicado, monitoramento de entregabilidade, SPF/DKIM e gestão adequada de segredos antes da operação pública formal. O DNS do domínio deve manter um único registro SPF coerente com o provedor efetivamente usado.
 
 ### 11.1 E-mails essenciais
 
@@ -511,30 +513,33 @@ Componentes conceituais:
 
 ### 14.2 Hospedagem e disponibilidade
 
-Na fase inicial, o portal e o serviço de licenciamento serão hospedados em um **servidor físico controlado pela Anducore**, sem contratação de servidor em nuvem. A migração para AWS/cloud gerenciada será reavaliada quando o projeto atingir maturidade, volume comercial ou requisitos de disponibilidade que justifiquem o investimento.
+Na fase operacional atual, o portal e o serviço de licenciamento são hospedados em uma **VPS Oracle Cloud ARM64 controlada pela Anducore**. Essa decisão substitui a hipótese inicial de servidor físico doméstico para a operação exposta à Internet, porque a rede residencial do laboratório não garantia entrada pública confiável nas portas 80/443. A migração para AWS/cloud gerenciada ou outra arquitetura de maior disponibilidade será reavaliada quando o projeto atingir maturidade, volume comercial ou requisitos de disponibilidade que justifiquem o investimento.
 
-Arquitetura inicial de referência no servidor físico:
+Arquitetura inicial de referência na VPS:
 
 - Ubuntu Server 24.04 LTS;
 - backend Go e PostgreSQL 16+ em containers Docker controlados por Docker Compose;
 - systemd apenas para inicialização automática da stack;
 - frontend React compilado e servido como conteúdo estático;
 - Caddy como reverse proxy, terminação TLS e renovação automática de certificados Let's Encrypt;
+- imagens Docker construídas nativamente para ARM64 quando a instância usar essa arquitetura;
 - firewall restrito, expondo publicamente somente as portas 80 e 443;
 - acesso administrativo por SSH com autenticação por chave, preferencialmente protegido por VPN/WireGuard ou restrição de origem;
 - provisionamento reproduzível com Ansible e Docker Compose;
 - logs e métricas locais, com alertas externos simples;
 - backups locais frequentes e cópia externa criptografada.
 
-Referência mínima para beta fechado:
+Referência mínima para beta fechado público:
 
 - 4 threads de CPU;
 - 8 GB de RAM;
 - 100 GB de armazenamento SSD/NVMe disponíveis para aplicação, banco, logs e backups locais;
-- IP público estático ou mecanismo de exposição estável formalmente validado;
-- conexão com pelo menos 50 Mbps de download e 10 Mbps de upload, com baixa perda e latência;
-- UPS/fonte estabilizada recomendado;
-- ambiente fisicamente controlado, com acesso restrito e proteção contra desligamento acidental.
+- IP público estável e entrada validada nas portas 80/443;
+- conexão/rede do provedor com baixa perda e latência;
+- proteção contra desligamento acidental e procedimento documentado de reconstrução da VM;
+- acesso administrativo restrito e inventário dos segredos necessários à restauração.
+
+A VPS Oracle atualmente usada para desenvolvimento operacional controlado é menor que essa referência e não deve ser tratada como dimensionamento final de beta público ou lançamento comercial.
 
 Política inicial de backup e recuperação:
 
@@ -542,10 +547,10 @@ Política inicial de backup e recuperação:
 - cópia externa criptografada diariamente, preferencialmente com restic ou ferramenta equivalente;
 - retenção mínima de 30 dias;
 - teste de restauração pelo menos mensal;
-- RPO máximo de 24 horas durante a fase física inicial;
-- RTO máximo de 72 horas durante a fase física inicial.
+- RPO máximo de 24 horas durante a fase inicial em VPS única;
+- RTO máximo de 72 horas durante a fase inicial em VPS única.
 
-A tolerância offline de licenciamento de até 30 dias reduz o impacto de indisponibilidade curta para servidores de clientes já ativados. Entretanto, indisponibilidade do portal ainda afetará novas ativações, compras, renovações e operações administrativas. A topologia física é aceita para desenvolvimento, testes e beta inicial, mas deverá ser reavaliada antes de um lançamento comercial amplo.
+A tolerância offline de licenciamento de até 30 dias reduz o impacto de indisponibilidade curta para servidores de clientes já ativados. Entretanto, indisponibilidade do portal ainda afetará novas ativações, compras, renovações e operações administrativas. A topologia em VPS única é aceita para desenvolvimento operacional, testes e beta inicial controlado, mas deverá ser reavaliada antes de um lançamento comercial amplo.
 
 Arquitetura alvo futura em AWS/cloud, quando a migração for aprovada:
 
@@ -558,7 +563,7 @@ Arquitetura alvo futura em AWS/cloud, quando a migração for aprovada:
 - CloudWatch ou equivalente para logs, métricas e alarmes;
 - WAF/proteção de borda conforme necessidade e orçamento.
 
-Terraform será o padrão de infraestrutura como código quando a arquitetura AWS/cloud for implantada. Na fase física inicial, o padrão será Ansible para configuração do servidor e Docker Compose para orquestração local dos serviços.
+Terraform será o padrão de infraestrutura como código quando uma arquitetura cloud gerenciada for implantada. Na fase atual em VPS única, o padrão desejado continua sendo Ansible para configuração do servidor e Docker Compose para orquestração local dos serviços; a automação Ansible ainda não foi implementada.
 
 ### 14.3 Segurança operacional
 
@@ -571,9 +576,9 @@ Terraform será o padrão de infraestrutura como código quando a arquitetura AW
 - Testes de restauração.
 - Escaneamento de vulnerabilidades.
 - Gestão de dependências.
-- Chave privada de licenciamento em **AWS KMS** com chave Ed25519, embora a computação inicial do portal seja física. Isso não exige servidor em nuvem e mantém a chave privada fora do host físico.
+- Chave privada de licenciamento em **AWS KMS** com chave Ed25519 antes de beta pública ou produção formal, independentemente de a computação do portal estar em VPS ou servidor físico. Isso mantém a chave privada fora do host de execução.
 - Se houver restrição absoluta ao uso de qualquer serviço cloud para chaves, será exigido HSM/token hardware ou dispositivo de assinatura físico separado para beta pública ou produção.
-- Chave privada de licenciamento em arquivo de software será permitida somente para desenvolvimento interno e testes locais, nunca para beta pública ou produção.
+- Chave privada de licenciamento em arquivo de software é aceita no ambiente atual de desenvolvimento operacional controlado e em testes locais, mas continua proibida para beta pública ou produção formal.
 - A chave privada nunca deve ser exportada ou copiada para repositório, artefato de build ou máquina de desenvolvedor.
 - Assinaturas devem ser executadas por serviço dedicado com permissões mínimas e auditoria.
 - Ações internas privilegiadas devem exigir MFA, permissões restritas e auditoria obrigatória.
@@ -614,21 +619,21 @@ A primeira versão do portal deve permitir, no mínimo:
 
 1. Paddle como processador de pagamento principal.
 2. Postmark como provedor inicial de e-mail transacional.
-3. Servidor físico controlado pela Anducore como hospedagem inicial do portal e do serviço de licenciamento.
+3. VPS Oracle Cloud ARM64 controlada pela Anducore como hospedagem inicial do portal e do serviço de licenciamento; servidor físico doméstico permanece apenas como laboratório/desenvolvimento legado.
 4. Ativação de servidor por código curto estilo device authorization.
 5. Uma franquia gratuita de cinco dispositivos por conta comercial, atribuída a uma única instalação por vez.
 6. Catálogo interno em USD, com localização de cobrança conforme capacidade do Paddle.
 7. Upgrades imediatos com proration quando suportado; downgrades/cancelamentos no próximo ciclo.
 8. Chave privada de licenciamento protegida em KMS/HSM, nunca em repositório ou máquina de desenvolvedor.
-9. AWS/cloud gerenciada como destino futuro de migração quando o projeto atingir maturidade ou escala suficiente.
+9. AWS/cloud gerenciada ou arquitetura equivalente de maior disponibilidade como destino futuro quando o projeto atingir maturidade, escala ou requisitos comerciais que justifiquem.
 
 ### 17.2 Validações externas antes da operação pública
 
 1. Aprovação da conta Paddle e validação de taxas, payout e elegibilidade contratual.
 2. Revisão jurídica e contábil de impostos, notas fiscais, reembolsos e obrigações por jurisdição.
 3. Redação final dos termos de uso, política de privacidade, política de reembolso e contrato de assinatura.
-4. Contratação e configuração do domínio, DNS, certificados e provedores.
-5. Critérios, momento e orçamento para migração futura do portal para AWS/cloud antes de um lançamento comercial amplo.
+4. Revisão final de domínio, DNS, certificados, provedores contratados e proteção de segredos antes da abertura pública.
+5. Critérios, momento e orçamento para evolução da VPS inicial para AWS/cloud gerenciada ou arquitetura equivalente antes de um lançamento comercial amplo.
 6. Definição de canais e SLA de suporte comercial.
 
 ---

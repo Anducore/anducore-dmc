@@ -497,3 +497,75 @@ Foi configurado encaminhamento externo TCP `8081` para a porta interna TCP `80` 
 ### Direção registrada
 
 A porta não padrão é aceita apenas como mecanismo temporário de laboratório. Como o tráfego é HTTP não criptografado, senhas, MFA, sessões, códigos de ativação e downloads podem ser observados por intermediários; use somente contas e dados de teste e evite credenciais reais. Isso não substitui a arquitetura de produção: HTTPS, cookies seguros e entrada pública validada continuam obrigatórios quando o portal for implantado em servidor de nuvem adequado.
+
+## 2026-12-12 — Portas 80/443 da Oracle pareciam liberadas, mas nenhum pacote chegava à VPS
+
+### Problema
+
+Depois da criação da VPS Oracle, SSH funcionava e servidores temporários escutando nas portas 80/443 respondiam localmente, mas testes externos retornavam timeout. A captura com `tcpdump` dentro da VM não mostrava chegada de pacotes externos, indicando bloqueio antes do sistema operacional.
+
+### Causa identificada
+
+As regras de ingress da Security List tinham `80` e `443` preenchidos também como **Source Port Range**. Clientes HTTP/HTTPS usam portas de origem aleatórias, portanto quase nenhum pacote legítimo correspondia às regras. O número correto de 80/443 deve estar em **Destination Port Range**, deixando a porta de origem como `All`/em branco.
+
+### Solução aplicada
+
+As regras de entrada foram corrigidas no console Oracle para TCP origem `0.0.0.0/0`, source port `All`, destination port `80` e `443`, mantendo-as stateful. Testes externos subsequentes retornaram HTTP 200 nas duas portas com servidor temporário.
+
+### Direção registrada
+
+Ao diagnosticar exposição em cloud, separar camadas: security list/NSG, rota/Internet Gateway, firewall do sistema operacional e listener local. `tcpdump` na VM é uma boa forma de distinguir bloqueio de rede externo de problema de aplicação. Em regras de firewall, nunca confundir porta de origem com porta de destino.
+
+## 2026-12-12 — Rede dos containers falhou na imagem Ubuntu da Oracle e o build npm mascarou a causa
+
+### Problema
+
+A construção da imagem ARM64 do portal-web falhou repetidamente com erro interno do npm (`Exit handler never called!`) durante `npm ci`. A falha parecia transitória ou relacionada ao npm/ARM, mas containers também não conseguiam resolver nomes ou alcançar a Internet de forma confiável.
+
+### Causa identificada
+
+A imagem Ubuntu da Oracle trazia regras iptables persistentes com `FORWARD ... REJECT` ao final. Essas regras interferiam no tráfego das interfaces Docker, impedindo comunicação externa de containers. O erro do npm era consequência secundária da rede quebrada dentro do build, não necessariamente um defeito do npm ou da arquitetura ARM64.
+
+### Solução aplicada
+
+As regras persistentes foram ajustadas com backup prévio para permitir o tráfego necessário das interfaces Docker antes do `REJECT` final, além da entrada TCP 80/443. O netfilter-persistent foi recarregado e um teste dentro de container confirmou DNS e acesso HTTPS ao registry npm. O build ARM64 foi reiniciado e concluído.
+
+### Direção registrada
+
+Em VMs cloud com imagens pré-endurecidas, validar rede de containers antes de investigar erros de aplicação. Um teste mínimo de DNS/HTTPS dentro de um container descartável deve fazer parte do checklist quando builds Docker falharem em downloads sem causa clara.
+
+## 2026-12-12 — Titan rejeitou remetente por existirem dois registros SPF
+
+### Problema
+
+O portal autenticou corretamente no SMTP Titan, mas os e-mails de confirmação não chegavam. O log mostrou rejeição `550 5.7.4` com `SPF Record for your domain is not proper` para `support@anducore.com`.
+
+### Causa identificada
+
+O domínio `anducore.com` tinha dois registros TXT SPF separados: um autorizando Titan (`include:spf.titan.email`) e outro herdado da hospedagem Hostgator (`include:websitewelcome.com`). SPF exige no máximo um registro TXT `v=spf1` por domínio; registros múltiplos tornam a avaliação inválida ou imprevisível.
+
+### Solução aplicada
+
+O registro SPF antigo da Hostgator foi removido da zona DNS e foi mantido somente `v=spf1 include:spf.titan.email ~all`. Resolvedores independentes passaram a retornar um único SPF e um teste SMTP `MAIL FROM` sem envio de mensagem passou a retornar `250`. O fluxo real de confirmação de conta foi concluído com sucesso pelo usuário.
+
+### Direção registrada
+
+Alterações de provedor de e-mail exigem consolidar autorização em um único SPF, não empilhar TXT SPF de cada serviço. Quando SMTP autentica mas rejeita o remetente, investigar SPF/DKIM/remetente autorizado antes de trocar senha ou código da aplicação.
+
+## 2026-12-12 — OpenSSH do Windows recusou a chave da Oracle por permissão herdada
+
+### Problema
+
+Depois da correção inicial das permissões da chave SSH no Windows, o cliente OpenSSH voltou a recusar `keys/ssh-key-2026-12-11.key` como “too open”, apontando acesso do grupo `CodexSandboxUsers` herdado da pasta.
+
+### Causa identificada
+
+Ajustar permissões somente no arquivo não foi suficiente porque a herança da pasta no OneDrive/cliente de sincronização recriou ou manteve ACEs adicionais. OpenSSH exige que chaves privadas não sejam legíveis por outros principais além do usuário e contas administrativas do sistema.
+
+### Solução aplicada
+
+A herança foi removida da chave e as ACEs foram reduzidas ao usuário proprietário, `SYSTEM` e `Administrators`. O teste SSH passou a funcionar sem alterar o conteúdo da chave.
+
+### Direção registrada
+
+Chaves privadas operacionais não devem herdar permissões amplas de pastas sincronizadas ou compartilhadas. No Windows, verificar tanto ACL explícita quanto herança; idealmente manter chaves fora de pastas sincronizadas ou aplicar controle rígido imediatamente após copiá-las.

@@ -80,7 +80,7 @@ As tecnologias abaixo são as decisões de implementação da primeira versão. 
 | Agente Android futuro | **Kotlin** | Melhor integração com Android, Android Enterprise e ciclo de vida da plataforma |
 | Componentes iOS/iPadOS futuros | **Swift** | Integração legítima com APIs Apple e MDM |
 | Portal comercial | **Go + TypeScript/React + PostgreSQL** | Reutilizar stack principal e separar corretamente o serviço comercial do servidor self-hosted |
-| Infraestrutura inicial do portal | **Servidor físico controlado pela Anducore**, com Ubuntu 24.04, Docker Compose, Caddy e Ansible | Reduzir custo inicial sem impedir migração futura para AWS/cloud quando houver maturidade e escala |
+| Infraestrutura inicial do portal | **VPS Oracle Cloud ARM64 controlada pela Anducore**, com Ubuntu 24.04, Docker Compose e Caddy; Ansible como automação pendente | Evitar limitações de entrada da rede residencial e reduzir custo inicial sem impedir migração futura para AWS/cloud gerenciada quando houver maturidade e escala |
 | Companion app futuro | Preferencialmente **Tauri** | Reutilizar interface web, produzir instaladores pequenos e acessar APIs locais quando necessário |
 
 ### 2.2 Backend do servidor DMC
@@ -1508,7 +1508,7 @@ Requisitos mínimos:
 16. Primeira release com Ubuntu Server 22.04/24.04, Windows Server 2022/2025, agentes Windows 11/Server 2022+, Ubuntu 22.04/24.04 e Debian 12.
 17. MFA inicial por TOTP; WebAuthn/passkeys como evolução prioritária.
 18. Não haverá microsserviços, Redis, RabbitMQ, Kubernetes ou relay independente obrigatórios na primeira versão.
-19. Portal inicialmente hospedado em servidor físico controlado pela Anducore; AWS/cloud gerenciada será destino futuro quando maturidade, escala ou disponibilidade justificarem.
+19. Portal inicialmente hospedado em VPS Oracle Cloud ARM64 controlada pela Anducore; AWS/cloud gerenciada ou arquitetura equivalente de maior disponibilidade será destino futuro quando maturidade, escala ou disponibilidade justificarem.
 
 ### 25.2 Pendências que não são estritamente técnicas
 

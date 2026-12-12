@@ -19,6 +19,7 @@ secrets/
 secret.*
 *-signing-key.json
 *.dmcbackup
+keys/
 
 # Artefatos gerais de build
 bin/

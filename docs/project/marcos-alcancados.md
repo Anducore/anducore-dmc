@@ -335,3 +335,14 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Verificadores independentes fora da rede local retornaram HTTP 200 para a homepage e para `/api/v1/health`, confirmando que o acesso não depende de NAT loopback.
 - O portal foi configurado com `PORTAL_PUBLIC_URL` e `PORTAL_ISSUER` contendo a porta externa, e um fluxo real de recuperação de senha confirmou que os links gerados passaram a usar `http://portal.anducore.com:8081/#/...`.
 - O modo foi documentado como exclusivamente laboratorial e não criptografado, devendo usar somente contas e dados de teste até a futura implantação de produção com HTTPS.
+
+## 2026-12-12 — Portal migrado para VPS Oracle Cloud ARM64 com HTTPS e e-mail real
+
+- O portal `0.1.26` foi implantado em VPS Oracle Cloud ARM64 Ubuntu 24.04, com imagens Docker construídas nativamente para ARM64, PostgreSQL 16, Caddy e inicialização automática por systemd.
+- O banco do laboratório foi migrado preservando contas, instalações, licenças e a chave privada de assinatura de licenças; a contagem restaurada confirmou 4 contas, 5 instalações e 12 licenças, e o login com uma conta anterior à migração foi validado pelo usuário.
+- `portal.anducore.com` passou a responder em `https://portal.anducore.com` com certificado Let's Encrypt emitido automaticamente, redirecionamento HTTP→HTTPS, cookies seguros e healthcheck externo retornando `0.1.26`.
+- As regras de rede da Oracle foram corrigidas e validadas externamente nas portas 80/443; a rede interna dos containers Docker também foi validada antes da construção das imagens.
+- Os artefatos de download foram copiados para a VPS e conferidos por SHA-256; o catálogo continua exigindo autenticação, retornando `401` para acesso anônimo.
+- SMTP real foi configurado com a caixa Titan `support@anducore.com` em `smtp.titan.email:587` STARTTLS, com senha fora do `.env` em arquivo protegido; o fluxo real de confirmação de e-mail foi recebido, clicado e confirmado pelo usuário.
+- O DNS do domínio foi corrigido para manter um único registro SPF compatível com Titan, permitindo aceitação do remetente pelo provedor.
+- O portal laboratorial doméstico `http://portal.anducore.com:8081` passou a ser considerado legado e candidato a desativação, não devendo ser reutilizado como caminho de acesso externo.

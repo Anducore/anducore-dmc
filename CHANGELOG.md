@@ -18,6 +18,14 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Contrato `contracts/openapi/portal-api-v1.yaml` e exemplo operacional do Compose atualizados para `0.1.26`.
 - Documentação passou a orientar SMTP genérico como opção laboratorial — incluindo Gmail com senha de aplicativo ou provedores gratuitos compatíveis — e serviço transacional dedicado como opção recomendada para produção.
 
+### Implantação operacional posterior — 2026-12-12
+
+- A versão `0.1.26` foi migrada do laboratório doméstico para uma VPS Oracle Cloud ARM64 Ubuntu 24.04, com imagens Docker ARM64 construídas na própria VPS, PostgreSQL migrado, artefatos conferidos por SHA-256 e inicialização por systemd.
+- `https://portal.anducore.com` passou a ser o ambiente operacional de referência, com certificado Let's Encrypt, redirecionamento HTTP→HTTPS, cookies seguros e validação externa de alcance das portas 80/443.
+- SMTP real foi configurado com Titan `support@anducore.com` via `smtp.titan.email:587` STARTTLS e senha em arquivo protegido; o DNS foi corrigido para um único registro SPF e o fluxo real de confirmação de e-mail foi validado.
+- O endereço laboratorial `http://portal.anducore.com:8081` passou a ser legado e candidato a desativação.
+- Foi identificada pendência de DNS fora do caminho operacional atual: `portal.anducore.com` aponta somente para a VPS, mas `anducore.com`/`www.anducore.com` ainda resolvem também para a hospedagem antiga Hostgator.
+
 Esta versão altera portal-api e a implantação/configuração do portal; não há alteração de endpoints HTTP, servidor DMC ou agentes, portanto não exige nova geração de instaladores Windows.
 
 ## [0.1.25] — 2026-12-10

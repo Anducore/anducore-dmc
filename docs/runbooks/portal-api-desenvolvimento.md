@@ -1,6 +1,6 @@
-# Runbook — desenvolvimento e implantação laboratorial do portal
+# Runbook — desenvolvimento e implantação do portal
 
-Este runbook descreve como executar, testar, implantar em laboratório e evoluir o portal comercial mínimo e o serviço de licenciamento do Anducore DMC.
+Este runbook descreve como executar, testar, implantar e evoluir o portal comercial mínimo e o serviço de licenciamento do Anducore DMC. Ele cobre o ambiente operacional atual em VPS Oracle Cloud e o modo laboratorial legado em VM doméstica.
 
 ## 1. Escopo implementado neste marco
 
@@ -157,7 +157,7 @@ npm run typecheck
 
 ## 6. Implantação mínima em VM Ubuntu/Docker
 
-Os artefatos em `infra/portal/docker/` formam a implantação mínima de laboratório, já na topologia prevista para a fase física inicial:
+Os artefatos em `infra/portal/docker/` formam a implantação mínima de referência usada tanto na VPS operacional quanto em laboratórios controlados:
 
 - `apps/portal-api/Dockerfile` — imagem multiestágio do `portal-api`, compilada em Go e executada como usuário não-root;
 - `infra/portal/docker/docker-compose.yml` — PostgreSQL 16 persistente, `portal-api` e imagem Caddy/portal-web;
@@ -166,7 +166,9 @@ Os artefatos em `infra/portal/docker/` formam a implantação mínima de laborat
 - `infra/portal/docker/.env.example` — modelo de configuração operacional;
 - `infra/portal/docker/anducore-portal.service` — unidade systemd para iniciar a stack com a VM.
 
-Esta implantação ainda é de laboratório. Ela usa chave privada em arquivo protegido e HTTP interno; KMS/HSM, HTTPS definitivo, backups automatizados, monitoramento e Ansible continuam pendentes. Na fase de laboratório doméstico, a decisão operacional é manter o portal em HTTP com `PORTAL_SITE_ADDRESS=:80` e cookies não seguros, sem contratar servidor em nuvem. Para testes externos controlados, pode-se encaminhar uma porta não padrão do roteador — por exemplo TCP `8081` — para a porta interna `80` da VM e usar `http://portal.anducore.com:8081` como URL pública temporária. Essa configuração continua sendo exclusivamente laboratorial: o tráfego não é criptografado, portanto use somente contas e dados de teste e evite credenciais reais. HTTPS, cookies seguros e URL pública `https://` passam a ser requisitos obrigatórios quando o portal for implantado em servidor de nuvem/produção com entrada pública realmente alcançável.
+Desde 2026-12-12, o ambiente operacional de referência é uma VPS ARM64 da Oracle Cloud (`VM.Standard.A1.Flex`, Ubuntu 24.04) acessível em `https://portal.anducore.com`. Nesse modo, `PORTAL_SITE_ADDRESS` é o domínio público, o Caddy emite/renova o certificado Let's Encrypt automaticamente, `PORTAL_PUBLIC_URL`/`PORTAL_ISSUER` usam `https://portal.anducore.com` e `PORTAL_SECURE_COOKIES=true`. Esse ambiente já é a operação controlada de referência, mas ainda não é o lançamento público formal: KMS/HSM, backups automatizados, monitoramento, Ansible/provisionamento reproduzível e revisões de produção continuam pendentes.
+
+O modo doméstico em HTTP com `PORTAL_SITE_ADDRESS=:80` e cookies não seguros permanece documentado apenas como laboratório legado ou ambiente de desenvolvimento isolado. Para testes externos controlados, o laboratório chegou a usar TCP `8081` encaminhado pelo roteador para a porta interna `80` e `http://portal.anducore.com:8081` como URL pública temporária. Esse modo não criptografa senhas, MFA, sessões, códigos de ativação ou downloads; não deve ser reativado depois da migração para a VPS, salvo em rede isolada e com contas/dados estritamente descartáveis.
 
 ### 6.1 Layout recomendado na VM
 
@@ -207,6 +209,13 @@ sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin d
 sudo systemctl enable --now docker
 sudo docker run hello-world
 ```
+
+Em Oracle Cloud, a liberação de rede possui duas camadas independentes:
+
+1. na Security List da subnet ou no Network Security Group associado à VNIC, crie regras **ingress stateful** de origem `0.0.0.0/0`, protocolo TCP, **porta de origem em branco/All** e porta de destino `80` e `443`. Colocar `80`/`443` também no campo Source Port Range bloqueia quase todos os clientes, porque navegadores usam portas de origem aleatórias;
+2. a imagem Ubuntu da Oracle pode trazer `/etc/iptables/rules.v4` com regras `INPUT`/`FORWARD` terminando em `REJECT`. Antes dessas regras finais, permita TCP `80`/`443` e o forwarding das interfaces Docker necessário à rede interna dos containers. Depois execute `sudo netfilter-persistent reload` e valide com teste externo e, se necessário, `tcpdump` na VM. Preserve um backup do arquivo original antes de alterá-lo.
+
+Em VM doméstica, basta aplicar a política local apropriada e qualquer encaminhamento do roteador; não usar ufw/firewalld e iptables persistentes simultaneamente sem entender a precedência das regras.
 
 Crie os diretórios e copie o repositório. Se o GitHub estiver configurado na VM, o repositório pode ser clonado diretamente; caso contrário, copie o checkout por `scp`/outro meio controlado:
 
@@ -266,7 +275,7 @@ sudo cat /opt/anducore-portal/secrets/license-signing-public-key
 
 ### 6.4 Configurar o `.env`
 
-Edite `/opt/anducore-portal/.env`. Para uma VM com IP `192.168.0.50`, o mínimo a ajustar normalmente será:
+Edite `/opt/anducore-portal/.env`. Para uma VM de laboratório interno com IP `192.168.0.50`, o mínimo a ajustar normalmente será:
 
 ```dotenv
 PORTAL_REPO_ROOT=/opt/anducore-dmc
@@ -284,7 +293,18 @@ PORTAL_ARTIFACTS_HOST_DIR=/opt/anducore-portal/artifacts
 
 Como o Caddy publica o serviço na porta 80, a URL interna normalmente **não** deve conter `:8090`. O container do `portal-api` é publicado apenas em `127.0.0.1:8090` para depuração local; o acesso dos servidores DMC passa pelo Caddy.
 
-Para o laboratório externo controlado validado nesta fase, o roteador encaminha TCP externo `8081` para TCP `80` da VM e o `.env` usa a porta externa somente na URL pública/issuer, sem alterar o mapeamento interno do Caddy:
+Para o ambiente operacional atual em VPS com DNS público e HTTPS automático, use o domínio sem esquema em `PORTAL_SITE_ADDRESS` e URLs HTTPS consistentes:
+
+```dotenv
+PORTAL_SITE_ADDRESS=portal.anducore.com
+PORTAL_PUBLIC_URL=https://portal.anducore.com
+PORTAL_ISSUER=https://portal.anducore.com
+PORTAL_SECURE_COOKIES=true
+```
+
+Antes de ativar esse modo, valide a partir de um ponto externo que as portas 80/443 realmente alcançam o servidor; acesso pela mesma rede local pode funcionar por NAT loopback mesmo quando a Internet não consegue entrar, impedindo o desafio ACME/Let's Encrypt. Em Oracle Cloud, confirme também que as regras de entrada usam porta de origem `All`/em branco e porta de destino `80`/`443`.
+
+O laboratório externo controlado chegou a usar encaminhamento TCP externo `8081` para TCP `80` da VM doméstica, com a porta externa somente na URL pública/issuer:
 
 ```dotenv
 PORTAL_SITE_ADDRESS=:80
@@ -293,27 +313,27 @@ PORTAL_ISSUER=http://portal.anducore.com:8081
 PORTAL_SECURE_COOKIES=false
 ```
 
-Antes de usar esse modo, valide o endereço a partir de pontos externos independentes. Como todo o tráfego é HTTP, restrinja o uso a contas/dados de teste.
+Esse modo é apenas legado/desenvolvimento isolado. Como todo o tráfego é HTTP, restrinja qualquer uso eventual a contas/dados de teste e não o utilize como substituto da VPS HTTPS.
 
-Se depois houver nome DNS e HTTPS, ajuste `PORTAL_SITE_ADDRESS` para o domínio sem esquema e configure `PORTAL_PUBLIC_URL`, `PORTAL_ISSUER` e `PORTAL_SECURE_COOKIES=true` de forma consistente. Antes de ativar esse modo, valide a partir de um ponto externo que as portas 80/443 realmente alcançam o servidor; acesso pela mesma rede local pode funcionar por NAT loopback mesmo quando a Internet não consegue entrar, impedindo o desafio ACME/Let's Encrypt. Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `PORTAL_EMAIL_DELIVERY=postmark` e coloque o Server Token em arquivo protegido indicado por `PORTAL_POSTMARK_SERVER_TOKEN_HOST_FILE`, preferencialmente `root:10001` com modo `640`, assim como a chave de licenciamento.
+Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `smtp` com uma caixa/provedor autenticado no próprio domínio ou `postmark`/serviço transacional dedicado; tokens e senhas devem ficar em arquivos protegidos `root:10001` modo `640`, assim como a chave de licenciamento.
 
 ### 6.5 Configurar entrega real de e-mails
 
-O modo `smtp` permite testar entrega real de confirmação de e-mail e recuperação de senha com Gmail, Brevo, Outlook ou outro provedor SMTP compatível. Ele é adequado para laboratório; para produção, a recomendação permanece um serviço transacional dedicado — por exemplo Postmark — com domínio autenticado, SPF/DKIM, monitoramento de entregabilidade e segredo gerenciado.
+O modo `smtp` permite entrega real de confirmação de e-mail e recuperação de senha com Titan, Gmail, Brevo, Outlook ou outro provedor SMTP compatível. No ambiente Oracle atual, a configuração validada usa a caixa `support@anducore.com` na Titan; para a operação pública final, continua recomendado um serviço transacional dedicado — por exemplo Postmark — com domínio autenticado, SPF/DKIM, monitoramento de entregabilidade e segredo gerenciado.
 
-Exemplo típico com Gmail:
+Exemplo validado com Titan:
 
 ```dotenv
 PORTAL_EMAIL_DELIVERY=smtp
-PORTAL_EMAIL_FROM=Anducore DMC <seu-usuario@gmail.com>
-PORTAL_SMTP_HOST=smtp.gmail.com
+PORTAL_EMAIL_FROM=Anducore DMC <support@anducore.com>
+PORTAL_SMTP_HOST=smtp.titan.email
 PORTAL_SMTP_PORT=587
-PORTAL_SMTP_USERNAME=seu-usuario@gmail.com
+PORTAL_SMTP_USERNAME=support@anducore.com
 PORTAL_SMTP_TLS_MODE=starttls
 PORTAL_SMTP_PASSWORD_HOST_FILE=/opt/anducore-portal/secrets/smtp-password
 ```
 
-No Gmail, use uma **senha de aplicativo** gerada em uma conta com verificação em duas etapas. Não use a senha principal da conta. Outros provedores podem exigir usuário diferente do endereço remetente ou validação prévia do remetente; siga as instruções do provedor. `smtp_tls_mode=none` deve ser usado somente com relay local confiável, nunca para atravessar a Internet sem TLS.
+O DNS do domínio precisa ter **um único** registro TXT SPF. Para Titan, a forma validada foi `v=spf1 include:spf.titan.email ~all`; remover registros SPF antigos de outros provedores em vez de criar um segundo TXT SPF. Se o provedor exigir senha de aplicativo ou liberação de acesso SMTP, use esse mecanismo em vez da senha principal da caixa. No Gmail, por exemplo, normalmente é obrigatório usar senha de aplicativo com verificação em duas etapas. `smtp_tls_mode=none` deve ser usado somente com relay local confiável, nunca para atravessar a Internet sem TLS.
 
 Não coloque a senha SMTP no `.env` nem a digite como argumento de comando, porque ela pode ficar em histórico, processos ou logs. Uma forma interativa de criar o arquivo protegido na VM é:
 
@@ -330,7 +350,7 @@ sudo docker compose --env-file .env -f docker-compose.yml up -d --no-build
 sudo docker compose logs --tail 80 portal-api
 ```
 
-Solicite uma recuperação de senha ou crie uma conta descartável e confirme a entrega na caixa de entrada/spam do destinatário. Falhas de autenticação normalmente indicam senha de aplicativo incorreta, usuário incompleto ou provedor exigindo configuração adicional. O portal não registra a senha nem o corpo do e-mail quando usa `smtp`; use o modo `log` somente quando quiser inspecionar tokens em laboratório controlado.
+Solicite uma recuperação de senha ou crie uma conta descartável e confirme a entrega na caixa de entrada/spam do destinatário. Falhas de autenticação normalmente indicam senha de aplicativo incorreta, usuário incompleto ou provedor exigindo configuração adicional. Rejeição `550`/`SPF Record ... is not proper` após autenticação bem-sucedida indica problema de autorização do remetente no DNS, não erro de senha; verifique se existe apenas um SPF e se ele inclui o provedor SMTP usado. O portal não registra a senha nem o corpo do e-mail quando usa `smtp`; use o modo `log` somente quando quiser inspecionar tokens em laboratório controlado.
 
 ### 6.6 Publicar artefatos de download
 
@@ -430,16 +450,32 @@ sudo docker compose logs -f caddy
 
 O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backup automatizado ainda não faz parte desta implantação mínima; qualquer exportação manual deve ser protegida como dado sensível.
 
-### 6.10 Configurar o servidor DMC para usar a VM
+### 6.10 Migração validada para a VPS Oracle
 
-No servidor DMC, configure:
+A migração do laboratório doméstico para a VPS Oracle foi concluída em 2026-12-12 com estes pontos operacionais:
+
+- a VM usa arquitetura ARM64 (`VM.Standard.A1.Flex`); as imagens `anducore/portal-api` e `anducore/portal-web` foram construídas nativamente na própria VM, sem depender de imagens `linux/amd64` do laboratório;
+- o repositório ficou em `/opt/anducore-dmc`, a configuração operacional em `/opt/anducore-portal`, e a unidade `anducore-portal.service` foi habilitada no systemd;
+- os artefatos de download foram copiados para `/opt/anducore-portal/artifacts` e conferidos por SHA-256 antes da montagem;
+- o PostgreSQL foi exportado do laboratório por dump e restaurado na VPS, preservando contas, instalações, licenças e a chave privada de assinatura de licenças;
+- o `.env` foi ajustado para `https://portal.anducore.com`, cookies seguros e `PORTAL_SITE_ADDRESS=portal.anducore.com`; o Caddy emitiu automaticamente certificado Let's Encrypt;
+- SMTP foi configurado com Titan em `smtp.titan.email:587` STARTTLS usando `support@anducore.com`, com senha somente em `/opt/anducore-portal/secrets/smtp-password`;
+- a validação final confirmou HTTPS externo, redirecionamento HTTP→HTTPS, health `0.1.26`, login de conta migrada, catálogo de downloads protegido por autenticação e fluxo real de confirmação de e-mail.
+
+Pendência operacional identificada depois da migração: `anducore.com` e `www.anducore.com` ainda resolvem tanto para `VPS-LEGACY` quanto para o endereço antigo da Hostgator `192.185.223.39`, enquanto `portal.anducore.com` resolve somente para a VPS Oracle. Isso não afeta o endereço operacional atual do portal, mas precisa ser corrigido conscientemente antes de usar o domínio raiz/www como entrada pública, ou parte dos acessos continuará indo para a hospedagem antiga.
+
+Ao repetir uma migração, não copie dumps, pacotes ou arquivos de segredos para repositório nem os deixe em `/tmp` depois da restauração. Remova arquivos temporários sensíveis conscientemente e confirme contagem de contas/instalações/licenças antes de desligar a instalação anterior.
+
+### 6.11 Configurar o servidor DMC para usar o portal
+
+No servidor DMC, configure preferencialmente o endereço HTTPS operacional:
 
 ```json
-"license_portal_url": "http://192.168.0.50",
+"license_portal_url": "https://portal.anducore.com",
 "license_public_key": "conteúdo-de-license-signing-public-key"
 ```
 
-Substitua o IP pelo endereço real da VM. Em seguida reinicie o serviço do servidor DMC e siga o fluxo de criação de conta, MFA, código de ativação e ativação descrito abaixo.
+Em laboratório isolado sem DNS/HTTPS, substitua a URL pelo endereço HTTP real da VM. Em seguida reinicie o serviço do servidor DMC e siga o fluxo de criação de conta, MFA, código de ativação e ativação descrito abaixo.
 
 ## 7. Endpoints implementados
 
@@ -513,6 +549,7 @@ Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, co
 
 - A publicação de artefatos ainda é operacional/manual por manifesto e diretório montado, sem upload, revisão editorial ou administração de canal pela interface web. O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
 - O portal-web é operacionalmente mínimo e somente em português nesta etapa. Não há pagamentos, planos comerciais, upgrade/downgrade, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos.
-- Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos apenas para desenvolvimento interno. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
+- Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos para desenvolvimento interno e no ambiente operacional controlado atual, mas KMS/HSM continua obrigatório antes de beta pública ou produção formal. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
+- Backups automatizados com cópia externa criptografada, testes periódicos de restauração, monitoramento/alertas e provisionamento reproduzível por Ansible ainda são etapas posteriores e são requisitos antes de beta pública ou produção formal.
 - Rate limiting, proteção avançada contra enumeração e controles antifraude comerciais ainda são etapas posteriores.
