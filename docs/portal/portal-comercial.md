@@ -3,6 +3,8 @@
 
 Este documento define o site comercial oficial em **www.anducore.com**, a conta do cliente, aquisição de licenças, integração com pagamentos e os serviços de ativação/licenciamento usados pelos servidores self-hosted do DMC.
 
+Na implementação operacional atual, `https://portal.anducore.com` é o host canônico da aplicação e dos links emitidos pelo sistema; `anducore.com` e `www.anducore.com` apontam para a mesma infraestrutura e redirecionam permanentemente para o host canônico.
+
 ---
 
 ## 1. Objetivo

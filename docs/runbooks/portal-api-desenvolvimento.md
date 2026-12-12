@@ -162,7 +162,7 @@ Os artefatos em `infra/portal/docker/` formam a implantação mínima de referê
 - `apps/portal-api/Dockerfile` — imagem multiestágio do `portal-api`, compilada em Go e executada como usuário não-root;
 - `infra/portal/docker/docker-compose.yml` — PostgreSQL 16 persistente, `portal-api` e imagem Caddy/portal-web;
 - `infra/portal/docker/Caddy.Dockerfile` — build multiestágio do portal-web React/Vite, copiado como arquivos estáticos para a imagem Caddy;
-- `infra/portal/docker/Caddyfile` — reverse proxy de `/api/*` para o portal-api e hospedagem da SPA com fallback para `index.html`, cache imutável de assets e HTML sem cache; o endereço vem de `PORTAL_SITE_ADDRESS`, usando `:80` em laboratório HTTP ou o domínio público para HTTPS automático;
+- `infra/portal/docker/Caddyfile` — reverse proxy de `/api/*` para o portal-api e hospedagem da SPA com fallback para `index.html`, cache imutável de assets e HTML sem cache; os endereços vêm de `PORTAL_SITE_ADDRESS`, usando `:80` em laboratório HTTP ou domínios públicos para HTTPS automático, com redirecionamento opcional de `PORTAL_REDIRECT_HOSTS` para `PORTAL_CANONICAL_HOST`;
 - `infra/portal/docker/.env.example` — modelo de configuração operacional;
 - `infra/portal/docker/anducore-portal.service` — unidade systemd para iniciar a stack com a VM.
 
@@ -296,11 +296,15 @@ Como o Caddy publica o serviço na porta 80, a URL interna normalmente **não** 
 Para o ambiente operacional atual em VPS com DNS público e HTTPS automático, use o domínio sem esquema em `PORTAL_SITE_ADDRESS` e URLs HTTPS consistentes:
 
 ```dotenv
-PORTAL_SITE_ADDRESS=portal.anducore.com
+PORTAL_SITE_ADDRESS="portal.anducore.com anducore.com www.anducore.com"
+PORTAL_CANONICAL_HOST=portal.anducore.com
+PORTAL_REDIRECT_HOSTS="anducore.com www.anducore.com"
 PORTAL_PUBLIC_URL=https://portal.anducore.com
 PORTAL_ISSUER=https://portal.anducore.com
 PORTAL_SECURE_COOKIES=true
 ```
+
+Com essa configuração, `portal.anducore.com` é o host canônico da aplicação; `anducore.com` e `www.anducore.com` recebem certificados próprios e respondem com redirecionamento permanente para o host canônico. Se não houver domínios secundários, mantenha `PORTAL_REDIRECT_HOSTS=redirect-disabled.invalid` e `PORTAL_CANONICAL_HOST=localhost`, como no `.env.example`.
 
 Antes de ativar esse modo, valide a partir de um ponto externo que as portas 80/443 realmente alcançam o servidor; acesso pela mesma rede local pode funcionar por NAT loopback mesmo quando a Internet não consegue entrar, impedindo o desafio ACME/Let's Encrypt. Em Oracle Cloud, confirme também que as regras de entrada usam porta de origem `All`/em branco e porta de destino `80`/`443`.
 
@@ -462,7 +466,7 @@ A migração do laboratório doméstico para a VPS Oracle foi concluída em 2026
 - SMTP foi configurado com Titan em `smtp.titan.email:587` STARTTLS usando `support@anducore.com`, com senha somente em `/opt/anducore-portal/secrets/smtp-password`;
 - a validação final confirmou HTTPS externo, redirecionamento HTTP→HTTPS, health `0.1.26`, login de conta migrada, catálogo de downloads protegido por autenticação e fluxo real de confirmação de e-mail.
 
-Pendência operacional identificada depois da migração: `anducore.com` e `www.anducore.com` ainda resolvem tanto para `VPS-LEGACY` quanto para o endereço antigo da Hostgator `192.185.223.39`, enquanto `portal.anducore.com` resolve somente para a VPS Oracle. Isso não afeta o endereço operacional atual do portal, mas precisa ser corrigido conscientemente antes de usar o domínio raiz/www como entrada pública, ou parte dos acessos continuará indo para a hospedagem antiga.
+Depois da migração inicial, o DNS raiz também foi consolidado na VPS: `anducore.com` passou a resolver somente para `VPS-LEGACY` e `www.anducore.com` permaneceu como alias/CNAME do domínio raiz. Em seguida, o Caddy foi configurado para atender `portal.anducore.com`, `anducore.com` e `www.anducore.com`, emitir os certificados correspondentes e redirecionar permanentemente o domínio raiz/www para o host canônico `https://portal.anducore.com`. A validação confirmou certificados Let's Encrypt válidos para os três nomes e redirecionamento de raiz/www com status final HTTP 200 no host canônico.
 
 Ao repetir uma migração, não copie dumps, pacotes ou arquivos de segredos para repositório nem os deixe em `/tmp` depois da restauração. Remova arquivos temporários sensíveis conscientemente e confirme contagem de contas/instalações/licenças antes de desligar a instalação anterior.
 

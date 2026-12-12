@@ -24,7 +24,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - `https://portal.anducore.com` passou a ser o ambiente operacional de referência, com certificado Let's Encrypt, redirecionamento HTTP→HTTPS, cookies seguros e validação externa de alcance das portas 80/443.
 - SMTP real foi configurado com Titan `support@anducore.com` via `smtp.titan.email:587` STARTTLS e senha em arquivo protegido; o DNS foi corrigido para um único registro SPF e o fluxo real de confirmação de e-mail foi validado.
 - O endereço laboratorial `http://portal.anducore.com:8081` passou a ser legado e candidato a desativação.
-- Foi identificada pendência de DNS fora do caminho operacional atual: `portal.anducore.com` aponta somente para a VPS, mas `anducore.com`/`www.anducore.com` ainda resolvem também para a hospedagem antiga Hostgator.
+- O DNS de `anducore.com` foi consolidado na VPS Oracle; `www.anducore.com` permanece como alias do domínio raiz, e o Caddy passou a redirecionar permanentemente raiz/www para `https://portal.anducore.com` com certificados Let's Encrypt válidos.
 - O exemplo de configuração do servidor DMC e o runbook Windows passaram a indicar `https://portal.anducore.com` como URL do serviço de licenciamento operacional atual.
 
 Esta versão altera portal-api e a implantação/configuração do portal; não há alteração de endpoints HTTP, servidor DMC ou agentes, portanto não exige nova geração de instaladores Windows.

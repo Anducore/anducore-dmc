@@ -346,3 +346,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - SMTP real foi configurado com a caixa Titan `support@anducore.com` em `smtp.titan.email:587` STARTTLS, com senha fora do `.env` em arquivo protegido; o fluxo real de confirmação de e-mail foi recebido, clicado e confirmado pelo usuário.
 - O DNS do domínio foi corrigido para manter um único registro SPF compatível com Titan, permitindo aceitação do remetente pelo provedor.
 - O portal laboratorial doméstico `http://portal.anducore.com:8081` passou a ser considerado legado e candidato a desativação, não devendo ser reutilizado como caminho de acesso externo.
+
+## 2026-12-12 — Domínio raiz e www redirecionados com HTTPS para o portal canônico
+
+- O DNS de `anducore.com` foi consolidado exclusivamente na VPS Oracle `VPS-LEGACY`; `www.anducore.com` permaneceu como alias/CNAME do domínio raiz.
+- O Caddy passou a atender `portal.anducore.com`, `anducore.com` e `www.anducore.com`, mantendo `https://portal.anducore.com` como host canônico da aplicação.
+- Certificados Let's Encrypt válidos foram emitidos automaticamente para o domínio raiz e para `www`; o certificado do subdomínio canônico já existente continuou operando.
+- Acessos HTTP/HTTPS a `anducore.com` e `www.anducore.com` passaram a redirecionar permanentemente para `https://portal.anducore.com`, terminando em HTTP 200 na aplicação.
