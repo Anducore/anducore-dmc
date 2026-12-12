@@ -49,6 +49,11 @@ type Claims struct {
 	Plan           string `json:"plan"`
 	DeviceLimit    int64  `json:"device_limit"`
 	LicenseVersion int64  `json:"license_version"`
+	// FreeDeviceLimit e PaidDeviceLimit detalham a composição de DeviceLimit
+	// para exibição operacional. São opcionais: servidores e tokens antigos os
+	// ignoram sem impacto na imposição do limite total.
+	FreeDeviceLimit int64 `json:"free_device_limit,omitempty"`
+	PaidDeviceLimit int64 `json:"paid_device_limit,omitempty"`
 }
 
 type header struct {
@@ -79,6 +84,9 @@ func (c Claims) ValidateStructure() error {
 	}
 	if c.DeviceLimit < 0 {
 		return fmt.Errorf("%w: device_limit negativo", ErrInvalidClaims)
+	}
+	if c.FreeDeviceLimit < 0 || c.PaidDeviceLimit < 0 {
+		return fmt.Errorf("%w: composição de device_limit negativa", ErrInvalidClaims)
 	}
 	if c.LicenseVersion <= 0 {
 		return fmt.Errorf("%w: license_version deve ser positivo", ErrInvalidClaims)

@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.29", "Plano Ilimitado e plano dinâmico", "Plano Ilimitado por instalação (USD 350/mês ou USD 3.360/ano) com aviso pré-compra e cancelamento automático das demais assinaturas da instalação ao fim do período pago; tokens de licença passam a refletir o plano comercial atual (free/commercial/unlimited) e a composição da capacidade."],
     ["0.1.28", "Licenciamento pago inicial", "Compra de capacidade adicional no portal com licenças individuais e pacotes, checkout Paddle, webhooks assinados, assinaturas mensais/anuais, cancelamento ao fim do ciclo e capacidade somada aos tokens de licença."],
     ["0.1.27", "Agente Linux inicial", "Agente Linux com enrollment, identidade Ed25519, inventário, monitoramento, terminal PTY e comandos remotos; pacotes DEB amd64/arm64 e distribuição autenticada preparada no portal."],
     ["0.1.26", "E-mail transacional por SMTP", "O portal passa a suportar entrega real de e-mails por SMTP com autenticação e TLS, permitindo testes laboratoriais com Gmail, Brevo ou outro provedor compatível."],
@@ -532,6 +533,15 @@ function PricingPage() {
       featured: true,
     },
     {
+      name: "Unlimited",
+      highlight: "Para grandes ambientes sem contagem de dispositivos",
+      price: "USD 350/mês ou USD 3.360/ano",
+      description: "Capacidade ilimitada de dispositivos em uma instalação, por assinatura mensal ou anual.",
+      features: ["Capacidade ilimitada na instalação contratada", "Substitui as demais assinaturas da mesma instalação, canceladas ao fim do período já pago", "Assinaturas de outras instalações não são afetadas", "Anual com 20% de desconto sobre doze meses", "Gestão comercial pelo portal"],
+      action: "Entrar para contratar",
+      href: "#/conta/assinaturas",
+    },
+    {
       name: "Enterprise",
       highlight: "Para requisitos contratuais e operacionais específicos",
       price: "Sob consulta",
@@ -549,7 +559,7 @@ function PricingPage() {
         description="O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. A franquia gratuita já está operacional e a capacidade adicional é contratada por assinatura mensal ou anual no portal."
       />
       <section className="marketing-section pt-0">
-        <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
           {plans.map((plan) => (
             <article key={plan.name} className={`marketing-plan-card ${plan.featured ? "marketing-plan-card-featured" : ""}`}>
               <div className="flex items-start justify-between gap-4">
@@ -598,6 +608,8 @@ function PricingPage() {
               "A licença é renovada periodicamente; há tolerância operacional para indisponibilidade temporária, conforme implementação vigente.",
               "O catálogo interno é em dólar americano; impostos, moeda de cobrança e meios de pagamento são apresentados pelo checkout Paddle conforme a jurisdição.",
               "Cancelamento interrompe renovações futuras e mantém a capacidade até o fim do período já pago; não há reembolso automático proporcional.",
+              "Cada instalação tem sua própria capacidade: é possível manter, por exemplo, um servidor gratuito, um servidor com pacotes e um servidor ilimitado na mesma conta.",
+              "Ao contratar o plano Ilimitado para uma instalação, as demais assinaturas dela são agendadas para cancelamento automático ao fim do período já pago, com aviso prévio antes da compra.",
             ]} />
           </ContentPanel>
         </div>

@@ -4,6 +4,32 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.29] — 2026-12-12
+
+### Adicionado
+
+- Plano **Ilimitado** no catálogo comercial: USD 350/mês ou USD 3.360/ano (doze meses com 20% de desconto), quantidade fixa 1, emitindo a capacidade sentinela de 1.000.000 de dispositivos no token de licença — ilimitado na prática para instalações self-hosted single-tenant e imposto sem alteração de protocolo mesmo por servidores antigos.
+- Cancelamento automático das demais assinaturas da mesma instalação quando uma assinatura Ilimitado é ativada: cada assinatura cancelável é agendada no provedor com `effective_from=next_billing_period`, registrada em auditoria e notificada por e-mail específico; assinaturas de outras instalações da conta não são afetadas.
+- Aviso pré-compra na página `#/conta/assinaturas` informando, antes da criação do checkout, que a contratação do Ilimitado substitui as demais assinaturas da instalação ao fim do período já pago, sem reembolso proporcional.
+- Claims opcionais `free_device_limit` e `paid_device_limit` nos tokens de licença, detalhando a composição da capacidade para exibição operacional; tokens e servidores antigos os ignoram sem impacto.
+- Exibição da composição de capacidade ("N gratuitos + M pagos") e do estado ilimitado na página de licenciamento da interface administrativa do servidor DMC, sem necessidade de migração do banco local — os valores são lidos das claims do token já assinado.
+- Plano Ilimitado e regras de substituição/independência por instalação na página pública de planos do portal.
+- Variáveis `PORTAL_PADDLE_PRICE_UNLIMITED_MONTHLY` e `PORTAL_PADDLE_PRICE_UNLIMITED_ANNUAL` na configuração do portal-api.
+
+### Alterado
+
+- O campo `plan` emitido nos tokens de licença passa a refletir o estado comercial atual da instalação em vez da classe congelada na ativação: `unlimited` com assinatura ilimitada elegível, `commercial` quando há qualquer capacidade paga elegível, ou a classe de ativação (`free`/`commercial`) quando não há capacidade paga.
+- Com assinatura ilimitada elegível, o `device_limit` total é fixado exatamente na capacidade sentinela, sem somar pacotes ainda vigentes, mantendo o token estável enquanto eles expiram ao fim do período pago.
+- A capacidade paga exibida na visão de billing e o plano apresentado na área do cliente passam a refletir o estado dinâmico; cartões de instalação mostram "Ilimitado" quando aplicável e assinaturas ilimitadas exibem "capacidade ilimitada" em vez da contagem numérica sentinela.
+- O contrato `contracts/openapi/portal-api-v1.yaml` foi atualizado para `0.1.29`.
+
+### Limitações conhecidas
+
+- O plano Ilimitado exige a criação dos dois novos preços no Paddle e a configuração das novas variáveis de ambiente; sem eles o portal-api considera o checkout não configurado ao operar com Paddle habilitado.
+- Permanecem as demais limitações de billing da versão 0.1.28: sem upgrade/downgrade com proration, sem alteração de método de pagamento pela área do cliente, sem revogação automática de assinaturas ao revogar a instalação e sem transferência automática de capacidade paga em migrações com nova identidade.
+
+Esta versão altera portal-api, portal-web, servidor DMC (somente exibição de licenciamento na interface administrativa) e contrato do portal; agentes Windows/Linux não são alterados. A interface administrativa atualizada do servidor é distribuída na próxima geração de instaladores, mas a imposição de capacidade em servidores antigos já funciona com os tokens 0.1.29.
+
 ## [0.1.28] — 2026-12-12
 
 ### Adicionado

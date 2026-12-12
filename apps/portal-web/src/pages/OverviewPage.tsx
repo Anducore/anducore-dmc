@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../lib/api";
-import { formatUnixMillis } from "../lib/format";
+import { formatUnixMillis, licensePlanLabel } from "../lib/format";
 import type { Account, ActivationCodeInfo, ActivationCodeListResponse, InstallationInfo, InstallationListResponse } from "../types";
 import { Alert, Badge, Button, Card, LoadingBlock, Panel } from "../components/ui";
 
@@ -78,10 +78,10 @@ export default function OverviewPage({ account }: { account: Account }) {
         <Card className="p-5">
           <div className="text-sm text-slate-400">Licença atual</div>
           <div className="mt-2 flex items-center gap-2">
-            <span className="text-3xl font-semibold text-slate-50">{latestLicense ? latestLicense.device_limit : 0}</span>
-            <span className="text-sm text-slate-400">dispositivos</span>
+            <span className="text-3xl font-semibold text-slate-50">{latestLicense ? (latestLicense.plan === "unlimited" ? "Ilimitado" : latestLicense.device_limit) : 0}</span>
+            {latestLicense?.plan === "unlimited" ? null : <span className="text-sm text-slate-400">dispositivos</span>}
           </div>
-          <div className="mt-2 text-xs text-slate-500">{latestLicense ? `Plano ${latestLicense.plan}, versão ${latestLicense.license_version}` : "Nenhuma licença emitida"}</div>
+          <div className="mt-2 text-xs text-slate-500">{latestLicense ? `Plano ${licensePlanLabel(latestLicense.plan)}, versão ${latestLicense.license_version}` : "Nenhuma licença emitida"}</div>
         </Card>
         <Card className="p-5">
           <div className="text-sm text-slate-400">Códigos utilizáveis</div>
@@ -125,7 +125,7 @@ export default function OverviewPage({ account }: { account: Account }) {
                   <div className="mt-1 text-xs text-slate-500">Último contato: {formatUnixMillis(installation.last_seen_at)}</div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="info">{installation.plan}</Badge>
+                  <Badge tone="info">{licensePlanLabel(installation.plan)}</Badge>
                   <Badge tone="neutral">{installation.device_limit} dispositivos</Badge>
                   {installation.latest_license ? <Badge tone="success">licença v{installation.latest_license.license_version}</Badge> : null}
                 </div>

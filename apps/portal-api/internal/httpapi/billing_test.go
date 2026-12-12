@@ -132,8 +132,18 @@ func TestBillingCatalogRequiresSessionAndReportsCatalog(t *testing.T) {
 	}
 	decoded := portalDecode(t, response)
 	products, ok := decoded["products"].([]any)
-	if !ok || len(products) != 4 {
+	if !ok || len(products) != 5 {
 		t.Fatalf("produtos inesperados: %#v", decoded)
+	}
+	var unlimitedProduct map[string]any
+	for _, item := range products {
+		product, _ := item.(map[string]any)
+		if product["code"] == "unlimited" {
+			unlimitedProduct = product
+		}
+	}
+	if unlimitedProduct == nil || unlimitedProduct["unlimited"] != true || unlimitedProduct["replaces_installation_subscriptions"] != true || unlimitedProduct["max_quantity"] != float64(1) {
+		t.Fatalf("produto ilimitado inesperado: %#v", unlimitedProduct)
 	}
 	if decoded["currency"] != "USD" || decoded["checkout_available"] != false {
 		t.Fatalf("metadados do catálogo inesperados: %#v", decoded)
@@ -430,5 +440,136 @@ func TestBillingSubscriptionIgnoresOutOfOrderWebhook(t *testing.T) {
 		if message.Subject == "Assinatura encerrada — Anducore DMC" {
 			t.Fatalf("webhook fora de ordem gerou notificação indevida: %#v", message)
 		}
+	}
+}
+
+func TestUnlimitedSubscriptionReplacesOthersAndSetsDynamicPlan(t *testing.T) {
+	server, portalPublicKey, sender := newBillingTestServer(t)
+	server.cfg.PaddlePriceUnlimitedMonthly = "pri_unlimited_monthly"
+	provider := &fakePaymentProvider{}
+	server.payments = provider
+	handler := server.Handler()
+	cookie, _ := createVerifiedAccountWithSecret(t, handler, sender)
+	activationCode := createPortalActivationCode(t, handler, cookie)
+	activationResponse := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/installations/activate", activationRequestBody(t, activationCode, "Servidor Ilimitado"), nil, nil)
+	if activationResponse.Code != http.StatusCreated {
+		t.Fatalf("ativar instalação status=%d body=%s", activationResponse.Code, activationResponse.Body.String())
+	}
+	activation := portalDecode(t, activationResponse)
+	installationID, _ := activation["installation_id"].(string)
+	credential, _ := activation["installation_credential"].(string)
+	licenseInfo, _ := activation["license"].(map[string]any)
+	accountID, _ := licenseInfo["account_id"].(string)
+
+	order := createCheckoutOrder(t, handler, cookie, installationID)
+	orderID, _ := order["id"].(string)
+	webhookBody := subscriptionCreatedWebhookBody(t, orderID, accountID, installationID)
+	response := portalJSONRequest(t, handler, http.MethodPost, "/api/v1/billing/webhooks/paddle", webhookBody, nil, map[string]string{"Paddle-Signature": paddleSignatureHeader("pdl_ntfset_test_secret", webhookBody)})
+	if response.Code != http.StatusOK {
+		t.Fatalf("webhook pack10 status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.29"}`), nil, map[string]string{"Authorization": "Bearer " + credential})
+	if response.Code != http.StatusOK {
+		t.Fatalf("renovar licença comercial status=%d body=%s", response.Code, response.Body.String())
+	}
+	claims, err := licensing.Verify(portalDecode(t, response)["license_token"].(string), portalPublicKey, time.Now(), licensing.Audience)
+	if err != nil {
+		t.Fatalf("verificar token comercial: %v", err)
+	}
+	if claims.Plan != "commercial" || claims.DeviceLimit != 15 || claims.FreeDeviceLimit != 5 || claims.PaidDeviceLimit != 10 {
+		t.Fatalf("token comercial inesperado: plan=%s limit=%d free=%d paid=%d", claims.Plan, claims.DeviceLimit, claims.FreeDeviceLimit, claims.PaidDeviceLimit)
+	}
+
+	unlimitedOrderPayload := []byte(`{"installation_id":"` + installationID + `","product_code":"unlimited","billing_cycle":"monthly","quantity":1}`)
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/billing/checkouts", unlimitedOrderPayload, cookie, nil)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("checkout ilimitado status=%d body=%s", response.Code, response.Body.String())
+	}
+	unlimitedOrder, _ := portalDecode(t, response)["order"].(map[string]any)
+	unlimitedOrderID, _ := unlimitedOrder["id"].(string)
+	if unlimitedOrderID == "" || unlimitedOrder["amount_cents"] != float64(35000) {
+		t.Fatalf("pedido ilimitado inesperado: %#v", unlimitedOrder)
+	}
+
+	now := time.Now().UTC()
+	unlimitedPayload := map[string]any{
+		"event_id":    "evt_test_unlimited_created",
+		"event_type":  "subscription.created",
+		"occurred_at": now.Format(time.RFC3339Nano),
+		"data": map[string]any{
+			"id":             "sub_test_unlimited",
+			"status":         "active",
+			"customer_id":    "ctm_test_1",
+			"transaction_id": "txn_test_1",
+			"custom_data": map[string]string{
+				"order_id":        unlimitedOrderID,
+				"account_id":      accountID,
+				"installation_id": installationID,
+				"product_code":    "unlimited",
+				"billing_cycle":   "monthly",
+			},
+			"items": []map[string]any{{
+				"quantity": 1,
+				"price":    map[string]string{"id": "pri_unlimited_monthly"},
+			}},
+			"current_billing_period": map[string]string{
+				"starts_at": now.Format(time.RFC3339Nano),
+				"ends_at":   now.AddDate(0, 1, 0).Format(time.RFC3339Nano),
+			},
+		},
+	}
+	unlimitedBody, err := json.Marshal(unlimitedPayload)
+	if err != nil {
+		t.Fatalf("serializar webhook ilimitado: %v", err)
+	}
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/billing/webhooks/paddle", unlimitedBody, nil, map[string]string{"Paddle-Signature": paddleSignatureHeader("pdl_ntfset_test_secret", unlimitedBody)})
+	if response.Code != http.StatusOK {
+		t.Fatalf("webhook ilimitado status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	if len(provider.canceled) != 1 || provider.canceled[0] != "sub_test_1" {
+		t.Fatalf("cancelamento automático inesperado: %#v", provider.canceled)
+	}
+	replacementEmailFound := false
+	for _, message := range sender.messages {
+		if message.Subject == "Assinatura substituída pelo plano Ilimitado — Anducore DMC" {
+			replacementEmailFound = true
+			break
+		}
+	}
+	if !replacementEmailFound {
+		t.Fatalf("e-mail de substituição não registrado: %#v", sender.messages)
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodGet, "/api/v1/billing/overview", nil, cookie, nil)
+	overview := portalDecode(t, response)
+	subscriptions, _ := overview["subscriptions"].([]any)
+	var pack10Subscription map[string]any
+	for _, item := range subscriptions {
+		subscription, _ := item.(map[string]any)
+		if subscription["product_code"] == "pack10" {
+			pack10Subscription = subscription
+		}
+	}
+	if pack10Subscription == nil || pack10Subscription["cancel_at_period_end"] != true {
+		t.Fatalf("assinatura pack10 não ficou com cancelamento agendado: %#v", pack10Subscription)
+	}
+	installations, _ := overview["installations"].([]any)
+	installation := installations[0].(map[string]any)
+	if installation["unlimited"] != true || installation["total_capacity"] != float64(billing.UnlimitedUnitCapacity) || installation["plan"] != "unlimited" {
+		t.Fatalf("capacidade ilimitada no overview inesperada: %#v", installation)
+	}
+
+	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/licenses/renew", []byte(`{"server_version":"0.1.29"}`), nil, map[string]string{"Authorization": "Bearer " + credential})
+	if response.Code != http.StatusOK {
+		t.Fatalf("renovar licença ilimitada status=%d body=%s", response.Code, response.Body.String())
+	}
+	claims, err = licensing.Verify(portalDecode(t, response)["license_token"].(string), portalPublicKey, time.Now(), licensing.Audience)
+	if err != nil {
+		t.Fatalf("verificar token ilimitado: %v", err)
+	}
+	if claims.Plan != "unlimited" || claims.DeviceLimit != billing.UnlimitedUnitCapacity {
+		t.Fatalf("token ilimitado inesperado: plan=%s limit=%d", claims.Plan, claims.DeviceLimit)
 	}
 }

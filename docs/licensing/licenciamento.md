@@ -281,7 +281,27 @@ Os pacotes representam capacidade adicional somada à franquia gratuita atribuí
 
 Pacotes poderão ser combinados e qualquer cliente poderá adquirir qualquer pacote, independentemente da quantidade total de dispositivos. Não haverá requisito mínimo de tamanho para contratar Pacote 10, Pacote 50 ou Pacote 100.
 
-### 8.3 Capacidade total
+### 8.3 Plano Ilimitado
+
+Será disponibilizado um plano de capacidade ilimitada por instalação:
+
+| Plano | Capacidade | Valor mensal | Valor anual |
+|---|---:|---:|---:|
+| Ilimitado | ilimitada¹ | USD 350,00 | USD 3.360,00 |
+
+¹ Na implementação, a capacidade ilimitada é emitida no token de licença como a capacidade sentinela de **1.000.000 de dispositivos**, ilimitada na prática para instalações self-hosted single-tenant. A escolha de um inteiro alto, em vez de um novo formato de token, permite que servidores de versões anteriores imponham o limite sem nenhuma alteração de protocolo.
+
+Regras específicas do plano Ilimitado:
+
+- a contratação é por instalação e em quantidade fixa 1 — não faz sentido acumular mais de uma assinatura ilimitada no mesmo servidor;
+- antes da compra, o portal avisa explicitamente que as demais assinaturas da mesma instalação serão substituídas;
+- quando a assinatura ilimitada é ativada, todas as demais assinaturas canceláveis **da mesma instalação** são agendadas automaticamente para cancelamento ao fim do período já pago, sem reembolso automático proporcional, com notificação por e-mail; assinaturas de outras instalações da conta não são afetadas;
+- enquanto a assinatura ilimitada estiver elegível, a capacidade total da instalação é fixada exatamente na capacidade sentinela, sem somar pacotes ainda vigentes, mantendo o token estável enquanto eles expiram;
+- cada instalação continua com licenciamento independente: uma mesma conta pode manter, por exemplo, um servidor gratuito, um servidor com pacotes e um servidor ilimitado.
+
+O plano comercial emitido no token de licença reflete o estado atual da instalação: `free` sem capacidade paga, `commercial` com capacidade paga contratada por licenças individuais ou pacotes, e `unlimited` com assinatura ilimitada elegível. Os tokens também carregam a composição da capacidade (`free_device_limit` e `paid_device_limit`) para exibição operacional, sem impacto na imposição do limite total.
+
+### 8.4 Capacidade total
 
 A capacidade total da instalação será:
 
@@ -290,6 +310,8 @@ capacidade_total = franquia_gratuita_atribuida (0 ou 5)
                  + licenças individuais ativas
                  + capacidade dos pacotes ativos
 ```
+
+Com assinatura ilimitada elegível, a capacidade total é a capacidade sentinela de 1.000.000 de dispositivos, conforme a seção anterior.
 
 A capacidade será calculada no serviço comercial e entregue ao servidor self-hosted por token de licença assinado.
 

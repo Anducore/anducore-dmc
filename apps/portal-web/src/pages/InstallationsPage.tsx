@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../lib/api";
-import { formatUnixMillis, installationStatusLabel, licenseStatusLabel, shortFingerprint } from "../lib/format";
+import { formatUnixMillis, installationStatusLabel, licensePlanLabel, licenseStatusLabel, shortFingerprint } from "../lib/format";
 import type { InstallationActionResponse, InstallationInfo, InstallationListResponse, MigrationCodeResponse } from "../types";
 import { Alert, Badge, Button, LoadingBlock, Panel, TextField } from "../components/ui";
 
@@ -158,7 +158,7 @@ export default function InstallationsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-semibold text-slate-100">{installation.name}</h3>
                         <Badge tone={installation.status === "active" ? "success" : "danger"}>{installationStatusLabel(installation.status)}</Badge>
-                        <Badge tone="info">{installation.plan}</Badge>
+                        <Badge tone="info">{licensePlanLabel(installation.plan)}</Badge>
                       </div>
                       <div className="mt-2 grid gap-1.5 text-sm text-slate-400">
                         <div>ID: <span className="font-mono text-slate-300">{installation.id}</span></div>

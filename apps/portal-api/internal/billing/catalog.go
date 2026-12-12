@@ -7,13 +7,20 @@ import (
 )
 
 const (
-	ProductDevice  = "device"
-	ProductPack10  = "pack10"
-	ProductPack50  = "pack50"
-	ProductPack100 = "pack100"
+	ProductDevice    = "device"
+	ProductPack10    = "pack10"
+	ProductPack50    = "pack50"
+	ProductPack100   = "pack100"
+	ProductUnlimited = "unlimited"
 
 	CycleMonthly = "monthly"
 	CycleAnnual  = "annual"
+
+	// UnlimitedUnitCapacity é a capacidade sentinela emitida no token de licença
+	// para assinaturas ilimitadas. Um milhão de dispositivos é ilimitado na
+	// prática para instalações self-hosted single-tenant e permite que
+	// servidores antigos imponham o limite sem alteração de protocolo.
+	UnlimitedUnitCapacity = int64(1000000)
 )
 
 type Product struct {
@@ -32,7 +39,14 @@ func Catalog() []Product {
 		{Code: ProductPack10, Name: "Pacote 10", Description: "Dez dispositivos adicionais por unidade contratada.", UnitCapacity: 10, MonthlyAmountCents: 900, AnnualAmountCents: 8640, MaxQuantity: 100},
 		{Code: ProductPack50, Name: "Pacote 50", Description: "Cinquenta dispositivos adicionais por unidade contratada.", UnitCapacity: 50, MonthlyAmountCents: 4000, AnnualAmountCents: 38400, MaxQuantity: 40},
 		{Code: ProductPack100, Name: "Pacote 100", Description: "Cem dispositivos adicionais por unidade contratada.", UnitCapacity: 100, MonthlyAmountCents: 7500, AnnualAmountCents: 72000, MaxQuantity: 20},
+		{Code: ProductUnlimited, Name: "Ilimitado", Description: "Capacidade ilimitada de dispositivos na instalação, substituindo as demais assinaturas dela.", UnitCapacity: UnlimitedUnitCapacity, MonthlyAmountCents: 35000, AnnualAmountCents: 336000, MaxQuantity: 1},
 	}
+}
+
+// ReplacesInstallationSubscriptions indica se a ativação do produto cancela
+// automaticamente as demais assinaturas da mesma instalação.
+func ReplacesInstallationSubscriptions(product Product) bool {
+	return product.Code == ProductUnlimited
 }
 
 func FindProduct(code string) (Product, bool) {

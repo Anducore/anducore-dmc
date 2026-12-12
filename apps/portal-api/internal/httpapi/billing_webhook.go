@@ -479,10 +479,64 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 	s.audit(r.Context(), nullString(accountID), "billing.subscription_"+strings.TrimPrefix(envelope.EventType, "subscription."), "billing_subscription", subscription.ID, map[string]any{"provider_subscription_id": data.ID, "status": data.Status, "capacity": subscription.Capacity}, requestIP(r))
 	activationLikeStatus := data.Status == "active" || data.Status == "trialing"
 	alreadyActivationLike := previousStatus == "active" || previousStatus == "trialing"
-	if (envelope.EventType == "subscription.created" || envelope.EventType == "subscription.activated" || envelope.EventType == "subscription.trialing") && activationLikeStatus && !alreadyActivationLike {
+	firstActivation := (envelope.EventType == "subscription.created" || envelope.EventType == "subscription.activated" || envelope.EventType == "subscription.trialing") && activationLikeStatus && !alreadyActivationLike
+	if firstActivation {
 		s.notifyBillingSubscriptionEvent(r, accountID, installation, subscription, envelope.EventType)
 	} else if envelope.EventType == "subscription.past_due" || envelope.EventType == "subscription.canceled" {
 		s.notifyBillingSubscriptionEvent(r, accountID, installation, subscription, envelope.EventType)
 	}
+	if firstActivation && product.Code == billing.ProductUnlimited {
+		s.cancelInstallationSubscriptionsForUnlimited(r, accountID, installation, subscription)
+	}
 	return nil
+}
+
+// cancelInstallationSubscriptionsForUnlimited agenda o cancelamento ao fim do
+// período de todas as demais assinaturas canceláveis da mesma instalação quando
+// uma assinatura ilimitada é ativada, evitando cobranças recorrentes de pacotes
+// que passam a ser redundantes. Falhas individuais são registradas sem abortar
+// o processamento do webhook; o cliente pode repetir o cancelamento manualmente.
+func (s *Server) cancelInstallationSubscriptionsForUnlimited(r *http.Request, accountID string, installation store.Installation, unlimitedSubscription store.BillingSubscription) {
+	if !s.paymentProviderConfigured() {
+		return
+	}
+	subscriptions, err := s.store.ListInstallationBillingSubscriptions(r.Context(), installation.ID)
+	if err != nil {
+		s.logger.Error("listar assinaturas para cancelamento por ilimitado", "installation_id", installation.ID, "error", err)
+		return
+	}
+	account, accountErr := s.store.GetAccountByID(r.Context(), accountID)
+	now := time.Now().UnixMilli()
+	for _, other := range subscriptions {
+		if other.ID == unlimitedSubscription.ID || other.CancelAtPeriodEnd == 1 || other.Status == "canceled" {
+			continue
+		}
+		if other.Status != "active" && other.Status != "trialing" && other.Status != "past_due" {
+			continue
+		}
+		if err := s.payments.CancelSubscription(r.Context(), other.ProviderSubscriptionID); err != nil {
+			s.logger.Error("cancelar assinatura substituída por ilimitado no provedor", "subscription_id", other.ID, "provider_subscription_id", other.ProviderSubscriptionID, "error", err)
+			continue
+		}
+		other.CancelAtPeriodEnd = 1
+		other.UpdatedAt = now
+		if err := s.store.UpsertBillingSubscription(r.Context(), other); err != nil {
+			s.logger.Error("registrar cancelamento local de assinatura substituída", "subscription_id", other.ID, "error", err)
+		}
+		s.audit(r.Context(), nullString(accountID), "billing.subscription_auto_canceled_unlimited", "billing_subscription", other.ID, map[string]any{"provider_subscription_id": other.ProviderSubscriptionID, "unlimited_subscription_id": unlimitedSubscription.ID}, requestIP(r))
+		if accountErr == nil && s.emailSender != nil {
+			product, _ := billing.FindProduct(other.ProductCode)
+			productName := product.Name
+			if productName == "" {
+				productName = other.ProductCode
+			}
+			portalURL := strings.TrimRight(s.cfg.PublicURL, "/") + "/#/conta/assinaturas"
+			body := "Olá, " + account.DisplayName + ".\n\nComo a assinatura Ilimitado foi ativada para a instalação \"" + installation.Name + "\", a assinatura " + productName + " (" + billing.BillingCycleLabel(other.BillingCycle) + ") da mesma instalação foi agendada para cancelamento ao fim do período já pago, conforme o aviso apresentado antes da compra. Não haverá novas cobranças dessa assinatura após o período vigente.\n\nA capacidade da instalação passa a ser ilimitada e não depende mais dos pacotes anteriores. Você pode acompanhar o estado em: " + portalURL
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			if err := s.emailSender.Send(ctx, account.Email, "Assinatura substituída pelo plano Ilimitado — Anducore DMC", body); err != nil {
+				s.logger.Error("enviar notificação de substituição por ilimitado", "subscription_id", other.ID, "error", err)
+			}
+			cancel()
+		}
+	}
 }

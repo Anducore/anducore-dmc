@@ -16,14 +16,15 @@ import (
 
 func TestCatalogPrices(t *testing.T) {
 	products := Catalog()
-	if len(products) != 4 {
+	if len(products) != 5 {
 		t.Fatalf("produtos=%d", len(products))
 	}
 	expected := map[string][3]int64{
-		ProductDevice:  {1, 100, 960},
-		ProductPack10:  {10, 900, 8640},
-		ProductPack50:  {50, 4000, 38400},
-		ProductPack100: {100, 7500, 72000},
+		ProductDevice:    {1, 100, 960},
+		ProductPack10:    {10, 900, 8640},
+		ProductPack50:    {50, 4000, 38400},
+		ProductPack100:   {100, 7500, 72000},
+		ProductUnlimited: {UnlimitedUnitCapacity, 35000, 336000},
 	}
 	for _, product := range products {
 		want, ok := expected[product.Code]

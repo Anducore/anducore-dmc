@@ -36,7 +36,7 @@ func subscriptionContributesCapacity(subscription store.BillingSubscription, now
 	}
 }
 
-func (s *Server) installationCapacity(r *http.Request, installation store.Installation, now time.Time) (int64, int64, int64, error) {
+func (s *Server) installationCapacity(r *http.Request, installation store.Installation, now time.Time) (int64, int64, int64, bool, error) {
 	freeCapacity := int64(0)
 	if installation.Plan == "free" {
 		freeCapacity = installation.DeviceLimit
@@ -46,16 +46,40 @@ func (s *Server) installationCapacity(r *http.Request, installation store.Instal
 	}
 	subscriptions, err := s.store.ListInstallationBillingSubscriptions(r.Context(), installation.ID)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, false, err
 	}
 	commercialCapacity := int64(0)
+	unlimited := false
 	nowMillis := now.UnixMilli()
 	for _, subscription := range subscriptions {
 		if subscriptionContributesCapacity(subscription, nowMillis) {
 			commercialCapacity += subscription.Capacity
+			if subscription.ProductCode == billing.ProductUnlimited {
+				unlimited = true
+			}
 		}
 	}
-	return freeCapacity, commercialCapacity, freeCapacity + commercialCapacity, nil
+	totalCapacity := freeCapacity + commercialCapacity
+	if unlimited && totalCapacity > billing.UnlimitedUnitCapacity {
+		// Com assinatura ilimitada elegível, o total é fixado exatamente na
+		// capacidade sentinela: pacotes ainda vigentes não inflam o número e o
+		// token permanece estável enquanto eles expiram ao fim do período pago.
+		totalCapacity = billing.UnlimitedUnitCapacity
+	}
+	return freeCapacity, commercialCapacity, totalCapacity, unlimited, nil
+}
+
+// licensePlanForCapacity resolve o plano dinâmico emitido no token de licença:
+// unlimited quando há assinatura ilimitada elegível, commercial quando há
+// capacidade paga, e caso contrário a classe de ativação da instalação.
+func licensePlanForCapacity(installation store.Installation, paidCapacity int64, unlimited bool) string {
+	if unlimited {
+		return "unlimited"
+	}
+	if paidCapacity > 0 {
+		return "commercial"
+	}
+	return installation.Plan
 }
 
 func (s *Server) billingCheckoutConfigured() bool {
@@ -80,15 +104,17 @@ func (s *Server) handleBillingCatalog(w http.ResponseWriter, r *http.Request) {
 		monthly, _ := billing.AmountCents(product, billing.CycleMonthly, 1)
 		annual, _ := billing.AmountCents(product, billing.CycleAnnual, 1)
 		products = append(products, map[string]any{
-			"code":                  product.Code,
-			"name":                  product.Name,
-			"description":           product.Description,
-			"unit_capacity":         product.UnitCapacity,
-			"max_quantity":          product.MaxQuantity,
-			"currency":              "USD",
-			"monthly_amount_cents":  monthly,
-			"annual_amount_cents":   annual,
-			"annual_discount_notes": "valor anual equivalente a doze meses com 20% de desconto",
+			"code":                                product.Code,
+			"name":                                product.Name,
+			"description":                         product.Description,
+			"unit_capacity":                       product.UnitCapacity,
+			"max_quantity":                        product.MaxQuantity,
+			"currency":                            "USD",
+			"monthly_amount_cents":                monthly,
+			"annual_amount_cents":                 annual,
+			"annual_discount_notes":               "valor anual equivalente a doze meses com 20% de desconto",
+			"unlimited":                           product.Code == billing.ProductUnlimited,
+			"replaces_installation_subscriptions": billing.ReplacesInstallationSubscriptions(product),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -171,7 +197,7 @@ func (s *Server) handleBillingOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	installationItems := make([]map[string]any, 0, len(installations))
 	for _, installation := range installations {
-		freeCapacity, commercialCapacity, totalCapacity, err := s.installationCapacity(r, installation, now)
+		freeCapacity, commercialCapacity, totalCapacity, unlimited, err := s.installationCapacity(r, installation, now)
 		if err != nil {
 			s.logger.Error("calcular capacidade da instalação", "installation_id", installation.ID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -181,10 +207,11 @@ func (s *Server) handleBillingOverview(w http.ResponseWriter, r *http.Request) {
 			"id":                  installation.ID,
 			"name":                installation.Name,
 			"status":              installation.Status,
-			"plan":                installation.Plan,
+			"plan":                licensePlanForCapacity(installation, commercialCapacity, unlimited),
 			"free_capacity":       freeCapacity,
 			"commercial_capacity": commercialCapacity,
 			"total_capacity":      totalCapacity,
+			"unlimited":           unlimited,
 		})
 	}
 	subscriptions, err := s.store.ListBillingSubscriptions(r.Context(), current.Account.ID, 100)

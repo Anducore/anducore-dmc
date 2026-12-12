@@ -128,7 +128,7 @@ func (s *Server) handleListInstallations(w http.ResponseWriter, r *http.Request)
 	}
 	response := make([]map[string]any, 0, len(installations))
 	for _, installation := range installations {
-		freeCapacity, commercialCapacity, totalCapacity, capacityErr := s.installationCapacity(r, installation, time.Now())
+		freeCapacity, commercialCapacity, totalCapacity, unlimited, capacityErr := s.installationCapacity(r, installation, time.Now())
 		if capacityErr != nil {
 			s.logger.Error("calcular capacidade atual da instalação", "installation_id", installation.ID, "error", capacityErr)
 			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -138,11 +138,12 @@ func (s *Server) handleListInstallations(w http.ResponseWriter, r *http.Request)
 			"id":                  installation.ID,
 			"name":                installation.Name,
 			"fingerprint":         installation.Fingerprint,
-			"plan":                installation.Plan,
+			"plan":                licensePlanForCapacity(installation, commercialCapacity, unlimited),
 			"device_limit":        totalCapacity,
 			"base_device_limit":   installation.DeviceLimit,
 			"free_capacity":       freeCapacity,
 			"commercial_capacity": commercialCapacity,
+			"unlimited":           unlimited,
 			"status":              installation.Status,
 			"activated_at":        installation.ActivatedAt,
 			"last_seen_at":        installation.LastSeenAt,
@@ -579,24 +580,27 @@ func (s *Server) issueLicenseToken(r *http.Request, installation store.Installat
 	licenseID := "lic_" + strings.TrimPrefix(installation.ID, "ins_")
 	issuedAt := now.Unix()
 	expiresAt := now.Add(licenseTokenValidity).Unix()
-	_, _, totalCapacity, err := s.installationCapacity(r, installation, now)
+	freeCapacity, paidCapacity, totalCapacity, unlimited, err := s.installationCapacity(r, installation, now)
 	if err != nil {
 		return store.License{}, "", err
 	}
+	plan := licensePlanForCapacity(installation, paidCapacity, unlimited)
 	claims := licensing.Claims{
-		Issuer:         s.cfg.Issuer,
-		Subject:        installation.ID,
-		Audience:       licensing.Audience,
-		IssuedAt:       issuedAt,
-		NotBefore:      issuedAt,
-		ExpiresAt:      expiresAt,
-		TokenID:        tokenID,
-		LicenseID:      licenseID,
-		AccountID:      installation.AccountID,
-		InstallationID: installation.ID,
-		Plan:           installation.Plan,
-		DeviceLimit:    totalCapacity,
-		LicenseVersion: version,
+		Issuer:          s.cfg.Issuer,
+		Subject:         installation.ID,
+		Audience:        licensing.Audience,
+		IssuedAt:        issuedAt,
+		NotBefore:       issuedAt,
+		ExpiresAt:       expiresAt,
+		TokenID:         tokenID,
+		LicenseID:       licenseID,
+		AccountID:       installation.AccountID,
+		InstallationID:  installation.ID,
+		Plan:            plan,
+		DeviceLimit:     totalCapacity,
+		LicenseVersion:  version,
+		FreeDeviceLimit: freeCapacity,
+		PaidDeviceLimit: totalCapacity - freeCapacity,
 	}
 	token, err := licensing.Sign(claims, s.signingKey, s.cfg.LicenseKeyID)
 	if err != nil {
@@ -607,7 +611,7 @@ func (s *Server) issueLicenseToken(r *http.Request, installation store.Installat
 		ID:             rowID,
 		AccountID:      installation.AccountID,
 		InstallationID: installation.ID,
-		Plan:           installation.Plan,
+		Plan:           plan,
 		DeviceLimit:    totalCapacity,
 		LicenseVersion: version,
 		Status:         "active",

@@ -153,6 +153,8 @@ Overrides por ambiente:
 - `PORTAL_PADDLE_PRICE_PACK50_ANNUAL`
 - `PORTAL_PADDLE_PRICE_PACK100_MONTHLY`
 - `PORTAL_PADDLE_PRICE_PACK100_ANNUAL`
+- `PORTAL_PADDLE_PRICE_UNLIMITED_MONTHLY`
+- `PORTAL_PADDLE_PRICE_UNLIMITED_ANNUAL`
 
 ## 5. Execução e testes
 
@@ -389,13 +391,13 @@ Solicite uma recuperação de senha ou crie uma conta descartável e confirme a 
 
 A integração permanece inoperante enquanto `PORTAL_PADDLE_ENVIRONMENT=disabled`. Nesse modo o catálogo e a página **Assinaturas** podem ser validados internamente, mas a criação de checkout retorna `billing_unavailable` de forma explícita. Para sandbox ou produção:
 
-1. Crie no Paddle os produtos/preços recorrentes correspondentes ao catálogo interno: licença individual, Pacote 10, Pacote 50 e Pacote 100, cada um com preço mensal e anual em USD. Os valores devem ser USD 1/9/40/75 por mês e USD 9,60/86,40/384/720 por ano, respectivamente. Configure também os limites de quantidade dos preços para não exceder o máximo interno de cada produto: 1000 unidades da licença individual, 100 do Pacote 10, 40 do Pacote 50 e 20 do Pacote 100.
+1. Crie no Paddle os produtos/preços recorrentes correspondentes ao catálogo interno: licença individual, Pacote 10, Pacote 50, Pacote 100 e Ilimitado, cada um com preço mensal e anual em USD. Os valores devem ser USD 1/9/40/75/350 por mês e USD 9,60/86,40/384/720/3.360 por ano, respectivamente. Configure também os limites de quantidade dos preços para não exceder o máximo interno de cada produto: 1000 unidades da licença individual, 100 do Pacote 10, 40 do Pacote 50, 20 do Pacote 100 e quantidade fixa 1 do Ilimitado.
 2. Crie uma API key server-side com as permissões mínimas necessárias para criar transações e cancelar assinaturas. Nunca coloque essa chave no portal-web nem no Git.
 3. Crie/copie o token client-side em **Paddle > My account > Settings > Authentication**. Ele é público por natureza e é usado apenas para inicializar o Paddle.js.
 4. Configure e obtenha aprovação do domínio/payment link `https://portal.anducore.com/checkout` — ou outra URL informada em `PORTAL_PADDLE_CHECKOUT_URL`. A rota existe na SPA e usa o parâmetro `_ptxn` gerado pelo Paddle.
 5. Crie o destino de notificação `https://portal.anducore.com/api/v1/billing/webhooks/paddle`, habilite os eventos de transações e assinaturas consumidos pelo portal e copie o segredo específico desse destino.
 6. Grave API key e segredo do webhook em arquivos protegidos `root:10001` modo `640`, por exemplo `/opt/anducore-portal/secrets/paddle-api-key` e `/opt/anducore-portal/secrets/paddle-webhook-secret`.
-7. Preencha `PORTAL_PADDLE_ENVIRONMENT=sandbox` ou `production`, `PORTAL_PADDLE_CLIENT_TOKEN`, os oito `PORTAL_PADDLE_PRICE_*` e os caminhos `PORTAL_PADDLE_API_KEY_HOST_FILE`/`PORTAL_PADDLE_WEBHOOK_SECRET_HOST_FILE` no `.env` operacional.
+7. Preencha `PORTAL_PADDLE_ENVIRONMENT=sandbox` ou `production`, `PORTAL_PADDLE_CLIENT_TOKEN`, os dez `PORTAL_PADDLE_PRICE_*` e os caminhos `PORTAL_PADDLE_API_KEY_HOST_FILE`/`PORTAL_PADDLE_WEBHOOK_SECRET_HOST_FILE` no `.env` operacional.
 
 Exemplo sem segredos reais:
 
@@ -413,6 +415,8 @@ PORTAL_PADDLE_PRICE_PACK50_MONTHLY=pri_...
 PORTAL_PADDLE_PRICE_PACK50_ANNUAL=pri_...
 PORTAL_PADDLE_PRICE_PACK100_MONTHLY=pri_...
 PORTAL_PADDLE_PRICE_PACK100_ANNUAL=pri_...
+PORTAL_PADDLE_PRICE_UNLIMITED_MONTHLY=pri_...
+PORTAL_PADDLE_PRICE_UNLIMITED_ANNUAL=pri_...
 ```
 
 O checkout só é reportado como disponível quando a API key, o segredo do webhook, o token client-side e todos os price IDs estiverem configurados. Quando `PORTAL_PADDLE_ENVIRONMENT` é `sandbox` ou `production`, o portal-api falha na inicialização se algum desses itens estiver ausente, evitando operar parcialmente configurado. O token client-side pode circular no navegador; a API key e o segredo de webhook são montados como Docker secrets. A criação da transação usa `custom_data` interno, price ID e quantidade iniciais. Como uma transação não pode ser marcada como `billed` antes de possuir cliente/endereço completos, o overlay Paddle pode permitir ajuste de quantidade antes do pagamento; o portal reconcilia pedido e assinatura com a quantidade real informada pelos webhooks, nunca com a conclusão visual do navegador. A concessão de capacidade depende exclusivamente de webhooks assinados e processados com sucesso.

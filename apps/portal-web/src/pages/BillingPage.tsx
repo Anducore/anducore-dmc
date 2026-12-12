@@ -121,6 +121,16 @@ export default function BillingPage() {
   const productNames = useMemo(() => new Map(products.map((product) => [product.code, product.name])), [products]);
   const estimatedPrice = priceFor(selectedProduct, billingCycle, quantity);
   const estimatedCapacity = (selectedProduct?.unit_capacity ?? 0) * quantity;
+  const replaceableSubscriptions = useMemo(() => {
+    if (!selectedProduct?.replaces_installation_subscriptions || !installationID) {
+      return [];
+    }
+    return (overview?.subscriptions ?? []).filter((subscription) =>
+      subscription.installation_id === installationID &&
+      !subscription.cancel_at_period_end &&
+      (subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due"),
+    );
+  }, [selectedProduct, installationID, overview]);
 
   useEffect(() => {
     if (selectedProduct && quantity > selectedProduct.max_quantity) {
@@ -181,11 +191,11 @@ export default function BillingPage() {
               </div>
               <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
                 <div className="text-[11px] uppercase tracking-wide text-slate-500">Paga</div>
-                <div className="mt-1 text-lg font-semibold text-cyan-200">{installation.commercial_capacity}</div>
+                <div className="mt-1 text-lg font-semibold text-cyan-200">{installation.unlimited ? "∞" : installation.commercial_capacity}</div>
               </div>
               <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/8 p-3">
                 <div className="text-[11px] uppercase tracking-wide text-cyan-200/70">Total</div>
-                <div className="mt-1 text-lg font-semibold text-cyan-100">{installation.total_capacity}</div>
+                <div className="mt-1 text-lg font-semibold text-cyan-100">{installation.unlimited ? "Ilimitado" : installation.total_capacity}</div>
               </div>
             </div>
           </article>
@@ -210,7 +220,7 @@ export default function BillingPage() {
                 {activeInstallations.map((installation) => <option key={installation.id} value={installation.id}>{installation.name}</option>)}
               </SelectField>
               <SelectField label="Produto" value={productCode} onChange={(event) => setProductCode(event.target.value)}>
-                {products.map((product) => <option key={product.code} value={product.code}>{product.name} (+{product.unit_capacity})</option>)}
+                {products.map((product) => <option key={product.code} value={product.code}>{product.unlimited ? product.name : `${product.name} (+${product.unit_capacity})`}</option>)}
               </SelectField>
               <SelectField label="Cobrança" value={billingCycle} onChange={(event) => setBillingCycle(event.target.value)}>
                 <option value="monthly">Mensal</option>
@@ -218,9 +228,16 @@ export default function BillingPage() {
               </SelectField>
               <TextField label="Quantidade" type="number" min={1} max={selectedProduct?.max_quantity ?? 1} required value={quantity} onChange={(event) => setQuantity(Number(event.target.value))} hint={selectedProduct ? `Máximo ${selectedProduct.max_quantity}` : undefined} />
             </div>
+            {selectedProduct?.replaces_installation_subscriptions ? (
+              <Alert variant="warning">
+                Ao ativar a assinatura Ilimitado nesta instalação, {replaceableSubscriptions.length > 0
+                  ? `as ${replaceableSubscriptions.length} assinatura(s) ativa(s) dela (${replaceableSubscriptions.map((subscription) => productNames.get(subscription.product_code) ?? subscription.product_code).join(", ")}) serão agendadas para cancelamento automático ao fim do período já pago`
+                  : "as demais assinaturas ativas dela, se existirem, serão agendadas para cancelamento automático ao fim do período já pago"}. Não haverá novas cobranças dessas assinaturas após o período vigente, e não há reembolso automático proporcional. Assinaturas de outras instalações não são afetadas.
+              </Alert>
+            ) : null}
             <div className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-sm leading-6 text-slate-400">
-                <div>Capacidade adicional: <span className="font-semibold text-slate-100">{estimatedCapacity} dispositivos</span></div>
+                <div>Capacidade adicional: <span className="font-semibold text-slate-100">{selectedProduct?.unlimited ? "ilimitada" : `${estimatedCapacity} dispositivos`}</span></div>
                 <div>Valor recorrente {billingCycleLabel(billingCycle)}: <span className="font-semibold text-cyan-200">{formatUsdCents(estimatedPrice)}</span>{billingCycle === "annual" ? " por ano" : " por mês"}</div>
               </div>
               <Button type="submit" loading={purchasing} disabled={!catalog?.checkout_available}>Continuar para pagamento</Button>
@@ -242,7 +259,7 @@ export default function BillingPage() {
                       <h3 className="font-semibold text-slate-100">{productNames.get(subscription.product_code) ?? subscription.product_code}</h3>
                       <Badge tone={subscriptionTone(subscription)}>{billingSubscriptionStatusLabel(subscription.status)}</Badge>
                       {subscription.cancel_at_period_end ? <Badge tone="warning">cancela ao fim do ciclo</Badge> : null}
-                      {subscription.contributes_capacity ? <Badge tone="info">+{subscription.capacity} dispositivos</Badge> : <Badge tone="neutral">sem capacidade atual</Badge>}
+                      {subscription.contributes_capacity ? <Badge tone="info">{subscription.product_code === "unlimited" ? "capacidade ilimitada" : `+${subscription.capacity} dispositivos`}</Badge> : <Badge tone="neutral">sem capacidade atual</Badge>}
                     </div>
                     <div className="mt-2 text-sm text-slate-400">
                       Instalação: <span className="text-slate-300">{installationNames.get(subscription.installation_id) ?? subscription.installation_id}</span> · cobrança {billingCycleLabel(subscription.billing_cycle)} · quantidade {subscription.quantity}

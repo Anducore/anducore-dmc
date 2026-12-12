@@ -38,6 +38,8 @@ export interface LicenseStatus {
   license_id?: string;
   plan?: string;
   device_limit: number;
+  free_device_limit?: number;
+  paid_device_limit?: number;
   devices_used: number;
   devices_available: number;
   license_version?: number;

@@ -176,6 +176,9 @@ Deve haver processo de recuperação de MFA com verificação adicional ou inter
 - Pacote 10.
 - Pacote 50.
 - Pacote 100.
+- Plano Ilimitado (USD 350/mês ou USD 3.360/ano), por instalação e em quantidade fixa 1.
+
+O plano Ilimitado emite a capacidade sentinela de 1.000.000 de dispositivos no token de licença. Antes da compra, o portal avisa que a ativação substitui as demais assinaturas da mesma instalação; na ativação, elas são agendadas automaticamente para cancelamento ao fim do período já pago, sem reembolso proporcional, com notificação por e-mail. Assinaturas de outras instalações não são afetadas — cada instalação tem licenciamento independente na mesma conta.
 
 ### 5.2 Capacidade total
 

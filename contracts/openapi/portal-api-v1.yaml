@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.28
+  version: 0.1.29
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -1246,7 +1246,7 @@ components:
       properties:
         code:
           type: string
-          enum: [device, pack10, pack50, pack100]
+          enum: [device, pack10, pack50, pack100, unlimited]
         name:
           type: string
         description:
@@ -1254,6 +1254,13 @@ components:
         unit_capacity:
           type: integer
           format: int64
+          description: Capacidade por unidade; o produto unlimited usa a capacidade sentinela 1000000, ilimitada na prática.
+        unlimited:
+          type: boolean
+          description: Verdadeiro apenas para o produto de capacidade ilimitada.
+        replaces_installation_subscriptions:
+          type: boolean
+          description: Quando verdadeiro, a ativação cancela automaticamente as demais assinaturas da mesma instalação ao fim do período pago.
         max_quantity:
           type: integer
           format: int64
@@ -1311,6 +1318,9 @@ components:
         total_capacity:
           type: integer
           format: int64
+        unlimited:
+          type: boolean
+          description: Verdadeiro quando a instalação possui assinatura ilimitada elegível; nesse caso total_capacity é a capacidade sentinela.
     BillingSubscription:
       type: object
       required: [id, installation_id, product_code, billing_cycle, quantity, unit_capacity, capacity, status, provider, cancel_at_period_end, contributes_capacity, created_at, updated_at]

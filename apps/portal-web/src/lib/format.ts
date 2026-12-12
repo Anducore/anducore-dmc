@@ -58,6 +58,19 @@ export function licenseStatusLabel(status: string) {
   }
 }
 
+export function licensePlanLabel(plan: string) {
+  switch (plan) {
+    case "free":
+      return "Free";
+    case "commercial":
+      return "Commercial";
+    case "unlimited":
+      return "Unlimited";
+    default:
+      return plan;
+  }
+}
+
 export function formatUsdCents(value: number) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" }).format(value / 100);
 }

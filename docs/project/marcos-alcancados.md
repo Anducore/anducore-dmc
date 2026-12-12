@@ -3,6 +3,14 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Plano Ilimitado e plano comercial dinâmico 0.1.29
+
+- Plano Ilimitado adicionado ao catálogo comercial por USD 350/mês ou USD 3.360/ano, quantidade fixa 1 por instalação, com capacidade sentinela de 1.000.000 de dispositivos no token — imposta sem alteração de protocolo mesmo por servidores antigos.
+- Contratação do Ilimitado passou a substituir automaticamente as demais assinaturas da mesma instalação: aviso explícito antes da compra, cancelamento agendado no provedor ao fim do período já pago, auditoria e e-mail específico de substituição; assinaturas de outras instalações não são afetadas.
+- O plano emitido nos tokens de licença passou a refletir o estado comercial atual (`free`/`commercial`/`unlimited`) em vez da classe congelada na ativação, e os tokens passaram a carregar a composição gratuita/paga da capacidade.
+- Interface administrativa do servidor passou a exibir composição de capacidade e estado ilimitado lendo as claims do token assinado, sem migração de banco local; portal passou a exibir "Ilimitado" em cartões de capacidade e assinaturas, com aviso pré-compra na contratação.
+- Testes automatizados validaram catálogo de cinco produtos, ativação de assinatura ilimitada, cancelamento automático das demais assinaturas da instalação, agendamento ao fim do período e tokens com plano dinâmico, capacidade sentinela e composição correta.
+
 ## 2026-12-12 — Licenciamento pago inicial no portal 0.1.28
 
 - Catálogo comercial Beta implementado no portal com licença individual e pacotes 10/50/100, ciclos mensal/anual em USD e regras de quantidade/capacidade centralizadas no backend.

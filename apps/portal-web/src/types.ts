@@ -119,6 +119,8 @@ export interface BillingProduct {
   currency: string;
   monthly_amount_cents: number;
   annual_amount_cents: number;
+  unlimited?: boolean;
+  replaces_installation_subscriptions?: boolean;
 }
 
 export interface BillingCatalogResponse {
@@ -138,6 +140,7 @@ export interface BillingInstallationCapacity {
   free_capacity: number;
   commercial_capacity: number;
   total_capacity: number;
+  unlimited?: boolean;
 }
 
 export interface BillingSubscription {

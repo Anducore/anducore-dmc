@@ -197,13 +197,13 @@ export default function LicensePage() {
             />
             <StatCard
               label={t("Dispositivos licenciados")}
-              value={`${license.devices_used}/${license.device_limit}`}
-              hint={t("{count} posição(ões) disponível(is)").replace("{count}", String(license.devices_available))}
-              tone={license.devices_available === 0 ? "warning" : "success"}
+              value={license.plan === "unlimited" ? `${license.devices_used}/∞` : `${license.devices_used}/${license.device_limit}`}
+              hint={license.plan === "unlimited" ? t("Capacidade ilimitada") : t("{count} posição(ões) disponível(is)").replace("{count}", String(license.devices_available))}
+              tone={license.plan === "unlimited" ? "success" : license.devices_available === 0 ? "warning" : "success"}
             />
             <StatCard
               label={t("Plano")}
-              value={license.plan || "—"}
+              value={license.plan === "free" ? "Free" : license.plan === "commercial" ? "Commercial" : license.plan === "unlimited" ? "Unlimited" : license.plan || "—"}
               hint={t("Versão da licença {version}").replace("{version}", String(license.license_version))}
             />
             <StatCard
@@ -218,13 +218,29 @@ export default function LicensePage() {
             title={t("Capacidade licenciada")}
             description={t("Dispositivos aprovados como administrados consomem capacidade, estando online ou offline. Autorregistros pendentes não consomem licença.")}
           >
-            <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
-              <div className={`h-full rounded-full ${capacityPercent >= 100 ? "bg-red-400" : capacityPercent >= 80 ? "bg-amber-400" : "bg-cyan-400"}`} style={{ width: `${capacityPercent}%` }} />
-            </div>
-            <div className="mt-2 flex justify-between text-xs text-slate-500">
-              <span>{license.devices_used} {t("em uso")}</span>
-              <span>{license.devices_available} {t("disponíveis")}</span>
-            </div>
+            {license.free_device_limit !== undefined || license.paid_device_limit !== undefined ? (
+              <div className="mb-3 text-sm text-slate-400">
+                {license.plan === "unlimited"
+                  ? t("Capacidade ilimitada de dispositivos concedida pela assinatura ativa.")
+                  : t("Composição: {free} gratuitos + {paid} pagos = {total} dispositivos")
+                    .replace("{free}", String(license.free_device_limit ?? 0))
+                    .replace("{paid}", String(license.paid_device_limit ?? 0))
+                    .replace("{total}", String(license.device_limit))}
+              </div>
+            ) : null}
+            {license.plan !== "unlimited" ? (
+              <>
+                <div className="h-2.5 overflow-hidden rounded-full bg-slate-800">
+                  <div className={`h-full rounded-full ${capacityPercent >= 100 ? "bg-red-400" : capacityPercent >= 80 ? "bg-amber-400" : "bg-cyan-400"}`} style={{ width: `${capacityPercent}%` }} />
+                </div>
+                <div className="mt-2 flex justify-between text-xs text-slate-500">
+                  <span>{license.devices_used} {t("em uso")}</span>
+                  <span>{license.devices_available} {t("disponíveis")}</span>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-slate-500">{license.devices_used} {t("dispositivos em uso, sem limite prático de capacidade")}</div>
+            )}
           </Panel>
 
           <Panel

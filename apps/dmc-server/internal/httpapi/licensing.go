@@ -42,6 +42,8 @@ type licenseStatusResponse struct {
 	LicenseID           string `json:"license_id,omitempty"`
 	Plan                string `json:"plan,omitempty"`
 	DeviceLimit         int64  `json:"device_limit"`
+	FreeDeviceLimit     int64  `json:"free_device_limit,omitempty"`
+	PaidDeviceLimit     int64  `json:"paid_device_limit,omitempty"`
 	DevicesUsed         int64  `json:"devices_used"`
 	DevicesAvailable    int64  `json:"devices_available"`
 	LicenseVersion      int64  `json:"license_version,omitempty"`
@@ -148,13 +150,16 @@ func (s *Server) currentLicenseStatus(ctx context.Context) licenseStatusResponse
 	response.LastValidatedAt = nullInt64Value(state.LastValidatedAt)
 	response.LastRenewalAt = nullInt64Value(state.LastRenewalAt)
 	response.LastError = nullStringValue(state.LastError)
-	if _, err := s.validateStoredLicenseToken(state); err != nil {
+	claims, err := s.validateStoredLicenseToken(state)
+	if err != nil {
 		s.logger.Warn("estado local de licenciamento inválido", "error", err)
 		response.Status = string(licensing.StatusExpired)
 		response.DevicesAvailable = 0
 		response.LastError = "licença local inválida ou adulterada; renove ou reative a instalação"
 		return response
 	}
+	response.FreeDeviceLimit = claims.FreeDeviceLimit
+	response.PaidDeviceLimit = claims.PaidDeviceLimit
 
 	response.DevicesAvailable = state.DeviceLimit - response.DevicesUsed
 	if response.DevicesAvailable < 0 {
