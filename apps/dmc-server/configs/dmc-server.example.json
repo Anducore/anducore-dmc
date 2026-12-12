@@ -7,6 +7,6 @@
   "secure_cookies": false,
   "web_root": "apps/admin-web/dist",
   "update_root": "dist/packaging/server/updates",
-  "license_portal_url": "https://www.anducore.com",
+  "license_portal_url": "https://portal.anducore.com",
   "license_public_key": ""
 }

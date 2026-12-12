@@ -25,6 +25,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - SMTP real foi configurado com Titan `support@anducore.com` via `smtp.titan.email:587` STARTTLS e senha em arquivo protegido; o DNS foi corrigido para um único registro SPF e o fluxo real de confirmação de e-mail foi validado.
 - O endereço laboratorial `http://portal.anducore.com:8081` passou a ser legado e candidato a desativação.
 - Foi identificada pendência de DNS fora do caminho operacional atual: `portal.anducore.com` aponta somente para a VPS, mas `anducore.com`/`www.anducore.com` ainda resolvem também para a hospedagem antiga Hostgator.
+- O exemplo de configuração do servidor DMC e o runbook Windows passaram a indicar `https://portal.anducore.com` como URL do serviço de licenciamento operacional atual.
 
 Esta versão altera portal-api e a implantação/configuração do portal; não há alteração de endpoints HTTP, servidor DMC ou agentes, portanto não exige nova geração de instaladores Windows.
 

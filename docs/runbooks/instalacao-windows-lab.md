@@ -132,10 +132,10 @@ Depois que o MFA estiver habilitado, a tela de login oferece **Confiar neste nav
 
 ## 5. Ativar a licença da instalação
 
-A partir desta versão, dispositivos pendentes só podem ser aprovados depois da ativação da instalação. Para laboratório com portal-api local:
+A partir desta versão, dispositivos pendentes só podem ser aprovados depois da ativação da instalação. Para laboratório com portal-api local ou para o ambiente operacional atual:
 
 1. Execute o portal-api conforme `docs/runbooks/portal-api-desenvolvimento.md` e gere/obtenha a chave pública Ed25519 de verificação.
-2. Edite `C:\Program Files\Anducore\DMC Server\dmc-server.json` e preencha `license_portal_url` com a URL base do portal e `license_public_key` com a chave pública em base64url. Em produção futura, esses valores apontarão para o serviço oficial em `www.anducore.com`.
+2. Edite `C:\Program Files\Anducore\DMC Server\dmc-server.json` e preencha `license_portal_url` com a URL base do portal e `license_public_key` com a chave pública em base64url. No ambiente operacional atual, a URL é `https://portal.anducore.com`; em laboratório isolado, use a URL HTTP local correspondente.
 3. Reinicie o serviço:
 
 ```powershell
