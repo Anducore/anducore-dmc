@@ -3,8 +3,8 @@ import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { CommandExecutionAcceptedResponse, CommandExecutionResponse, Device } from "../types";
 import { Alert, PrimaryButton, TextField } from "./ui";
+import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
 
-type ShellName = "powershell" | "cmd" | "pwsh";
 function parseVersion(value?: string) {
   const match = value?.trim().replace(/^v/i, "").match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
   if (!match) {
@@ -47,13 +47,18 @@ function decodeBase64Text(value?: string) {
 
 export function RemoteCommandPanel({ device, supported }: { device: Device; supported: boolean }) {
   const { t } = usePreferences();
-  const [shell, setShell] = useState<ShellName>("powershell");
+  const [shell, setShell] = useState<ShellName>(() => defaultShellForOS(device.os_type));
   const [command, setCommand] = useState("");
   const [timeoutSeconds, setTimeoutSeconds] = useState(30);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<CommandExecutionResponse | null>(null);
   const executionGenerationRef = useRef(0);
+  const shellOptions = useMemo(() => shellOptionsForOS(device.os_type), [device.os_type]);
+
+  useEffect(() => {
+    setShell((current) => shellOptions.some((option) => option.value === current) ? current : defaultShellForOS(device.os_type));
+  }, [device.os_type, shellOptions]);
 
   useEffect(() => () => {
     executionGenerationRef.current += 1;
@@ -123,9 +128,7 @@ export function RemoteCommandPanel({ device, supported }: { device: Device; supp
               onChange={(event) => setShell(event.target.value as ShellName)}
               disabled={running}
             >
-              <option value="powershell">Windows PowerShell</option>
-              <option value="cmd">CMD</option>
-              <option value="pwsh">PowerShell 7 (pwsh)</option>
+              {shellOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
           <TextField
@@ -144,7 +147,7 @@ export function RemoteCommandPanel({ device, supported }: { device: Device; supp
             className="min-h-24 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60"
             value={command}
             onChange={(event) => setCommand(event.target.value)}
-            placeholder={shell === "cmd" ? "ipconfig /all" : "Get-ComputerInfo | Select-Object OsName, OsVersion"}
+            placeholder={device.os_type === "linux" ? "uname -a && df -h" : shell === "cmd" ? "ipconfig /all" : "Get-ComputerInfo | Select-Object OsName, OsVersion"}
             disabled={running || !supported || device.status !== "online"}
             spellCheck={false}
           />
@@ -190,7 +193,7 @@ export function RemoteCommandPanel({ device, supported }: { device: Device; supp
 }
 
 export function supportsRemoteOperations(device: Device) {
-  return device.os_type === "windows" && versionAtLeast(device.agent_version, 0, 1, 14);
+  return supportsRemoteOperationsOS(device.os_type) && versionAtLeast(device.agent_version, 0, 1, 14);
 }
 
 export { versionAtLeast };

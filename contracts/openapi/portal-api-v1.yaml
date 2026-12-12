@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.26
+  version: 0.1.27
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1

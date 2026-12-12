@@ -85,6 +85,8 @@ Escopo previsto:
 - Backup completo e criptografado do servidor.
 - Atualização do servidor e dos agentes com pacotes assinados.
 
+Dependência de transição aprovada: antes de iniciar a implementação da Etapa 2, o portal comercial deve implementar o licenciamento pago de dispositivos adicionais, permitindo contratar capacidade além da franquia gratuita e refletir essa capacidade nos tokens de licença emitidos para as instalações.
+
 ### Etapa 2 — Operação remota avançada
 
 Objetivo: transformar o DMC em uma ferramenta útil de operação diária de TI.

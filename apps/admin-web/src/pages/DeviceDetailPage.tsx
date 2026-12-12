@@ -5,6 +5,7 @@ import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDetailResponse, DeviceMetrics } from "../types";
 import { Alert, Card, StatusBadge } from "../components/ui";
 import { RemoteCommandPanel, supportsRemoteOperations } from "../components/RemoteOperations";
+import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
 
 function numericValue(value?: number | string) {
   const parsed = Number(value ?? 0);
@@ -154,7 +155,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activePanel, setActivePanel] = useState<DevicePanel | null>(null);
-  const [terminalShell, setTerminalShell] = useState<"powershell" | "cmd" | "pwsh">("powershell");
+  const [terminalShell, setTerminalShell] = useState<ShellName>("powershell");
   const [terminalOpenError, setTerminalOpenError] = useState("");
 
   async function loadData(showLoading = false) {
@@ -211,6 +212,12 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
   }
 
   const device = detail?.device;
+  const terminalShellOptions = useMemo(() => shellOptionsForOS(device?.os_type), [device?.os_type]);
+
+  useEffect(() => {
+    setTerminalShell((current) => terminalShellOptions.some((option) => option.value === current) ? current : defaultShellForOS(device?.os_type));
+  }, [device?.os_type, terminalShellOptions]);
+
   const inventory = detail?.inventory ?? null;
   const latestMetrics = detail?.latest_metrics ?? null;
   const metrics = detail?.metrics ?? [];
@@ -273,7 +280,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
                 active={activePanel === "monitor"}
                 onClick={() => setActivePanel(activePanel === "monitor" ? null : "monitor")}
               />
-              {device.os_type === "windows" ? (
+              {supportsRemoteOperationsOS(device.os_type) ? (
                 <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 transition hover:border-cyan-500/40">
                   <div className="flex items-start gap-3">
                     <span className="rounded-md border border-slate-700 bg-slate-950 p-2 text-cyan-300"><ActionIcon name="terminal" /></span>
@@ -284,13 +291,11 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
                         <select
                           className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60"
                           value={terminalShell}
-                          onChange={(event) => setTerminalShell(event.target.value as "powershell" | "cmd" | "pwsh")}
+                          onChange={(event) => setTerminalShell(event.target.value as ShellName)}
                           disabled={!supportsRemoteOperations(device) || device.status !== "online"}
                           aria-label={t("Shell do terminal remoto")}
                         >
-                          <option value="powershell">Windows PowerShell</option>
-                          <option value="cmd">CMD</option>
-                          <option value="pwsh">PowerShell 7 (pwsh)</option>
+                          {terminalShellOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
                         <button
                           className="rounded-lg bg-cyan-500 px-3 py-2 text-sm font-semibold text-[#020617] transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-55"
@@ -301,12 +306,12 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
                           {t("Abrir em nova janela")}
                         </button>
                       </div>
-                      {!supportsRemoteOperations(device) ? <p className="mt-2 text-xs text-amber-200/80">{t("Requer agente Windows 0.1.14 ou superior.")}</p> : null}
+                      {!supportsRemoteOperations(device) ? <p className="mt-2 text-xs text-amber-200/80">{t("Requer agente Windows ou Linux 0.1.14 ou superior.")}</p> : null}
                     </div>
                   </div>
                 </div>
               ) : null}
-              {device.os_type === "windows" ? (
+              {supportsRemoteOperationsOS(device.os_type) ? (
                 <DeviceActionButton
                   icon="command"
                   title={t("Comando remoto")}
@@ -319,7 +324,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
             </div>
           ) : null}
 
-          {activePanel === "command" && device.os_type === "windows" ? (
+          {activePanel === "command" && supportsRemoteOperationsOS(device.os_type) ? (
             <Card className="p-5 sm:p-6">
               <RemoteCommandPanel device={device} supported={supportsRemoteOperations(device)} />
             </Card>

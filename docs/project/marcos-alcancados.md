@@ -3,6 +3,16 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Agente Linux inicial e pacotes DEB 0.1.27
+
+- Agente Linux implementado sobre o núcleo compartilhado, com autorregistro por código, identidade Ed25519, canal seguro agente-servidor, heartbeat, inventário, métricas e reconexão controlada.
+- Execução remota de comandos e terminal interativo Linux implementados com shells nativos, PTY, redimensionamento, limites operacionais e encerramento da árvore de processos.
+- Execução como serviço systemd, configuração restrita em `/etc/dmc/dmc-agent.json` e instalação silenciosa documentadas.
+- Pacotes DEB amd64/arm64 da versão 0.1.27 gerados com hashes SHA-256 e inspecionados estaticamente quanto a estrutura, metadados, scripts maintainer, systemd unit e permissões.
+- Servidor, interface administrativa e contratos passaram a reconhecer capacidades Linux de terminal/comandos com shells apropriados à plataforma.
+- Portal de downloads passou a suportar artefatos DEB Linux, e a exportação operacional da versão passou a incluir os quatro artefatos da versão.
+- Suíte Go, testes Linux cruzados, typecheck/build das interfaces e validações de artefatos executados com sucesso.
+
 ## 2026-12-07 — Fundação documental e técnica do produto
 
 - Visão de produto, licenciamento, arquitetura, portal comercial e regras de desenvolvimento consolidadas em documentação estruturada.

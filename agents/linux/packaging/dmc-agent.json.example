@@ -1,0 +1,5 @@
+{
+  "server_url": "https://dmc.exemplo.com",
+  "enrollment_code": "substitua-pelo-codigo-de-ativacao",
+  "allow_insecure_http": false
+}

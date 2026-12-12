@@ -74,13 +74,24 @@ function artifactDownloadURL(artifact: DownloadArtifact) {
   return `/api/v1/downloads/${encodeURIComponent(artifact.id)}/file`;
 }
 
+function osLabel(os: string) {
+  switch (os) {
+    case "windows":
+      return "Windows";
+    case "linux":
+      return "Linux";
+    default:
+      return os;
+  }
+}
+
 function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifact: DownloadArtifact; copied: string; onCopyHash: (artifact: DownloadArtifact) => void; onCopyCommand: (artifact: DownloadArtifact) => void }) {
   const primary = artifact.product === "server";
   return (
     <Card className="flex h-full flex-col p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{artifact.os === "windows" ? "Windows" : artifact.os} {artifact.arch}</div>
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{osLabel(artifact.os)} {artifact.arch}</div>
           <h3 className="mt-2 text-lg font-semibold text-slate-100">{artifact.name}</h3>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
@@ -129,7 +140,9 @@ function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifac
           </Button>
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
-          Após baixar, compare o hash antes de executar o instalador. Em compartilhamentos ou unidades mapeadas, copie o MSI para um disco local antes da instalação.
+          {artifact.os === "linux"
+            ? "Após baixar, compare o hash antes de instalar o pacote DEB com dpkg/apt. Copie o arquivo para um disco local do sistema Linux de destino."
+            : "Após baixar, compare o hash antes de executar o instalador. Em compartilhamentos ou unidades mapeadas, copie o MSI para um disco local antes da instalação."}
         </p>
       </div>
     </Card>
@@ -183,7 +196,9 @@ export default function DownloadsPage() {
   }
 
   function copyVerificationCommand(artifact: DownloadArtifact) {
-    const command = `(Get-FileHash '.\\${artifact.file_name}' -Algorithm SHA256).Hash.ToLowerInvariant()`;
+    const command = artifact.os === "linux"
+      ? `sha256sum './${artifact.file_name}'`
+      : `(Get-FileHash '.\\${artifact.file_name}' -Algorithm SHA256).Hash.ToLowerInvariant()`;
     void copyValue(`command:${artifact.id}`, `${command}\n# esperado: ${artifact.sha256}`);
   }
 
@@ -224,11 +239,11 @@ export default function DownloadsPage() {
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-cyan-300">1. Verifique a integridade</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">No Windows, execute <code className="font-mono text-cyan-200">Get-FileHash</code> no arquivo baixado e compare o resultado com o SHA-256 exibido no cartão do artefato.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">No Windows, execute <code className="font-mono text-cyan-200">Get-FileHash</code>; no Linux, execute <code className="font-mono text-cyan-200">sha256sum</code>. Compare o resultado com o SHA-256 exibido no cartão do artefato.</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-cyan-300">2. Instale localmente</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Copie o MSI para um disco local do servidor ou estação antes de executar. Não instale diretamente de unidade mapeada ou compartilhamento de rede.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Copie o MSI ou DEB para um disco local do servidor ou estação antes de executar. Não instale diretamente de unidade mapeada, compartilhamento de rede ou diretório temporário compartilhado.</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-cyan-300">3. Ative a instalação</div>
@@ -245,7 +260,7 @@ export default function DownloadsPage() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-slate-100">Canais adicionais em evolução</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">A estrutura já admite canal, sistema operacional, arquitetura e múltiplas versões. Pacotes Linux, histórico ampliado e canais beta/stable separados serão publicados quando a distribuição correspondente estiver disponível.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">A estrutura já admite canal, sistema operacional, arquitetura e múltiplas versões. O catálogo pode listar MSIs Windows e pacotes DEB Linux conforme cada versão for publicada; histórico ampliado e canais beta/stable separados continuam em evolução.</p>
           </div>
         </div>
       </Panel>

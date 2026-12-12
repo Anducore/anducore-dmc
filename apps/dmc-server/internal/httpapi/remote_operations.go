@@ -256,13 +256,37 @@ func terminalOriginAllowed(r *http.Request, publicURL string) bool {
 	return err == nil && configured.Host != "" && strings.EqualFold(parsed.Host, configured.Host)
 }
 
-func terminalShellValid(shell string) bool {
-	switch strings.ToLower(shell) {
-	case "powershell", "cmd", "pwsh":
+func remoteOperationsPlatformSupported(osType string) bool {
+	switch strings.ToLower(osType) {
+	case "windows", "linux":
 		return true
 	default:
 		return false
 	}
+}
+
+func defaultShellForOS(osType string) string {
+	if strings.ToLower(osType) == "linux" {
+		return "bash"
+	}
+	return "powershell"
+}
+
+func terminalShellValidForOS(osType, shell string) bool {
+	normalizedShell := strings.ToLower(shell)
+	switch strings.ToLower(osType) {
+	case "windows":
+		switch normalizedShell {
+		case "powershell", "cmd", "pwsh":
+			return true
+		}
+	case "linux":
+		switch normalizedShell {
+		case "bash", "sh", "zsh", "pwsh":
+			return true
+		}
+	}
+	return false
 }
 
 func queryUint32(r *http.Request, name string, fallback, minimum, maximum uint32) uint32 {
@@ -330,8 +354,9 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "device_offline", "o dispositivo precisa estar online para abrir terminal")
 		return
 	}
-	if !device.OsType.Valid || strings.ToLower(device.OsType.String) != "windows" {
-		writeError(w, http.StatusConflict, "unsupported_platform", "terminal remoto está disponível inicialmente apenas para agentes Windows")
+	osType := strings.ToLower(device.OsType.String)
+	if !device.OsType.Valid || !remoteOperationsPlatformSupported(osType) {
+		writeError(w, http.StatusConflict, "unsupported_platform", "terminal remoto está disponível apenas para agentes Windows e Linux")
 		return
 	}
 	if !device.AgentVersion.Valid || !agentSupportsTerminal(device.AgentVersion.String) {
@@ -340,7 +365,7 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	defaultShell := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("shell")))
 	if defaultShell == "" {
-		defaultShell = "powershell"
+		defaultShell = defaultShellForOS(osType)
 	}
 	defaultCols := queryUint32(r, "cols", 100, 20, 320)
 	defaultRows := queryUint32(r, "rows", 30, 5, 120)
@@ -382,8 +407,12 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	if shell == "" {
 		shell = defaultShell
 	}
-	if !terminalShellValid(shell) {
-		failOpen("invalid_shell", "shell deve ser powershell, cmd ou pwsh")
+	if !terminalShellValidForOS(osType, shell) {
+		if osType == "linux" {
+			failOpen("invalid_shell", "shell deve ser bash, sh, zsh ou pwsh")
+		} else {
+			failOpen("invalid_shell", "shell deve ser powershell, cmd ou pwsh")
+		}
 		return
 	}
 	contextMode := strings.ToLower(strings.TrimSpace(openMessage.Context))
@@ -418,6 +447,9 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 			return
 		case strings.ContainsAny(username, "\r\n\x00") || strings.ContainsAny(domain, "\r\n\x00"):
 			failOpen("invalid_username", "usuário ou domínio contém caracteres inválidos")
+			return
+		case osType != "windows":
+			failOpen("user_terminal_unsupported", "terminal com credenciais de usuário está disponível atualmente apenas no agente Windows")
 			return
 		case !agentSupportsUserTerminal(device.AgentVersion.String):
 			failOpen("user_terminal_unsupported", "terminal com credenciais exige agente na versão 0.1.17 ou superior")
@@ -576,14 +608,7 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Shell = strings.ToLower(strings.TrimSpace(body.Shell))
-	if body.Shell == "" {
-		body.Shell = "powershell"
-	}
 	body.Command = strings.TrimSpace(body.Command)
-	if !terminalShellValid(body.Shell) {
-		writeError(w, http.StatusBadRequest, "invalid_shell", "shell deve ser powershell, cmd ou pwsh")
-		return
-	}
 	if body.Command == "" {
 		writeError(w, http.StatusBadRequest, "empty_command", "informe o comando a executar")
 		return
@@ -617,8 +642,20 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "device_offline", "o dispositivo precisa estar online para receber comandos")
 		return
 	}
-	if !device.OsType.Valid || strings.ToLower(device.OsType.String) != "windows" {
-		writeError(w, http.StatusConflict, "unsupported_platform", "execução remota está disponível inicialmente apenas para agentes Windows")
+	osType := strings.ToLower(device.OsType.String)
+	if !device.OsType.Valid || !remoteOperationsPlatformSupported(osType) {
+		writeError(w, http.StatusConflict, "unsupported_platform", "execução remota está disponível apenas para agentes Windows e Linux")
+		return
+	}
+	if body.Shell == "" {
+		body.Shell = defaultShellForOS(osType)
+	}
+	if !terminalShellValidForOS(osType, body.Shell) {
+		if osType == "linux" {
+			writeError(w, http.StatusBadRequest, "invalid_shell", "shell deve ser bash, sh, zsh ou pwsh")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_shell", "shell deve ser powershell, cmd ou pwsh")
+		}
 		return
 	}
 	if !device.AgentVersion.Valid || !agentSupportsTerminal(device.AgentVersion.String) {

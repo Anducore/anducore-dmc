@@ -358,10 +358,10 @@ Solicite uma recuperação de senha ou crie uma conta descartável e confirme a 
 
 ### 6.6 Publicar artefatos de download
 
-Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação Windows que gerou os MSIs, use:
+Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação que gerou os MSIs Windows e os DEBs Linux, use:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/release/export-portal-artifacts.ps1 -Version 0.1.20
+powershell -ExecutionPolicy Bypass -File tools/release/export-portal-artifacts.ps1 -Version 0.1.27
 ```
 
 Sem `-OutputRoot`, o script gera `dist/portal-artifacts/` com:
@@ -369,7 +369,10 @@ Sem `-OutputRoot`, o script gera `dist/portal-artifacts/` com:
 ```text
 manifest.json
 files/<artifact-id>.msi
+files/<artifact-id>.deb
 ```
+
+A exportação da versão 0.1.27 inclui servidor Windows, agente Windows e agentes Linux amd64/arm64. Os DEBs precisam já existir em `dist/linux/<versão>/`; consulte `docs/runbooks/instalacao-linux-lab.md` para gerá-los.
 
 O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Copie o diretório completo para a VM e instale-o como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo grupo/usuário do container; como o volume é montado somente leitura, o portal não altera esse conteúdo em tempo de execução. Exemplo operacional:
 

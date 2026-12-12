@@ -36,9 +36,12 @@ if (-not [System.IO.Path]::IsPathRooted($OutputRoot)) {
 
 $serverMsi = Join-Path $distRoot "Anducore-DMC-Server-$Version-x64.msi"
 $agentMsi = Join-Path $distRoot "Anducore-DMC-Agent-$Version-x64.msi"
-foreach ($msi in @($serverMsi, $agentMsi)) {
-    if (-not (Test-Path $msi)) {
-        throw "Artefato obrigatório não encontrado: $msi"
+$linuxDistRoot = Join-Path $distRoot (Join-Path "linux" $Version)
+$agentDebAmd64 = Join-Path $linuxDistRoot "dmc-agent_${Version}_amd64.deb"
+$agentDebArm64 = Join-Path $linuxDistRoot "dmc-agent_${Version}_arm64.deb"
+foreach ($artifactPath in @($serverMsi, $agentMsi, $agentDebAmd64, $agentDebArm64)) {
+    if (-not (Test-Path $artifactPath)) {
+        throw "Artefato obrigatório não encontrado: $artifactPath"
     }
 }
 
@@ -52,7 +55,11 @@ function New-PortalArtifact {
         [string]$Product,
         [string]$DisplayName,
         [string]$Description,
-        [string]$SourcePath
+        [string]$SourcePath,
+        [string]$OS,
+        [string]$Arch,
+        [string]$Extension,
+        [string]$ContentType
     )
 
     $fileName = Split-Path $SourcePath -Leaf
@@ -67,8 +74,8 @@ function New-PortalArtifact {
     }
 
     $versionId = $Version -replace '\.', '-'
-    $artifactId = "$Product-windows-x64-$versionId"
-    $storedFileName = "$artifactId.msi"
+    $artifactId = "$Product-$OS-$Arch-$versionId"
+    $storedFileName = "$artifactId.$Extension"
     $targetPath = Join-Path $filesRoot $storedFileName
     Copy-Item $SourcePath $targetPath -Force
     $item = Get-Item $targetPath
@@ -79,12 +86,12 @@ function New-PortalArtifact {
         name         = $DisplayName
         description  = $Description
         version      = $Version
-        os           = "windows"
-        arch         = "x64"
+        os           = $OS
+        arch         = $Arch
         channel      = "stable"
         file         = "files/$storedFileName"
         file_name    = $fileName
-        content_type = "application/x-msi"
+        content_type = $ContentType
         size_bytes   = $item.Length
         sha256       = $sha256
         released_at  = $item.LastWriteTimeUtc.ToString("o")
@@ -92,8 +99,10 @@ function New-PortalArtifact {
 }
 
 $artifacts = @(
-    New-PortalArtifact -Product "server" -DisplayName "Servidor DMC" -Description "Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacote de atualização compatível de agentes." -SourcePath $serverMsi
-    New-PortalArtifact -Product "agent" -DisplayName "Agente Windows" -Description "Agente para estações e servidores Windows, com suporte a instalação interativa, silenciosa e autorregistro pendente de aprovação." -SourcePath $agentMsi
+    New-PortalArtifact -Product "server" -DisplayName "Servidor DMC" -Description "Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacote de atualização compatível de agentes Windows." -SourcePath $serverMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
+    New-PortalArtifact -Product "agent" -DisplayName "Agente Windows" -Description "Agente para estações e servidores Windows, com suporte a instalação interativa, silenciosa e autorregistro pendente de aprovação." -SourcePath $agentMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
+    New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (amd64)" -Description "Pacote DEB do agente para servidores e estações Linux amd64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário e monitoramento." -SourcePath $agentDebAmd64 -OS "linux" -Arch "amd64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
+    New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (arm64)" -Description "Pacote DEB do agente para servidores e estações Linux arm64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário e monitoramento." -SourcePath $agentDebArm64 -OS "linux" -Arch "arm64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
 )
 
 $manifest = [ordered]@{

@@ -4,6 +4,34 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.27] — 2026-12-12
+
+### Adicionado
+
+- Agente Linux inicial em `agents/linux/`, reutilizando `agents/shared/agentcore/`: autorregistro por código, identidade Ed25519, canal WebSocket/Protobuf, heartbeat, reconexão e backoff de enrollment.
+- Coletor Linux de inventário e métricas em `agents/shared/inventory/`: CPU, memória, uptime, discos montados, interfaces de rede e uso de CPU/memória/disco/rede a partir de `/proc`, sysfs e APIs Go/Unix.
+- Execução remota não interativa em Linux com `bash`, `sh`, `zsh` ou `pwsh` quando disponível, timeout, captura limitada de stdout/stderr, código de saída e encerramento da árvore de processos.
+- Terminal remoto Linux por PTY com entrada/saída em tempo real, redimensionamento, shells `bash`/`sh`/`zsh`/`pwsh`, encerramento controlado e limpeza de processos descendentes.
+- Serviço systemd `dmc-agent.service`, configuração restrita `/etc/dmc/dmc-agent.json`, exemplo de configuração e scripts maintainer para instalação, reinício, remoção e autorregistro assíncrono.
+- Script `agents/linux/packaging/build-deb.sh` para gerar pacotes DEB determinísticos amd64/arm64 sem depender de `dpkg-deb` no host de build, incluindo hashes SHA-256 e permissões explícitas corretas no conteúdo.
+- Runbook `docs/runbooks/instalacao-linux-lab.md` com instalação silenciosa por arquivo de configuração, enrollment manual, validação, upgrade, remoção e diagnóstico.
+- Suporte do portal de downloads a pacotes DEB Linux: exportação operacional passa a incluir agentes Linux, cartões exibindo sistema corretamente e comandos de verificação específicos por plataforma.
+
+### Alterado
+
+- Servidor DMC passa a aceitar terminal e comandos remotos em dispositivos Linux aprovados/online compatíveis, escolhendo `bash` como shell padrão Linux e mantendo `powershell` como padrão Windows.
+- Interface administrativa passa a exibir shells adequados à plataforma, ajusta textos do terminal Linux para contexto do serviço e mantém terminal com credenciais de usuário exclusivamente no Windows.
+- Contrato `contracts/openapi/dmc-server-v1.yaml` atualizado para `0.1.27` com PTY Linux e shells Linux; contrato do portal e exemplo de implantação passam para `0.1.27`.
+- Páginas públicas do portal atualizadas para não apresentar operação remota como exclusiva do Windows e para registrar a versão `0.1.27` em `#/evolucao`.
+- A gravação de configuração de agentes passou a reforçar diretório `0700` e arquivo `0600` em plataformas não Windows.
+- A transição para a Etapa 2 foi registrada como dependente da implementação do licenciamento pago de dispositivos adicionais no portal comercial.
+
+### Limitações conhecidas
+
+- O agente Linux ainda não possui atualização remota assinada; upgrades são feitos instalando manualmente um DEB mais novo.
+- O terminal Linux executa no contexto do serviço; abertura em contexto de usuário informado continua disponível somente no Windows.
+- Os pacotes DEB foram compilados e inspecionados estaticamente, mas a validação operacional em VM Linux real continua pendente nesta versão.
+
 ## [0.1.26] — 2026-12-10
 
 ### Adicionado

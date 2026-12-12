@@ -87,7 +87,7 @@ function HomePage() {
           />
           <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
             <FeatureCard icon="devices" title="Inventário centralizado">Aprove dispositivos pendentes, acompanhe inventário e estado dos agentes, visualize capacidade licenciada e mantenha auditoria das operações.</FeatureCard>
-            <FeatureCard icon="terminal" title="Operação remota">Execute comandos e terminal remoto em agentes Windows, com contexto controlado, diagnóstico operacional e suporte a ferramentas como winget.</FeatureCard>
+            <FeatureCard icon="terminal" title="Operação remota">Execute comandos e terminal remoto em agentes Windows e Linux, com contexto controlado, diagnóstico operacional e shells nativos de cada plataforma.</FeatureCard>
             <FeatureCard icon="server" title="Arquitetura self-hosted">O servidor e os dados operacionais permanecem na infraestrutura do cliente; o portal comercial cuida de conta, licenças e distribuição de artefatos.</FeatureCard>
             <FeatureCard icon="shield" title="Segurança por desenho">MFA, confirmação de e-mail, sessões protegidas, identidade Ed25519, licenças assinadas e verificação de integridade fazem parte do fluxo real.</FeatureCard>
           </div>
@@ -126,8 +126,8 @@ function HomePage() {
           />
           <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             <FeatureCard icon="devices" title="Enrollment com aprovação" tone="white">Agentes podem ser instalados com autorregistro, inclusive em massa, mas permanecem sem administração até aprovação manual no console.</FeatureCard>
-            <FeatureCard icon="terminal" title="Terminal e comandos Windows" tone="white">Operação remota inicial com terminal dedicado, ações contextuais e suporte a cenários reais de diagnóstico e manutenção.</FeatureCard>
-            <FeatureCard icon="download" title="Atualização de agentes" tone="white">Pacotes assinados com Ed25519, verificação de SHA-256/tamanho, atualização remota e opção de atualização automática controlada.</FeatureCard>
+            <FeatureCard icon="terminal" title="Terminal e comandos remotos" tone="white">Operação remota em Windows e Linux com terminal dedicado, ações contextuais e suporte a cenários reais de diagnóstico e manutenção.</FeatureCard>
+            <FeatureCard icon="download" title="Atualização de agentes Windows" tone="white">Pacotes assinados com Ed25519, verificação de SHA-256/tamanho, atualização remota e opção de atualização automática controlada; atualização remota Linux continua pendente.</FeatureCard>
             <FeatureCard icon="server" title="Backup e restauração" tone="white">Backup manual criptografado do servidor e fluxo de restauração pensados para proteger identidade, configurações e dados operacionais.</FeatureCard>
             <FeatureCard icon="license" title="Licenciamento operacional" tone="white">Ativação online, franquia gratuita de cinco dispositivos, renovação periódica, tolerância controlada, revogação e migração assistida pelo portal.</FeatureCard>
             <FeatureCard icon="shield" title="Distribuição verificável" tone="white">Downloads autenticados no portal com metadados, SHA-256 e instruções de verificação antes da instalação.</FeatureCard>
@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.27", "Agente Linux inicial", "Agente Linux com enrollment, identidade Ed25519, inventário, monitoramento, terminal PTY e comandos remotos; pacotes DEB amd64/arm64 e distribuição autenticada preparada no portal."],
     ["0.1.26", "E-mail transacional por SMTP", "O portal passa a suportar entrega real de e-mails por SMTP com autenticação e TLS, permitindo testes laboratoriais com Gmail, Brevo ou outro provedor compatível."],
     ["0.1.25", "Conteúdo comercial do MVP", "Homepage, segurança/LGPD, suporte, sobre nós, central de ajuda e planos recebem conteúdo editorial substantivo; grade responsiva móvel corrigida."],
     ["0.1.24", "Downloads autenticados", "Catálogo de artefatos com validação de integridade, hashes SHA-256 e instaladores Windows disponíveis na área do cliente."],
@@ -296,7 +297,7 @@ function SupportPage() {
           <ContentPanel eyebrow="Antes de abrir uma solicitação" title="Checklist de diagnóstico inicial">
             <CheckList items={[
               "Confirme a versão exibida no console DMC e a versão do agente ou instalador envolvido.",
-              "Verifique se os serviços DMCServer e DMCAgent estão em execução no Windows.",
+              "Verifique se os serviços DMCServer/DMCAgent estão em execução no Windows ou se dmc-agent.service está ativo no Linux.",
               "Teste o healthcheck local do servidor antes de investigar rede, firewall ou agentes.",
               "Confirme se a instalação está ativada e se há capacidade licenciada disponível antes de aprovar dispositivos.",
               "Para agentes pendentes, verifique URL do servidor, código de enrollment, conectividade e log do serviço.",
@@ -307,6 +308,8 @@ function SupportPage() {
               "Get-Service DMCServer",
               "Invoke-RestMethod http://127.0.0.1:8080/api/v1/health",
               "Get-Service DMCAgent",
+              "systemctl status dmc-agent.service",
+              "journalctl -u dmc-agent.service -n 80 --no-pager",
             ]} />
           </ContentPanel>
 
@@ -388,7 +391,7 @@ function AboutPage() {
             </ContentPanel>
             <ContentPanel eyebrow="Estágio atual" title="Produto em construção validada">
               <p>
-                O Anducore DMC já possui servidor self-hosted, agentes Windows, operações remotas iniciais, backup, atualização de agentes, licenciamento, portal comercial e downloads autenticados. Desktop remoto, plataformas adicionais, automações avançadas e recursos comerciais completos continuam no roteiro.
+                O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, operações remotas iniciais, backup, atualização de agentes Windows, licenciamento, portal comercial e downloads autenticados. Desktop remoto, plataformas adicionais, automações avançadas e recursos comerciais completos continuam no roteiro.
               </p>
             </ContentPanel>
           </div>
@@ -418,7 +421,7 @@ function HelpPage() {
             <SectionHeading align="left" eyebrow="Início rápido" title="Sequência recomendada de implantação" description="A ordem abaixo evita os problemas mais comuns: artefato não verificado, instalação em caminho de rede, licença não ativada e agentes aprovados antes da hora." />
             <div className="mt-8 grid grid-cols-1 gap-4">
               {[
-                ["1", "Baixe e verifique os artefatos", "Entre na área do cliente, acesse Downloads e confirme o SHA-256 do MSI antes de executar."],
+                ["1", "Baixe e verifique os artefatos", "Entre na área do cliente, acesse Downloads e confirme o SHA-256 do MSI ou DEB antes de executar."],
                 ["2", "Instale o servidor DMC", "Use um disco local, execute o Windows Installer e valide serviço, healthcheck e console administrativo."],
                 ["3", "Proteja a conta comercial", "Confirme o e-mail, configure MFA e gere o código de ativação no portal."],
                 ["4", "Ative a instalação", "Informe o código na página Licenciamento do servidor e confirme estado válido, plano e capacidade."],
@@ -434,10 +437,11 @@ function HelpPage() {
 
           <div className="grid grid-cols-1 content-start gap-5">
             <ContentPanel eyebrow="Verificação" title="Confira a integridade antes de instalar">
-              <p>Na área de downloads, copie o hash ou o comando de verificação do artefato. No Windows, compare o SHA-256 exibido pelo portal com o hash local:</p>
+              <p>Na área de downloads, copie o hash ou o comando de verificação do artefato. Compare o SHA-256 exibido pelo portal com o hash local no Windows ou Linux:</p>
               <CommandBlock lines={[
-                "Get-FileHash .\Anducore-DMC-Server-0.1.20-x64.msi -Algorithm SHA256",
-                "Get-FileHash .\Anducore-DMC-Agent-0.1.20-x64.msi -Algorithm SHA256",
+                "Get-FileHash .\Anducore-DMC-Server-0.1.27-x64.msi -Algorithm SHA256",
+                "Get-FileHash .\Anducore-DMC-Agent-0.1.27-x64.msi -Algorithm SHA256",
+                "sha256sum ./dmc-agent_0.1.27_amd64.deb",
               ]} />
               <p className="mt-3">Se o hash não corresponder exatamente, não execute o arquivo. Baixe novamente e verifique a origem.</p>
             </ContentPanel>
@@ -479,7 +483,7 @@ function HelpPage() {
           <ContentPanel eyebrow="Ambiente controlado" title="Limitações importantes da fase atual">
             <CheckList items={[
               "A versão atual é adequada a validação controlada e ainda não deve ser exposta diretamente à internet.",
-              "Os MSIs atuais não possuem assinatura Authenticode; a verificação SHA-256 publicada no portal é obrigatória.",
+              "Os pacotes atuais não possuem assinatura Authenticode ou assinatura de repositório Debian; a verificação SHA-256 publicada no portal é obrigatória.",
               "TLS/HTTPS de produção, hardening completo e automação comercial avançada fazem parte da evolução.",
               "Consulte a página de evolução antes de instalar uma versão em ambiente mais sensível.",
             ]} />

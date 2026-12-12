@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = "remove" ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl disable dmc-agent.service || true
+        systemctl daemon-reload || true
+    fi
+fi
+
+exit 0

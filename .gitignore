@@ -35,6 +35,8 @@ coverage/
 *.test
 coverage.out
 /vendor/
+/dmc-agent
+/dmc-agent.exe
 
 # Node/TypeScript
 node_modules/

@@ -569,3 +569,21 @@ A herança foi removida da chave e as ACEs foram reduzidas ao usuário propriet�
 ### Direção registrada
 
 Chaves privadas operacionais não devem herdar permissões amplas de pastas sincronizadas ou compartilhadas. No Windows, verificar tanto ACL explícita quanto herança; idealmente manter chaves fora de pastas sincronizadas ou aplicar controle rígido imediatamente após copiá-las.
+
+## 2026-12-11 — Build Windows do DEB não preservou bit executável nem oferecia dpkg-deb
+
+### Problema
+
+A primeira geração do pacote DEB do agente Linux no Windows falhou porque `dpkg-deb` não existe no ambiente Git Bash usado para desenvolvimento. Depois de contornar a montagem manualmente, uma inspeção do `data.tar.gz` mostrou o binário `dmc-agent` com modo `0644` em vez de `0755`, embora `chmod 755` tivesse sido executado no staging.
+
+### Causa identificada
+
+O ambiente MSYS/Git Bash do Windows não preserva de forma confiável o bit executável em arquivos ELF Linux sem extensão reconhecida pelo Windows. Além disso, depender de `dpkg-deb` tornaria o empacotamento indisponível na máquina principal de build do projeto.
+
+### Solução aplicada
+
+O script `agents/linux/packaging/build-deb.sh` passou a montar `control.tar.gz`, `data.tar.gz` e o contêiner `ar` do DEB em Python, com proprietário `root:root`, timestamps zerados e modos explícitos por entrada. O binário é sempre empacotado como `0755`, scripts maintainer como `0755` e demais arquivos como `0644`, independentemente das permissões visíveis no sistema de arquivos Windows. Os pacotes amd64/arm64 foram inspecionados após a geração e apresentaram estrutura `debian-binary`, `control.tar.gz` e `data.tar.gz` válidas, arquitetura correta e binário executável.
+
+### Direção registrada
+
+Empacotamento multiplataforma não deve confiar em bits de permissão do filesystem Windows nem exigir ferramentas específicas de Debian quando o formato do artefato é simples e pode ser validado. Mesmo assim, inspeção estática não substitui instalação em Linux real; o primeiro uso operacional do pacote deve ser validado em VM Ubuntu do laboratório.

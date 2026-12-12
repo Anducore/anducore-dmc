@@ -53,6 +53,11 @@ func (h *fakeTerminalHandler) Close(_ string, reason string) {
 
 func enrollRemoteOperationsDevice(t *testing.T, handler http.Handler, cookie *http.Cookie, version string) (string, ed25519.PrivateKey, ed25519.PublicKey) {
 	t.Helper()
+	return enrollRemoteOperationsDeviceForOS(t, handler, cookie, version, "windows", "Windows 11 (build 22631)")
+}
+
+func enrollRemoteOperationsDeviceForOS(t *testing.T, handler http.Handler, cookie *http.Cookie, version, osType, osVersion string) (string, ed25519.PrivateKey, ed25519.PublicKey) {
+	t.Helper()
 	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/enrollment-codes", []byte(`{"label":"remote-ops","expires_in_minutes":60}`), cookie, true)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("criar código status=%d body=%s", response.Code, response.Body.String())
@@ -63,7 +68,7 @@ func enrollRemoteOperationsDevice(t *testing.T, handler http.Handler, cookie *ht
 		t.Fatal(err)
 	}
 	enrollBody, _ := json.Marshal(map[string]string{
-		"code": code, "hostname": "lab-windows", "os_type": "windows", "os_version": "Windows 11 (build 22631)", "agent_version": version,
+		"code": code, "hostname": "lab-" + osType, "os_type": osType, "os_version": osVersion, "agent_version": version,
 		"public_key": base64.RawURLEncoding.EncodeToString(devicePublicKey),
 	})
 	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/agents/enroll", enrollBody, nil, true)
@@ -80,6 +85,11 @@ func enrollRemoteOperationsDevice(t *testing.T, handler http.Handler, cookie *ht
 
 func connectRemoteOperationsAgent(t *testing.T, serverURL string, deviceID string, privateKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, operations agentcore.OperationHandlers) (context.CancelFunc, <-chan error) {
 	t.Helper()
+	return connectRemoteOperationsAgentForOS(t, serverURL, deviceID, privateKey, publicKey, version, "windows", "Windows 11 (build 22631)", operations)
+}
+
+func connectRemoteOperationsAgentForOS(t *testing.T, serverURL string, deviceID string, privateKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version, osType, osVersion string, operations agentcore.OperationHandlers) (context.CancelFunc, <-chan error) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -87,7 +97,7 @@ func connectRemoteOperationsAgent(t *testing.T, serverURL string, deviceID strin
 			ServerURL: serverURL, DeviceID: deviceID,
 			PrivateKey: base64.RawURLEncoding.EncodeToString(privateKey), PublicKey: base64.RawURLEncoding.EncodeToString(publicKey),
 			AllowInsecureHTTP: true,
-		}, agentcore.SystemInfo{Hostname: "lab-windows", OSType: "windows", OSVersion: "Windows 11 (build 22631)"}, version, nil, nil, operations)
+		}, agentcore.SystemInfo{Hostname: "lab-" + osType, OSType: osType, OSVersion: osVersion}, version, nil, nil, operations)
 	}()
 	return cancel, done
 }
@@ -396,6 +406,69 @@ func TestRemoteCommandExecutionPipeline(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente não encerrou")
+	}
+}
+
+func TestLinuxRemoteOperationsUseLinuxShells(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDeviceForOS(t, handler, cookie, "0.1.27", "linux", "Ubuntu 24.04 LTS")
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	terminalHandler := newFakeTerminalHandler()
+	commandRequests := make(chan *agentv1.ExecuteCommandRequest, 1)
+	executeHandler := func(_ context.Context, request *agentv1.ExecuteCommandRequest, report agentcore.ExecuteCommandReporter) {
+		commandRequests <- request
+		_ = report(&agentv1.ExecuteCommandResult{State: "completed", ExitCode: 0})
+	}
+	cancel, agentDone := connectRemoteOperationsAgentForOS(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.27", "linux", "Ubuntu 24.04 LTS", agentcore.OperationHandlers{Terminal: terminalHandler, ExecuteCommand: executeHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	header := http.Header{}
+	header.Set("Cookie", cookie.Name+"="+cookie.Value)
+	header.Set("Origin", httpServer.URL)
+	websocketURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/v1/devices/" + deviceID + "/terminal?cols=100&rows=30"
+	browserConn, _, err := websocket.DefaultDialer.Dial(websocketURL, header)
+	if err != nil {
+		t.Fatalf("conectar websocket administrativo Linux: %v", err)
+	}
+	defer browserConn.Close()
+	if err := browserConn.WriteJSON(map[string]any{"type": "open", "context": "system", "cols": 100, "rows": 30}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case openRequest := <-terminalHandler.opened:
+		if openRequest.Shell != "bash" {
+			t.Fatalf("shell padrão Linux incorreto: %q", openRequest.Shell)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente Linux não recebeu abertura de terminal")
+	}
+	_ = browserConn.WriteJSON(map[string]any{"type": "close", "reason": "test_complete"})
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/commands", []byte(`{"command":"uname -a","timeout_seconds":30}`), cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("executar comando Linux status=%d body=%s", response.Code, response.Body.String())
+	}
+	select {
+	case request := <-commandRequests:
+		if request.Shell != "bash" || request.Command != "uname -a" {
+			t.Fatalf("requisição de comando Linux incorreta: %#v", request)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente Linux não recebeu comando")
+	}
+
+	cancel()
+	select {
+	case err := <-agentDone:
+		if err != nil {
+			t.Fatalf("agente Linux terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente Linux não encerrou")
 	}
 }
 

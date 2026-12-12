@@ -1,0 +1,11 @@
+Package: dmc-agent
+Version: 0.1.0-dev
+Section: admin
+Priority: optional
+Architecture: amd64
+Maintainer: Anducore <support@anducore.com>
+Homepage: https://www.anducore.com
+Description: Agente Linux do Anducore DMC
+ Agente de gerenciamento de dispositivos para servidores e estações Linux,
+ com enrollment seguro, inventário, monitoramento, terminal remoto e execução
+ controlada de comandos pelo servidor DMC self-hosted.

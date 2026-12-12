@@ -4,6 +4,7 @@ import { Alert, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
 import { defaultUserInterfacePreferences, translate, translateDocumentLanguage, type UserInterfacePreferences } from "./lib/i18n";
 import { PreferencesContext } from "./lib/preferences";
+import { isShellName, type ShellName } from "./lib/shells";
 import AdvancedPage from "./pages/AdvancedPage";
 import AuditPage from "./pages/AuditPage";
 import BootstrapPage from "./pages/BootstrapPage";
@@ -24,7 +25,7 @@ type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "c
 interface AppRoute {
   page: AppPage;
   deviceId?: string;
-  terminalShell?: "powershell" | "cmd" | "pwsh";
+  terminalShell?: ShellName;
 }
 
 const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, string> = {
@@ -52,7 +53,7 @@ function routeFromHash(hash: string): AppRoute {
     const parts = normalizedHash.slice(terminalPrefix.length).split("/");
     const encodedId = parts[0];
     const encodedShell = parts[1] || "powershell";
-    const terminalShell = ["powershell", "cmd", "pwsh"].includes(encodedShell) ? encodedShell as "powershell" | "cmd" | "pwsh" : "powershell";
+    const terminalShell = isShellName(encodedShell) ? encodedShell : "powershell";
     if (encodedId) {
       return { page: "remote-terminal", deviceId: decodeHashComponent(encodedId), terminalShell };
     }

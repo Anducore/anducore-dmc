@@ -1,0 +1,17 @@
+[Unit]
+Description=Anducore DMC Agent
+Documentation=https://www.anducore.com
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/dmc/dmc-agent.json
+
+[Service]
+Type=simple
+ExecStart=/opt/anducore/dmc-agent/dmc-agent run --config /etc/dmc/dmc-agent.json
+Restart=always
+RestartSec=10s
+TimeoutStopSec=20s
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

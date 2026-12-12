@@ -6,8 +6,8 @@ import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDetailResponse } from "../types";
 import { Alert } from "../components/ui";
+import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
 
-type ShellName = "powershell" | "cmd" | "pwsh";
 type TerminalContextMode = "system" | "user";
 type TerminalConnectionState = "disconnected" | "connecting" | "connected";
 
@@ -108,11 +108,18 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const buildNumber = useMemo(() => windowsBuildNumber(device.os_version), [device.os_version]);
-  const userContextSupported = versionAtLeast(device.agent_version, 0, 1, 17);
+  const windowsDevice = device.os_type?.toLowerCase() === "windows";
+  const userContextSupported = windowsDevice && versionAtLeast(device.agent_version, 0, 1, 17);
 
   useEffect(() => {
     onContextChange({ mode: contextMode, username: username.trim() });
   }, [contextMode, username, onContextChange]);
+
+  useEffect(() => {
+    if (!windowsDevice && contextMode !== "system") {
+      setContextMode("system");
+    }
+  }, [windowsDevice, contextMode]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -131,7 +138,7 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
       drawBoldTextInBrightColors: true,
       fastScrollModifier: "alt",
       rightClickSelectsWord: true,
-      windowsPty: { backend: "conpty", buildNumber },
+      ...(windowsDevice ? { windowsPty: { backend: "conpty" as const, buildNumber } } : {}),
       theme: {
         background: "#020617",
         foreground: "#e2e8f0",
@@ -187,7 +194,7 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
       terminalRef.current = null;
       fitRef.current = null;
     };
-  }, [buildNumber]);
+  }, [buildNumber, windowsDevice]);
 
   function writeSystemLine(message: string) {
     terminalRef.current?.write(`\x1b[90m${message}\x1b[0m\r\n`);
@@ -330,15 +337,17 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
           <div className="flex flex-col gap-1">
             <h2 className="text-sm font-semibold text-slate-100">{t("Iniciar sessão de terminal")}</h2>
             <p className="text-xs leading-5 text-slate-400">
-              {t("Escolha SYSTEM para administrar o Windows com os privilégios do serviço do agente, ou informe credenciais para executar o shell no contexto de uma conta de usuário.")}
+              {windowsDevice
+                ? t("Escolha SYSTEM para administrar o Windows com os privilégios do serviço do agente, ou informe credenciais para executar o shell no contexto de uma conta de usuário.")
+                : t("O terminal Linux será executado com os privilégios do serviço do agente.")}
             </p>
           </div>
           <form className="mt-4 grid gap-3 lg:grid-cols-[13rem_1fr_1fr_1fr_auto] lg:items-end" onSubmit={(event) => { event.preventDefault(); connect(); }}>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Contexto")}</span>
               <select className={terminalInputClass} value={contextMode} onChange={(event) => setContextMode(event.target.value as TerminalContextMode)}>
-                <option value="system">SYSTEM</option>
-                <option value="user">{t("Usuário informado")}</option>
+                <option value="system">{windowsDevice ? "SYSTEM" : t("Serviço do agente")}</option>
+                {windowsDevice ? <option value="user">{t("Usuário informado")}</option> : null}
               </select>
             </label>
             {contextMode === "user" ? (
@@ -379,7 +388,9 @@ function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChang
               </>
             ) : (
               <div className="rounded-md border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs leading-5 text-slate-400 lg:col-span-3">
-                {t("O terminal SYSTEM é adequado para tarefas administrativas do sistema, mas não carrega perfil, PATH nem aplicativos instalados exclusivamente para um usuário interativo.")}
+                {windowsDevice
+                  ? t("O terminal SYSTEM é adequado para tarefas administrativas do sistema, mas não carrega perfil, PATH nem aplicativos instalados exclusivamente para um usuário interativo.")
+                  : t("O terminal executa como o serviço do agente Linux, normalmente com privilégios administrativos. Revise comandos com cuidado.")}
               </div>
             )}
             <button
@@ -454,7 +465,8 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
     document.title = device?.name ? `Terminal remoto - ${device.name} - Anducore DMC` : "Terminal remoto - Anducore DMC";
   }, [device?.name]);
 
-  const supported = device?.os_type === "windows" && versionAtLeast(device.agent_version, 0, 1, 14);
+  const supported = supportsRemoteOperationsOS(device?.os_type) && versionAtLeast(device?.agent_version, 0, 1, 14);
+  const effectiveShell = device && shellOptionsForOS(device.os_type).some((option) => option.value === shell) ? shell : defaultShellForOS(device?.os_type);
   const connectedOrConnecting = connectionState !== "disconnected";
 
   return (
@@ -470,9 +482,9 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">{shell}</span>
+          <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">{effectiveShell}</span>
           <span className="max-w-64 truncate rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
-            {terminalContext.mode === "user" ? `${t("usuário")}: ${terminalContext.username || "—"}` : "SYSTEM"}
+            {terminalContext.mode === "user" ? `${t("usuário")}: ${terminalContext.username || "—"}` : device?.os_type?.toLowerCase() === "linux" ? t("serviço") : "SYSTEM"}
           </span>
           <span className={`inline-flex rounded-full border px-3 py-1 text-xs ${terminalStatusClasses(connectionState)}`}>{terminalStatusLabel(connectionState, t)}</span>
           <button
@@ -491,7 +503,7 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
         {device ? (
           <TerminalWorkspace
             device={device}
-            shell={shell}
+            shell={effectiveShell}
             supported={supported}
             handlersRef={handlersRef}
             onStateChange={setConnectionState}

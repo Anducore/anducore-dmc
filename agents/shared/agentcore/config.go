@@ -48,7 +48,11 @@ func SaveConfig(path string, cfg Config) error {
 	if cfg.ServerURL == "" {
 		return errors.New("server_url é obrigatório")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	directoryMode := os.FileMode(0o755)
+	if runtime.GOOS != "windows" {
+		directoryMode = 0o700
+	}
+	if err := os.MkdirAll(filepath.Dir(path), directoryMode); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
@@ -56,5 +60,11 @@ func SaveConfig(path string, cfg Config) error {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0o600)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	if runtime.GOOS != "windows" {
+		return os.Chmod(path, 0o600)
+	}
+	return nil
 }

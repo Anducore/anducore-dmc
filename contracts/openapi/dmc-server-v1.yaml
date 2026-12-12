@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.20
+  version: 0.1.27
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -701,10 +701,11 @@ paths:
       summary: Abre um terminal interativo remoto por WebSocket
       description: |
         Endpoint exclusivo para administradores. Após autenticação por cookie e validação de origem,
-        a conexão é promovida para WebSocket e multiplexada para um ConPTY no agente Windows.
+        a conexão é promovida para WebSocket e multiplexada para um ConPTY no agente Windows ou um PTY no agente Linux.
         O primeiro frame JSON do navegador deve ser `open` com shell, dimensões e contexto (`system` ou `user`).
         No contexto `user`, usuário/domínio/senha são enviados somente nesse frame operacional efêmero,
-        nunca em query string; a senha não é persistida nem auditada e exige agente 0.1.17 ou superior.
+        nunca em query string; a senha não é persistida nem auditada. Esse contexto está disponível apenas no Windows
+        e exige agente 0.1.17 ou superior.
         Mensagens JSON seguintes do navegador: `input` com `data` em Base64, `resize` com `cols`/`rows` e `close`.
         Mensagens do servidor: `opening`, `output` com bytes Base64 e `state` com abertura/encerramento.
         A sessão e seu encerramento são registrados em auditoria com contexto e usuário-alvo, nunca com a senha.
@@ -718,10 +719,10 @@ paths:
             type: string
         - name: shell
           in: query
+          description: Shell inicial sugerido. Windows aceita powershell, cmd e pwsh; Linux aceita bash, sh, zsh e pwsh. Se omitido, o servidor usa powershell no Windows e bash no Linux.
           schema:
             type: string
-            enum: [powershell, cmd, pwsh]
-            default: powershell
+            enum: [powershell, cmd, pwsh, bash, sh, zsh]
         - name: cols
           in: query
           schema:
@@ -756,7 +757,7 @@ paths:
   /devices/{id}/commands:
     post:
       tags: [devices]
-      summary: Solicita execução remota não interativa de comando em um agente Windows
+      summary: Solicita execução remota não interativa de comando em um agente Windows ou Linux
       description: Disponível somente para administradores. O comando é entregue pelo canal autenticado do agente, limitado a 8192 bytes e executado com timeout máximo de 300 segundos. Saída é limitada a 256 KiB por fluxo no agente. A solicitação e a conclusão são auditadas.
       security:
         - sessionCookie: []
@@ -1605,8 +1606,8 @@ components:
       properties:
         shell:
           type: string
-          enum: [powershell, cmd, pwsh]
-          default: powershell
+          enum: [powershell, cmd, pwsh, bash, sh, zsh]
+          description: Windows aceita powershell, cmd e pwsh; Linux aceita bash, sh, zsh e pwsh. Se omitido, o padrão é powershell no Windows e bash no Linux.
         command:
           type: string
           minLength: 1
