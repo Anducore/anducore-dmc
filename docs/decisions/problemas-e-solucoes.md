@@ -4,6 +4,12 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — sc.exe e OpenSCManager nativos são inconfiáveis para controle remoto de serviços em builds recentes
+
+**Problema:** a implementação SMB/RPC dependia de ferramentas do próprio Windows para controlar serviços remotos e falhava de múltiplas formas independentes: (1) `sc.exe \host` retornava "comando não reconhecido" para qualquer forma de argumento de servidor no build 26300; (2) `OpenSCManager` via P/Invoke falhava com erro 5 sem impersonação (o RPC do SCM não reutiliza a sessão SMB estabelecida por `net use`/WNet) e com erro 123 sob impersonação `LogonUser` NEW_CREDENTIALS; (3) `schtasks` remoto retornava "não há suporte para o pedido". Até o PsExec original progredia corretamente (copiava serviço, conectava ao SCM), provando que o mecanismo é viável quando implementado com cliente RPC próprio sobre o pipe SMB.
+
+**Solução:** o controle de serviços foi reescrito com a biblioteca pure-Go go-msrpc, que implementa MS-SCMR sobre o pipe SMB `svcctl` com autenticação NTLM na própria sessão SMB criada pela biblioteca — sem qualquer dependência de sessão, impersonação ou ferramentas do sistema operacional. A cópia de arquivos permanece via WNet (comprovadamente funcional no contexto de serviço). A investigação também confirmou que conta local em workgroup exige `LocalAccountTokenFilterPolicy=1` no destino (exceto Administrator embutido) e que a sondagem IPC$/C$ em dois estágios permite distinguir credencial inválida de filtragem UAC automaticamente.
+
 ## 2026-12-13 — New-PSDrive -Persist não aceita nome arbitrário para unidade SMB
 
 **Problema:** a primeira implementação do método SMB/RPC de implantação remota (0.1.34) falhava em todo destino com "Para usar o parâmetro de opção Persist, o sistema operacional deve dar suporte ao nome da unidade (por exemplo, letras de unidade A-Z)" — `New-PSDrive -Persist` só funciona com nomes de uma letra.

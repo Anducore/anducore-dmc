@@ -73,15 +73,17 @@ func installWindowsSMB(ctx context.Context, target Target, opts Options, progres
 
 	stage(progress, "installing")
 	serviceName := "dmcdeploy"
+	scm, err := openSCMClient(ctx, target.Host, target.Username, target.Password)
+	if err != nil {
+		return err
+	}
+	defer scm.close(ctx)
 	// O executável do serviço é cmd.exe, que não responde ao Service Control
 	// Manager: o erro 1053 é esperado e o processo continua executando até o
 	// fim da instalação. Erros diferentes de 1053 são tratados como falha.
-	_, _ = runCommand(ctx, "sc.exe", `\\`+target.Host, "delete", serviceName)
-	if out, err := runCommand(ctx, "sc.exe", `\\`+target.Host, "create", serviceName, "binPath=", `cmd.exe /c C:\Windows\Temp\dmc-deploy\install.cmd`, "start=", "demand"); err != nil {
-		return fmt.Errorf("criar o serviço remoto de instalação falhou: %s", smbServiceError(out))
-	}
-	if out, err := runCommand(ctx, "sc.exe", `\\`+target.Host, "start", serviceName); err != nil && !strings.Contains(out, "1053") {
-		return fmt.Errorf("iniciar a instalação remota falhou: %s", smbServiceError(out))
+	scm.deleteService(ctx, serviceName)
+	if err := scm.runServiceCommand(ctx, serviceName, `cmd.exe /c C:\Windows\Temp\dmc-deploy\install.cmd`); err != nil {
+		return err
 	}
 
 	exitCodeText, err := session.pollExitCode(ctx, remoteDir+`\exitcode.txt`)
@@ -93,10 +95,10 @@ func installWindowsSMB(ctx context.Context, target Target, opts Options, progres
 	}
 
 	stage(progress, "verifying")
-	out, err := runCommand(ctx, "sc.exe", `\\`+target.Host, "query", "DMCAgent")
-	if err != nil || !strings.Contains(out, "DMCAgent") {
+	if !scm.serviceExists(ctx, "DMCAgent") {
 		return errors.New("o serviço do agente não foi encontrado após a instalação; verifique manualmente no destino")
 	}
+	scm.deleteService(ctx, serviceName)
 	return nil
 }
 
@@ -109,10 +111,31 @@ type smbSession struct {
 // administrativo do destino usando as credenciais em memória. A senha chega
 // ao PowerShell pelo stdin, nunca pela linha de comando.
 func openSMBSession(ctx context.Context, target Target) (*smbSession, error) {
-	// A sessão SMB é estabelecida pela API WNetAddConnection2 (a mesma usada
-	// pelo net use), porque New-PSDrive -Persist exige letra de unidade e não
-	// aceita nome arbitrário. A senha chega pelo stdin em JSON e é passada
-	// diretamente à API, sem aparecer em linha de comando.
+	// Dois estágios de diagnóstico: IPC$ valida as credenciais (autenticação
+	// sempre permitida a contas válidas) e C$ valida o acesso administrativo.
+	// Assim distinguimos senha errada de UAC remoto filtrando conta local.
+	ipcCode, ipcOutput, err := tryWNetConnection(ctx, target, "IPC$")
+	if err != nil {
+		return nil, err
+	}
+	if ipcCode != 0 {
+		return nil, friendlySMBAuthError(ipcCode, ipcOutput, target)
+	}
+	shareCode, shareOutput, err := tryWNetConnection(ctx, target, "C$")
+	if err != nil {
+		return nil, err
+	}
+	if shareCode != 0 {
+		return nil, friendlySMBShareError(shareCode, shareOutput, target)
+	}
+	return &smbSession{target: target, host: target.Host}, nil
+}
+
+// tryWNetConnection estabelece uma conexão SMB com o compartilhamento
+// indicado usando a API WNetAddConnection2 (a mesma do net use). A senha
+// chega pelo stdin em JSON e é passada diretamente à API, sem aparecer em
+// linha de comando. Retorna o código Win32 e a saída de diagnóstico.
+func tryWNetConnection(ctx context.Context, target Target, share string) (int, string, error) {
 	script := `$ErrorActionPreference = 'Stop'
 try {
   $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
@@ -138,13 +161,9 @@ public static class DmcWNet {
   Add-Type -TypeDefinition $source
   $resource = New-Object DmcWNet+NETRESOURCE
   $resource.dwType = 1
-  $resource.lpRemoteName = ('\\' + $data.host + '\C$')
+  $resource.lpRemoteName = ('\\' + $data.host + '\' + $data.share)
   $code = [DmcWNet]::WNetAddConnection2([ref]$resource, $data.password, $data.username, 0)
-  if ($code -ne 0) {
-    Write-Output ('SMB-SESSION-ERROR: WNetAddConnection2 erro ' + $code)
-    exit 1
-  }
-  Write-Output 'SMB-SESSION-OK'
+  Write-Output ('SMB-WNET-CODE: ' + $code)
 } catch {
   Write-Output ('SMB-SESSION-ERROR: ' + $_.Exception.Message)
   exit 1
@@ -153,22 +172,32 @@ public static class DmcWNet {
 		"username": target.Username,
 		"password": target.Password,
 		"host":     target.Host,
+		"share":    share,
 	})
 	if err != nil {
-		return nil, errors.New("preparar autenticação SMB falhou")
+		return 0, "", errors.New("preparar autenticação SMB falhou")
 	}
 	out, err := runCommandStdin(ctx, payload, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
-	if err != nil || !strings.Contains(out, "SMB-SESSION-OK") {
-		return nil, friendlySMBError(out, target)
+	if err != nil && !strings.Contains(out, "SMB-WNET-CODE") {
+		return 0, out, fmt.Errorf("não foi possível executar a autenticação SMB no servidor local: %s", smbOutput(err, out))
 	}
-	return &smbSession{target: target, host: target.Host}, nil
+	code := -1
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "SMB-WNET-CODE:") {
+			fmt.Sscanf(line, "SMB-WNET-CODE: %d", &code)
+		}
+	}
+	if code < 0 {
+		return 0, out, fmt.Errorf("resposta inesperada da autenticação SMB: %s", smbOutput(err, out))
+	}
+	return code, out, nil
 }
 
 func (s *smbSession) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	remoteDir := `\\` + s.host + `\C$\Windows\Temp\dmc-deploy`
-	_, _ = runCommand(ctx, "sc.exe", `\\`+s.host, "delete", "dmcdeploy")
 	_, _ = runCommand(ctx, "cmd.exe", "/c", "rmdir", "/s", "/q", remoteDir)
 	_, _ = runCommand(ctx, "net.exe", "use", `\\`+s.host+`\C$`, "/delete", "/y")
 }
@@ -241,29 +270,37 @@ func smbOutput(err error, out string) string {
 	return sanitizeRemoteError(err)
 }
 
-// friendlySMBError traduz falhas da sessão SMB em orientação acionável.
-func friendlySMBError(output string, target Target) error {
-	message := strings.ToLower(output)
-	switch {
-	case strings.Contains(message, "erro 1326") || strings.Contains(message, "error 1326") || strings.Contains(message, "erro 86") || strings.Contains(message, "error 86") || strings.Contains(message, "erro 5") || strings.Contains(message, "access is denied") || strings.Contains(message, "acesso negado") || strings.Contains(message, "logon failure") || strings.Contains(message, "user name or password") || strings.Contains(message, "username or password"):
-		return fmt.Errorf("acesso negado no compartilhamento administrativo: usuário ou senha incorretos, ou a conta não é administradora local do destino; em redes workgroup, contas locais diferentes de Administrator são bloqueadas remotamente pela política LocalAccountTokenFilterPolicy")
-	case strings.Contains(message, "erro 1219") || strings.Contains(message, "error 1219"):
-		return fmt.Errorf("já existe uma sessão SMB aberta para este destino com credenciais diferentes; aguarde alguns minutos ou encerre conexões anteriores no servidor (net use /delete)")
-	case strings.Contains(message, "erro 1203") || strings.Contains(message, "erro 53") || strings.Contains(message, "erro 67") || strings.Contains(message, "error 1203") || strings.Contains(message, "error 53") || strings.Contains(message, "error 67") || strings.Contains(message, "network path was not found") || strings.Contains(message, "network name cannot be found") || strings.Contains(message, "caminho"):
-		return fmt.Errorf("o compartilhamento administrativo não foi alcançado: verifique se o destino está ligado, se a porta TCP 445 está liberada no firewall e se o compartilhamento de arquivos está ativo")
-	case strings.Contains(message, "timeout") || strings.Contains(message, "did not properly respond") || strings.Contains(message, "unreachable"):
-		return fmt.Errorf("o dispositivo não respondeu na porta 445: verifique se o host está ligado, se o compartilhamento de arquivos/impressoras está habilitado e se o firewall libera SMB")
-	case strings.Contains(message, "no such host") || strings.Contains(message, "cannot find"):
-		return fmt.Errorf("o nome ou endereço %q não pôde ser resolvido na rede; confira o nome ou use o endereço IP", target.Host)
+// friendlySMBAuthError traduz falhas da etapa de autenticação (IPC$). Nessa
+// etapa o destino ainda não avalia privilégio administrativo: erros indicam
+// credenciais inválidas, formato de usuário incorreto ou alcançabilidade.
+func friendlySMBAuthError(code int, output string, target Target) error {
+	switch code {
+	case 86, 1326:
+		return fmt.Errorf("usuário ou senha incorretos para o destino; confira as credenciais — para conta local no próprio destino, use o formato USUÁRIO, .\\USUÁRIO ou NOMEDAMAQUINA\\USUÁRIO com uma única barra")
+	case 2202:
+		return fmt.Errorf("o formato do nome de usuário é inválido para autenticação de rede; use uma única barra no formato NOMEDAMAQUINA\\USUÁRIO, ou apenas USUÁRIO para contas locais")
+	case 1909, 1331:
+		return fmt.Errorf("a conta está bloqueada ou desabilitada no destino; verifique o status da conta no computador de destino")
+	case 1219:
+		return fmt.Errorf("já existe uma sessão SMB aberta para este destino com outras credenciais; aguarde alguns minutos ou encerre conexões anteriores no servidor (net use /delete)")
+	case 53, 67, 1203:
+		return fmt.Errorf("o destino não foi alcançado na rede SMB: verifique se o host está ligado, se a porta TCP 445 está liberada no firewall e se o compartilhamento de arquivos está ativo")
+	case 5:
+		return fmt.Errorf("acesso negado já na autenticação de rede; confira as credenciais e se a conta não está restrita por política do destino")
 	}
-	trimmed := strings.TrimSpace(output)
-	if len(trimmed) > 200 {
-		trimmed = trimmed[:200]
+	return fmt.Errorf("a autenticação SMB no destino falhou com código %d; verifique as credenciais e a alcançabilidade do host", code)
+}
+
+// friendlySMBShareError traduz falhas da etapa de acesso ao compartilhamento
+// administrativo (C$), quando a autenticação já foi validada no IPC$.
+func friendlySMBShareError(code int, output string, target Target) error {
+	switch code {
+	case 5:
+		return fmt.Errorf("as credenciais são válidas, mas o acesso administrativo foi negado: a conta precisa ser administradora local e, em redes workgroup, contas locais diferentes de Administrator são filtradas pelo UAC remoto — no destino, execute em terminal elevado: reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" /v LocalAccountTokenFilterPolicy /t REG_DWORD /d 1 /f")
+	case 53, 67, 1203:
+		return fmt.Errorf("o compartilhamento administrativo C$ não está disponível no destino; verifique se o compartilhamento de arquivos está ativo e se compartilhamentos administrativos não foram desabilitados")
 	}
-	if trimmed == "" {
-		trimmed = "falha desconhecida ao autenticar no compartilhamento"
-	}
-	return fmt.Errorf("não foi possível abrir a sessão SMB no destino: %s", trimmed)
+	return fmt.Errorf("o acesso ao compartilhamento administrativo falhou com código %d mesmo com credenciais válidas; verifique privilégios administrativos da conta no destino", code)
 }
 
 // smbServiceError traduz erros do sc.exe remoto.

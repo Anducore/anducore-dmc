@@ -4,6 +4,12 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.36] — implantação SMB/RPC reescrita em RPC nativo e validada em destino real
+
+- Reescrita da execução remota do método SMB/RPC: o controle de serviços passou a usar cliente MSRPC puro em Go sobre o pipe SMB `svcctl` (biblioteca go-msrpc), o mesmo modelo do PsExec, eliminando a dependência do `sc.exe` e das APIs de sessão do Windows — que se mostraram inconsistentes em builds recentes (sc.exe recusando argumento de servidor, OpenSCManager falhando sob impersonação).
+- Fluxo completo validado ponta a ponta contra Windows 11 real: autenticação em dois estágios (IPC$/C$), cópia do pacote, criação/início do serviço remoto, instalação silenciosa do agente e verificação do serviço DMCAgent no destino.
+- Diagnóstico de falhas aprimorado: distinção automática entre credenciais inválidas e UAC remoto filtrando conta local (com instrução exata de correção), formato inválido de usuário (erro 2202) e conflito de sessões (1219).
+
 ## [0.1.35] — correções na implantação SMB/RPC e na interface de implantação
 
 - Correção crítica no método SMB/RPC: a sessão SMB passou a ser estabelecida pela API nativa `WNetAddConnection2` (a mesma do `net use`), porque `New-PSDrive -Persist` exige letra de unidade e falhava em qualquer destino; mecanismo validado ponta a ponta contra destino real.

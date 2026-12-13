@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.36", "Instalação remota SMB/RPC validada em produção", "Reescrita do controle remoto de serviços com cliente MSRPC nativo (modelo PsExec), validada de ponta a ponta contra Windows 11 real: cópia, instalação silenciosa e verificação do agente em menos de um minuto, com diagnóstico automático de credenciais inválidas versus bloqueio de UAC remoto."],
     ["0.1.35", "Correção do método SMB/RPC", "Correção crítica na sessão SMB da instalação remota (uso da API nativa WNetAddConnection2), validada ponta a ponta contra destino Windows real, e simplificação dos rótulos de sistema operacional na implantação."],
     ["0.1.34", "Instalação remota Windows sem WinRM (SMB/RPC)", "Novo método SMB/RPC estilo PsExec para instalar o agente em destinos Windows onde o WinRM não pode ser habilitado: cópia pelo compartilhamento administrativo e serviço remoto via RPC na porta 445, selecionável por lote na página de implantação."],
     ["0.1.33", "Diagnóstico claro na instalação remota", "Falhas de implantação remota passam a explicar a causa provável e a correção: WinRM/SSH desabilitado, firewall, HTTPS inexistente por padrão, credenciais ou privilégios insuficientes, problemas de DNS e de certificado."],

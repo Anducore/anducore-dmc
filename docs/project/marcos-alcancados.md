@@ -3,6 +3,12 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-13 — Implantação SMB/RPC validada em destino real 0.1.36
+
+- Controle remoto de serviços reescrito com cliente MSRPC puro em Go sobre o pipe SMB svcctl (modelo PsExec), após investigação demonstrar que sc.exe e OpenSCManager/impersonação falham de formas inconsistentes em builds recentes do Windows.
+- Fluxo completo validado contra Windows 11 real em laboratório: autenticação SMB em dois estágios, cópia do MSI pelo compartilhamento C$, serviço remoto criado/iniciado/removido via RPC, instalação silenciosa concluída e serviço DMCAgent verificado no destino em 36 segundos.
+- Diagnóstico passou a distinguir automaticamente credenciais inválidas de filtragem UAC remoto (LocalAccountTokenFilterPolicy), com instrução exata de correção na mensagem de erro.
+
 ## 2026-12-13 — Correção da sessão SMB/RPC 0.1.35
 
 - Sessão SMB da implantação remota passou a usar a API nativa `WNetAddConnection2` em vez de `New-PSDrive -Persist` (que exige letra de unidade e impedia qualquer implantação pelo método); validação ponta a ponta contra destino Windows real confirmou negociação SMB completa até a etapa de autenticação.
