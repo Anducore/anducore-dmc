@@ -11,6 +11,7 @@ import BootstrapPage from "./pages/BootstrapPage";
 import CodesPage from "./pages/CodesPage";
 import DashboardPage from "./pages/DashboardPage";
 import DeviceDetailPage from "./pages/DeviceDetailPage";
+import DeployPage from "./pages/DeployPage";
 import DevicesPage from "./pages/DevicesPage";
 import LicensePage from "./pages/LicensePage";
 import LoginPage from "./pages/LoginPage";
@@ -20,7 +21,7 @@ import SettingsPage from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "codes" | "license" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings";
 
 interface AppRoute {
   page: AppPage;
@@ -32,6 +33,7 @@ const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, 
   overview: "#/",
   devices: "#/dispositivos",
   codes: "#/codigos",
+  deploy: "#/implantacao",
   license: "#/licenciamento",
   advanced: "#/avancado",
   audit: "#/auditoria",
@@ -70,6 +72,8 @@ function routeFromHash(hash: string): AppRoute {
       return { page: "devices" };
     case pageHashes.codes:
       return { page: "codes" };
+    case pageHashes.deploy:
+      return { page: "deploy" };
     case pageHashes.license:
       return { page: "license" };
     case pageHashes.advanced:
@@ -221,6 +225,7 @@ export default function App() {
           id: "deployment",
           label: t("Implantação"),
           items: [
+            { id: "deploy", label: t("Implantação remota"), href: pageHashes.deploy, active: currentPage === "deploy", icon: "key" },
             { id: "codes", label: t("Códigos de ativação"), href: pageHashes.codes, active: currentPage === "codes", icon: "key" },
           ],
         },
@@ -280,6 +285,8 @@ export default function App() {
           <DevicesPage />
         ) : currentPage === "codes" ? (
           <CodesPage />
+        ) : currentPage === "deploy" ? (
+          <DeployPage />
         ) : currentPage === "license" ? (
           <LicensePage />
         ) : currentPage === "advanced" ? (

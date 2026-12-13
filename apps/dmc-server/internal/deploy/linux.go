@@ -1,0 +1,245 @@
+package deploy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// sshConfig monta a autenticação SSH. A verificação estrita de host key
+// (TOFU/pinning) é uma etapa posterior documentada na especificação 6.7.
+func sshConfig(target Target) (*ssh.ClientConfig, error) {
+	config := &ssh.ClientConfig{
+		User:            target.Username,
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // limitação documentada, ver especificação 6.7
+		Timeout:         15 * time.Second,
+	}
+	switch target.AuthMethod {
+	case "", "password":
+		if target.Password == "" {
+			return nil, errors.New("credencial de destino sem senha")
+		}
+		config.Auth = append(config.Auth, ssh.Password(target.Password), ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+			answers := make([]string, len(questions))
+			for index := range questions {
+				answers[index] = target.Password
+			}
+			return answers, nil
+		}))
+	case "key":
+		if target.PrivateKey == "" {
+			return nil, errors.New("chave privada SSH não informada")
+		}
+		var signer ssh.Signer
+		var err error
+		if target.Passphrase != "" {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(target.PrivateKey), []byte(target.Passphrase))
+		} else {
+			signer, err = ssh.ParsePrivateKey([]byte(target.PrivateKey))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("chave privada SSH inválida: %w", err)
+		}
+		config.Auth = append(config.Auth, ssh.PublicKeys(signer))
+		if target.Password != "" {
+			config.Auth = append(config.Auth, ssh.Password(target.Password))
+		}
+	default:
+		return nil, fmt.Errorf("método de autenticação SSH não suportado: %s", target.AuthMethod)
+	}
+	return config, nil
+}
+
+func sshDial(ctx context.Context, target Target) (*ssh.Client, error) {
+	config, err := sshConfig(target)
+	if err != nil {
+		return nil, err
+	}
+	port := target.Port
+	if port == 0 {
+		port = 22
+	}
+	address := net.JoinHostPort(target.Host, fmt.Sprintf("%d", port))
+	dialer := net.Dialer{Timeout: 15 * time.Second}
+	connection, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, fmt.Errorf("não foi possível conectar ao SSH: %s", sanitizeRemoteError(err))
+	}
+	type dialResult struct {
+		client *ssh.Client
+		err    error
+	}
+	resultChannel := make(chan dialResult, 1)
+	go func() {
+		sshConnection, channels, requests, err := ssh.NewClientConn(connection, address, config)
+		if err != nil {
+			resultChannel <- dialResult{err: err}
+			return
+		}
+		resultChannel <- dialResult{client: ssh.NewClient(sshConnection, channels, requests)}
+	}()
+	select {
+	case <-ctx.Done():
+		_ = connection.Close()
+		return nil, ctx.Err()
+	case result := <-resultChannel:
+		if result.err != nil {
+			_ = connection.Close()
+			return nil, fmt.Errorf("autenticação SSH falhou: %s", sanitizeRemoteError(result.err))
+		}
+		return result.client, nil
+	}
+}
+
+// sshRun executa um comando shell no destino e retorna stdout, stderr e código de saída.
+func sshRun(client *ssh.Client, command string, stdin []byte) (string, string, int, error) {
+	session, err := client.NewSession()
+	if err != nil {
+		return "", "", -1, fmt.Errorf("abrir sessão SSH: %w", err)
+	}
+	defer session.Close()
+	var stdout, stderr bytes.Buffer
+	session.Stdout = &stdout
+	session.Stderr = &stderr
+	if stdin != nil {
+		session.Stdin = bytes.NewReader(stdin)
+	}
+	err = session.Run(command)
+	exitCode := 0
+	if err != nil {
+		var exitError *ssh.ExitError
+		if errors.As(err, &exitError) {
+			exitCode = exitError.ExitStatus()
+		} else {
+			return stdout.String(), stderr.String(), -1, err
+		}
+	}
+	return stdout.String(), stderr.String(), exitCode, nil
+}
+
+// shSingleQuoted escapa um valor para uso em string shell de aspas simples.
+func shSingleQuoted(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// runElevated executa um script como root no destino. Quando o usuário não é
+// root, usa sudo sem senha quando disponível ou sudo -S recebendo a senha pelo
+// stdin, nunca pela linha de comando.
+func runElevated(client *ssh.Client, target Target, script string) (string, string, int, error) {
+	if target.Username == "root" {
+		return sshRun(client, "sh -c "+shSingleQuoted(script), nil)
+	}
+	_, _, code, err := sshRun(client, "sudo -n true", nil)
+	if err == nil && code == 0 {
+		return sshRun(client, "sudo -n -- sh -c "+shSingleQuoted(script), nil)
+	}
+	if target.Password == "" {
+		return "", "", -1, errors.New("o usuário SSH não é root e não possui sudo sem senha; use root, configure sudo sem senha ou use autenticação por senha")
+	}
+	return sshRun(client, "sudo -S -p '' -- sh -c "+shSingleQuoted(script), []byte(target.Password+"\n"))
+}
+
+func installLinux(ctx context.Context, target Target, opts Options, progress ProgressFunc) error {
+	if len(opts.Artifacts.LinuxDEBPaths) == 0 {
+		return errors.New("nenhum pacote DEB do agente está disponível no servidor; copie os artefatos oficiais para o diretório de atualizações")
+	}
+
+	stage(progress, "connecting")
+	client, err := sshDial(ctx, target)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+
+	stdout, _, code, err := sshRun(client, "uname -m", nil)
+	if err != nil || code != 0 {
+		return fmt.Errorf("detectar arquitetura do destino falhou: %s", firstDetail(err, stdout, code))
+	}
+	var arch string
+	switch strings.TrimSpace(stdout) {
+	case "x86_64":
+		arch = "amd64"
+	case "aarch64", "arm64":
+		arch = "arm64"
+	default:
+		return fmt.Errorf("arquitetura de destino não suportada: %s", strings.TrimSpace(stdout))
+	}
+	debPath, ok := opts.Artifacts.LinuxDEBPaths[arch]
+	if !ok || debPath == "" {
+		return fmt.Errorf("pacote DEB %s não está disponível no servidor; copie o artefato oficial para o diretório de atualizações", arch)
+	}
+
+	stage(progress, "copying")
+	remoteDEB := "/tmp/dmc-agent-deploy.deb"
+	remoteConfig := "/tmp/dmc-agent-deploy.json"
+	debData, err := os.ReadFile(debPath)
+	if err != nil {
+		return fmt.Errorf("ler pacote DEB local: %w", err)
+	}
+	if err := sshUploadBytes(client, debData, remoteDEB); err != nil {
+		return fmt.Errorf("copiar pacote DEB: %w", err)
+	}
+	defer func() {
+		_, _, _, _ = sshRun(client, "rm -f "+shSingleQuoted(remoteDEB)+" "+shSingleQuoted(remoteConfig), nil)
+	}()
+
+	configJSON, err := json.Marshal(map[string]any{
+		"server_url":          opts.ServerURL,
+		"enrollment_code":     opts.EnrollmentCode,
+		"allow_insecure_http": opts.AllowInsecureHTTP,
+	})
+	if err != nil {
+		return errors.New("montar configuração de autorregistro")
+	}
+	if err := sshUploadBytes(client, configJSON, remoteConfig); err != nil {
+		return fmt.Errorf("copiar configuração de autorregistro: %w", err)
+	}
+
+	stage(progress, "installing")
+	installScript := strings.Join([]string{
+		"set -e",
+		"install -d -m 700 /etc/dmc",
+		"install -m 600 " + shSingleQuoted(remoteConfig) + " /etc/dmc/dmc-agent.json",
+		"rm -f " + shSingleQuoted(remoteConfig),
+		"dpkg -i " + shSingleQuoted(remoteDEB),
+		"rm -f " + shSingleQuoted(remoteDEB),
+	}, " && ")
+	stdout, stderr, code, err := runElevated(client, target, installScript)
+	if err != nil {
+		return fmt.Errorf("instalação remota falhou: %s", sanitizeRemoteError(err))
+	}
+	if code != 0 {
+		return fmt.Errorf("instalação remota retornou código %d%s", code, tailOfOutput(stderr, stdout))
+	}
+
+	stage(progress, "verifying")
+	stdout, _, code, err = sshRun(client, "systemctl is-active dmc-agent.service 2>/dev/null; systemctl is-enabled dmc-agent.service 2>/dev/null", nil)
+	if err != nil || code != 0 {
+		return fmt.Errorf("verificar o serviço do agente falhou: %s", firstDetail(err, stdout, code))
+	}
+	lines := strings.Fields(stdout)
+	if len(lines) == 0 || (lines[0] != "active" && lines[0] != "activating") {
+		return fmt.Errorf("o serviço do agente não está ativo após a instalação (estado: %s)", strings.TrimSpace(stdout))
+	}
+	return nil
+}
+
+func sshUploadBytes(client *ssh.Client, data []byte, remotePath string) error {
+	inner := "cat > " + shSingleQuoted(remotePath)
+	_, stderr, code, err := sshRun(client, "sh -c "+shSingleQuoted(inner), data)
+	if err != nil {
+		return fmt.Errorf("transmissão SSH: %w", err)
+	}
+	if code != 0 {
+		return fmt.Errorf("gravação remota falhou com código %d: %s", code, strings.TrimSpace(stderr))
+	}
+	return nil
+}

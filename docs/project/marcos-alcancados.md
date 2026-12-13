@@ -3,6 +3,15 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Instalação remota assistida de agentes 0.1.32
+
+- Servidor DMC passou a instalar agentes remotamente em lote pela interface administrativa: o operador informa hosts/IPs e credenciais com permissão de instalação, e o servidor executa as instalações em paralelo controlado com acompanhamento individual por dispositivo.
+- Destinos Windows passaram a ser atendidos por WinRM/WS-Man com NTLM ou Basic sobre HTTPS, com cópia do MSI por streaming pelo próprio canal WinRM e instalação silenciosa com propriedades de autorregistro.
+- Destinos Linux passaram a ser atendidos por SSH com senha ou chave privada, detecção de arquitetura, cópia do DEB correspondente, gravação de `/etc/dmc/dmc-agent.json` e instalação via `dpkg` como root ou sudo.
+- Credenciais de destino passaram a ser tratadas como efêmeras por projeto: nunca persistidas em banco, disco, logs ou auditoria; lotes criam automaticamente código de ativação dedicado com usos limitados à quantidade de alvos.
+- Dispositivos instalados remotamente continuam entrando na fila de aprovação manual sem consumir licença, preservando o modelo de autorregistro pendente.
+- Validação por build, testes automatizados de validação de alvos e typecheck/build da interface; validação operacional ponta a ponta em dispositivos reais permanece como etapa do laboratório.
+
 ## 2026-12-12 — Autoatualização assistida do servidor 0.1.31
 
 - Servidor DMC Windows x64 passou a verificar automaticamente o portal comercial em segundo plano usando credencial machine-to-machine da instalação e a avisar administradores quando uma versão estável assinada mais nova estiver disponível.

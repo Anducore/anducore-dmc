@@ -4,6 +4,26 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.32] — 2026-12-12
+
+### Adicionado
+
+- Instalação remota assistida de agentes ("push") pela interface administrativa, restrita a administradores: o operador informa uma lista de dispositivos por nome ou IP com credenciais que tenham permissão de instalação, e o servidor executa as instalações em lote com paralelismo controlado de até cinco alvos simultâneos.
+- Suporte a destinos Windows via WinRM/WS-Man (portas 5985/5986), com autenticação NTLM como padrão e Basic somente sobre HTTPS; o MSI do agente é transmitido pelo canal WinRM por streaming de stdin do PowerShell, sem depender de compartilhamentos SMB, e instalado silenciosamente com as propriedades de autorregistro.
+- Suporte a destinos Linux via SSH (porta 22), com autenticação por senha ou chave privada OpenSSH/PEM; o servidor detecta a arquitetura (`uname -m`), copia o pacote DEB correspondente, grava `/etc/dmc/dmc-agent.json` antes da instalação e executa `dpkg -i` como root direto ou via `sudo` sem senha/`sudo -S` com a senha da operação.
+- Credenciais de destino efêmeras: senhas, chaves privadas e passphrases existem apenas em memória durante a execução do lote e nunca são persistidas em banco, disco, logs ou auditoria; a auditoria e o banco registram apenas host, sistema, usuário, etapas e resultados.
+- Código de ativação dedicado criado automaticamente por lote, com número de usos igual à quantidade de alvos e validade de 24 horas, sem exigir gerenciamento manual de códigos; dispositivos instalados continuam entrando como pendentes de aprovação manual, sem consumir licença antes da aprovação.
+- Nova página **Implantação remota** na interface (`#/implantacao`) com formulário de lote, credenciais compartilhadas por sistema operacional, aviso de disponibilidade dos pacotes, acompanhamento em tempo real por alvo (conexão, cópia, instalação, verificação) e histórico de lotes.
+- Persistência de lotes e alvos no banco com reconciliação na inicialização: alvos em andamento durante um reinício do servidor são marcados como interrompidos, sem retomada automática nesta etapa.
+- Endpoints administrativos `GET/POST /api/v1/remote-deployments`, `GET /api/v1/remote-deployments/{id}` e `GET /api/v1/remote-deployments/capabilities`, documentados no contrato OpenAPI `0.1.32`.
+
+### Limitações conhecidas
+
+- A verificação estrita de host key SSH (TOFU/pinning) ainda não existe: o cliente aceita qualquer host key nesta etapa, o que exige uso em redes controladas.
+- Os pacotes DEB Linux precisam ser copiados manualmente pelo administrador para `updates/linux/amd64/` e `updates/linux/arm64/` no diretório de atualizações do servidor (artefatos oficiais verificados por SHA-256); o MSI Windows usa o pacote de atualização já embutido no servidor.
+- Não há retomada automática de lotes interrompidos nem verificação de enrollment posterior à instalação: o autorregistro é assíncrono e acompanhado pela fila normal de aprovação.
+- Credenciais são compartilhadas por sistema operacional dentro de um mesmo lote; para credenciais diferentes por dispositivo, crie lotes separados.
+
 ## [0.1.31] — 2026-12-12
 
 ### Adicionado

@@ -116,6 +116,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Post("/backups/verify", s.handleVerifyBackup)
 			r.With(s.requireRole("admin")).Post("/backups/import", s.handleImportBackup)
 			r.With(s.requireRole("admin")).Get("/audit-events", s.handleListAuditEvents)
+			r.With(s.requireRole("admin")).Get("/remote-deployments/capabilities", s.handleGetRemoteDeploymentCapabilities)
+			r.With(s.requireRole("admin")).Post("/remote-deployments", s.handleCreateRemoteDeployment)
+			r.With(s.requireRole("admin")).Get("/remote-deployments", s.handleListRemoteDeployments)
+			r.With(s.requireRole("admin")).Get("/remote-deployments/{id}", s.handleGetRemoteDeployment)
 		})
 	})
 

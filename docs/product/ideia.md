@@ -72,6 +72,7 @@ Escopo previsto:
 - Instalação do agente como serviço do sistema operacional.
 - Enrollment por código de ativação gerado no servidor.
 - Instalação silenciosa do agente por parâmetros de linha de comando ou arquivo de configuração contendo os dados necessários para autorregistro no servidor.
+- Instalação remota assistida do agente iniciada pelo servidor, em lote, informando hosts/IPs e credenciais efêmeras com permissão de instalação (Windows via WinRM, Linux via SSH), mantendo a exigência de aprovação manual dos autorregistros.
 - Autorregistro de instalações silenciosas em grupo temporário de autorização, sem acesso administrativo e sem consumo de licença até aprovação por usuário autorizado.
 - Inventário básico de hardware, sistema operacional e rede.
 - Listagem de dispositivos administrados, online e offline, além da fila temporária de autorregistros aguardando autorização.

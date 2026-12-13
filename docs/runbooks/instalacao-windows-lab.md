@@ -438,7 +438,42 @@ Limitações desta implementação:
 - o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode;
 - o fluxo foi projetado inicialmente para Windows x64.
 
-## 12. Desinstalação e limpeza
+## 12. Instalação remota assistida de agentes (push)
+
+Desde a versão 0.1.32, o servidor pode instalar o agente remotamente em dispositivos Windows e Linux pela interface administrativa, na página **Implantação remota** (`#/implantacao`), restrita a administradores.
+
+### Pré-requisitos nos destinos Windows
+
+- WinRM habilitado e alcançável a partir do servidor: `winrm quickconfig` no destino, ou habilitação por GPO; portas TCP 5985 (HTTP) ou 5986 (HTTPS) liberadas no firewall.
+- Credencial com permissão de administrador local no destino (conta local ou de domínio no formato `DOMINIO\usuario` ou `usuario@dominio`).
+- Autenticação NTLM é o padrão e funciona sobre HTTP porque as mensagens são criptografadas no nível WinRM; autenticação Basic só é aceita pelo servidor quando HTTPS estiver selecionado.
+- Em redes workgroup, contas locais diferentes de Administrator podem ser afetadas por restrições de token remoto (LocalAccountTokenFilterPolicy); valide no laboratório antes de uso amplo.
+
+### Pré-requisitos nos destinos Linux
+
+- SSH habilitado e alcançável (porta TCP 22 por padrão).
+- Usuário `root` direto, ou usuário com `sudo` — sem senha (`NOPASSWD`) ou com a mesma senha usada na autenticação por senha.
+- O pacote DEB da arquitetura correspondente precisa estar no diretório de atualizações do servidor: copie os artefatos oficiais (verificados por SHA-256, conforme a seção 2 do runbook Linux) para `C:\Program Files\Anducore\DMC Server\updates\linux\amd64\` e `...\linux\arm64\` em instalações Windows do servidor, criando as subpastas se necessário. A página de implantação avisa quais pacotes foram encontrados.
+
+### Procedimento
+
+1. Abra **Implantação remota** no menu lateral.
+2. Informe o **endereço do servidor para os agentes** — é o endereço pelo qual os dispositivos de destino alcançarão este servidor DMC, não necessariamente o endereço usado no seu navegador.
+3. Liste os dispositivos (nome ou IP), escolhendo o sistema operacional de cada um; a porta padrão é automática (5985/5986 no Windows, 22 no Linux).
+4. Preencha as credenciais compartilhadas de cada sistema presente no lote. As credenciais são efêmeras: usadas apenas durante a execução, nunca gravadas no servidor, e os campos são limpos na interface após o envio.
+5. Inicie o lote e acompanhe o progresso individual por dispositivo: conexão, cópia do pacote, instalação e verificação do serviço.
+6. Ao final, aprove os novos dispositivos na fila normal de **Dispositivos**; a instalação remota nunca aprova automaticamente e nenhuma licença é consumida antes da aprovação.
+
+Notas operacionais:
+
+- Um lote executa até cinco instalações simultâneas e, no máximo, 100 alvos; para instalar em um único dispositivo, use um lote com uma linha.
+- O servidor cria automaticamente um código de ativação dedicado por lote (usos limitados à quantidade de alvos, validade de 24 horas); não é necessário gerar códigos manualmente.
+- Se o servidor reiniciar durante um lote, os alvos em andamento são marcados como interrompidos e o resultado no dispositivo é incerto — verifique manualmente e reexecute para esses alvos.
+- O autorregistro do agente é assíncrono: mesmo com a instalação concluída, o dispositivo pode levar alguns segundos para aparecer como pendente.
+- Limitação de segurança desta etapa: o cliente SSH aceita qualquer host key; use apenas em redes controladas até que a verificação estrita seja implementada.
+- Para credenciais diferentes por dispositivo, crie lotes separados.
+
+## 13. Desinstalação e limpeza
 
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
@@ -458,7 +493,7 @@ C:\ProgramData\Anducore\DMC\Agent
 
 Essa remoção apaga banco, administradores, dispositivos, identidades criptográficas e logs. Faça isso apenas em laboratório descartável.
 
-## 13. Diagnóstico rápido
+## 14. Diagnóstico rápido
 
 Servidor:
 

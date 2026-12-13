@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.31
+  version: 0.1.32
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -1203,6 +1203,169 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /remote-deployments/capabilities:
+    get:
+      tags: [deployment]
+      summary: Informa quais pacotes de instalação remota estão disponíveis no servidor
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Disponibilidade de artefatos por plataforma
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  windows_msi_available:
+                    type: boolean
+                  linux_deb_available:
+                    type: object
+                    additionalProperties:
+                      type: boolean
+                  update_root:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /remote-deployments:
+    post:
+      tags: [deployment]
+      summary: Cria um lote de instalação remota assistida de agentes (push)
+      description: |
+        Instala o agente em lote em dispositivos Windows (WinRM) e Linux (SSH).
+        As credenciais informadas são efêmeras: existem apenas em memória durante
+        a execução e nunca são persistidas. Os dispositivos instalados passam pelo
+        fluxo normal de autorregistro pendente de aprovação manual.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server_url, targets]
+              properties:
+                label:
+                  type: string
+                  maxLength: 120
+                server_url:
+                  type: string
+                  description: Endereço pelo qual os agentes instalados alcançarão este servidor
+                allow_insecure_http:
+                  type: boolean
+                targets:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [host, os_type, username]
+                    properties:
+                      host:
+                        type: string
+                        description: Nome de rede ou endereço IP do destino
+                      os_type:
+                        type: string
+                        enum: [windows, linux]
+                      port:
+                        type: integer
+                        description: 0 usa o padrão (5985/5986 WinRM, 22 SSH)
+                      username:
+                        type: string
+                      auth_method:
+                        type: string
+                        description: windows ntlm/basic; linux password/key
+                      password:
+                        type: string
+                        description: Efêmera, nunca persistida
+                      private_key:
+                        type: string
+                        description: PEM OpenSSH efêmera, nunca persistida
+                      passphrase:
+                        type: string
+                      use_tls:
+                        type: boolean
+                        description: WinRM HTTPS (porta 5986)
+                      insecure_skip_verify:
+                        type: boolean
+      responses:
+        '201':
+          description: Lote criado e iniciado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+                  total_targets:
+                    type: integer
+                  created_at:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [deployment]
+      summary: Lista os lotes de instalação remota mais recentes
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Lista de lotes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deployments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RemoteDeployment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /remote-deployments/{id}:
+    get:
+      tags: [deployment]
+      summary: Detalha um lote com o progresso individual de cada destino
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lote e destinos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deployment:
+                    $ref: '#/components/schemas/RemoteDeployment'
+                  targets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RemoteDeploymentTarget'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Implantação não encontrada
 components:
   securitySchemes:
     sessionCookie:
@@ -1905,7 +2068,59 @@ components:
           description: Nesta etapa sempre falso; a configuração do backup é validada, mas não aplicada automaticamente.
         agents_disconnected:
           type: boolean
-    AuditEvent:
+    RemoteDeployment:
+    type: object
+    properties:
+      id:
+        type: string
+      label:
+        type: string
+      server_url:
+        type: string
+      status:
+        type: string
+        enum: [pending, running, succeeded, partial, failed, interrupted]
+      total_targets:
+        type: integer
+      succeeded_targets:
+        type: integer
+      failed_targets:
+        type: integer
+      created_at:
+        type: integer
+      started_at:
+        type: integer
+      finished_at:
+        type: integer
+  RemoteDeploymentTarget:
+    type: object
+    properties:
+      id:
+        type: string
+      host:
+        type: string
+      os_type:
+        type: string
+      port:
+        type: integer
+      username:
+        type: string
+      auth_method:
+        type: string
+      status:
+        type: string
+        enum: [pending, running, succeeded, failed, interrupted]
+      stage:
+        type: string
+        description: connecting, copying, installing, verifying ou vazio
+      detail:
+        type: string
+        description: Diagnóstico de falha sem segredos
+      started_at:
+        type: integer
+      finished_at:
+        type: integer
+  AuditEvent:
       type: object
       required: [id, action, metadata_json, created_at]
       properties:

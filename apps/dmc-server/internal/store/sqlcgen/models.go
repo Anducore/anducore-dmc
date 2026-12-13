@@ -90,6 +90,38 @@ type LicenseState struct {
 	UpdatedAt              int64          `json:"updated_at"`
 }
 
+type RemoteDeployment struct {
+	ID                string         `json:"id"`
+	Label             sql.NullString `json:"label"`
+	ServerUrl         string         `json:"server_url"`
+	AllowInsecureHttp int64          `json:"allow_insecure_http"`
+	Status            string         `json:"status"`
+	TotalTargets      int64          `json:"total_targets"`
+	SucceededTargets  int64          `json:"succeeded_targets"`
+	FailedTargets     int64          `json:"failed_targets"`
+	EnrollmentCodeID  sql.NullString `json:"enrollment_code_id"`
+	CreatedBy         sql.NullString `json:"created_by"`
+	CreatedAt         int64          `json:"created_at"`
+	StartedAt         sql.NullInt64  `json:"started_at"`
+	FinishedAt        sql.NullInt64  `json:"finished_at"`
+}
+
+type RemoteDeploymentTarget struct {
+	ID           string         `json:"id"`
+	DeploymentID string         `json:"deployment_id"`
+	Host         string         `json:"host"`
+	OsType       string         `json:"os_type"`
+	Port         int64          `json:"port"`
+	Username     string         `json:"username"`
+	AuthMethod   string         `json:"auth_method"`
+	Status       string         `json:"status"`
+	Stage        string         `json:"stage"`
+	Detail       sql.NullString `json:"detail"`
+	CreatedAt    int64          `json:"created_at"`
+	StartedAt    sql.NullInt64  `json:"started_at"`
+	FinishedAt   sql.NullInt64  `json:"finished_at"`
+}
+
 type ServerSetting struct {
 	Key       string `json:"key"`
 	ValueJson string `json:"value_json"`

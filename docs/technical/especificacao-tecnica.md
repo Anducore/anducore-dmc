@@ -500,6 +500,28 @@ O servidor deve detectar:
 
 A resposta poderá ser quarentena, bloqueio, alerta ou exigência de decisão administrativa.
 
+### 6.7 Instalação remota assistida de agentes
+
+O servidor DMC oferece instalação remota assistida ("push") de agentes iniciada pela interface administrativa, restrita ao papel administrador. O administrador informa uma lista de dispositivos de destino por nome de rede ou endereço IP, com as credenciais de acesso administrativo de cada plataforma, e o servidor executa as instalações em lote, em paralelo controlado, com acompanhamento individual de progresso por dispositivo.
+
+Mecanismos de acesso por plataforma de destino:
+
+- **Windows:** WinRM/WS-Man (porta 5985 HTTP ou 5986 HTTPS), com autenticação NTLM como padrão; autenticação Basic somente é aceita sobre HTTPS. O servidor copia o MSI do agente para o destino e executa `msiexec` silencioso com as propriedades de autorregistro (`SERVERURL`, `ENROLLMENTCODE`, `ALLOWINSECUREHTTP`).
+- **Linux:** SSH (porta 22 por padrão), com autenticação por senha ou chave privada OpenSSH/PEM informada na operação. O servidor copia o pacote DEB correspondente à arquitetura detectada (`uname -m`), grava `/etc/dmc/dmc-agent.json` antes da instalação e executa `dpkg -i` como root direto ou via `sudo` (sem senha, ou com a senha da operação quando a autenticação for por senha).
+
+Regras obrigatórias:
+
+- as credenciais de destino são **efêmeras**: existem apenas em memória durante a tarefa, nunca são persistidas em banco, disco, logs ou auditoria; a auditoria registra apenas host, sistema, usuário (sem senha/chave), etapas e resultados;
+- dispositivos instalados remotamente passam pelo mesmo fluxo de **autorregistro pendente de aprovação manual** da instalação silenciosa comum; a instalação remota nunca aprova dispositivos automaticamente nem consome licença por si só;
+- o servidor cria automaticamente um código de ativação dedicado por lote, com número de usos igual à quantidade de alvos e validade curta, sem exigir que o administrador gerencie códigos manualmente;
+- o pacote do agente Windows vem do pacote de atualização assinado já embutido no servidor; os pacotes DEB Linux devem estar presentes no diretório de atualizações do servidor (`updates/linux/amd64/` e `updates/linux/arm64/`), copiados pelo administrador a partir dos artefatos oficiais verificados por SHA-256, até que a distribuição automática seja implementada;
+- o endereço do servidor informado aos agentes (`server_url`) é configurável por lote, pois o servidor pode ser alcançado por endereços diferentes conforme a rede dos destinos;
+- cada alvo tem linha do tempo de etapas (conexão, cópia, instalação, verificação) com resultado individual de sucesso ou falha e mensagem de diagnóstico sem segredos;
+- em reinício do servidor durante um lote, alvos em andamento são reconciliados como interrompidos, sem retomada automática nesta etapa;
+- a verificação de host key SSH estrita (TOFU/pinning) e a distribuição automática dos DEBs são etapas posteriores; nesta etapa o SSH aceita qualquer host key e essa limitação deve ser documentada para uso em redes controladas.
+
+Operação em lote: não há fluxo separado para um único dispositivo; instalar em um ou dois dispositivos é simplesmente um lote pequeno.
+
 ## 7. Segurança
 
 ### 7.1 Modelo de ameaças inicial

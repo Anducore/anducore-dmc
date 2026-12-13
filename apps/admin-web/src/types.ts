@@ -270,3 +270,45 @@ export interface BackupImportResponse {
   config_applied: boolean;
   agents_disconnected: boolean;
 }
+
+export interface RemoteDeploymentCapabilities {
+  windows_msi_available: boolean;
+  linux_deb_available: Record<string, boolean>;
+  update_root: string;
+}
+
+export interface RemoteDeployment {
+  id: string;
+  label?: string;
+  server_url: string;
+  status: "pending" | "running" | "succeeded" | "partial" | "failed" | "interrupted";
+  total_targets: number;
+  succeeded_targets: number;
+  failed_targets: number;
+  created_at: number;
+  started_at?: number;
+  finished_at?: number;
+}
+
+export interface RemoteDeploymentsResponse {
+  deployments: RemoteDeployment[];
+}
+
+export interface RemoteDeploymentTarget {
+  id: string;
+  host: string;
+  os_type: string;
+  port: number;
+  username: string;
+  auth_method: string;
+  status: "pending" | "running" | "succeeded" | "failed" | "interrupted";
+  stage: string;
+  detail?: string;
+  started_at?: number;
+  finished_at?: number;
+}
+
+export interface RemoteDeploymentDetailResponse {
+  deployment: RemoteDeployment;
+  targets: RemoteDeploymentTarget[];
+}

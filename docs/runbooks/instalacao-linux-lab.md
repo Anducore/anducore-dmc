@@ -92,7 +92,11 @@ O autorregistro é assíncrono. Se o servidor estiver indisponível ou o código
 sudo systemctl restart dmc-agent.service
 ```
 
-## 5. Alternativa: enrollment manual
+## 5. Alternativa: instalação remota assistida (push)
+
+Desde a versão 0.1.32, o servidor pode instalar o agente Linux remotamente via SSH pela página **Implantação remota** da interface administrativa, inclusive em lote misto com Windows. Pré-requisitos: SSH alcançável, usuário root ou com sudo, e o DEB da arquitetura correspondente copiado para `updates/linux/<arch>/` no diretório de atualizações do servidor. O procedimento completo e as limitações (inclusive aceitação de qualquer host key nesta etapa) estão na seção 12 de `docs/runbooks/instalacao-windows-lab.md`.
+
+## 6. Alternativa: enrollment manual
 
 Também é possível instalar primeiro e executar o enrollment manualmente:
 
@@ -107,7 +111,7 @@ sudo systemctl restart dmc-agent.service
 
 O enrollment cria/atualiza `/etc/dmc/dmc-agent.json` com identidade Ed25519, chaves do dispositivo e `device_id`. Não copie esse arquivo para outro computador: cada dispositivo precisa ter identidade própria ou passar pelo fluxo correto de reinstalação/vinculação quando esse fluxo estiver implementado para Linux.
 
-## 6. Aprovar e validar o dispositivo
+## 7. Aprovar e validar o dispositivo
 
 No console administrativo:
 
@@ -134,7 +138,7 @@ systemctl is-enabled dmc-agent.service
 systemctl is-active dmc-agent.service
 ```
 
-## 7. Upgrade do agente Linux
+## 8. Upgrade do agente Linux
 
 Gere ou obtenha o DEB da versão mais nova, verifique o SHA-256 e instale sobre a versão anterior:
 
@@ -147,7 +151,7 @@ O `postinst` reinicia o serviço quando a configuração existe. A identidade e 
 
 A atualização remota de agentes Linux ainda não está implementada. Não use a ação de atualização de agentes Windows como referência para Linux nesta versão.
 
-## 8. Remoção e diagnóstico
+## 9. Remoção e diagnóstico
 
 Para remover o pacote mantendo a configuração/identidade local:
 
