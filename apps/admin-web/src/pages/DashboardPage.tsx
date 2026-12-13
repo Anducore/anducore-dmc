@@ -161,6 +161,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
           ) : (
             <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
               <ShortcutCard href="#/dispositivos" icon="devices" title={t("Dispositivos")} description={t("Aprove autorregistros, remova dispositivos e atualize agentes compatíveis.")} />
+              {user.role === "admin" ? <ShortcutCard href="#/arquivos" icon="files" title={t("Arquivos")} description={t("Navegue por diretórios e copie arquivos entre dispositivos online.")} /> : null}
               <ShortcutCard href="#/codigos" icon="key" title={t("Códigos de ativação")} description={t("Crie códigos para enrollment de agentes e gerencie validade e revogação.")} />
               <ShortcutCard href="#/auditoria" icon="audit" title={t("Auditoria")} description={t("Acompanhe os eventos administrativos registrados pelo servidor.")} />
               <ShortcutCard href="#/avancado" icon="backup" title={t("Backup e restauração")} description={t("Exporte backups criptografados, verifique integridade e restaure o banco do servidor.")} />

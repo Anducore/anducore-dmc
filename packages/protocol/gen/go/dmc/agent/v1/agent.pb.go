@@ -35,6 +35,10 @@ type ClientEnvelope struct {
 	//	*ClientEnvelope_TerminalOutput
 	//	*ClientEnvelope_TerminalState
 	//	*ClientEnvelope_ExecuteCommandResult
+	//	*ClientEnvelope_FileListResult
+	//	*ClientEnvelope_FileOperationResult
+	//	*ClientEnvelope_FileReadChunk
+	//	*ClientEnvelope_FileWriteAck
 	Payload       isClientEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -158,6 +162,42 @@ func (x *ClientEnvelope) GetExecuteCommandResult() *ExecuteCommandResult {
 	return nil
 }
 
+func (x *ClientEnvelope) GetFileListResult() *FileListResult {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_FileListResult); ok {
+			return x.FileListResult
+		}
+	}
+	return nil
+}
+
+func (x *ClientEnvelope) GetFileOperationResult() *FileOperationResult {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_FileOperationResult); ok {
+			return x.FileOperationResult
+		}
+	}
+	return nil
+}
+
+func (x *ClientEnvelope) GetFileReadChunk() *FileReadChunk {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_FileReadChunk); ok {
+			return x.FileReadChunk
+		}
+	}
+	return nil
+}
+
+func (x *ClientEnvelope) GetFileWriteAck() *FileWriteAck {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_FileWriteAck); ok {
+			return x.FileWriteAck
+		}
+	}
+	return nil
+}
+
 type isClientEnvelope_Payload interface {
 	isClientEnvelope_Payload()
 }
@@ -198,6 +238,22 @@ type ClientEnvelope_ExecuteCommandResult struct {
 	ExecuteCommandResult *ExecuteCommandResult `protobuf:"bytes,9,opt,name=execute_command_result,json=executeCommandResult,proto3,oneof"`
 }
 
+type ClientEnvelope_FileListResult struct {
+	FileListResult *FileListResult `protobuf:"bytes,10,opt,name=file_list_result,json=fileListResult,proto3,oneof"`
+}
+
+type ClientEnvelope_FileOperationResult struct {
+	FileOperationResult *FileOperationResult `protobuf:"bytes,11,opt,name=file_operation_result,json=fileOperationResult,proto3,oneof"`
+}
+
+type ClientEnvelope_FileReadChunk struct {
+	FileReadChunk *FileReadChunk `protobuf:"bytes,12,opt,name=file_read_chunk,json=fileReadChunk,proto3,oneof"`
+}
+
+type ClientEnvelope_FileWriteAck struct {
+	FileWriteAck *FileWriteAck `protobuf:"bytes,13,opt,name=file_write_ack,json=fileWriteAck,proto3,oneof"`
+}
+
 func (*ClientEnvelope_Hello) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_AuthResponse) isClientEnvelope_Payload() {}
@@ -216,6 +272,14 @@ func (*ClientEnvelope_TerminalState) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_ExecuteCommandResult) isClientEnvelope_Payload() {}
 
+func (*ClientEnvelope_FileListResult) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_FileOperationResult) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_FileReadChunk) isClientEnvelope_Payload() {}
+
+func (*ClientEnvelope_FileWriteAck) isClientEnvelope_Payload() {}
+
 // ServerEnvelope é a mensagem de nível superior enviada pelo servidor ao agente.
 type ServerEnvelope struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -230,6 +294,11 @@ type ServerEnvelope struct {
 	//	*ServerEnvelope_TerminalResize
 	//	*ServerEnvelope_TerminalClose
 	//	*ServerEnvelope_ExecuteCommand
+	//	*ServerEnvelope_FileList
+	//	*ServerEnvelope_FileOperation
+	//	*ServerEnvelope_FileRead
+	//	*ServerEnvelope_FileWrite
+	//	*ServerEnvelope_FileTransferAbort
 	Payload       isServerEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -353,6 +422,51 @@ func (x *ServerEnvelope) GetExecuteCommand() *ExecuteCommandRequest {
 	return nil
 }
 
+func (x *ServerEnvelope) GetFileList() *FileListRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_FileList); ok {
+			return x.FileList
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetFileOperation() *FileOperationRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_FileOperation); ok {
+			return x.FileOperation
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetFileRead() *FileReadRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_FileRead); ok {
+			return x.FileRead
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetFileWrite() *FileWriteChunk {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_FileWrite); ok {
+			return x.FileWrite
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetFileTransferAbort() *FileTransferAbort {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_FileTransferAbort); ok {
+			return x.FileTransferAbort
+		}
+	}
+	return nil
+}
+
 type isServerEnvelope_Payload interface {
 	isServerEnvelope_Payload()
 }
@@ -393,6 +507,26 @@ type ServerEnvelope_ExecuteCommand struct {
 	ExecuteCommand *ExecuteCommandRequest `protobuf:"bytes,9,opt,name=execute_command,json=executeCommand,proto3,oneof"`
 }
 
+type ServerEnvelope_FileList struct {
+	FileList *FileListRequest `protobuf:"bytes,10,opt,name=file_list,json=fileList,proto3,oneof"`
+}
+
+type ServerEnvelope_FileOperation struct {
+	FileOperation *FileOperationRequest `protobuf:"bytes,11,opt,name=file_operation,json=fileOperation,proto3,oneof"`
+}
+
+type ServerEnvelope_FileRead struct {
+	FileRead *FileReadRequest `protobuf:"bytes,12,opt,name=file_read,json=fileRead,proto3,oneof"`
+}
+
+type ServerEnvelope_FileWrite struct {
+	FileWrite *FileWriteChunk `protobuf:"bytes,13,opt,name=file_write,json=fileWrite,proto3,oneof"`
+}
+
+type ServerEnvelope_FileTransferAbort struct {
+	FileTransferAbort *FileTransferAbort `protobuf:"bytes,14,opt,name=file_transfer_abort,json=fileTransferAbort,proto3,oneof"`
+}
+
 func (*ServerEnvelope_AuthChallenge) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_AuthResult) isServerEnvelope_Payload() {}
@@ -410,6 +544,16 @@ func (*ServerEnvelope_TerminalResize) isServerEnvelope_Payload() {}
 func (*ServerEnvelope_TerminalClose) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_ExecuteCommand) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_FileList) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_FileOperation) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_FileRead) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_FileWrite) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_FileTransferAbort) isServerEnvelope_Payload() {}
 
 type AgentHello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1934,11 +2078,828 @@ func (x *ExecuteCommandResult) GetStderrTruncated() bool {
 	return false
 }
 
+// FileEntry descreve um item de diretório sem expor metadados desnecessários.
+// O campo path é o caminho completo no formato nativo do agente.
+type FileEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	IsDir         bool                   `protobuf:"varint,3,opt,name=is_dir,json=isDir,proto3" json:"is_dir,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	ModifiedAtMs  int64                  `protobuf:"varint,5,opt,name=modified_at_ms,json=modifiedAtMs,proto3" json:"modified_at_ms,omitempty"`
+	Mode          string                 `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
+	IsSymlink     bool                   `protobuf:"varint,7,opt,name=is_symlink,json=isSymlink,proto3" json:"is_symlink,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileEntry) Reset() {
+	*x = FileEntry{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileEntry) ProtoMessage() {}
+
+func (x *FileEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
+func (*FileEntry) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *FileEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileEntry) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileEntry) GetIsDir() bool {
+	if x != nil {
+		return x.IsDir
+	}
+	return false
+}
+
+func (x *FileEntry) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *FileEntry) GetModifiedAtMs() int64 {
+	if x != nil {
+		return x.ModifiedAtMs
+	}
+	return 0
+}
+
+func (x *FileEntry) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *FileEntry) GetIsSymlink() bool {
+	if x != nil {
+		return x.IsSymlink
+	}
+	return false
+}
+
+// FileListRequest lista um diretório no agente. O servidor é responsável por
+// restringir a operação a administradores autorizados; o agente executa com os
+// privilégios do próprio serviço.
+type FileListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileListRequest) Reset() {
+	*x = FileListRequest{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileListRequest) ProtoMessage() {}
+
+func (x *FileListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileListRequest.ProtoReflect.Descriptor instead.
+func (*FileListRequest) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *FileListRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileListRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// FileListResult é correlacionado pelo request_id. States: ok, failed e
+// unsupported.
+type FileListResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	ParentPath    string                 `protobuf:"bytes,5,opt,name=parent_path,json=parentPath,proto3" json:"parent_path,omitempty"`
+	Entries       []*FileEntry           `protobuf:"bytes,6,rep,name=entries,proto3" json:"entries,omitempty"`
+	Truncated     bool                   `protobuf:"varint,7,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileListResult) Reset() {
+	*x = FileListResult{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileListResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileListResult) ProtoMessage() {}
+
+func (x *FileListResult) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileListResult.ProtoReflect.Descriptor instead.
+func (*FileListResult) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *FileListResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileListResult) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FileListResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileListResult) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileListResult) GetParentPath() string {
+	if x != nil {
+		return x.ParentPath
+	}
+	return ""
+}
+
+func (x *FileListResult) GetEntries() []*FileEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *FileListResult) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// FileOperationRequest executa operações não recursivas de estrutura de
+// diretório. Operations iniciais: mkdir, rename e delete. delete usa remoção
+// simples e falha para diretórios não vazios.
+type FileOperationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Operation     string                 `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
+	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	NewPath       string                 `protobuf:"bytes,4,opt,name=new_path,json=newPath,proto3" json:"new_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOperationRequest) Reset() {
+	*x = FileOperationRequest{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOperationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOperationRequest) ProtoMessage() {}
+
+func (x *FileOperationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOperationRequest.ProtoReflect.Descriptor instead.
+func (*FileOperationRequest) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *FileOperationRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileOperationRequest) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *FileOperationRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileOperationRequest) GetNewPath() string {
+	if x != nil {
+		return x.NewPath
+	}
+	return ""
+}
+
+// FileOperationResult é correlacionado pelo request_id. States: ok, failed e
+// unsupported.
+type FileOperationResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Path          string                 `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOperationResult) Reset() {
+	*x = FileOperationResult{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOperationResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOperationResult) ProtoMessage() {}
+
+func (x *FileOperationResult) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOperationResult.ProtoReflect.Descriptor instead.
+func (*FileOperationResult) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *FileOperationResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileOperationResult) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FileOperationResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileOperationResult) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// FileReadRequest solicita um chunk sequencial de um arquivo regular. O agente
+// mantém o arquivo aberto por transfer_id enquanto os offsets forem sequenciais;
+// se necessário pode reabrir e posicionar o arquivo no offset informado.
+type FileReadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Offset        uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	MaxBytes      uint32                 `protobuf:"varint,4,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReadRequest) Reset() {
+	*x = FileReadRequest{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReadRequest) ProtoMessage() {}
+
+func (x *FileReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReadRequest.ProtoReflect.Descriptor instead.
+func (*FileReadRequest) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *FileReadRequest) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileReadRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileReadRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileReadRequest) GetMaxBytes() uint32 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
+// FileReadChunk transporta um chunk do arquivo de origem. size_bytes é o
+// tamanho declarado do arquivo e sha256 é preenchido no chunk final. Um chunk
+// com end_of_file=true pode não conter dados, representando arquivo vazio.
+type FileReadChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Offset        uint64                 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data          []byte                 `protobuf:"bytes,5,opt,name=data,proto3" json:"data,omitempty"`
+	EndOfFile     bool                   `protobuf:"varint,6,opt,name=end_of_file,json=endOfFile,proto3" json:"end_of_file,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256        string                 `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReadChunk) Reset() {
+	*x = FileReadChunk{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReadChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReadChunk) ProtoMessage() {}
+
+func (x *FileReadChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReadChunk.ProtoReflect.Descriptor instead.
+func (*FileReadChunk) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *FileReadChunk) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileReadChunk) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FileReadChunk) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileReadChunk) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileReadChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *FileReadChunk) GetEndOfFile() bool {
+	if x != nil {
+		return x.EndOfFile
+	}
+	return false
+}
+
+func (x *FileReadChunk) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *FileReadChunk) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+// FileWriteChunk solicita escrita sequencial em arquivo temporário controlado
+// pelo agente. Somente quando final=true e o hash/tamanho conferirem o arquivo é
+// movido para path, evitando exposição de arquivo parcial como se fosse completo.
+type FileWriteChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Offset        uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data          []byte                 `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
+	Final         bool                   `protobuf:"varint,5,opt,name=final,proto3" json:"final,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Overwrite     bool                   `protobuf:"varint,8,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileWriteChunk) Reset() {
+	*x = FileWriteChunk{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileWriteChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileWriteChunk) ProtoMessage() {}
+
+func (x *FileWriteChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileWriteChunk.ProtoReflect.Descriptor instead.
+func (*FileWriteChunk) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *FileWriteChunk) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileWriteChunk) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileWriteChunk) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileWriteChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *FileWriteChunk) GetFinal() bool {
+	if x != nil {
+		return x.Final
+	}
+	return false
+}
+
+func (x *FileWriteChunk) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *FileWriteChunk) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *FileWriteChunk) GetOverwrite() bool {
+	if x != nil {
+		return x.Overwrite
+	}
+	return false
+}
+
+// FileWriteAck confirma o processamento de cada chunk. Em final=true, size_bytes
+// e sha256 representam o conteúdo efetivamente gravado e movido para o destino.
+type FileWriteAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Offset        uint64                 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	Final         bool                   `protobuf:"varint,5,opt,name=final,proto3" json:"final,omitempty"`
+	SizeBytes     uint64                 `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Path          string                 `protobuf:"bytes,8,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileWriteAck) Reset() {
+	*x = FileWriteAck{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileWriteAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileWriteAck) ProtoMessage() {}
+
+func (x *FileWriteAck) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileWriteAck.ProtoReflect.Descriptor instead.
+func (*FileWriteAck) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *FileWriteAck) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileWriteAck) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FileWriteAck) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *FileWriteAck) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileWriteAck) GetFinal() bool {
+	if x != nil {
+		return x.Final
+	}
+	return false
+}
+
+func (x *FileWriteAck) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *FileWriteAck) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *FileWriteAck) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// FileTransferAbort instrui o agente a descartar estado temporário de leitura ou
+// escrita associado à transferência.
+type FileTransferAbort struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileTransferAbort) Reset() {
+	*x = FileTransferAbort{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileTransferAbort) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileTransferAbort) ProtoMessage() {}
+
+func (x *FileTransferAbort) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileTransferAbort.ProtoReflect.Descriptor instead.
+func (*FileTransferAbort) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FileTransferAbort) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileTransferAbort) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 var File_dmc_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\x99\x05\n" +
+	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\xc7\a\n" +
 	"\x0eClientEnvelope\x120\n" +
 	"\x05hello\x18\x01 \x01(\v2\x18.dmc.agent.v1.AgentHelloH\x00R\x05hello\x12A\n" +
 	"\rauth_response\x18\x02 \x01(\v2\x1a.dmc.agent.v1.AuthResponseH\x00R\fauthResponse\x127\n" +
@@ -1948,8 +2909,13 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x0emetrics_report\x18\x06 \x01(\v2\x1b.dmc.agent.v1.MetricsReportH\x00R\rmetricsReport\x12G\n" +
 	"\x0fterminal_output\x18\a \x01(\v2\x1c.dmc.agent.v1.TerminalOutputH\x00R\x0eterminalOutput\x12D\n" +
 	"\x0eterminal_state\x18\b \x01(\v2\x1b.dmc.agent.v1.TerminalStateH\x00R\rterminalState\x12Z\n" +
-	"\x16execute_command_result\x18\t \x01(\v2\".dmc.agent.v1.ExecuteCommandResultH\x00R\x14executeCommandResultB\t\n" +
-	"\apayload\"\x8a\x05\n" +
+	"\x16execute_command_result\x18\t \x01(\v2\".dmc.agent.v1.ExecuteCommandResultH\x00R\x14executeCommandResult\x12H\n" +
+	"\x10file_list_result\x18\n" +
+	" \x01(\v2\x1c.dmc.agent.v1.FileListResultH\x00R\x0efileListResult\x12W\n" +
+	"\x15file_operation_result\x18\v \x01(\v2!.dmc.agent.v1.FileOperationResultH\x00R\x13fileOperationResult\x12E\n" +
+	"\x0ffile_read_chunk\x18\f \x01(\v2\x1b.dmc.agent.v1.FileReadChunkH\x00R\rfileReadChunk\x12B\n" +
+	"\x0efile_write_ack\x18\r \x01(\v2\x1a.dmc.agent.v1.FileWriteAckH\x00R\ffileWriteAckB\t\n" +
+	"\apayload\"\xe5\a\n" +
 	"\x0eServerEnvelope\x12D\n" +
 	"\x0eauth_challenge\x18\x01 \x01(\v2\x1b.dmc.agent.v1.AuthChallengeH\x00R\rauthChallenge\x12;\n" +
 	"\vauth_result\x18\x02 \x01(\v2\x18.dmc.agent.v1.AuthResultH\x00R\n" +
@@ -1960,7 +2926,14 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x0eterminal_input\x18\x06 \x01(\v2\x1b.dmc.agent.v1.TerminalInputH\x00R\rterminalInput\x12G\n" +
 	"\x0fterminal_resize\x18\a \x01(\v2\x1c.dmc.agent.v1.TerminalResizeH\x00R\x0eterminalResize\x12D\n" +
 	"\x0eterminal_close\x18\b \x01(\v2\x1b.dmc.agent.v1.TerminalCloseH\x00R\rterminalClose\x12N\n" +
-	"\x0fexecute_command\x18\t \x01(\v2#.dmc.agent.v1.ExecuteCommandRequestH\x00R\x0eexecuteCommandB\t\n" +
+	"\x0fexecute_command\x18\t \x01(\v2#.dmc.agent.v1.ExecuteCommandRequestH\x00R\x0eexecuteCommand\x12<\n" +
+	"\tfile_list\x18\n" +
+	" \x01(\v2\x1d.dmc.agent.v1.FileListRequestH\x00R\bfileList\x12K\n" +
+	"\x0efile_operation\x18\v \x01(\v2\".dmc.agent.v1.FileOperationRequestH\x00R\rfileOperation\x12<\n" +
+	"\tfile_read\x18\f \x01(\v2\x1d.dmc.agent.v1.FileReadRequestH\x00R\bfileRead\x12=\n" +
+	"\n" +
+	"file_write\x18\r \x01(\v2\x1c.dmc.agent.v1.FileWriteChunkH\x00R\tfileWrite\x12Q\n" +
+	"\x13file_transfer_abort\x18\x0e \x01(\v2\x1f.dmc.agent.v1.FileTransferAbortH\x00R\x11fileTransferAbortB\t\n" +
 	"\apayload\"\xa2\x01\n" +
 	"\n" +
 	"AgentHello\x12\x1b\n" +
@@ -2098,7 +3071,86 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\ftimestamp_ms\x18\b \x01(\x03R\vtimestampMs\x12)\n" +
 	"\x10stdout_truncated\x18\t \x01(\bR\x0fstdoutTruncated\x12)\n" +
 	"\x10stderr_truncated\x18\n" +
-	" \x01(\bR\x0fstderrTruncatedBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
+	" \x01(\bR\x0fstderrTruncated\"\xc2\x01\n" +
+	"\tFileEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x15\n" +
+	"\x06is_dir\x18\x03 \x01(\bR\x05isDir\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x04R\tsizeBytes\x12$\n" +
+	"\x0emodified_at_ms\x18\x05 \x01(\x03R\fmodifiedAtMs\x12\x12\n" +
+	"\x04mode\x18\x06 \x01(\tR\x04mode\x12\x1d\n" +
+	"\n" +
+	"is_symlink\x18\a \x01(\bR\tisSymlink\"D\n" +
+	"\x0fFileListRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\"\xe1\x01\n" +
+	"\x0eFileListResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\x12\x1f\n" +
+	"\vparent_path\x18\x05 \x01(\tR\n" +
+	"parentPath\x121\n" +
+	"\aentries\x18\x06 \x03(\v2\x17.dmc.agent.v1.FileEntryR\aentries\x12\x1c\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncated\"\x82\x01\n" +
+	"\x14FileOperationRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1c\n" +
+	"\toperation\x18\x02 \x01(\tR\toperation\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x19\n" +
+	"\bnew_path\x18\x04 \x01(\tR\anewPath\"t\n" +
+	"\x13FileOperationResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04path\"{\n" +
+	"\x0fFileReadRequest\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\x12\x1b\n" +
+	"\tmax_bytes\x18\x04 \x01(\rR\bmaxBytes\"\xdf\x01\n" +
+	"\rFileReadChunk\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x04R\x06offset\x12\x12\n" +
+	"\x04data\x18\x05 \x01(\fR\x04data\x12\x1e\n" +
+	"\vend_of_file\x18\x06 \x01(\bR\tendOfFile\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\a \x01(\x04R\tsizeBytes\x12\x16\n" +
+	"\x06sha256\x18\b \x01(\tR\x06sha256\"\xdc\x01\n" +
+	"\x0eFileWriteChunk\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\x12\x12\n" +
+	"\x04data\x18\x04 \x01(\fR\x04data\x12\x14\n" +
+	"\x05final\x18\x05 \x01(\bR\x05final\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x06 \x01(\x04R\tsizeBytes\x12\x16\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x1c\n" +
+	"\toverwrite\x18\b \x01(\bR\toverwrite\"\xd4\x01\n" +
+	"\fFileWriteAck\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x04R\x06offset\x12\x14\n" +
+	"\x05final\x18\x05 \x01(\bR\x05final\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x06 \x01(\x04R\tsizeBytes\x12\x16\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x12\n" +
+	"\x04path\x18\b \x01(\tR\x04path\"L\n" +
+	"\x11FileTransferAbort\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reasonBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_dmc_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -2112,7 +3164,7 @@ func file_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_dmc_agent_v1_agent_proto_rawDescData
 }
 
-var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*ClientEnvelope)(nil),            // 0: dmc.agent.v1.ClientEnvelope
 	(*ServerEnvelope)(nil),            // 1: dmc.agent.v1.ServerEnvelope
@@ -2137,6 +3189,16 @@ var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*TerminalState)(nil),             // 20: dmc.agent.v1.TerminalState
 	(*ExecuteCommandRequest)(nil),     // 21: dmc.agent.v1.ExecuteCommandRequest
 	(*ExecuteCommandResult)(nil),      // 22: dmc.agent.v1.ExecuteCommandResult
+	(*FileEntry)(nil),                 // 23: dmc.agent.v1.FileEntry
+	(*FileListRequest)(nil),           // 24: dmc.agent.v1.FileListRequest
+	(*FileListResult)(nil),            // 25: dmc.agent.v1.FileListResult
+	(*FileOperationRequest)(nil),      // 26: dmc.agent.v1.FileOperationRequest
+	(*FileOperationResult)(nil),       // 27: dmc.agent.v1.FileOperationResult
+	(*FileReadRequest)(nil),           // 28: dmc.agent.v1.FileReadRequest
+	(*FileReadChunk)(nil),             // 29: dmc.agent.v1.FileReadChunk
+	(*FileWriteChunk)(nil),            // 30: dmc.agent.v1.FileWriteChunk
+	(*FileWriteAck)(nil),              // 31: dmc.agent.v1.FileWriteAck
+	(*FileTransferAbort)(nil),         // 32: dmc.agent.v1.FileTransferAbort
 }
 var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
@@ -2148,23 +3210,33 @@ var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	19, // 6: dmc.agent.v1.ClientEnvelope.terminal_output:type_name -> dmc.agent.v1.TerminalOutput
 	20, // 7: dmc.agent.v1.ClientEnvelope.terminal_state:type_name -> dmc.agent.v1.TerminalState
 	22, // 8: dmc.agent.v1.ClientEnvelope.execute_command_result:type_name -> dmc.agent.v1.ExecuteCommandResult
-	3,  // 9: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
-	5,  // 10: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
-	14, // 11: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
-	12, // 12: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
-	15, // 13: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
-	16, // 14: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
-	17, // 15: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
-	18, // 16: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
-	21, // 17: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
-	8,  // 18: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
-	9,  // 19: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
-	11, // 20: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	25, // 9: dmc.agent.v1.ClientEnvelope.file_list_result:type_name -> dmc.agent.v1.FileListResult
+	27, // 10: dmc.agent.v1.ClientEnvelope.file_operation_result:type_name -> dmc.agent.v1.FileOperationResult
+	29, // 11: dmc.agent.v1.ClientEnvelope.file_read_chunk:type_name -> dmc.agent.v1.FileReadChunk
+	31, // 12: dmc.agent.v1.ClientEnvelope.file_write_ack:type_name -> dmc.agent.v1.FileWriteAck
+	3,  // 13: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
+	5,  // 14: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
+	14, // 15: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
+	12, // 16: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
+	15, // 17: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
+	16, // 18: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
+	17, // 19: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
+	18, // 20: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
+	21, // 21: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
+	24, // 22: dmc.agent.v1.ServerEnvelope.file_list:type_name -> dmc.agent.v1.FileListRequest
+	26, // 23: dmc.agent.v1.ServerEnvelope.file_operation:type_name -> dmc.agent.v1.FileOperationRequest
+	28, // 24: dmc.agent.v1.ServerEnvelope.file_read:type_name -> dmc.agent.v1.FileReadRequest
+	30, // 25: dmc.agent.v1.ServerEnvelope.file_write:type_name -> dmc.agent.v1.FileWriteChunk
+	32, // 26: dmc.agent.v1.ServerEnvelope.file_transfer_abort:type_name -> dmc.agent.v1.FileTransferAbort
+	8,  // 27: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
+	9,  // 28: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
+	11, // 29: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
+	23, // 30: dmc.agent.v1.FileListResult.entries:type_name -> dmc.agent.v1.FileEntry
+	31, // [31:31] is the sub-list for method output_type
+	31, // [31:31] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_dmc_agent_v1_agent_proto_init() }
@@ -2182,6 +3254,10 @@ func file_dmc_agent_v1_agent_proto_init() {
 		(*ClientEnvelope_TerminalOutput)(nil),
 		(*ClientEnvelope_TerminalState)(nil),
 		(*ClientEnvelope_ExecuteCommandResult)(nil),
+		(*ClientEnvelope_FileListResult)(nil),
+		(*ClientEnvelope_FileOperationResult)(nil),
+		(*ClientEnvelope_FileReadChunk)(nil),
+		(*ClientEnvelope_FileWriteAck)(nil),
 	}
 	file_dmc_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerEnvelope_AuthChallenge)(nil),
@@ -2193,6 +3269,11 @@ func file_dmc_agent_v1_agent_proto_init() {
 		(*ServerEnvelope_TerminalResize)(nil),
 		(*ServerEnvelope_TerminalClose)(nil),
 		(*ServerEnvelope_ExecuteCommand)(nil),
+		(*ServerEnvelope_FileList)(nil),
+		(*ServerEnvelope_FileOperation)(nil),
+		(*ServerEnvelope_FileRead)(nil),
+		(*ServerEnvelope_FileWrite)(nil),
+		(*ServerEnvelope_FileTransferAbort)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2200,7 +3281,7 @@ func file_dmc_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

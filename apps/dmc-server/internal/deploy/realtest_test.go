@@ -25,8 +25,8 @@ func TestRealSMBDeployment(t *testing.T) {
 		Protocol:   "smb_rpc",
 	}
 	opts := Options{
-		ServerURL:        "http://192.168.68.1:8080",
-		EnrollmentCode:   "TESTE-VALIDACAO-MANUAL",
+		ServerURL:         "http://192.168.68.1:8080",
+		EnrollmentCode:    "TESTE-VALIDACAO-MANUAL",
 		AllowInsecureHTTP: true,
 		Artifacts: Artifacts{
 			WindowsMSIPath: msi,

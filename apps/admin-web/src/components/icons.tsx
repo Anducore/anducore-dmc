@@ -10,6 +10,7 @@ export type IconName =
   | "command"
   | "dashboard"
   | "devices"
+  | "files"
   | "hard-drive"
   | "key"
   | "license"
@@ -71,6 +72,12 @@ const paths: Record<IconName, JSX.Element> = {
       <rect x="2.5" y="4" width="19" height="12.5" rx="1.8" />
       <path d="M8.5 20.5h7" />
       <path d="M12 16.5v4" />
+    </>
+  ),
+  files: (
+    <>
+      <path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+      <path d="M3.5 9.5h17" />
     </>
   ),
   "hard-drive": (

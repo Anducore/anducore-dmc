@@ -3,6 +3,15 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-13 — Exploração e transferência inicial de arquivos 0.1.39
+
+- Interface administrativa ganhou a página **Arquivos** com dois painéis independentes para navegar dispositivos Windows/Linux online, criar pastas, renomear/mover itens, excluir arquivos ou diretórios vazios e copiar um arquivo regular entre dispositivos.
+- Agentes Windows e Linux passaram a listar diretórios e executar operações de arquivo com finalização protegida contra substituição acidental; operações de arquivo exigem agente 0.1.39 ou superior.
+- Servidor DMC passou a mediar transferências dispositivo a dispositivo com chunks sequenciais de até 256 KiB sobre o canal WSS/Protobuf autenticado, acompanhamento de progresso, cancelamento, limites de concorrência, validação de tamanho/SHA-256 e auditoria das operações.
+- Contratos Protobuf/OpenAPI, documentação técnica, runbooks, portal público de evolução e requisitos explícitos de endurecimento do beta foram atualizados.
+- Validação concluída por suíte Go completa, testes específicos de arquivos/operações, typecheck/build das interfaces, geração dos MSIs Windows e DEBs Linux amd64/arm64 0.1.39, conferência SHA-256 dos quatro artefatos e verificação criptográfica Ed25519 dos manifestos de atualização.
+- Catálogo operacional da VPS Oracle publicado em 0.1.39 sem reinício do portal-api, por cópia prévia dos artefatos versionados e rename atômico do manifesto; seleção machine-to-machine retornou a versão assinada e o download protegido do MSI do servidor foi validado pelo HTTPS público com hash idêntico ao artefato publicado. A credencial temporária controlada foi removida, ausência de credencial continuou retornando HTTP 401 e o catálogo anterior foi preservado em `/opt/anducore-portal/artifacts-backup-pre-0.1.39-20261213T125120Z`.
+
 ## 2026-12-13 — Monitoramento visual da autoatualização do servidor 0.1.38
 
 - Interface administrativa passou a acompanhar globalmente a autoatualização confirmada do servidor com barra de progresso real do download, etapas persistidas de verificação/backup, tela de espera durante instalação/reinício e recuperação do monitoramento após recarregamento da página em andamento.

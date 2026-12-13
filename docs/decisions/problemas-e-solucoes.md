@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — Finalização atômica de arquivos exigiu mecanismos diferentes por sistema operacional
+
+**Problema:** a transferência de arquivos precisava concluir a gravação temporária sem substituir um destino existente quando o operador não autorizasse overwrite, mas também sem depender de uma sequência não atômica de verificar existência e depois renomear. A biblioteca padrão do Go não oferece uma operação única multiplataforma com semânticas separadas de substituir/não substituir; em Windows, `os.Rename` não substitui destino existente, enquanto em Unix a substituição é o comportamento padrão e a versão disponível de `x/sys` não expõe `renameat2`/`RENAME_NOREPLACE`.
+
+**Solução:** a finalização foi isolada por plataforma. Em Windows, o agente usa `MoveFileEx` com `MOVEFILE_WRITE_THROUGH`, acrescentando `MOVEFILE_REPLACE_EXISTING` somente quando overwrite foi explicitamente autorizado. Em Unix, overwrite usa `os.Rename`; sem overwrite, o agente cria um hard link do arquivo temporário para o destino — operação que falha atomicamente se o destino já existir — e só então remove o temporário. A abordagem evita corrida de verificação/gravação sem exigir nova dependência de sistema operacional.
+
+**Direção registrada:** operações de escrita em destino potencialmente existente devem usar primitivas atômicas por plataforma ou padrões equivalentes; não usar `os.Stat` seguido de rename como proteção contra substituição.
+
 ## 2026-12-13 — Contrato OpenAPI inválido por dois-pontos não citado
 
 **Problema:** a validação YAML da versão 0.1.38 revelou que `contracts/openapi/dmc-server-v1.yaml` já estava sintaticamente inválido desde a documentação da implantação remota: a descrição `windows: winrm (padrão) ou smb_rpc` continha um segundo dois-pontos em texto simples. Builds e testes Go não validam o contrato, então o problema passou despercebido pelas versões intermediárias.

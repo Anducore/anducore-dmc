@@ -640,6 +640,18 @@ A primeira versão do portal deve permitir, no mínimo:
 12. Falhas de pagamento seguirem fluxo definido.
 13. Nenhum dado operacional sensível ser enviado ao portal.
 
+### 16.1 Requisitos operacionais obrigatórios para abertura do beta
+
+A abertura de um beta para testadores externos convidados exige, além dos critérios funcionais acima, que o endurecimento operacional mínimo do portal esteja concluído e validado:
+
+1. **Proteção da chave de licenciamento:** assinatura de tokens por AWS KMS com chave Ed25519 ou HSM/token hardware equivalente; chave privada em arquivo de software não é aceita no ambiente beta.
+2. **Backups automatizados:** backup PostgreSQL pelo menos horário, cópia externa criptografada diária, retenção mínima de 30 dias, monitoramento de falhas e evidência de teste de restauração funcional antes do convite aos testadores.
+3. **Monitoramento e alertas:** métricas/health checks de aplicação, PostgreSQL, disco, certificado/TLS, fila ou falhas de envio de e-mail, webhooks de billing e jobs de backup, com alerta operacional para o responsável.
+4. **Provisionamento reproduzível:** configuração da VPS e dos serviços versionada e executável com Ansible/Docker Compose, segredos fora do repositório ou protegidos por Ansible Vault, permitindo reconstruir o ambiente sem passos manuais não documentados.
+5. **Higiene do ambiente:** endpoint laboratorial HTTP legado desativado ou restrito a rede isolada, host canônico HTTPS validado, inventário de segredos necessários à restauração e procedimento de recuperação documentado.
+
+Esses requisitos são bloqueadores para beta externo porque falha de chave, backup, monitoramento ou reconstrução afetaria diretamente licenciamento, compras e ativação de servidores de testadores. Uma vez validados, o beta poderá começar como beta fechado público/convidado, sem exigir ainda a arquitetura cloud gerenciada de maior disponibilidade prevista para lançamento comercial amplo.
+
 ## 17. Decisões fechadas e validações externas
 
 ### 17.1 Decisões fechadas para implementação inicial
@@ -660,8 +672,9 @@ A primeira versão do portal deve permitir, no mínimo:
 2. Revisão jurídica e contábil de impostos, notas fiscais, reembolsos e obrigações por jurisdição.
 3. Redação final dos termos de uso, política de privacidade, política de reembolso e contrato de assinatura.
 4. Revisão final de domínio, DNS, certificados, provedores contratados e proteção de segredos antes da abertura pública.
-5. Critérios, momento e orçamento para evolução da VPS inicial para AWS/cloud gerenciada ou arquitetura equivalente antes de um lançamento comercial amplo.
-6. Definição de canais e SLA de suporte comercial.
+5. Evidência operacional dos bloqueadores de beta da seção 16.1: KMS/HSM, backups restauráveis, monitoramento/alertas e provisionamento reproduzível testados antes dos primeiros testadores externos.
+6. Critérios, momento e orçamento para evolução da VPS inicial para AWS/cloud gerenciada ou arquitetura equivalente antes de um lançamento comercial amplo.
+7. Definição de canais e SLA de suporte comercial.
 
 ---
 

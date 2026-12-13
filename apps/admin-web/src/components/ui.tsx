@@ -248,6 +248,6 @@ export function Th({ children, className = "" }: { children?: ReactNode; classNa
   return <th className={`px-4 py-2.5 font-semibold sm:px-5 ${className}`}>{children}</th>;
 }
 
-export function Td({ children, className = "" }: { children?: ReactNode; className?: string }) {
-  return <td className={`px-4 py-3 align-middle sm:px-5 ${className}`}>{children}</td>;
+export function Td({ children, className = "", colSpan, onClick }: { children?: ReactNode; className?: string; colSpan?: number; onClick?: () => void }) {
+  return <td className={`px-4 py-3 align-middle sm:px-5 ${className}`} colSpan={colSpan} onClick={onClick}>{children}</td>;
 }

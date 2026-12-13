@@ -4,6 +4,36 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.39] — 2026-12-13 — exploração e transferência inicial de arquivos
+
+### Adicionado
+
+- Nova página administrativa **Arquivos** (`#/arquivos`) com dois painéis independentes para navegar dispositivos Windows/Linux online lado a lado, criar pastas, renomear/mover itens, excluir arquivos ou diretórios vazios e copiar arquivos individuais entre os painéis.
+- Módulo de arquivos nos agentes Windows e Linux: listagem nativa de diretórios com nome, tipo, tamanho, data de modificação, modo e indicação de link simbólico; limite inicial de 5000 entradas por listagem.
+- Transferência de arquivos mediada pelo servidor DMC com chunks sequenciais de até 256 KiB, controle de fluxo requisição/resposta sobre o canal WSS/Protobuf autenticado, progresso em bytes, cancelamento, gravação em arquivo temporário no destino e validação de tamanho/SHA-256 antes da conclusão.
+- Proteção explícita contra substituição acidental: o destino existente só é substituído quando o operador marca essa opção, usando finalização sem substituição indevida conforme a plataforma.
+- Endpoints administrativos `GET /devices/{id}/files`, `POST /devices/{id}/files/operations` e `POST/GET/DELETE /file-transfers...`, documentados no contrato OpenAPI `0.1.39`.
+- Mensagens Protocol Buffers de listagem, operações e chunks/abortamento de transferências no canal agente-servidor.
+- Auditoria de listagens, operações, solicitações e conclusões/falhas/cancelamentos de transferências.
+
+### Alterado
+
+- Operações de arquivo exigem agente 0.1.39 ou superior; agentes antigos recebem erro explícito de indisponibilidade até serem atualizados.
+- Desconexão de um agente participante cancela operações/transferências associadas e instrui o outro agente a descartar estado temporário quando ainda houver canal disponível.
+- A especificação do portal passou a registrar como bloqueadores explícitos do beta externo o uso de KMS/HSM para a chave de licenciamento, backups automatizados/restauráveis, monitoramento/alertas e provisionamento reproduzível.
+
+### Limitações conhecidas
+
+- A cópia inicial aceita somente um arquivo regular por vez; não há cópia recursiva de diretórios, upload/download direto do navegador, retomada após falha, pausa, fila persistente, limite de banda ou preservação completa de timestamps/permissões.
+- Resultados detalhados de transferências ficam retidos em memória por até dez minutos para acompanhamento operacional; a trilha durável continua sendo a auditoria de metadados.
+- Restrições de diretórios por política, RBAC granular por caminho/dispositivo e consentimento/indicação local continuam pendentes.
+
+### Publicação operacional — 2026-12-13
+
+- Os quatro artefatos 0.1.39 foram exportados e publicados no catálogo operacional da VPS Oracle por atualização no lugar: arquivos novos copiados e conferidos primeiro, `manifest.json` ativado por rename atômico no mesmo filesystem e nenhuma reinicialização/indisponibilidade intencional do portal-api.
+- O catálogo ativo foi validado por presença, tamanho e SHA-256 no host; a seleção machine-to-machine retornou o artefato `server-windows-x64-0-1-39` com assinatura Ed25519, e um download real do MSI do servidor pelo endpoint protegido/HTTPS público produziu o mesmo SHA-256 publicado (`f205e78671c5fa72a2f3fb4902a538fbbaae526607713e6469ffba1dfe6c6152`).
+- A credencial temporária controlada usada na validação foi removida; consultas externas sem credencial machine-to-machine ou sem sessão autenticada continuaram retornando HTTP 401. Backup do catálogo anterior preservado em `/opt/anducore-portal/artifacts-backup-pre-0.1.39-20261213T125120Z` na VPS.
+
 ## [0.1.38] — monitoramento visual da autoatualização do servidor
 
 ### Adicionado

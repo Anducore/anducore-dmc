@@ -103,7 +103,7 @@ func runAgent(ctx context.Context, configPath string) error {
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
 	terminalManager := terminal.NewManager()
-	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute}
+	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager()}
 	if _, err := agentcore.ValidateServerURL(cfg.ServerURL, cfg.AllowInsecureHTTP); err != nil {
 		return err
 	}

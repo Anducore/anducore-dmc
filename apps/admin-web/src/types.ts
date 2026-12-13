@@ -254,6 +254,57 @@ export interface CommandExecutionResponse {
   stderr_truncated?: boolean;
 }
 
+export interface DeviceFileEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size_bytes: number;
+  modified_at_ms: number;
+  mode?: string;
+  is_symlink?: boolean;
+}
+
+export interface DeviceFileListResponse {
+  state: "ok" | "failed" | "unsupported";
+  error?: string;
+  path: string;
+  parent_path?: string;
+  entries: DeviceFileEntry[];
+  truncated?: boolean;
+}
+
+export interface DeviceFileOperationResponse {
+  state: "ok" | "failed" | "unsupported";
+  error?: string;
+  path: string;
+}
+
+export interface FileTransfer {
+  id: string;
+  source_device_id: string;
+  target_device_id: string;
+  source_path: string;
+  target_path: string;
+  overwrite: boolean;
+  state: "running" | "completed" | "failed" | "cancelled" | string;
+  stage: string;
+  error?: string;
+  size_bytes: number;
+  transferred_bytes: number;
+  sha256?: string;
+  created_at: number;
+  started_at: number;
+  completed_at?: number;
+}
+
+export interface FileTransferResponse {
+  transfer: FileTransfer;
+}
+
+export interface FileTransfersResponse {
+  transfers: FileTransfer[];
+}
+
 export interface BackupVerificationResponse {
   valid: boolean;
   created_at: number;

@@ -225,6 +225,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer s.agents.unregister(device.ID, session)
 	defer s.closeTerminalsForDevice(device.ID, "agent_disconnected")
 	defer s.failCommandExecutionsForDevice(device.ID, "agente desconectado durante a execução")
+	defer s.failFileOperationsForDevice(device.ID, "agente desconectado durante a operação de arquivos")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
@@ -261,6 +262,22 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if commandResult := envelope.GetExecuteCommandResult(); commandResult != nil {
 			s.completeCommandExecution(commandResult)
+			continue
+		}
+		if fileListResult := envelope.GetFileListResult(); fileListResult != nil {
+			s.remoteOps.completeFileListResult(device.ID, fileListResult)
+			continue
+		}
+		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {
+			s.remoteOps.completeFileOperationResult(device.ID, fileOperationResult)
+			continue
+		}
+		if fileReadChunk := envelope.GetFileReadChunk(); fileReadChunk != nil {
+			s.remoteOps.routeFileReadChunk(device.ID, fileReadChunk)
+			continue
+		}
+		if fileWriteAck := envelope.GetFileWriteAck(); fileWriteAck != nil {
+			s.remoteOps.routeFileWriteAck(device.ID, fileWriteAck)
 			continue
 		}
 		if updateStatus := envelope.GetUpdateAgentStatus(); updateStatus != nil {

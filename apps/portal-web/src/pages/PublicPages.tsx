@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.39", "Explorador e transferência de arquivos", "O console passa a incluir um explorador com dois painéis para dispositivos Windows e Linux online, operações básicas de pastas/arquivos e cópia de arquivos individuais entre agentes com chunks verificados, escrita temporária, SHA-256, progresso e cancelamento."],
     ["0.1.38", "Progresso visível na atualização do servidor", "A autoatualização confirmada pelo administrador passa a mostrar barra de progresso do download, etapas de verificação e backup, tela de espera durante instalação/reinício e aviso obrigatório para recarregar a interface quando a nova versão estiver online."],
     ["0.1.37", "Ajuste de interface na implantação remota", "Correção do exemplo de formato de usuário Windows no campo de credenciais (barra simples DOMINIO\\usuario)."],
     ["0.1.36", "Instalação remota SMB/RPC validada em produção", "Reescrita do controle remoto de serviços com cliente MSRPC nativo (modelo PsExec), validada de ponta a ponta contra Windows 11 real: cópia, instalação silenciosa e verificação do agente em menos de um minuto, com diagnóstico automático de credenciais inválidas versus bloqueio de UAC remoto."],

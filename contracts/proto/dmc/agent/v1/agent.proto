@@ -16,6 +16,10 @@ message ClientEnvelope {
     TerminalOutput terminal_output = 7;
     TerminalState terminal_state = 8;
     ExecuteCommandResult execute_command_result = 9;
+    FileListResult file_list_result = 10;
+    FileOperationResult file_operation_result = 11;
+    FileReadChunk file_read_chunk = 12;
+    FileWriteAck file_write_ack = 13;
   }
 }
 
@@ -31,6 +35,11 @@ message ServerEnvelope {
     TerminalResize terminal_resize = 7;
     TerminalClose terminal_close = 8;
     ExecuteCommandRequest execute_command = 9;
+    FileListRequest file_list = 10;
+    FileOperationRequest file_operation = 11;
+    FileReadRequest file_read = 12;
+    FileWriteChunk file_write = 13;
+    FileTransferAbort file_transfer_abort = 14;
   }
 }
 
@@ -204,4 +213,113 @@ message ExecuteCommandResult {
   int64 timestamp_ms = 8;
   bool stdout_truncated = 9;
   bool stderr_truncated = 10;
+}
+
+// FileEntry descreve um item de diretório sem expor metadados desnecessários.
+// O campo path é o caminho completo no formato nativo do agente.
+message FileEntry {
+  string name = 1;
+  string path = 2;
+  bool is_dir = 3;
+  uint64 size_bytes = 4;
+  int64 modified_at_ms = 5;
+  string mode = 6;
+  bool is_symlink = 7;
+}
+
+// FileListRequest lista um diretório no agente. O servidor é responsável por
+// restringir a operação a administradores autorizados; o agente executa com os
+// privilégios do próprio serviço.
+message FileListRequest {
+  string request_id = 1;
+  string path = 2;
+}
+
+// FileListResult é correlacionado pelo request_id. States: ok, failed e
+// unsupported.
+message FileListResult {
+  string request_id = 1;
+  string state = 2;
+  string error = 3;
+  string path = 4;
+  string parent_path = 5;
+  repeated FileEntry entries = 6;
+  bool truncated = 7;
+}
+
+// FileOperationRequest executa operações não recursivas de estrutura de
+// diretório. Operations iniciais: mkdir, rename e delete. delete usa remoção
+// simples e falha para diretórios não vazios.
+message FileOperationRequest {
+  string request_id = 1;
+  string operation = 2;
+  string path = 3;
+  string new_path = 4;
+}
+
+// FileOperationResult é correlacionado pelo request_id. States: ok, failed e
+// unsupported.
+message FileOperationResult {
+  string request_id = 1;
+  string state = 2;
+  string error = 3;
+  string path = 4;
+}
+
+// FileReadRequest solicita um chunk sequencial de um arquivo regular. O agente
+// mantém o arquivo aberto por transfer_id enquanto os offsets forem sequenciais;
+// se necessário pode reabrir e posicionar o arquivo no offset informado.
+message FileReadRequest {
+  string transfer_id = 1;
+  string path = 2;
+  uint64 offset = 3;
+  uint32 max_bytes = 4;
+}
+
+// FileReadChunk transporta um chunk do arquivo de origem. size_bytes é o
+// tamanho declarado do arquivo e sha256 é preenchido no chunk final. Um chunk
+// com end_of_file=true pode não conter dados, representando arquivo vazio.
+message FileReadChunk {
+  string transfer_id = 1;
+  string state = 2;
+  string error = 3;
+  uint64 offset = 4;
+  bytes data = 5;
+  bool end_of_file = 6;
+  uint64 size_bytes = 7;
+  string sha256 = 8;
+}
+
+// FileWriteChunk solicita escrita sequencial em arquivo temporário controlado
+// pelo agente. Somente quando final=true e o hash/tamanho conferirem o arquivo é
+// movido para path, evitando exposição de arquivo parcial como se fosse completo.
+message FileWriteChunk {
+  string transfer_id = 1;
+  string path = 2;
+  uint64 offset = 3;
+  bytes data = 4;
+  bool final = 5;
+  uint64 size_bytes = 6;
+  string sha256 = 7;
+  bool overwrite = 8;
+}
+
+// FileWriteAck confirma o processamento de cada chunk. Em final=true, size_bytes
+// e sha256 representam o conteúdo efetivamente gravado e movido para o destino.
+message FileWriteAck {
+  string transfer_id = 1;
+  string state = 2;
+  string error = 3;
+  uint64 offset = 4;
+  bool final = 5;
+  uint64 size_bytes = 6;
+  string sha256 = 7;
+  string path = 8;
+}
+
+// FileTransferAbort instrui o agente a descartar estado temporário de leitura ou
+// escrita associado à transferência.
+message FileTransferAbort {
+  string transfer_id = 1;
+  string reason = 2;
 }

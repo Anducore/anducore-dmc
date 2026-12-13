@@ -958,6 +958,31 @@ Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
 - Auditoria de origem, destino, arquivos e operador.
 - Antivírus/integração de verificação como expansão futura.
 
+### 12.4 Incremento inicial implementado na versão 0.1.39
+
+A primeira implementação operacional do módulo de arquivos possui este escopo:
+
+- navegação remota de diretórios em agentes Windows e Linux 0.1.39 ou superior;
+- interface administrativa com dois painéis, cada um associado a um dispositivo online;
+- criação de diretórios, renomeação/movimentação e exclusão não recursiva de arquivo, link ou diretório vazio;
+- cópia de um arquivo regular entre dois dispositivos aprovados e online, com o servidor DMC mediando o fluxo;
+- chunks sequenciais de até 256 KiB com controle de fluxo requisição/resposta sobre o canal WSS/Protobuf já autenticado dos agentes;
+- gravação inicial em arquivo temporário no destino e promoção para o caminho final somente após validação de tamanho e SHA-256;
+- substituição opcional de arquivo existente somente quando o operador marca explicitamente essa opção;
+- acompanhamento de progresso em bytes, estado por etapa, cancelamento e auditoria de listagens, operações e transferências;
+- limite inicial de 5000 entradas por listagem, oito operações de arquivo simultâneas por dispositivo e duas transferências simultâneas envolvendo o mesmo dispositivo.
+
+Limitações conscientes deste incremento:
+
+- não há transferência recursiva de diretórios nem compactação/expansão automática de pastas;
+- não há upload/download entre o computador local do navegador e um agente; para usar uma estação como origem/destino, ela precisa ter agente aprovado;
+- não há retomada após falha, fila persistente, histórico durável além da retenção curta em memória, pausa, limite de banda ou preservação completa de timestamps/permissões;
+- symlinks são identificados na listagem, mas não são copiados como links nem seguidos como estratégia especial;
+- restrições de diretórios por política, RBAC granular por caminho/dispositivo e consentimento local continuam pendentes;
+- a escrita final usa arquivo temporário no mesmo diretório de destino e renomeação local; ela não equivale a uma transação distribuída entre os dois agentes.
+
+Essas limitações devem ser removidas progressivamente antes de considerar completo o requisito funcional amplo da seção 12.2.
+
 ## 13. Desktop remoto
 
 ### 13.1 Objetivo técnico

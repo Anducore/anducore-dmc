@@ -14,6 +14,7 @@ import DashboardPage from "./pages/DashboardPage";
 import DeviceDetailPage from "./pages/DeviceDetailPage";
 import DeployPage from "./pages/DeployPage";
 import DevicesPage from "./pages/DevicesPage";
+import FileExplorerPage from "./pages/FileExplorerPage";
 import LicensePage from "./pages/LicensePage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
@@ -22,7 +23,7 @@ import SettingsPage from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "device-detail" | "remote-terminal" | "files" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings";
 
 interface AppRoute {
   page: AppPage;
@@ -33,6 +34,7 @@ interface AppRoute {
 const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, string> = {
   overview: "#/",
   devices: "#/dispositivos",
+  files: "#/arquivos",
   codes: "#/codigos",
   deploy: "#/implantacao",
   license: "#/licenciamento",
@@ -71,6 +73,8 @@ function routeFromHash(hash: string): AppRoute {
   switch (normalizedHash) {
     case pageHashes.devices:
       return { page: "devices" };
+    case pageHashes.files:
+      return { page: "files" };
     case pageHashes.codes:
       return { page: "codes" };
     case pageHashes.deploy:
@@ -220,6 +224,7 @@ export default function App() {
           items: [
             { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview", icon: "dashboard" },
             { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail", icon: "devices" },
+            ...(user?.role === "admin" ? [{ id: "files", label: t("Arquivos"), href: pageHashes.files, active: currentPage === "files", icon: "files" as const }] : []),
           ],
         },
         {
@@ -284,6 +289,8 @@ export default function App() {
           <RemoteTerminalPage deviceId={currentRoute.deviceId} shell={currentRoute.terminalShell ?? "powershell"} />
         ) : currentPage === "devices" ? (
           <DevicesPage />
+        ) : currentPage === "files" ? (
+          <FileExplorerPage />
         ) : currentPage === "codes" ? (
           <CodesPage />
         ) : currentPage === "deploy" ? (

@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de licenciamento com ativação/status/capacidade/renovação manual, página de detalhes com dados básicos, cards de ação sob demanda para monitoramento/comandos e terminal em janela dedicada, página separada de auditoria e página de configurações com idioma e tema por usuário.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de licenciamento com ativação/status/capacidade/renovação manual, página de detalhes com dados básicos, cards de ação sob demanda para monitoramento/comandos e terminal em janela dedicada, explorador de arquivos com dois painéis e cópia entre dispositivos, página separada de auditoria e página de configurações com idioma e tema por usuário.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
@@ -152,6 +152,12 @@ Endpoints iniciais:
 - `GET /agent-updates/current` — metadados do pacote de atualização distribuído pelo servidor, restrito a administradores;
 - `GET /agent-updates/windows/x64/download` — download público do pacote MSI de atualização usado por agentes após comando autorizado;
 - `POST /devices/{id}/update-agent` — solicita atualização remota imediata de agente Windows compatível, restrito a administradores;
+- `GET /devices/{id}/files?path=...` — lista entradas de um diretório remoto em agente Windows/Linux 0.1.39 ou superior, restrito a administradores;
+- `POST /devices/{id}/files/operations` — executa `mkdir`, `rename` ou `delete` não recursivo em agente compatível, restrito a administradores;
+- `POST /file-transfers` — inicia cópia de um arquivo regular entre dois dispositivos aprovados/online com agentes 0.1.39 ou superior, restrito a administradores;
+- `GET /file-transfers` — lista transferências ativas e resultados retidos por até dez minutos na memória do servidor, restrito a administradores;
+- `GET /file-transfers/{id}` — consulta estado, etapa, progresso em bytes, erro e SHA-256 de uma transferência, restrito a administradores;
+- `DELETE /file-transfers/{id}` — cancela uma transferência em execução, restrito a administradores;
 - `POST /backups/export` — exporta backup manual criptografado do SQLite e da configuração efetiva, restrito a administradores;
 - `POST /backups/verify` — verifica senha, autenticidade, checksums e integridade SQLite de um arquivo `.dmcbackup`, restrito a administradores;
 - `POST /backups/import` — importa e restaura um backup validado no banco do servidor após confirmação textual `RESTAURAR`, restrito a administradores;
@@ -184,6 +190,14 @@ Instalações Windows x64 ativadas verificam o portal comercial após a iniciali
 A página **Configurações** possui a opção global `Atualização automática dos agentes`, persistida em `server_settings` e desativada por padrão em instalações novas ou atualizadas que ainda não tenham a chave gravada. Quando um administrador ativa a opção, o servidor verifica cada conexão autenticada de agente. Se o dispositivo já foi aprovado, é Windows, possui versão compatível com atualização remota e está abaixo da versão do pacote embutido no servidor, o comando assinado de atualização é enviado automaticamente pelo canal WebSocket/Protobuf, sem exigir clique manual no botão de atualização. Se um agente ainda pendente já estiver conectado no momento da aprovação, essa mesma verificação é executada imediatamente após a aprovação, evitando depender de uma nova conexão do serviço.
 
 Dispositivos pendentes, agentes de outras plataformas, versões sem receptor de atualização remota e agentes já na versão distribuída são ignorados. O envio automático e falhas de entrega são registrados em auditoria como `device.agent_auto_update_requested` e `device.agent_auto_update_failed`. A alteração da opção é registrada como `server.settings_updated`.
+
+### Exploração e transferência de arquivos
+
+Agentes Windows e Linux 0.1.39 ou superior aceitam mensagens Protobuf de listagem, operação e chunks de transferência de arquivos. O servidor mantém o controle de fluxo: cada chunk de até 256 KiB é lido da origem somente após o chunk anterior ter sido confirmado no destino. O destino grava em arquivo temporário `.dmctransfer-<id>.tmp` no mesmo diretório e promove para o caminho final apenas após validar tamanho e SHA-256. Listagens são limitadas a 5000 entradas, operações simples a oito simultâneas por dispositivo e transferências a duas simultâneas envolvendo o mesmo dispositivo ou dezesseis ativas no servidor.
+
+As operações exigem dispositivo aprovado, status online e papel administrador. Agentes antigos retornam `409 files_unsupported` até serem atualizados. A cópia inicial aceita somente um arquivo regular por vez; diretórios devem ser criados explicitamente e ainda não há cópia recursiva, retomada ou fila persistente. Resultados de transferência ficam retidos em memória por dez minutos para acompanhamento da interface, enquanto solicitação/conclusão e operações de arquivo são registradas em auditoria. Desconexão de qualquer agente participante cancela a transferência e remove temporários no agente por mensagem de aborto quando ainda houver canal para o outro lado.
+
+A interface **Arquivos** usa dois painéis independentes. Para validação manual em laboratório, conecte dois agentes 0.1.39+, navegue nos painéis, crie uma pasta de teste, copie um arquivo pequeno e verifique hash/tamanho no destino, progresso/cancelamento na lista inferior e eventos `device.files_listed`, `device.file_operation`, `device.file_transfer_requested` e `device.file_transfer_finished` em Auditoria.
 
 ## 5. Cookies, CSRF e MFA
 

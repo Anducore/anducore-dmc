@@ -1,0 +1,207 @@
+package agentcore
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+)
+
+func TestFileManagerListOperationAndTransfer(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "origem.bin")
+	payload := make([]byte, 700000)
+	for index := range payload {
+		payload[index] = byte(index % 251)
+	}
+	if err := os.WriteFile(sourcePath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	manager := NewFileManager()
+	list := manager.List(&agentv1.FileListRequest{RequestId: "file_test", Path: root})
+	if list.State != "ok" {
+		t.Fatalf("listagem falhou: %s", list.Error)
+	}
+	if len(list.Entries) != 1 || list.Entries[0].Name != "origem.bin" {
+		t.Fatalf("entradas inesperadas: %#v", list.Entries)
+	}
+
+	transferID := "xfer_test"
+	var offset uint64
+	chunks := make([]*agentv1.FileReadChunk, 0)
+	for {
+		chunk := manager.Read(&agentv1.FileReadRequest{TransferId: transferID, Path: sourcePath, Offset: offset, MaxBytes: 256 * 1024})
+		if chunk.State != "ok" {
+			t.Fatalf("leitura falhou em %d: %s", offset, chunk.Error)
+		}
+		if chunk.Offset != offset {
+			t.Fatalf("offset incorreto: got=%d want=%d", chunk.Offset, offset)
+		}
+		chunks = append(chunks, chunk)
+		offset += uint64(len(chunk.Data))
+		if chunk.EndOfFile {
+			break
+		}
+	}
+	if offset != uint64(len(payload)) {
+		t.Fatalf("bytes lidos incorretos: got=%d want=%d", offset, len(payload))
+	}
+	expectedHash := sha256.Sum256(payload)
+	finalChunk := chunks[len(chunks)-1]
+	if finalChunk.Sha256 != hex.EncodeToString(expectedHash[:]) {
+		t.Fatalf("hash de leitura incorreto")
+	}
+
+	targetPath := filepath.Join(root, "destino.bin")
+	writeOffset := uint64(0)
+	for index, chunk := range chunks {
+		ack := manager.Write(&agentv1.FileWriteChunk{
+			TransferId: transferID, Path: targetPath, Offset: writeOffset, Data: chunk.Data,
+			Final: index == len(chunks)-1, SizeBytes: uint64(len(payload)), Sha256: finalChunk.Sha256,
+		})
+		if ack.State != "ok" {
+			t.Fatalf("escrita falhou no chunk %d: %s", index, ack.Error)
+		}
+		writeOffset += uint64(len(chunk.Data))
+	}
+	written, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(written) != string(payload) {
+		t.Fatalf("conteúdo gravado diverge")
+	}
+	if _, err := os.Stat(targetPath + ".dmctransfer-" + transferID + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("arquivo temporário não foi removido: %v", err)
+	}
+}
+
+func TestFileManagerZeroLengthTransfer(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "vazio.bin")
+	targetPath := filepath.Join(root, "vazio-copia.bin")
+	if err := os.WriteFile(sourcePath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewFileManager()
+	chunk := manager.Read(&agentv1.FileReadRequest{TransferId: "xfer_zero", Path: sourcePath, Offset: 0, MaxBytes: 1024})
+	if chunk.State != "ok" || !chunk.EndOfFile || len(chunk.Data) != 0 || chunk.SizeBytes != 0 || chunk.Sha256 == "" {
+		t.Fatalf("chunk vazio inválido: %#v erro=%s", chunk, chunk.Error)
+	}
+	ack := manager.Write(&agentv1.FileWriteChunk{TransferId: "xfer_zero", Path: targetPath, Offset: 0, Final: true, SizeBytes: 0, Sha256: chunk.Sha256})
+	if ack.State != "ok" {
+		t.Fatalf("escrita vazia falhou: %s", ack.Error)
+	}
+	info, err := os.Stat(targetPath)
+	if err != nil || info.Size() != 0 {
+		t.Fatalf("arquivo vazio não foi criado corretamente: info=%v err=%v", info, err)
+	}
+}
+
+func TestFileManagerRejectsOverwriteAndNonEmptyDirectoryDelete(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	existing := filepath.Join(root, "existente.txt")
+	if err := os.WriteFile(existing, []byte("antigo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{TransferId: "xfer_exists", Path: existing, Offset: 0, Data: []byte("novo"), Final: true, SizeBytes: 4, Sha256: "invalido"})
+	if ack.State != "failed" {
+		t.Fatalf("escrita sem overwrite deveria falhar: %#v", ack)
+	}
+	content, _ := os.ReadFile(existing)
+	if string(content) != "antigo" {
+		t.Fatalf("arquivo existente foi alterado indevidamente")
+	}
+
+	directory := filepath.Join(root, "pasta")
+	if err := os.Mkdir(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "item"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := manager.Operation(&agentv1.FileOperationRequest{RequestId: "file_delete", Operation: "delete", Path: directory})
+	if result.State != "failed" {
+		t.Fatalf("exclusão de diretório não vazio deveria falhar")
+	}
+}
+
+func TestFileManagerAbortRemovesIncompleteTarget(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "parcial.bin")
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{TransferId: "xfer_abort", Path: targetPath, Offset: 0, Data: []byte("parte"), SizeBytes: 10})
+	if ack.State != "ok" {
+		t.Fatalf("escrita parcial falhou: %s", ack.Error)
+	}
+	tempPath := targetPath + ".dmctransfer-xfer_abort.tmp"
+	if _, err := os.Stat(tempPath); err != nil {
+		t.Fatalf("arquivo temporário deveria existir antes do aborto: %v", err)
+	}
+	manager.Abort(&agentv1.FileTransferAbort{TransferId: "xfer_abort", Reason: "teste"})
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("arquivo temporário não foi removido no aborto: %v", err)
+	}
+	if _, err := os.Stat(targetPath); !os.IsNotExist(err) {
+		t.Fatalf("destino final não deveria existir: %v", err)
+	}
+}
+
+func TestFileManagerRejectsHashMismatchWithoutFinalTarget(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "hash.bin")
+	manager := NewFileManager()
+	payload := []byte("conteudo")
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: "xfer_bad_hash", Path: targetPath, Offset: 0, Data: payload, Final: true,
+		SizeBytes: uint64(len(payload)), Sha256: hex.EncodeToString(make([]byte, sha256.Size)),
+	})
+	if ack.State != "failed" {
+		t.Fatalf("hash inválido deveria falhar: %#v", ack)
+	}
+	if _, err := os.Stat(targetPath); !os.IsNotExist(err) {
+		t.Fatalf("destino final não deveria existir após hash inválido: %v", err)
+	}
+	if _, err := os.Stat(targetPath + ".dmctransfer-xfer_bad_hash.tmp"); !os.IsNotExist(err) {
+		t.Fatalf("arquivo temporário não foi removido após hash inválido: %v", err)
+	}
+}
+
+func TestFileManagerOverwriteReplacesExistingTarget(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "substituido.txt")
+	if err := os.WriteFile(targetPath, []byte("antigo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("novo conteudo")
+	hash := sha256.Sum256(payload)
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: "xfer_overwrite", Path: targetPath, Offset: 0, Data: payload, Final: true,
+		SizeBytes: uint64(len(payload)), Sha256: hex.EncodeToString(hash[:]), Overwrite: true,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("substituição autorizada falhou: %s", ack.Error)
+	}
+	content, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != string(payload) {
+		t.Fatalf("conteúdo substituído incorreto: %q", string(content))
+	}
+	if _, err := os.Stat(targetPath + ".dmctransfer-xfer_overwrite.tmp"); !os.IsNotExist(err) {
+		t.Fatalf("arquivo temporário não foi removido: %v", err)
+	}
+}

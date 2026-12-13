@@ -129,6 +129,7 @@ type ExecuteCommandHandler func(ctx context.Context, request *agentv1.ExecuteCom
 type OperationHandlers struct {
 	Terminal       TerminalHandler
 	ExecuteCommand ExecuteCommandHandler
+	Files          *FileManager
 }
 
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
@@ -174,6 +175,9 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 	}()
 	writer := &clientEnvelopeWriter{conn: conn}
 	terminalReporter := terminalChannelReporter{writer: writer}
+	if operations.Files != nil {
+		defer operations.Files.Close()
+	}
 
 	if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Hello{
 		Hello: &agentv1.AgentHello{
@@ -275,6 +279,68 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					continue
 				}
 				go operations.ExecuteCommand(connectionCtx, executeRequest, reporter)
+				continue
+			}
+			if listRequest := envelope.GetFileList(); listRequest != nil {
+				if operations.Files == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileListResult{
+						FileListResult: &agentv1.FileListResult{RequestId: listRequest.RequestId, State: "unsupported", Error: "este agente não suporta exploração de arquivos"},
+					}})
+					continue
+				}
+				go func(request *agentv1.FileListRequest) {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileListResult{
+						FileListResult: operations.Files.List(request),
+					}})
+				}(listRequest)
+				continue
+			}
+			if operationRequest := envelope.GetFileOperation(); operationRequest != nil {
+				if operations.Files == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileOperationResult{
+						FileOperationResult: &agentv1.FileOperationResult{RequestId: operationRequest.RequestId, State: "unsupported", Error: "este agente não suporta operações de arquivos"},
+					}})
+					continue
+				}
+				go func(request *agentv1.FileOperationRequest) {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileOperationResult{
+						FileOperationResult: operations.Files.Operation(request),
+					}})
+				}(operationRequest)
+				continue
+			}
+			if readRequest := envelope.GetFileRead(); readRequest != nil {
+				if operations.Files == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileReadChunk{
+						FileReadChunk: &agentv1.FileReadChunk{TransferId: readRequest.TransferId, State: "unsupported", Error: "este agente não suporta transferência de arquivos", Offset: readRequest.Offset},
+					}})
+					continue
+				}
+				go func(request *agentv1.FileReadRequest) {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileReadChunk{
+						FileReadChunk: operations.Files.Read(request),
+					}})
+				}(readRequest)
+				continue
+			}
+			if writeRequest := envelope.GetFileWrite(); writeRequest != nil {
+				if operations.Files == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileWriteAck{
+						FileWriteAck: &agentv1.FileWriteAck{TransferId: writeRequest.TransferId, State: "unsupported", Error: "este agente não suporta transferência de arquivos", Offset: writeRequest.Offset, Final: writeRequest.Final},
+					}})
+					continue
+				}
+				go func(request *agentv1.FileWriteChunk) {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileWriteAck{
+						FileWriteAck: operations.Files.Write(request),
+					}})
+				}(writeRequest)
+				continue
+			}
+			if abortRequest := envelope.GetFileTransferAbort(); abortRequest != nil {
+				if operations.Files != nil {
+					operations.Files.Abort(abortRequest)
+				}
 				continue
 			}
 			command := envelope.GetUpdateAgent()
