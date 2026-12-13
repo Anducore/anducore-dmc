@@ -29,6 +29,12 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Links simbólicos são exibidos, mas ignorados durante a cópia recursiva para evitar ciclos e escape acidental da árvore de origem.
 - Controle remoto completo continua pendente e aparece somente como recurso futuro desabilitado.
 
+### Publicação operacional — 2026-12-13
+
+- Os quatro artefatos 0.1.40 foram exportados e publicados no catálogo operacional da VPS Oracle por atualização no lugar: arquivos novos copiados e conferidos primeiro, `manifest.json` ativado por rename atômico no mesmo filesystem e nenhuma reinicialização/indisponibilidade intencional do portal-api.
+- O catálogo ativo foi validado por presença, tamanho e SHA-256 no host; a seleção machine-to-machine retornou o artefato `server-windows-x64-0-1-40` na versão 0.1.40 com assinatura Ed25519, e um download real do MSI do servidor pelo endpoint protegido/HTTPS público produziu o mesmo SHA-256 publicado (`6ffa2521e6df89c4c730ca8535e7dda7802078616521a8e8a23b77e56652c646`).
+- A credencial temporária controlada usada na validação foi removida; consultas externas sem credencial machine-to-machine continuaram retornando HTTP 401. Backup do catálogo anterior preservado em `/opt/anducore-portal/artifacts-backup-pre-0.1.40-20261213T161636Z` na VPS.
+
 ## [0.1.39] — 2026-12-13 — exploração e transferência inicial de arquivos
 
 ### Adicionado

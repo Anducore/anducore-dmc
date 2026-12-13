@@ -11,6 +11,8 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O explorador de arquivos deixou a navegação global do servidor e virou recurso contextual do dispositivo, abrindo com o dispositivo atual no painel esquerdo e o segundo painel aguardando seleção.
 - Os painéis de arquivos passaram a exibir navegação de pastas à esquerda e arquivos à direita, com arrastar/soltar entre painéis; pastas passaram a ser copiadas recursivamente por orquestração da interface, respeitando os limites de concorrência do servidor.
 - Typecheck e build de produção da interface administrativa passaram após a reestruturação.
+- Instaladores Windows MSI e pacotes Linux DEB amd64/arm64 0.1.40 foram gerados; os quatro artefatos tiveram SHA-256 conferido e os manifestos de atualização Windows tiveram assinatura Ed25519 verificada.
+- Catálogo operacional da VPS Oracle publicado em 0.1.40 sem reinício do portal-api, por cópia prévia dos artefatos versionados e rename atômico do manifesto; seleção machine-to-machine retornou a versão assinada e o download protegido do MSI do servidor foi validado pelo HTTPS público com hash idêntico ao artefato publicado. A credencial temporária controlada foi removida, ausência de credencial continuou retornando HTTP 401 e o catálogo anterior foi preservado em `/opt/anducore-portal/artifacts-backup-pre-0.1.40-20261213T161636Z`.
 
 ## 2026-12-13 — Exploração e transferência inicial de arquivos 0.1.39
 
