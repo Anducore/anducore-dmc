@@ -428,7 +428,7 @@ Em sandbox, o fluxo de validação é criar o checkout em **Assinaturas**, abrir
 Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação que gerou os MSIs Windows e os DEBs Linux, use:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/release/export-portal-artifacts.ps1 -Version 0.1.27
+powershell -ExecutionPolicy Bypass -File tools/release/export-portal-artifacts.ps1 -Version <versão>
 ```
 
 Sem `-OutputRoot`, o script gera `dist/portal-artifacts/` com:
@@ -439,9 +439,9 @@ files/<artifact-id>.msi
 files/<artifact-id>.deb
 ```
 
-A exportação da versão 0.1.27 inclui servidor Windows, agente Windows e agentes Linux amd64/arm64. Os DEBs precisam já existir em `dist/linux/<versão>/`; consulte `docs/runbooks/instalacao-linux-lab.md` para gerá-los.
+A exportação inclui servidor Windows, agente Windows e agentes Linux amd64/arm64 da mesma versão. Os DEBs precisam já existir em `dist/linux/<versão>/`; consulte `docs/runbooks/instalacao-linux-lab.md` para gerá-los.
 
-O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Copie o diretório completo para a VM e instale-o como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo grupo/usuário do container; como o volume é montado somente leitura, o portal não altera esse conteúdo em tempo de execução. Exemplo operacional:
+O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Para o artefato do servidor Windows, a exportação também exige o arquivo `<msi>.update.json` gerado/validado pelo build e copia a assinatura Ed25519 `dmc.server.update/v1` para o campo `update_signature`; sem esse campo o portal disponibiliza o download manual autenticado, mas não oferece o artefato na seleção machine-to-machine de autoatualização. Copie o diretório completo para a VM e instale-o como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo grupo/usuário do container; como o volume é montado somente leitura, o portal não altera esse conteúdo em tempo de execução. Exemplo operacional:
 
 ```bash
 sudo rm -rf /opt/anducore-portal/artifacts.new
@@ -454,7 +454,7 @@ if [ -d /opt/anducore-portal/artifacts ]; then sudo mv /opt/anducore-portal/arti
 sudo mv /opt/anducore-portal/artifacts.new /opt/anducore-portal/artifacts
 ```
 
-Em seguida reinicie ou recrie o `portal-api` se o diretório ainda não estiver montado. Na primeira leitura do catálogo, o portal valida presença, tamanho e SHA-256 dos arquivos; se o manifesto estiver inválido ou um artefato divergir, o catálogo inteiro retorna `artifact_catalog_unavailable` em vez de distribuir arquivo suspeito.
+Em seguida reinicie ou recrie o `portal-api` se o diretório ainda não estiver montado. Na primeira leitura do catálogo, o portal valida presença, tamanho e SHA-256 dos arquivos; se o manifesto estiver inválido ou um artefato divergir, o catálogo inteiro retorna `artifact_catalog_unavailable` em vez de distribuir arquivo suspeito. A seleção de atualização do servidor considera somente artefatos `server` do canal `stable` com `update_signature` presente, escolhendo a maior versão semântica compatível com a plataforma solicitada. A validação criptográfica Ed25519 continua sendo responsabilidade obrigatória do servidor DMC cliente; o portal não possui a chave privada de assinatura de atualizações.
 
 ### 6.8 Iniciar e verificar a stack
 
@@ -598,6 +598,13 @@ Downloads autenticados:
 
 - `GET /downloads` — lista metadados dos artefatos publicados, sem expor caminhos internos;
 - `GET /downloads/{artifactID}/file` — baixa o artefato autenticado, retornando `Content-Disposition` e `X-Checksum-Sha256`.
+
+Atualização machine-to-machine do servidor DMC:
+
+- `GET /server-updates/latest?os=<os>&arch=<arch>` — informa a versão estável assinada mais recente do servidor para a plataforma, autenticada por `Authorization: Bearer <installation_credential>`;
+- `GET /server-updates/artifacts/{artifactID}/download` — baixa o MSI de atualização do servidor com a mesma credencial machine-to-machine, sem exigir sessão interativa/MFA no navegador.
+
+Esses endpoints não aceitam cookie de conta comercial. A credencial é a mesma usada na renovação de licença, conhecida apenas pela instalação ativada e verificada por hash no portal.
 
 Requisições mutáveis baseadas em cookie precisam enviar:
 

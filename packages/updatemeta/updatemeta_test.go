@@ -30,6 +30,35 @@ func TestVerifyManifest(t *testing.T) {
 	}
 }
 
+func TestServerManifestUsesSeparateSignatureDomain(t *testing.T) {
+	publicKey, privateKey, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := Manifest{
+		Schema:    ServerSchema,
+		OSType:    "windows",
+		Arch:      "x64",
+		Version:   "0.1.31",
+		FileName:  "server.msi",
+		SizeBytes: 123,
+		SHA256:    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+	}
+	manifest.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, CanonicalPayloadForSchema(manifest)))
+	encodedPublicKey := base64.RawURLEncoding.EncodeToString(publicKey)
+	if err := VerifyServer(manifest, encodedPublicKey); err != nil {
+		t.Fatalf("assinatura válida de servidor rejeitada: %v", err)
+	}
+
+	agentPayloadManifest := manifest
+	agentPayloadManifest.Schema = Schema
+	crossDomainSignature := base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, CanonicalPayloadForSchema(agentPayloadManifest)))
+	manifest.Signature = crossDomainSignature
+	if err := VerifyServer(manifest, encodedPublicKey); err == nil {
+		t.Fatal("assinatura no domínio de agente foi aceita para manifesto de servidor")
+	}
+}
+
 func TestCompareVersions(t *testing.T) {
 	cases := []struct {
 		a, b string

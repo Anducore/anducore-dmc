@@ -93,7 +93,8 @@ Modelo em `apps/dmc-server/configs/dmc-server.example.json`:
 - `web_root`: diretório da interface web compilada;
 - `update_root`: diretório contendo os pacotes e manifestos assinados de atualização de agentes. Se omitido, o servidor usa o diretório `updates` ao lado do executável, o que preserva upgrades MSI mesmo com configurações antigas;
 - `license_portal_url`: URL base do portal comercial/serviço de licenciamento;
-- `license_public_key`: chave pública Ed25519 em base64url usada para verificar tokens de licença emitidos pelo portal.
+- `license_public_key`: chave pública Ed25519 em base64url usada para verificar tokens de licença emitidos pelo portal;
+- `update_public_key`: chave pública Ed25519 em base64url usada para verificar os metadados assinados de autoatualização do servidor; instaladores de produção embutem a chave operacional.
 
 Overrides por ambiente:
 
@@ -108,6 +109,7 @@ Overrides por ambiente:
 - `DMC_UPDATE_ROOT`
 - `DMC_LICENSE_PORTAL_URL`
 - `DMC_LICENSE_PUBLIC_KEY`
+- `DMC_UPDATE_PUBLIC_KEY`
 
 O caminho padrão `data/dmc-server.db` é local e está ignorado pelo Git.
 
@@ -132,6 +134,9 @@ Endpoints iniciais:
 - `GET /license` — estado operacional, capacidade e datas da licença da instalação, restrito a administradores;
 - `POST /license/activate` — ativa a instalação no portal comercial usando código de ativação e prova de posse da identidade Ed25519 local, restrito a administradores;
 - `POST /license/renew` — renova manualmente o token de licença junto ao portal, restrito a administradores;
+- `GET /server-update` — estado da autoatualização do servidor e versão disponível, restrito a administradores;
+- `POST /server-update/check` — verifica imediatamente no portal comercial se há atualização assinada do servidor, restrito a administradores;
+- `POST /server-update/apply` — confirma e inicia a atualização do servidor para a versão disponível informada, restrito a administradores;
 - `GET /server-settings` — configurações gerais da instalação, restrito a administradores;
 - `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes, restrito a administradores;
 - `GET /devices` — lista dispositivos;
@@ -169,6 +174,10 @@ Agentes Windows 0.1.12 ou superior enviam inventário na conexão/aprovação e 
 Dispositivos pendentes não enviam inventário nem métricas. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
 
 O servidor persiste apenas o inventário atual e amostras de métricas das últimas 24 horas neste marco. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
+
+### Autoatualização do servidor
+
+Instalações Windows x64 ativadas verificam o portal comercial após a inicialização, logo após uma nova ativação e a cada seis horas, usando a credencial machine-to-machine da instalação. Quando há versão mais nova no canal estável, o dashboard e **Configurações** avisam o administrador. A atualização nunca é aplicada automaticamente nesta etapa: um administrador precisa confirmar a versão exata na interface. Na confirmação, o servidor passa a executar o fluxo em segundo plano, independentemente da conexão do navegador: baixa o MSI pelo endpoint machine-to-machine do portal, valida anti-rollback, assinatura Ed25519, SHA-256 e tamanho, cria um backup `.dmcbackup` criptografado de contingência antes da instalação e inicia o Windows Installer; o serviço é substituído e reiniciado pelo próprio MSI. A senha aleatória do backup de contingência fica em arquivo `.key` ao lado dele, protegida pelas permissões locais restritas a SYSTEM/administradores, para possibilitar recuperação operacional; ela não substitui backup exportado com senha controlada pelo administrador. Se a interface não estiver operacional, o próprio `dmc-server.exe` pode restaurar esse arquivo offline com `-restore-backup`, `-restore-key-file` e `-restore-confirm RESTAURAR`, conforme o runbook Windows. Se o servidor reiniciar antes da conclusão, o estado persistido passa a indicar falha para investigação do log do Windows Installer. Fora de Windows x64, o recurso responde como não suportado sem alterar o funcionamento do servidor.
 
 ### Atualização automática de agentes
 

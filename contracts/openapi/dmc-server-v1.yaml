@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.27
+  version: 0.1.31
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -363,6 +363,84 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /server-update:
+    get:
+      tags: [settings]
+      summary: Retorna o estado da autoatualização do servidor DMC
+      description: Disponível somente para administradores. O estado é persistido localmente e reconciliado após reinicializações para detectar conclusão ou falha de uma atualização previamente iniciada.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Estado atual da atualização do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerUpdateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /server-update/check:
+    post:
+      tags: [settings]
+      summary: Verifica imediatamente se há nova versão do servidor no portal comercial
+      description: Disponível somente para administradores. O servidor usa a credencial machine-to-machine da instalação ativada e só aceita metadados assinados com Ed25519 pela chave de release configurada/embutida. Além desta verificação manual, o servidor verifica automaticamente após a inicialização e a cada seis horas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Verificação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerUpdateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          description: Portal de atualizações indisponível, instalação não ativada ou metadados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /server-update/apply:
+    post:
+      tags: [settings]
+      summary: Confirma e inicia a atualização automática assíncrona do servidor
+      description: Disponível somente para administradores. A versão confirmada precisa ser igual à versão atualmente disponível. Após a confirmação, o servidor executa em segundo plano o download do MSI autenticado pela credencial da instalação, valida assinatura Ed25519, SHA-256 e tamanho, cria um backup local completo `.dmcbackup` criptografado para contingência e inicia o Windows Installer em modo silencioso. A operação não depende da conexão do navegador depois da resposta 202. O serviço é reiniciado pelo próprio processo de upgrade e a interface pode ficar temporariamente indisponível. Nesta etapa o alvo suportado é Windows x64.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServerUpdateApplyRequest'
+      responses:
+        '202':
+          description: Atualização aceita; download, backup e instalação seguem em segundo plano
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerUpdateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Não há atualização aplicável, a versão diverge ou a plataforma não é suportada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /license:
     get:
       tags: [licensing]
@@ -1396,6 +1474,73 @@ components:
           type: boolean
           default: false
           description: Quando verdadeiro, agentes Windows aprovados e compatíveis são atualizados automaticamente na conexão, ou na aprovação enquanto já estiverem conectados, se estiverem desatualizados. O padrão em novas instalações é falso.
+    ServerUpdateApplyRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: string
+          description: Versão exata da atualização disponível que o administrador confirma aplicar.
+    ServerUpdateInfo:
+      type: object
+      required: [schema, artifact_id, version, file_name, size_bytes, sha256, signature, download_path]
+      properties:
+        schema:
+          type: string
+          enum: [dmc.server.update/v1]
+        artifact_id:
+          type: string
+        version:
+          type: string
+        file_name:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        signature:
+          type: string
+          description: Assinatura Ed25519 dos metadados canônicos do pacote, em base64url sem padding.
+        released_at:
+          type: string
+          format: date-time
+        download_path:
+          type: string
+          description: Caminho machine-to-machine no portal para download autenticado do pacote.
+    ServerUpdateState:
+      type: object
+      required: [status, supported, current_version]
+      properties:
+        status:
+          type: string
+          enum: [unknown, current, available, downloading, installing, failed, unsupported]
+        supported:
+          type: boolean
+        current_version:
+          type: string
+        last_checked_at:
+          type: integer
+          format: int64
+        last_error:
+          type: string
+        update:
+          $ref: '#/components/schemas/ServerUpdateInfo'
+        started_at:
+          type: integer
+          format: int64
+        last_completed_version:
+          type: string
+        last_completed_at:
+          type: integer
+          format: int64
+    ServerUpdateResponse:
+      type: object
+      required: [server_update]
+      properties:
+        server_update:
+          $ref: '#/components/schemas/ServerUpdateState'
     LicenseActivationRequest:
       type: object
       required: [activation_code]

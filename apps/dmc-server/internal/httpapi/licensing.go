@@ -363,6 +363,13 @@ func (s *Server) handleActivateLicense(w http.ResponseWriter, r *http.Request) {
 		"device_limit":    claims.DeviceLimit,
 		"license_version": claims.LicenseVersion,
 	}, requestIP(r))
+	go func() {
+		checkCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, err := s.performServerUpdateCheck(checkCtx); err != nil {
+			s.logger.Warn("verificação de atualização após ativação falhou", "error", err)
+		}
+	}()
 	writeJSON(w, http.StatusCreated, map[string]any{"license_status": s.currentLicenseStatus(r.Context())})
 }
 

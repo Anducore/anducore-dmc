@@ -1,4 +1,4 @@
-// Package updatemeta define o formato assinado dos metadados de atualização de agentes.
+// Package updatemeta define os formatos assinados dos metadados de atualização de agentes e do servidor.
 package updatemeta
 
 import (
@@ -12,6 +12,7 @@ import (
 )
 
 const Schema = "dmc.agent.update/v1"
+const ServerSchema = "dmc.server.update/v1"
 
 // Manifest descreve um pacote de atualização. A assinatura cobre CanonicalPayload.
 type Manifest struct {
@@ -27,8 +28,18 @@ type Manifest struct {
 
 // CanonicalPayload é a sequência única e ordenada assinada com Ed25519.
 func CanonicalPayload(m Manifest) []byte {
+	return CanonicalPayloadForSchema(m)
+}
+
+// CanonicalPayloadForSchema é a sequência única e ordenada assinada com Ed25519
+// para o esquema declarado no manifesto.
+func CanonicalPayloadForSchema(m Manifest) []byte {
+	prefix := "dmc-agent-update-v1"
+	if m.Schema == ServerSchema {
+		prefix = "dmc-server-update-v1"
+	}
 	return []byte(fmt.Sprintf(
-		"dmc-agent-update-v1\n%s\n%s\n%s\n%s\n%d\n%s\n",
+		prefix+"\n%s\n%s\n%s\n%s\n%d\n%s\n",
 		m.OSType,
 		m.Arch,
 		m.Version,
@@ -39,7 +50,15 @@ func CanonicalPayload(m Manifest) []byte {
 }
 
 func ValidateUnsigned(m Manifest) error {
-	if m.Schema != Schema {
+	return ValidateUnsignedForSchema(m, Schema)
+}
+
+func ValidateServerUnsigned(m Manifest) error {
+	return ValidateUnsignedForSchema(m, ServerSchema)
+}
+
+func ValidateUnsignedForSchema(m Manifest, schema string) error {
+	if m.Schema != schema || (schema != Schema && schema != ServerSchema) {
 		return errors.New("esquema de manifesto não suportado")
 	}
 	if m.OSType == "" || m.Arch == "" || m.Version == "" || m.FileName == "" || m.SHA256 == "" {
@@ -65,7 +84,15 @@ func ValidateUnsigned(m Manifest) error {
 
 // Verify valida a assinatura Ed25519 usando a chave pública em base64url sem padding.
 func Verify(m Manifest, publicKeyBase64 string) error {
-	if err := ValidateUnsigned(m); err != nil {
+	return VerifyForSchema(m, Schema, publicKeyBase64)
+}
+
+func VerifyServer(m Manifest, publicKeyBase64 string) error {
+	return VerifyForSchema(m, ServerSchema, publicKeyBase64)
+}
+
+func VerifyForSchema(m Manifest, schema, publicKeyBase64 string) error {
+	if err := ValidateUnsignedForSchema(m, schema); err != nil {
 		return err
 	}
 	if publicKeyBase64 == "" {
@@ -79,7 +106,7 @@ func Verify(m Manifest, publicKeyBase64 string) error {
 	if err != nil || len(signature) != ed25519.SignatureSize {
 		return errors.New("assinatura do manifesto inválida")
 	}
-	if !ed25519.Verify(ed25519.PublicKey(publicKey), CanonicalPayload(m), signature) {
+	if !ed25519.Verify(ed25519.PublicKey(publicKey), CanonicalPayloadForSchema(m), signature) {
 		return errors.New("assinatura do pacote de atualização não confere")
 	}
 	return nil

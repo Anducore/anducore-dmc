@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.29
+  version: 0.1.31
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -705,6 +705,92 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /server-updates/latest:
+    get:
+      tags: [downloads]
+      summary: Informa a versão mais recente assinada do servidor DMC para uma plataforma
+      description: "Endpoint machine-to-machine usado por servidores DMC ativados. Autenticação por `Authorization: Bearer <installation_credential>`, a mesma credencial secreta de renovação de licença. O portal seleciona no catálogo operacional o artefato `server` mais recente do canal `stable` que possua assinatura Ed25519 de atualização; artefatos sem assinatura são ignorados. A verificação criptográfica final é obrigatória no servidor DMC antes da instalação."
+      security:
+        - installationCredential: []
+      parameters:
+        - name: os
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 32
+          description: Sistema operacional alvo, por exemplo `windows`.
+        - name: arch
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 32
+          description: Arquitetura alvo no catálogo, por exemplo `x64`.
+        - name: current_version
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 40
+          description: Versão atual informada pelo servidor; também atualiza o último contato da instalação.
+      responses:
+        '200':
+          description: Resultado da consulta; `update` é nulo quando não há pacote assinado disponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerUpdateLatestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /server-updates/artifacts/{artifactID}/download:
+    get:
+      tags: [downloads]
+      summary: Baixa pacote assinado de atualização do servidor DMC
+      description: Endpoint machine-to-machine autenticado pela credencial da instalação. Somente artefatos do produto `server` com assinatura de atualização são distribuídos por esta rota. O download é auditado no portal e o servidor DMC ainda precisa validar assinatura Ed25519, SHA-256 e tamanho antes de executar o pacote.
+      security:
+        - installationCredential: []
+      parameters:
+        - name: artifactID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Pacote binário de atualização
+          headers:
+            Content-Disposition:
+              description: Nome do arquivo para download.
+              schema:
+                type: string
+            X-Checksum-Sha256:
+              description: SHA-256 hexadecimal esperado do pacote.
+              schema:
+                type: string
+          content:
+            application/x-msi:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /billing/checkout-config:
     get:
       tags: [billing]
@@ -1106,6 +1192,45 @@ components:
         released_at:
           type: string
           format: date-time
+    ServerUpdateArtifact:
+      type: object
+      required: [schema, artifact_id, version, file_name, size_bytes, sha256, signature, download_path]
+      properties:
+        schema:
+          type: string
+          enum: [dmc.server.update/v1]
+        artifact_id:
+          type: string
+        version:
+          type: string
+        file_name:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        signature:
+          type: string
+          description: Assinatura Ed25519 dos metadados canônicos do pacote de atualização, em base64url sem padding.
+        released_at:
+          type: string
+          format: date-time
+        download_path:
+          type: string
+          description: Caminho relativo da API para download machine-to-machine do artefato.
+    ServerUpdateLatestResponse:
+      type: object
+      required: [supported, update]
+      properties:
+        supported:
+          type: boolean
+          description: Indica se o portal possui canal de atualização para a plataforma consultada.
+        update:
+          oneOf:
+            - $ref: '#/components/schemas/ServerUpdateArtifact'
+            - type: 'null'
     InstallationLicenseSummary:
       type: object
       required: [license_id, plan, device_limit, license_version, status, issued_at, expires_at]

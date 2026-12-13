@@ -107,6 +107,15 @@ func TestManagerRejectsTraversal(t *testing.T) {
 	}
 }
 
+func TestManagerRejectsInvalidUpdateSignature(t *testing.T) {
+	dir := writeTestArtifactCatalog(t, []byte("conteudo"), func(artifact *Artifact) {
+		artifact.UpdateSignature = "assinatura-invalida"
+	})
+	if _, err := NewManager(dir).List(); err == nil {
+		t.Fatal("esperava erro de update_signature inválida")
+	}
+}
+
 func TestManagerResolveUnknownArtifact(t *testing.T) {
 	dir := writeTestArtifactCatalog(t, []byte("conteudo"), nil)
 	_, _, err := NewManager(dir).Resolve("inexistente")

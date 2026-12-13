@@ -1,0 +1,256 @@
+package httpapi
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	dmbackup "github.com/superard/anducore-dmc/apps/dmc-server/internal/backup"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/serverupdate"
+	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/superard/anducore-dmc/packages/updatemeta"
+)
+
+func newServerUpdateTestServer(t *testing.T, portalURL, updatePublicKey, version string) *Server {
+	t.Helper()
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatalf("abrir banco em memória: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(t.Context(), db); err != nil {
+		t.Fatalf("aplicar migrações: %v", err)
+	}
+	seedTestLicense(t, db, 5)
+	cfg := config.Default()
+	cfg.LicensePortalURL = portalURL
+	cfg.UpdatePublicKey = updatePublicKey
+	licensePublicKey, _ := testLicenseKeys(t)
+	cfg.LicensePublicKey = licensePublicKey
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	return NewServer(cfg, logger, db, storegen.New(db), version)
+}
+
+func signedServerUpdateForTest(t *testing.T, version string) (serverUpdateInfo, string) {
+	t.Helper()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("gerar chave de atualização: %v", err)
+	}
+	contentHash := sha256.Sum256([]byte("msi de teste"))
+	fileName := "Anducore-DMC-Server-" + version + "-x64.msi"
+	manifest := updatemeta.Manifest{
+		Schema:    updatemeta.ServerSchema,
+		OSType:    "windows",
+		Arch:      "x64",
+		Version:   version,
+		FileName:  fileName,
+		SizeBytes: uint64(len("msi de teste")),
+		SHA256:    hex.EncodeToString(contentHash[:]),
+	}
+	manifest.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, updatemeta.CanonicalPayloadForSchema(manifest)))
+	return serverUpdateInfo{
+		Schema:       manifest.Schema,
+		ArtifactID:   "server-windows-x64-test",
+		Version:      manifest.Version,
+		FileName:     manifest.FileName,
+		SizeBytes:    manifest.SizeBytes,
+		SHA256:       manifest.SHA256,
+		Signature:    manifest.Signature,
+		DownloadPath: "/api/v1/server-updates/artifacts/server-windows-x64-test/download",
+	}, base64.RawURLEncoding.EncodeToString(publicKey)
+}
+
+func TestPerformServerUpdateCheckAcceptsSignedNewerVersion(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	authorizationSeen := ""
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/server-updates/latest" {
+			http.NotFound(w, r)
+			return
+		}
+		authorizationSeen = r.Header.Get("Authorization")
+		if r.URL.Query().Get("os") != "windows" || r.URL.Query().Get("arch") != "x64" || r.URL.Query().Get("current_version") != "0.1.28" {
+			http.Error(w, "consulta inválida", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"supported": true, "update": update})
+	}))
+	defer portal.Close()
+
+	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	state, err := server.performServerUpdateCheck(t.Context())
+	if err != nil {
+		t.Fatalf("verificar atualização: %v", err)
+	}
+	if authorizationSeen != "Bearer test-credential" {
+		t.Fatalf("authorization=%q", authorizationSeen)
+	}
+	if state.Status != "available" || state.Update == nil || state.Update.Version != "0.1.29" {
+		t.Fatalf("estado inválido: %#v", state)
+	}
+}
+
+func TestStartServerUpdateReturnsBeforeBackgroundDownloadFinishes(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/server-updates/latest" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"supported": true, "update": update})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer portal.Close()
+
+	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	if _, err := server.performServerUpdateCheck(t.Context()); err != nil {
+		t.Fatalf("verificar atualização: %v", err)
+	}
+	state, err := server.startServerUpdate(t.Context(), "0.1.29", "", "")
+	if err != nil {
+		t.Fatalf("iniciar atualização: %v", err)
+	}
+	if state.Status != "downloading" {
+		t.Fatalf("status inicial=%q", state.Status)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		state = server.readServerUpdateState(t.Context())
+		if state.Status == "available" && strings.Contains(state.LastError, "HTTP 404") {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("falha assíncrona de download não foi persistida: %#v", server.readServerUpdateState(t.Context()))
+}
+
+func TestDownloadServerUpdatePackageVerifiesHashAndSize(t *testing.T) {
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/server-updates/artifacts/server-windows-x64-test/download" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer test-credential" {
+			http.Error(w, "sem credencial", http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte("msi de teste"))
+	}))
+	defer portal.Close()
+
+	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	packagePath, err := server.downloadServerUpdatePackage(t.Context(), update, "test-credential", t.TempDir())
+	if err != nil {
+		t.Fatalf("baixar pacote verificado: %v", err)
+	}
+	content, err := os.ReadFile(packagePath)
+	if err != nil {
+		t.Fatalf("ler pacote baixado: %v", err)
+	}
+	if string(content) != "msi de teste" {
+		t.Fatalf("conteúdo=%q", string(content))
+	}
+}
+
+func TestCreatePreUpdateBackupWritesVerifiableEncryptedBackupAndKey(t *testing.T) {
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatalf("abrir banco em memória: %v", err)
+	}
+	defer db.Close()
+	if err := database.Migrate(t.Context(), db); err != nil {
+		t.Fatalf("aplicar migrações: %v", err)
+	}
+
+	backupPath, err := createPreUpdateBackup(t.Context(), db, config.Default(), t.TempDir(), "0.1.30", "0.1.31")
+	if err != nil {
+		t.Fatalf("criar backup de contingência: %v", err)
+	}
+	keyBytes, err := os.ReadFile(backupPath + ".key")
+	if err != nil {
+		t.Fatalf("ler senha local do backup: %v", err)
+	}
+	file, err := os.Open(backupPath)
+	if err != nil {
+		t.Fatalf("abrir backup de contingência: %v", err)
+	}
+	defer file.Close()
+	verification, err := dmbackup.Verify(strings.TrimSpace(string(keyBytes)), file)
+	if err != nil {
+		t.Fatalf("verificar backup de contingência: %v", err)
+	}
+	if verification.Manifest.ServerVersion != "0.1.30" || verification.DatabaseSHA256 == "" {
+		t.Fatalf("verificação inválida: %#v", verification)
+	}
+}
+
+func TestPerformServerUpdateCheckRejectsInvalidSignature(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	signatureBytes, err := base64.RawURLEncoding.DecodeString(update.Signature)
+	if err != nil {
+		t.Fatalf("decodificar assinatura de teste: %v", err)
+	}
+	signatureBytes[0] ^= 0xff
+	update.Signature = base64.RawURLEncoding.EncodeToString(signatureBytes)
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"supported": true, "update": update})
+	}))
+	defer portal.Close()
+
+	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	state, err := server.performServerUpdateCheck(t.Context())
+	if err == nil {
+		t.Fatalf("assinatura inválida foi aceita: %#v", state)
+	}
+	if state.Status != "failed" {
+		t.Fatalf("status=%q", state.Status)
+	}
+}
+
+func TestReconcileServerUpdateFailsInterruptedDownloadFromPreviousProcess(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	server := newServerUpdateTestServer(t, "http://portal.invalid", publicKey, "0.1.28")
+	server.writeServerUpdateState(t.Context(), serverUpdateState{
+		Status:            "downloading",
+		Supported:         true,
+		CurrentVersion:    "0.1.28",
+		Update:            &update,
+		StartedAt:         time.Now().UnixMilli(),
+		OperationInstance: "instancia-interrompida",
+	})
+
+	state := server.reconcileServerUpdateState(t.Context())
+	if state.Status != "failed" || !strings.Contains(state.LastError, "reiniciou durante o download") {
+		t.Fatalf("estado reconciliado inválido: %#v", state)
+	}
+}

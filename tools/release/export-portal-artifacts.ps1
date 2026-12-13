@@ -98,8 +98,29 @@ function New-PortalArtifact {
     }
 }
 
+$serverUpdateManifestPath = "$serverMsi.update.json"
+if (-not (Test-Path $serverUpdateManifestPath)) {
+    throw "Manifesto assinado de atualização do servidor não encontrado: $serverUpdateManifestPath. Gere os instaladores com tools/build-windows-installers.ps1."
+}
+$serverUpdateManifest = Get-Content $serverUpdateManifestPath -Raw | ConvertFrom-Json
+$serverMsiName = Split-Path $serverMsi -Leaf
+$serverMsiSha256 = (Get-FileHash $serverMsi -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($serverUpdateManifest.schema -ne "dmc.server.update/v1" -or
+    $serverUpdateManifest.version -ne $Version -or
+    $serverUpdateManifest.os_type -ne "windows" -or
+    $serverUpdateManifest.arch -ne "x64" -or
+    $serverUpdateManifest.file_name -ne $serverMsiName -or
+    [int64]$serverUpdateManifest.size_bytes -ne (Get-Item $serverMsi).Length -or
+    $serverUpdateManifest.sha256 -ne $serverMsiSha256 -or
+    [string]::IsNullOrWhiteSpace($serverUpdateManifest.signature)) {
+    throw "Manifesto assinado de atualização do servidor inválido ou divergente do MSI exportado."
+}
+
+$serverArtifact = New-PortalArtifact -Product "server" -DisplayName "Servidor DMC" -Description "Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacote de atualização compatível de agentes Windows." -SourcePath $serverMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
+$serverArtifact["update_signature"] = [string]$serverUpdateManifest.signature
+
 $artifacts = @(
-    New-PortalArtifact -Product "server" -DisplayName "Servidor DMC" -Description "Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacote de atualização compatível de agentes Windows." -SourcePath $serverMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
+    $serverArtifact
     New-PortalArtifact -Product "agent" -DisplayName "Agente Windows" -Description "Agente para estações e servidores Windows, com suporte a instalação interativa, silenciosa e autorregistro pendente de aprovação." -SourcePath $agentMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
     New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (amd64)" -Description "Pacote DEB do agente para servidores e estações Linux amd64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário e monitoramento." -SourcePath $agentDebAmd64 -OS "linux" -Arch "amd64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
     New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (arm64)" -Description "Pacote DEB do agente para servidores e estações Linux arm64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário e monitoramento." -SourcePath $agentDebArm64 -OS "linux" -Arch "arm64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"

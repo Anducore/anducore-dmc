@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	dmbackup "github.com/superard/anducore-dmc/apps/dmc-server/internal/backup"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/httpapi"
@@ -19,6 +21,7 @@ import (
 )
 
 var version = "0.1.0-dev"
+var updatePublicKey = ""
 
 func main() {
 	os.Exit(run())
@@ -30,14 +33,70 @@ func run() int {
 	}
 	configPath := flag.String("config", "", "caminho do arquivo JSON de configuração")
 	showVersion := flag.Bool("version", false, "exibir versão")
+	restoreBackupPath := flag.String("restore-backup", "", "restaurar arquivo .dmcbackup no banco configurado e encerrar")
+	restoreKeyFile := flag.String("restore-key-file", "", "arquivo contendo a senha do backup informado em -restore-backup")
+	restoreConfirm := flag.String("restore-confirm", "", "confirmação textual obrigatória para restauração manual; use RESTAURAR")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return 0
 	}
+	if *restoreBackupPath != "" {
+		return runBackupRestore(*configPath, *restoreBackupPath, *restoreKeyFile, *restoreConfirm)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return runServer(ctx, *configPath)
+}
+
+func runBackupRestore(configPath, backupPath, keyFile, confirmation string) int {
+	if confirmation != "RESTAURAR" {
+		fmt.Fprintln(os.Stderr, "restauração recusada: informe -restore-confirm RESTAURAR para confirmar a substituição do banco atual")
+		return 2
+	}
+	if keyFile == "" {
+		fmt.Fprintln(os.Stderr, "informe -restore-key-file com o arquivo .key correspondente ao backup")
+		return 2
+	}
+	keyBytes, err := os.ReadFile(keyFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ler senha do backup: %v\n", err)
+		return 1
+	}
+	passphrase := strings.TrimSpace(string(keyBytes))
+	if passphrase == "" {
+		fmt.Fprintln(os.Stderr, "arquivo de senha do backup está vazio")
+		return 1
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "configuração inválida: %v\n", err)
+		return 1
+	}
+	db, err := database.Open(cfg.DatabasePath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "abrir banco de dados: %v\n", err)
+		return 1
+	}
+	defer db.Close()
+	backupFile, err := os.Open(backupPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "abrir backup: %v\n", err)
+		return 1
+	}
+	defer backupFile.Close()
+	supportedMigrations, err := database.KnownMigrationVersions()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "listar migrações suportadas: %v\n", err)
+		return 1
+	}
+	verification, err := dmbackup.Restore(context.Background(), db, passphrase, backupFile, supportedMigrations, database.Migrate)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "restauração falhou: %v\n", err)
+		return 1
+	}
+	fmt.Printf("backup restaurado e verificado; versão original do servidor: %s; banco: %d bytes\n", verification.Manifest.ServerVersion, verification.DatabaseSizeBytes)
+	return 0
 }
 
 func runServer(ctx context.Context, configPath string) int {
@@ -45,6 +104,9 @@ func runServer(ctx context.Context, configPath string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "configuração inválida: %v\n", err)
 		return 1
+	}
+	if cfg.UpdatePublicKey == "" {
+		cfg.UpdatePublicKey = updatePublicKey
 	}
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: parseLogLevel(cfg.LogLevel)}))
@@ -62,6 +124,7 @@ func runServer(ctx context.Context, configPath string) int {
 
 	api := httpapi.NewServer(cfg, logger, db, storegen.New(db), version)
 	go api.LicenseRenewalLoop(ctx)
+	go api.ServerUpdateCheckLoop(ctx)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
 		Handler:           api.Handler(),

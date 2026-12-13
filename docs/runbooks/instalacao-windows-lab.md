@@ -11,7 +11,7 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
 - o licenciamento inicial exige portal-api/chave pública configurados e ainda não possui portal-web, fluxo device-authorization definitivo, pagamentos, reconciliação comercial completa ou proteção adicional em repouso da chave privada/credencial de licenciamento da instalação;
-- não há ainda backup automatizado ou rollout faseado/agendado de atualizações.
+- não há backup agendado externo nem rollout faseado/agendado de atualizações; a autoatualização do servidor cria apenas um backup local de contingência antes da instalação confirmada.
 
 Não exponha esta versão diretamente à internet.
 
@@ -27,30 +27,31 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.27
+.\tools\dev.ps1 installer 0.1.31
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.27
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.31
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.27-x64.msi
-dist\Anducore-DMC-Server-0.1.27-x64.msi.sha256
-dist\Anducore-DMC-Agent-0.1.27-x64.msi
-dist\Anducore-DMC-Agent-0.1.27-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.31-x64.msi
+dist\Anducore-DMC-Server-0.1.31-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.31-x64.msi.update.json
+dist\Anducore-DMC-Agent-0.1.31-x64.msi
+dist\Anducore-DMC-Agent-0.1.31-x64.msi.sha256
 ```
 
-No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
+No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256`, manifestos `.update.json` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
 
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.27-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.31-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -61,14 +62,14 @@ Desde a versão 0.1.4, o build também gera um pacote de atualização do agente
 %LOCALAPPDATA%\Anducore\DMC\release-signing-key.json
 ```
 
-Na primeira execução, o script cria automaticamente uma chave local de desenvolvimento. Preserve esse arquivo se quiser que agentes já instalados continuem aceitando atualizações geradas por builds futuros: a chave pública correspondente é embutida no agente no momento da compilação. Em produção, essa chave deve ser substituída por um processo de assinatura protegido e controlado. Nunca copie a chave privada para o repositório.
+Na primeira execução, o script cria automaticamente uma chave local de desenvolvimento. Preserve esse arquivo se quiser que agentes e servidores já instalados continuem aceitando atualizações geradas por builds futuros: a chave pública correspondente é embutida no agente e no servidor no momento da compilação. Em produção, essa chave deve ser substituída por um processo de assinatura protegido e controlado. Nunca copie a chave privada para o repositório.
 
 ## 3. Instalar o servidor Windows
 
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.27-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.31-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -102,7 +103,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.27"}
+{"database":"ok","status":"ok","version":"0.1.31"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -153,7 +154,7 @@ Sem essa ativação, a aprovação de dispositivos retorna `license_activation_r
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.27-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.31-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -240,14 +241,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.27
+.\tools\dev.ps1 installer 0.1.31
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.27-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.27-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.31-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.31-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -329,7 +330,55 @@ Limitações iniciais:
 - saídas de comandos são limitadas a 256 KiB por fluxo no agente, com indicação de truncamento;
 - execução de scripts versionados/aprovados e políticas RBAC granulares ainda serão implementadas; nesta versão a operação é restrita ao papel administrador existente.
 
-## 10. Atualização remota de agentes Windows
+## 10. Autoatualização do servidor Windows
+
+A partir da versão 0.1.31, uma instalação Windows x64 ativada pode ser atualizada pela própria interface administrativa quando o portal comercial publicar um MSI mais novo no canal estável. O aviso aparece no dashboard e em **Configurações**. A ação nunca é automática nesta etapa: um administrador precisa clicar em atualizar e confirmar a versão exata.
+
+Fluxo de validação em laboratório:
+
+1. mantenha o portal-api com o catálogo de artefatos da versão nova publicado, incluindo `update_signature` no artefato `server` Windows x64;
+2. instale ou mantenha um servidor da versão anterior já ativado no portal;
+3. abra o dashboard ou **Configurações** e confirme o aviso de versão disponível;
+4. clique em `Atualizar servidor` e confirme a operação;
+5. aguarde a interface ficar temporariamente indisponível enquanto o Windows Installer substitui o serviço;
+6. quando o painel voltar, confirme a nova versão no cabeçalho e em `GET /api/v1/health`;
+7. verifique na página de auditoria os eventos `server.update_available`, `server.update_requested` e `server.update_installer_started`.
+
+Antes de iniciar o MSI, o servidor valida anti-rollback, assinatura Ed25519, SHA-256 e tamanho do pacote e cria um backup completo `.dmcbackup` criptografado em `C:\ProgramData\Anducore\DMC\Server\server-updates\rollback\`. A senha aleatória fica no arquivo `.key` correspondente, protegida por permissões locais restritas a SYSTEM/administradores, para recuperação de contingência. Esse arquivo não substitui exportação manual/agendada de backup com senha controlada pelo administrador.
+
+Logs e arquivos úteis:
+
+```text
+C:\ProgramData\Anducore\DMC\Server\server-updates\logs\
+C:\ProgramData\Anducore\DMC\Server\server-updates\rollback\
+C:\ProgramData\Anducore\DMC\Server\logs\dmc-server.log
+```
+
+Se o servidor reiniciar sem concluir a instalação, o estado persistido passa a indicar falha e a interface orienta a revisão do log do Windows Installer. Verifique primeiro o log específico em `server-updates\logs` e o estado do serviço `DMCServer`. Não execute uma segunda atualização antes de entender se o MSI anterior foi aplicado parcialmente.
+
+Se a falha impedir o servidor/interface de operar e for necessário restaurar o backup local de contingência, pare o serviço e use o próprio executável instalado em terminal elevado, informando o backup e o arquivo `.key` correspondente. A restauração é destrutiva para o banco atual e exige a confirmação textual `RESTAURAR`:
+
+```powershell
+Stop-Service DMCServer
+& "C:\Program Files\Anducore\DMC Server\dmc-server.exe" `
+  -config "C:\Program Files\Anducore\DMC Server\dmc-server.json" `
+  -restore-backup "C:\ProgramData\Anducore\DMC\Server\server-updates\rollback\<arquivo>.dmcbackup" `
+  -restore-key-file "C:\ProgramData\Anducore\DMC\Server\server-updates\rollback\<arquivo>.dmcbackup.key" `
+  -restore-confirm RESTAURAR
+Start-Service DMCServer
+```
+
+O comando valida senha, autenticidade, checksums e integridade do SQLite, aplica migrações compatíveis e cria um snapshot temporário do estado atual para rollback automático se a restauração falhar. Depois de recuperar o serviço, preserve ou descarte conscientemente os arquivos de contingência.
+
+Limitações iniciais:
+
+- somente Windows x64 é suportado; outras plataformas continuam exigindo atualização manual quando existirem;
+- não há anéis, agendamento, janela de manutenção nem aplicação sem confirmação do administrador;
+- não há rollback automático garantido se o Windows Installer falhar parcialmente; o backup de contingência é o mecanismo de recuperação manual;
+- o servidor instalado precisa ter a chave pública de assinatura de atualização embutida/configurada e credencial de instalação válida;
+- a versão 0.1.31 é a primeira que contém o cliente de autoatualização; servidores em versões anteriores precisam ser atualizados manualmente para 0.1.31 ou superior, e o fluxo automatizado só poderá ser exercido ponta a ponta quando uma versão futura for publicada no portal.
+
+## 11. Atualização remota de agentes Windows
 
 A partir da versão 0.1.4, o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto assinado com Ed25519. Quando o servidor é atualizado, a interface passa a oferecer atualização para agentes compatíveis e desatualizados.
 
@@ -389,13 +438,13 @@ Limitações desta implementação:
 - o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode;
 - o fluxo foi projetado inicialmente para Windows x64.
 
-## 11. Desinstalação e limpeza
+## 12. Desinstalação e limpeza
 
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.27-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.27-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.31-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.31-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.
@@ -409,7 +458,7 @@ C:\ProgramData\Anducore\DMC\Agent
 
 Essa remoção apaga banco, administradores, dispositivos, identidades criptográficas e logs. Faça isso apenas em laboratório descartável.
 
-## 12. Diagnóstico rápido
+## 13. Diagnóstico rápido
 
 Servidor:
 

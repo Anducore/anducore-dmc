@@ -3,6 +3,21 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Autoatualização assistida do servidor 0.1.31
+
+- Servidor DMC Windows x64 passou a verificar automaticamente o portal comercial em segundo plano usando credencial machine-to-machine da instalação e a avisar administradores quando uma versão estável assinada mais nova estiver disponível.
+- Portal comercial passou a publicar metadados assinados de atualização do servidor no catálogo operacional e a distribuir o MSI por endpoints machine-to-machine autenticados, separados dos downloads interativos por sessão/MFA.
+- Interface administrativa passou a exibir aviso no dashboard e fluxo de revisão/confirmação em Configurações; a aplicação continua exigindo confirmação manual do administrador.
+- Após confirmação, o fluxo passou a executar em segundo plano sem depender da conexão do navegador; o servidor passou a validar anti-rollback, assinatura Ed25519, SHA-256 e tamanho antes da instalação, criar backup `.dmcbackup` criptografado de contingência, executar o MSI silenciosamente e reconciliar conclusão/falha após reinício.
+- Executável do servidor passou a incluir restauração offline confirmada do backup de contingência para cenários em que a interface não consiga iniciar.
+- Testes automatizados validaram seleção do artefato assinado mais recente, autenticação por credencial, download protegido, rejeição de assinatura inválida, verificação de hash/tamanho e backup de contingência restaurável/verificável.
+
+## 2026-12-12 — Preservação de configuração em upgrades 0.1.30
+
+- Instalador MSI do servidor passou a preservar `dmc-server.json` em upgrades futuros, impedindo que a configuração de licenciamento fosse substituída pelo placeholder de fábrica durante a desinstalação da versão antiga.
+- URL padrão do portal de licenciamento foi corrigida para o host canônico sem redirecionamento, restabelecendo ativação e renovação por POST em novas instalações.
+- Correção validada por build e testes; a transição a partir de versões antigas já instaladas permaneceu documentada como exceção operacional por limitação do MSI anterior.
+
 ## 2026-12-12 — Plano Ilimitado e plano comercial dinâmico 0.1.29
 
 - Plano Ilimitado adicionado ao catálogo comercial por USD 350/mês ou USD 3.360/ano, quantidade fixa 1 por instalação, com capacidade sentinela de 1.000.000 de dispositivos no token — imposta sem alteração de protocolo mesmo por servidores antigos.

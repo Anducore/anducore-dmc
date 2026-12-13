@@ -3,7 +3,9 @@ package artifacts
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -35,6 +37,8 @@ type Artifact struct {
 	SizeBytes   int64  `json:"size_bytes"`
 	SHA256      string `json:"sha256"`
 	ReleasedAt  string `json:"released_at"`
+
+	UpdateSignature string `json:"update_signature,omitempty"`
 }
 
 type Manifest struct {
@@ -150,6 +154,12 @@ func (m *Manager) validateArtifact(artifact *Artifact) error {
 	}
 	if !strings.HasPrefix(artifact.File, "files/") || path.IsAbs(artifact.File) || path.Clean(artifact.File) != artifact.File || strings.Contains(artifact.File, "..") {
 		return errors.New("file deve ficar sob files/ sem traversal")
+	}
+	if artifact.UpdateSignature != "" {
+		signature, err := base64.RawURLEncoding.DecodeString(artifact.UpdateSignature)
+		if err != nil || len(signature) != ed25519.SignatureSize {
+			return errors.New("update_signature inválida")
+		}
 	}
 	return nil
 }

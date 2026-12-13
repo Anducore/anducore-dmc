@@ -4,6 +4,22 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-12 — Backup de autoatualização precisa ser útil quando a interface não abre
+
+### Problema
+
+A primeira implementação da autoatualização do servidor previa apenas um snapshot SQLite local antes do Windows Installer. Essa abordagem conflitava com a decisão técnica de backups completos/criptografados antes de upgrades e tinha uma falha operacional mais importante: se a atualização impedisse o serviço/interface de iniciar, não haveria um caminho documentado no próprio produto para usar o artefato de contingência. Um backup que só pode ser restaurado pela interface que justamente falhou não atende ao objetivo de recuperação.
+
+### Solução aplicada
+
+- O snapshot em claro foi substituído por backup `.dmcbackup` completo, usando o mesmo formato XChaCha20-Poly1305/Argon2id já existente, com senha aleatória gravada em arquivo `.key` local somente para contingência operacional.
+- O executável do servidor passou a oferecer restauração offline por `-restore-backup`, `-restore-key-file` e confirmação textual `-restore-confirm RESTAURAR`, reutilizando validação de autenticidade, checksums, integridade SQLite, compatibilidade de migrações e rollback automático em falha.
+- A documentação passou a separar explicitamente esse backup local de contingência — cuja senha está protegida por ACL/permissões locais restritas a SYSTEM/administradores — dos backups exportados com senha controlada pelo administrador.
+
+### Direção registrada
+
+Todo mecanismo de segurança criado automaticamente antes de uma atualização precisa ter caminho de recuperação testável sem depender da interface atualizada. Backups locais de contingência podem usar senha aleatória local porque o banco operacional já depende das permissões da máquina, mas essa limitação precisa ser explícita e eles nunca substituem backups externos/exportados.
+
 ## 2026-12-12 — Upgrade do MSI do servidor resetava a configuração de licenciamento
 
 ### Problema

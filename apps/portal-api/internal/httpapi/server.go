@@ -67,6 +67,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/licensing/public-key", s.handleLicensingPublicKey)
 		r.Post("/installations/activate", s.handleActivateInstallation)
 		r.Post("/licenses/renew", s.handleRenewLicense)
+		r.Get("/server-updates/latest", s.handleLatestServerUpdate)
+		r.Get("/server-updates/artifacts/{artifactID}/download", s.handleDownloadServerUpdateArtifact)
 		r.Post("/billing/webhooks/paddle", s.handlePaddleWebhook)
 		r.Get("/billing/checkout-config", s.handleBillingCheckoutConfig)
 
@@ -109,7 +111,9 @@ func timeoutExceptArtifactDownloads(timeout time.Duration) func(http.Handler) ht
 	return func(next http.Handler) http.Handler {
 		limited := middleware.Timeout(timeout)(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/api/v1/downloads/") && strings.HasSuffix(r.URL.Path, "/file") {
+			artifactDownload := strings.HasPrefix(r.URL.Path, "/api/v1/downloads/") && strings.HasSuffix(r.URL.Path, "/file")
+			serverUpdateDownload := strings.HasPrefix(r.URL.Path, "/api/v1/server-updates/artifacts/") && strings.HasSuffix(r.URL.Path, "/download")
+			if artifactDownload || serverUpdateDownload {
 				next.ServeHTTP(w, r)
 				return
 			}

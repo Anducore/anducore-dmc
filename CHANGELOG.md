@@ -4,6 +4,35 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.31] — 2026-12-12
+
+### Adicionado
+
+- Autoatualização assistida do servidor DMC para instalações Windows x64 ativadas: o servidor verifica o portal comercial após a inicialização, após ativação e a cada seis horas usando a credencial machine-to-machine da instalação, sem exigir sessão interativa no portal.
+- Endpoints machine-to-machine no portal para consulta da versão estável assinada mais recente e download autenticado do MSI de atualização do servidor.
+- Campo operacional `update_signature` no catálogo de artefatos do portal para artefatos `server`; a exportação valida o manifesto `dmc.server.update/v1` gerado no build e publica somente a assinatura, mantendo a verificação criptográfica final no servidor cliente.
+- Estado persistente de atualização do servidor com verificação manual, versão disponível, progresso de download/instalação, conclusão após reinício e falha quando uma instalação não é concluída no tempo esperado.
+- Aviso de nova versão no dashboard e área de atualização na página **Configurações**, sempre exigindo confirmação manual de um administrador antes da aplicação.
+- Fluxo assíncrono de aplicação após confirmação, independente da conexão do navegador, com download validado do MSI do servidor usando anti-rollback por versão semântica, esquema de metadados `dmc.server.update/v1`, assinatura Ed25519, SHA-256 e tamanho antes da execução do Windows Installer.
+- Backup completo `.dmcbackup` criptografado criado automaticamente antes da instalação e preservado em área local de contingência, incluindo arquivo `.key` protegido pelas permissões locais para recuperação operacional.
+- Restauração manual offline no próprio `dmc-server.exe` por `-restore-backup`, `-restore-key-file` e confirmação textual `-restore-confirm RESTAURAR`, reutilizando validação, checksums, compatibilidade de migrações e rollback automático do formato de backup existente.
+- Auditoria de disponibilidade, verificação, solicitação, falha, download e conclusão de atualização do servidor; downloads machine-to-machine também são auditados no portal.
+
+### Alterado
+
+- O formato compartilhado `packages/updatemeta` e a ferramenta `dmc-update-sign` passaram a suportar manifestos assinados de servidor além dos manifestos já existentes de agentes, usando domínio criptográfico separado para evitar confusão entre os dois tipos de pacote.
+- O build Windows passou a embutir a chave pública de atualização também no servidor e a assinar o MSI final do servidor para publicação no catálogo do portal.
+- A área local de atualização passou a ser restrita no Windows à identidade do serviço, SYSTEM e administradores, reduzindo exposição do backup de contingência e de sua senha local.
+- Downloads grandes de artefatos e de atualização do servidor no portal ficam fora do timeout curto de requisições comuns e passaram a ter até 15 minutos no limite de escrita HTTP, alinhados ao cliente de atualização.
+- Contratos OpenAPI do servidor e do portal foram atualizados para `0.1.31` com os novos endpoints e estados.
+
+### Limitações conhecidas
+
+- Somente servidores Windows x64 possuem autoatualização nesta versão; demais plataformas responderão como não suportadas quando existirem.
+- A aplicação nunca é totalmente automática nesta etapa: um administrador precisa confirmar a versão exata. Não há anéis, agendamento, janela de manutenção ou rollback automático garantido se o Windows Installer falhar parcialmente.
+- O backup local de contingência existe para recuperação operacional imediata e tem sua senha gravada localmente; ele não substitui backups exportados/armazenados fora do servidor com senha controlada pelo administrador.
+- A primeira versão instalada com esse recurso é a 0.1.31; versões anteriores ainda precisam ser atualizadas manualmente uma vez para passar a usar o fluxo.
+
 ## [0.1.30] — 2026-12-12
 
 ### Corrigido

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { DevicesResponse, EnrollmentCodesResponse, User } from "../types";
+import type { DevicesResponse, EnrollmentCodesResponse, ServerUpdateResponse, ServerUpdateState, User } from "../types";
 import { Alert, EmptyState, PageHeader, Panel, StatCard, StatusBadge } from "../components/ui";
 import { Icon, type IconName } from "../components/icons";
 
@@ -33,6 +33,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
   const [offlineCount, setOfflineCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [activeCodeCount, setActiveCodeCount] = useState(0);
+  const [serverUpdate, setServerUpdate] = useState<ServerUpdateState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -78,6 +79,31 @@ export default function DashboardPage({ user }: DashboardPageProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (user.role !== "admin") {
+      return;
+    }
+    let cancelled = false;
+    async function loadServerUpdate() {
+      try {
+        const response = await api<ServerUpdateResponse>("/server-update");
+        if (!cancelled) {
+          setServerUpdate(response.server_update);
+        }
+      } catch {
+        if (!cancelled) {
+          setServerUpdate(null);
+        }
+      }
+    }
+    void loadServerUpdate();
+    const interval = window.setInterval(loadServerUpdate, 30000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [user.role]);
+
   const managedCount = deviceCount - pendingCount;
 
   return (
@@ -97,6 +123,18 @@ export default function DashboardPage({ user }: DashboardPageProps) {
         <StatCard label={t("Aguardando autorização")} value={pendingCount} tone={pendingCount > 0 ? "warning" : undefined} hint={t("Não consomem licença")} href="#/dispositivos" />
         <StatCard label={t("Códigos de ativação ativos")} value={activeCodeCount} tone="info" href="#/codigos" />
       </div>
+
+      {serverUpdate?.status === "available" && serverUpdate.update ? (
+        <Alert variant="info">
+          {t("Uma nova versão do servidor DMC está disponível: {version}.", { version: serverUpdate.update.version })}{" "}
+          <a className="font-semibold underline underline-offset-2 hover:text-cyan-200" href="#/configuracoes">
+            {t("Revisar e atualizar em Configurações")}
+          </a>
+        </Alert>
+      ) : null}
+      {serverUpdate?.status === "downloading" || serverUpdate?.status === "installing" ? (
+        <Alert variant="info">{t("Uma atualização do servidor está em andamento; a interface pode ficar indisponível por alguns instantes.")}</Alert>
+      ) : null}
 
       {pendingCount > 0 ? (
         <Alert variant="info">

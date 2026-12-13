@@ -30,6 +30,7 @@ func main() {
 	osType := flag.String("os", "windows", "sistema operacional alvo")
 	arch := flag.String("arch", "x64", "arquitetura alvo")
 	outputPath := flag.String("out", "", "caminho do manifesto JSON assinado")
+	schema := flag.String("schema", updatemeta.Schema, "esquema do manifesto de atualização")
 	flag.Parse()
 
 	if *keyPath == "" {
@@ -47,7 +48,7 @@ func main() {
 	if *packagePath == "" || *version == "" || *outputPath == "" {
 		fatal(errors.New("informe -package, -version e -out"))
 	}
-	if err := signPackage(key, *packagePath, *version, *osType, *arch, *outputPath); err != nil {
+	if err := signPackage(key, *packagePath, *version, *osType, *arch, *schema, *outputPath); err != nil {
 		fatal(err)
 	}
 }
@@ -94,7 +95,7 @@ func loadOrCreateKey(path string) (ed25519.PrivateKey, error) {
 	return privateKey, nil
 }
 
-func signPackage(privateKey ed25519.PrivateKey, packagePath, version, osType, arch, outputPath string) error {
+func signPackage(privateKey ed25519.PrivateKey, packagePath, version, osType, arch, schema, outputPath string) error {
 	file, err := os.Open(packagePath)
 	if err != nil {
 		return err
@@ -106,7 +107,7 @@ func signPackage(privateKey ed25519.PrivateKey, packagePath, version, osType, ar
 		return err
 	}
 	manifest := updatemeta.Manifest{
-		Schema:    updatemeta.Schema,
+		Schema:    schema,
 		OSType:    osType,
 		Arch:      arch,
 		Version:   version,
@@ -114,10 +115,10 @@ func signPackage(privateKey ed25519.PrivateKey, packagePath, version, osType, ar
 		SizeBytes: uint64(size),
 		SHA256:    hex.EncodeToString(hash.Sum(nil)),
 	}
-	if err := updatemeta.ValidateUnsigned(manifest); err != nil {
+	if err := updatemeta.ValidateUnsignedForSchema(manifest, schema); err != nil {
 		return err
 	}
-	manifest.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, updatemeta.CanonicalPayload(manifest)))
+	manifest.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, updatemeta.CanonicalPayloadForSchema(manifest)))
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
 		return err
 	}

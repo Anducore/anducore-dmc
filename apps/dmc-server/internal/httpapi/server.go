@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,14 +18,16 @@ import (
 )
 
 type Server struct {
-	cfg            config.Config
-	logger         *slog.Logger
-	db             *sql.DB
-	queries        *storegen.Queries
-	version        string
-	agents         *agentHub
-	remoteOps      *remoteOperations
-	backupImportMu sync.Mutex
+	cfg                  config.Config
+	logger               *slog.Logger
+	db                   *sql.DB
+	queries              *storegen.Queries
+	version              string
+	agents               *agentHub
+	remoteOps            *remoteOperations
+	backupImportMu       sync.Mutex
+	serverUpdateMu       sync.Mutex
+	serverUpdateInstance string
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
@@ -30,7 +35,11 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		version = "dev"
 	}
 	cfg.UpdateRoot = cfg.EffectiveUpdateRoot()
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations()}
+	instanceBytes := make([]byte, 8)
+	if _, err := rand.Read(instanceBytes); err != nil {
+		instanceBytes = []byte(fmt.Sprintf("%016x", time.Now().UnixNano()))
+	}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes)}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -84,6 +93,9 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/users/me/preferences", s.handlePutUserInterfacePreferences)
 			r.With(s.requireRole("admin")).Get("/server-settings", s.handleGetServerSettings)
 			r.With(s.requireRole("admin")).Put("/server-settings", s.handlePutServerSettings)
+			r.With(s.requireRole("admin")).Get("/server-update", s.handleGetServerUpdateStatus)
+			r.With(s.requireRole("admin")).Post("/server-update/check", s.handleCheckServerUpdate)
+			r.With(s.requireRole("admin")).Post("/server-update/apply", s.handleApplyServerUpdate)
 			r.With(s.requireRole("admin")).Get("/license", s.handleGetLicenseStatus)
 			r.With(s.requireRole("admin")).Post("/license/activate", s.handleActivateLicense)
 			r.With(s.requireRole("admin")).Post("/license/renew", s.handleRenewLicense)

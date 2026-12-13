@@ -27,6 +27,34 @@ export interface ServerSettingsResponse {
   settings: ServerSettings;
 }
 
+export interface ServerUpdateInfo {
+  schema: string;
+  artifact_id: string;
+  version: string;
+  file_name: string;
+  size_bytes: number;
+  sha256: string;
+  signature: string;
+  released_at?: string;
+  download_path: string;
+}
+
+export interface ServerUpdateState {
+  status: "unknown" | "current" | "available" | "downloading" | "installing" | "failed" | "unsupported";
+  supported: boolean;
+  current_version: string;
+  last_checked_at?: number;
+  last_error?: string;
+  update?: ServerUpdateInfo;
+  started_at?: number;
+  last_completed_version?: string;
+  last_completed_at?: number;
+}
+
+export interface ServerUpdateResponse {
+  server_update: ServerUpdateState;
+}
+
 export interface LicenseStatus {
   status: "unactivated" | "valid" | "grace" | "expired" | "revoked";
   activation_required: boolean;

@@ -24,6 +24,7 @@ type Config struct {
 	UpdateRoot       string `json:"update_root"`
 	LicensePortalURL string `json:"license_portal_url"`
 	LicensePublicKey string `json:"license_public_key"`
+	UpdatePublicKey  string `json:"update_public_key"`
 }
 
 // Default retorna uma configuração segura para desenvolvimento local.
@@ -39,6 +40,7 @@ func Default() Config {
 		UpdateRoot:       "",
 		LicensePortalURL: "https://portal.anducore.com",
 		LicensePublicKey: "",
+		UpdatePublicKey:  "",
 	}
 }
 
@@ -82,6 +84,7 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.UpdateRoot, "DMC_UPDATE_ROOT")
 	setString(&cfg.LicensePortalURL, "DMC_LICENSE_PORTAL_URL")
 	setString(&cfg.LicensePublicKey, "DMC_LICENSE_PUBLIC_KEY")
+	setString(&cfg.UpdatePublicKey, "DMC_UPDATE_PUBLIC_KEY")
 	if value := os.Getenv("DMC_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed

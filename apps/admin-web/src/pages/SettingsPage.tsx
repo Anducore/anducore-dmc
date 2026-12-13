@@ -1,9 +1,27 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { formatTimestamp } from "../lib/format";
 import type { InterfaceLanguage, InterfaceTheme, UserInterfacePreferences } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
-import type { ServerSettings, ServerSettingsResponse, UserInterfacePreferencesResponse } from "../types";
-import { Alert, PageHeader, Panel, SelectField } from "../components/ui";
+import type { ServerSettings, ServerSettingsResponse, ServerUpdateResponse, ServerUpdateState, UserInterfacePreferencesResponse } from "../types";
+import { Alert, Button, PageHeader, Panel, SelectField, StatusBadge } from "../components/ui";
+
+function updateStatusTone(status: ServerUpdateState["status"]) {
+  switch (status) {
+    case "available":
+      return "warning" as const;
+    case "downloading":
+    case "installing":
+      return "info" as const;
+    case "failed":
+    case "unsupported":
+      return "error" as const;
+    case "current":
+      return "success" as const;
+    default:
+      return "neutral" as const;
+  }
+}
 
 export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
   const { preferences, setPreferences, t } = usePreferences();
@@ -11,8 +29,17 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
   const [loadingServerSettings, setLoadingServerSettings] = useState(isAdmin);
   const [savingServerSettings, setSavingServerSettings] = useState(false);
+  const [serverUpdate, setServerUpdate] = useState<ServerUpdateState | null>(null);
+  const [loadingServerUpdate, setLoadingServerUpdate] = useState(isAdmin);
+  const [checkingServerUpdate, setCheckingServerUpdate] = useState(false);
+  const [applyingServerUpdate, setApplyingServerUpdate] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  async function loadServerUpdate() {
+    const response = await api<ServerUpdateResponse>("/server-update");
+    setServerUpdate(response.server_update);
+  }
 
   useEffect(() => {
     if (!isAdmin) {
@@ -20,6 +47,7 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
     }
     let cancelled = false;
     setLoadingServerSettings(true);
+    setLoadingServerUpdate(true);
     api<ServerSettingsResponse>("/server-settings")
       .then((response) => {
         if (!cancelled) {
@@ -36,10 +64,36 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
           setLoadingServerSettings(false);
         }
       });
+    api<ServerUpdateResponse>("/server-update")
+      .then((response) => {
+        if (!cancelled) {
+          setServerUpdate(response.server_update);
+        }
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : t("Não foi possível carregar o estado de atualização do servidor."));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingServerUpdate(false);
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, [isAdmin, t]);
+
+  useEffect(() => {
+    if (!isAdmin || !serverUpdate || (serverUpdate.status !== "downloading" && serverUpdate.status !== "installing")) {
+      return;
+    }
+    const interval = window.setInterval(() => {
+      void loadServerUpdate().catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(interval);
+  }, [isAdmin, serverUpdate?.status]);
 
   async function savePreferences(nextPreferences: UserInterfacePreferences) {
     setSaving(true);
@@ -80,6 +134,48 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
     }
   }
 
+  async function checkServerUpdate() {
+    setCheckingServerUpdate(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<ServerUpdateResponse>("/server-update/check", { method: "POST", body: {} });
+      setServerUpdate(response.server_update);
+      setNotice(response.server_update.status === "available" ? "Nova versão do servidor encontrada." : "Verificação de atualização concluída.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível verificar atualizações do servidor."));
+      await loadServerUpdate().catch(() => undefined);
+    } finally {
+      setCheckingServerUpdate(false);
+    }
+  }
+
+  async function applyServerUpdate() {
+    if (!serverUpdate?.update) {
+      return;
+    }
+    const targetVersion = serverUpdate.update.version;
+    if (!window.confirm(t("Atualizar este servidor DMC da versão {current} para {target}? O serviço será reiniciado e a interface ficará indisponível por alguns instantes.", { current: serverUpdate.current_version, target: targetVersion }))) {
+      return;
+    }
+    setApplyingServerUpdate(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<ServerUpdateResponse>("/server-update/apply", {
+        method: "POST",
+        body: { version: targetVersion },
+      });
+      setServerUpdate(response.server_update);
+      setNotice("Atualização iniciada. O servidor será reiniciado automaticamente; aguarde e recarregue a interface se a conexão cair.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível iniciar a atualização do servidor."));
+      await loadServerUpdate().catch(() => undefined);
+    } finally {
+      setApplyingServerUpdate(false);
+    }
+  }
+
   function changeLanguage(language: InterfaceLanguage) {
     void savePreferences({ ...preferences, language });
   }
@@ -93,6 +189,25 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
       return;
     }
     void saveServerSettings({ ...serverSettings, agent_auto_update: enabled });
+  }
+
+  function serverUpdateStatusText(status: ServerUpdateState["status"]) {
+    switch (status) {
+      case "available":
+        return t("Atualização disponível");
+      case "downloading":
+        return t("Baixando atualização");
+      case "installing":
+        return t("Instalando atualização");
+      case "failed":
+        return t("Falha na atualização");
+      case "unsupported":
+        return t("Plataforma não suportada");
+      case "current":
+        return t("Servidor atualizado");
+      default:
+        return t("Ainda não verificado");
+    }
   }
 
   return (
@@ -158,6 +273,68 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
                 <span className="mt-1 block text-[11px] text-slate-500">{t("Esta opção fica desativada por padrão em novas instalações.")}</span>
               </span>
             </label>
+
+            <section className="py-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-medium text-slate-100">{t("Atualização do servidor")}</h3>
+                  <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">
+                    {t("O servidor consulta periodicamente o portal comercial usando a credencial da instalação. Novos pacotes são aceitos somente quando assinados com Ed25519 e confirmados por SHA-256 e tamanho antes da instalação.")}
+                  </p>
+                </div>
+                {serverUpdate ? <StatusBadge tone={updateStatusTone(serverUpdate.status)}>{serverUpdateStatusText(serverUpdate.status)}</StatusBadge> : null}
+              </div>
+
+              {loadingServerUpdate ? <p className="mt-3 text-sm text-slate-400">{t("Carregando estado de atualização...")}</p> : null}
+
+              {serverUpdate ? (
+                <div className="mt-4 space-y-3">
+                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                    <div className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2.5">
+                      <dt className="text-[11px] uppercase tracking-wide text-slate-500">{t("Versão atual")}</dt>
+                      <dd className="mt-1 font-medium text-slate-100">{serverUpdate.current_version}</dd>
+                    </div>
+                    <div className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2.5">
+                      <dt className="text-[11px] uppercase tracking-wide text-slate-500">{t("Última verificação")}</dt>
+                      <dd className="mt-1 font-medium text-slate-100">{serverUpdate.last_checked_at ? formatTimestamp(serverUpdate.last_checked_at) : t("Nunca")}</dd>
+                    </div>
+                    <div className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2.5">
+                      <dt className="text-[11px] uppercase tracking-wide text-slate-500">{t("Canal")}</dt>
+                      <dd className="mt-1 font-medium text-slate-100">stable • Windows x64</dd>
+                    </div>
+                  </dl>
+
+                  {serverUpdate.status === "available" && serverUpdate.update ? (
+                    <Alert variant="info">
+                      {t("A versão {version} está disponível. Ao confirmar, o servidor baixará o pacote assinado, criará um backup local criptografado de contingência, executará o instalador e reiniciará o serviço automaticamente.", { version: serverUpdate.update.version })}
+                    </Alert>
+                  ) : null}
+                  {serverUpdate.status === "downloading" || serverUpdate.status === "installing" ? (
+                    <Alert variant="info">
+                      {t("A atualização está em andamento. A interface pode ficar temporariamente indisponível enquanto o serviço é substituído e reiniciado.")}
+                    </Alert>
+                  ) : null}
+                  {(serverUpdate.status === "failed" || serverUpdate.status === "available") && serverUpdate.last_error ? <Alert variant="error">{serverUpdate.last_error}</Alert> : null}
+                  {serverUpdate.status === "unsupported" ? <Alert variant="info">{serverUpdate.last_error || t("A autoatualização do servidor está disponível inicialmente apenas para Windows x64.")}</Alert> : null}
+                  {serverUpdate.last_completed_version ? (
+                    <p className="text-xs text-emerald-300">
+                      {t("Última atualização concluída: {version} em {date}.", { version: serverUpdate.last_completed_version, date: serverUpdate.last_completed_at ? formatTimestamp(serverUpdate.last_completed_at) : t("data desconhecida") })}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" variant="secondary" size="sm" loading={checkingServerUpdate} disabled={applyingServerUpdate || serverUpdate.status === "downloading" || serverUpdate.status === "installing"} onClick={() => void checkServerUpdate()}>
+                      {t("Verificar agora")}
+                    </Button>
+                    {serverUpdate.status === "available" && serverUpdate.update ? (
+                      <Button type="button" size="sm" loading={applyingServerUpdate} disabled={checkingServerUpdate} onClick={() => void applyServerUpdate()}>
+                        {t("Atualizar para {version}", { version: serverUpdate.update.version })}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </section>
           </div>
         )}
       </Panel>

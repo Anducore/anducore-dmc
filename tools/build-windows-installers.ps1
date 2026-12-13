@@ -75,7 +75,7 @@ $distRoot = Join-Path $RepoRoot "dist"
 $archiveRoot = Join-Path $distRoot "versoes-anteriores"
 if (Test-Path $distRoot) {
     $oldArtifacts = Get-ChildItem $distRoot -File | Where-Object {
-        $_.Name -match '^Anducore-DMC-.*\.(msi|wixpdb)$' -or $_.Name -match '^Anducore-DMC-.*\.msi\.sha256$'
+        $_.Name -match '^Anducore-DMC-.*\.(msi|wixpdb)$' -or $_.Name -match '^Anducore-DMC-.*\.msi\.(sha256|update\.json)$'
     }
     if ($oldArtifacts.Count -gt 0) {
         New-Item -ItemType Directory -Force -Path $archiveRoot | Out-Null
@@ -109,7 +109,7 @@ Invoke-Checked $NpmExe @("run", "build:admin")
 
 Write-Host "Compilando servidor e agente Windows versão $Version..."
 New-Item -ItemType Directory -Force -Path dist | Out-Null
-Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
+Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
 Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
 
 $packagingRoot = Join-Path $RepoRoot "dist\packaging"
@@ -179,6 +179,19 @@ Invoke-Checked $DotNetExe @(
     "-d", "ProductVersion=$Version",
     "-d", "ServerPayload=$serverPayload",
     "-out", $serverMsi
+)
+
+Write-Host "Assinando pacote de atualização do servidor..."
+$serverUpdateManifestPath = "$serverMsi.update.json"
+Invoke-Checked $GoExe @(
+    "run", ".\tools\signing\cmd\dmc-update-sign",
+    "-key", $SigningKeyPath,
+    "-package", $serverMsi,
+    "-version", $Version,
+    "-os", "windows",
+    "-arch", "x64",
+    "-schema", "dmc.server.update/v1",
+    "-out", $serverUpdateManifestPath
 )
 
 foreach ($msi in @($serverMsi, $agentMsi)) {

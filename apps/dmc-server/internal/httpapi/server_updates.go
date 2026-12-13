@@ -1,0 +1,633 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	dmbackup "github.com/superard/anducore-dmc/apps/dmc-server/internal/backup"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/serverupdate"
+	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/superard/anducore-dmc/packages/updatemeta"
+)
+
+const (
+	serverUpdateStateKey                = "server_update_state"
+	serverUpdateCheckInterval           = 6 * time.Hour
+	serverUpdateFailureTimeout          = 20 * time.Minute
+	serverUpdatePreparationStaleTimeout = 45 * time.Minute
+	maxServerUpdateBytes                = uint64(1) << 40
+)
+
+type serverUpdateInfo struct {
+	Schema       string `json:"schema"`
+	ArtifactID   string `json:"artifact_id"`
+	Version      string `json:"version"`
+	FileName     string `json:"file_name"`
+	SizeBytes    uint64 `json:"size_bytes"`
+	SHA256       string `json:"sha256"`
+	Signature    string `json:"signature"`
+	ReleasedAt   string `json:"released_at,omitempty"`
+	DownloadPath string `json:"download_path"`
+}
+
+type serverUpdateState struct {
+	Status               string            `json:"status"`
+	Supported            bool              `json:"supported"`
+	CurrentVersion       string            `json:"current_version"`
+	LastCheckedAt        int64             `json:"last_checked_at,omitempty"`
+	LastError            string            `json:"last_error,omitempty"`
+	Update               *serverUpdateInfo `json:"update,omitempty"`
+	StartedAt            int64             `json:"started_at,omitempty"`
+	OperationInstance    string            `json:"operation_instance,omitempty"`
+	LastCompletedVersion string            `json:"last_completed_version,omitempty"`
+	LastCompletedAt      int64             `json:"last_completed_at,omitempty"`
+}
+
+type portalServerUpdateResponse struct {
+	Supported bool              `json:"supported"`
+	Update    *serverUpdateInfo `json:"update"`
+}
+
+func defaultServerUpdateState(version string) serverUpdateState {
+	return serverUpdateState{Status: "unknown", Supported: serverupdate.Supported(), CurrentVersion: version}
+}
+
+func (s *Server) readServerUpdateState(ctx context.Context) serverUpdateState {
+	state := defaultServerUpdateState(s.version)
+	record, err := s.queries.GetServerSetting(ctx, serverUpdateStateKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return state
+	}
+	if err != nil {
+		s.logger.Error("ler estado de atualização do servidor", "error", err)
+		return state
+	}
+	if err := json.Unmarshal([]byte(record.ValueJson), &state); err != nil {
+		s.logger.Warn("estado de atualização do servidor inválido no banco", "key", serverUpdateStateKey)
+		return defaultServerUpdateState(s.version)
+	}
+	state.CurrentVersion = s.version
+	state.Supported = serverupdate.Supported()
+	return state
+}
+
+func (s *Server) writeServerUpdateState(ctx context.Context, state serverUpdateState) {
+	state.CurrentVersion = s.version
+	state.Supported = serverupdate.Supported()
+	encoded, err := json.Marshal(state)
+	if err != nil {
+		s.logger.Error("serializar estado de atualização do servidor", "error", err)
+		return
+	}
+	if err := s.queries.UpsertServerSetting(ctx, storegen.UpsertServerSettingParams{
+		Key:       serverUpdateStateKey,
+		ValueJson: string(encoded),
+		UpdatedAt: time.Now().UnixMilli(),
+	}); err != nil {
+		s.logger.Error("persistir estado de atualização do servidor", "error", err)
+	}
+}
+
+func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateState {
+	state := s.readServerUpdateState(ctx)
+	if (state.Status != "installing" && state.Status != "downloading") || state.Update == nil {
+		return state
+	}
+	now := time.Now().UnixMilli()
+	if s.version == state.Update.Version {
+		completedVersion := state.Update.Version
+		state.Status = "current"
+		state.Update = nil
+		state.StartedAt = 0
+		state.OperationInstance = ""
+		state.LastError = ""
+		state.LastCompletedVersion = completedVersion
+		state.LastCompletedAt = now
+		s.writeServerUpdateState(ctx, state)
+		s.audit(ctx, sql.NullString{}, "server.update_completed", "server", "local", map[string]any{"version": completedVersion}, "")
+		return state
+	}
+	staleTimeout := serverUpdateFailureTimeout
+	wasDownloading := state.Status == "downloading"
+	if wasDownloading {
+		staleTimeout = serverUpdatePreparationStaleTimeout
+	}
+	if wasDownloading && state.OperationInstance != s.serverUpdateInstance {
+		failedVersion := state.Update.Version
+		state.Status = "failed"
+		state.StartedAt = 0
+		state.OperationInstance = ""
+		state.LastError = "o servidor reiniciou durante o download ou a preparação da atualização; verifique novamente antes de tentar aplicar"
+		s.writeServerUpdateState(ctx, state)
+		s.audit(ctx, sql.NullString{}, "server.update_failed", "server", "local", map[string]any{"target_version": failedVersion, "error": state.LastError}, "")
+		return state
+	}
+	if state.StartedAt > 0 && now-state.StartedAt > staleTimeout.Milliseconds() {
+		failedVersion := state.Update.Version
+		state.Status = "failed"
+		state.StartedAt = 0
+		state.OperationInstance = ""
+		if wasDownloading {
+			state.LastError = "o servidor reiniciou durante o download ou a preparação da atualização; verifique novamente antes de tentar aplicar"
+		} else {
+			state.LastError = "o servidor reiniciou sem concluir a atualização; revise o log do Windows Installer e o backup local de contingência anterior à atualização"
+		}
+		s.writeServerUpdateState(ctx, state)
+		s.audit(ctx, sql.NullString{}, "server.update_failed", "server", "local", map[string]any{"target_version": failedVersion, "error": state.LastError}, "")
+	}
+	return state
+}
+
+func serverUpdateManifest(info serverUpdateInfo) updatemeta.Manifest {
+	return updatemeta.Manifest{
+		Schema:    info.Schema,
+		OSType:    "windows",
+		Arch:      "x64",
+		Version:   info.Version,
+		FileName:  info.FileName,
+		SizeBytes: info.SizeBytes,
+		SHA256:    strings.ToLower(info.SHA256),
+		Signature: info.Signature,
+	}
+}
+
+func validateServerUpdateInfo(info serverUpdateInfo) error {
+	if info.ArtifactID == "" || info.DownloadPath == "" {
+		return errors.New("metadados de atualização incompletos")
+	}
+	if !strings.HasPrefix(info.DownloadPath, "/api/v1/server-updates/artifacts/") || !strings.HasSuffix(info.DownloadPath, "/download") || strings.ContainsAny(info.DownloadPath, "\\?#") {
+		return errors.New("caminho de download da atualização inválido")
+	}
+	manifest := serverUpdateManifest(info)
+	if err := updatemeta.ValidateServerUnsigned(manifest); err != nil {
+		return err
+	}
+	if info.SizeBytes > maxServerUpdateBytes {
+		return errors.New("pacote de atualização do servidor grande demais")
+	}
+	return nil
+}
+
+func (s *Server) getPortalJSON(ctx context.Context, path, bearer string, target any) (int, string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.licensePortalURL(path), nil)
+	if err != nil {
+		return 0, "", err
+	}
+	request.Header.Set("Accept", "application/json")
+	if bearer != "" {
+		request.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	client := &http.Client{Timeout: 20 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		return 0, "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		var errorBody struct {
+			Error   string `json:"error"`
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&errorBody)
+		message := errorBody.Message
+		if message == "" {
+			message = fmt.Sprintf("portal respondeu HTTP %d", response.StatusCode)
+		}
+		return response.StatusCode, message, fmt.Errorf("portal respondeu HTTP %d", response.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1024*1024)).Decode(target); err != nil {
+		return response.StatusCode, "", err
+	}
+	return response.StatusCode, "", nil
+}
+
+func (s *Server) installationCredentialForUpdates(ctx context.Context) (string, error) {
+	state, err := s.queries.GetLicenseState(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errors.New("a instalação ainda não foi ativada no portal")
+	}
+	if err != nil {
+		return "", err
+	}
+	credential := nullStringValue(state.InstallationCredential)
+	if credential == "" {
+		return "", errors.New("credencial de licenciamento ausente; reative a instalação")
+	}
+	return credential, nil
+}
+
+func (s *Server) performServerUpdateCheck(ctx context.Context) (serverUpdateState, error) {
+	s.serverUpdateMu.Lock()
+	defer s.serverUpdateMu.Unlock()
+	return s.performServerUpdateCheckLocked(ctx)
+}
+
+func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpdateState, error) {
+	state := s.reconcileServerUpdateState(ctx)
+	previousStatus := state.Status
+	previousVersion := serverUpdateAvailableVersion(state)
+	if state.Status == "downloading" || state.Status == "installing" {
+		return state, nil
+	}
+	now := time.Now().UnixMilli()
+	state.LastCheckedAt = now
+	state.CurrentVersion = s.version
+	state.Supported = serverupdate.Supported()
+	if !state.Supported {
+		state.Status = "unsupported"
+		state.LastError = "a autoatualização do servidor está disponível inicialmente apenas para Windows x64"
+		state.Update = nil
+		s.writeServerUpdateState(ctx, state)
+		return state, errors.New(state.LastError)
+	}
+	if strings.TrimSpace(s.cfg.UpdatePublicKey) == "" {
+		state.Status = "unknown"
+		state.LastError = "chave pública de verificação de atualizações não configurada"
+		s.writeServerUpdateState(ctx, state)
+		return state, errors.New(state.LastError)
+	}
+	credential, err := s.installationCredentialForUpdates(ctx)
+	if err != nil {
+		state.LastError = err.Error()
+		s.writeServerUpdateState(ctx, state)
+		return state, err
+	}
+	osType, arch := serverupdate.PortalPlatform()
+	path := fmt.Sprintf("/api/v1/server-updates/latest?os=%s&arch=%s&current_version=%s", url.QueryEscape(osType), url.QueryEscape(arch), url.QueryEscape(s.version))
+	var portalResponse portalServerUpdateResponse
+	status, portalMessage, err := s.getPortalJSON(ctx, path, credential, &portalResponse)
+	if err != nil {
+		message := "falha de comunicação com o portal de atualizações"
+		if portalMessage != "" {
+			message = portalMessage
+		}
+		state.Status = "failed"
+		state.LastError = message
+		s.writeServerUpdateState(ctx, state)
+		return state, fmt.Errorf("verificar atualização do servidor: portal HTTP %d", status)
+	}
+	if !portalResponse.Supported {
+		state.Status = "unsupported"
+		state.Update = nil
+		state.LastError = "o portal não possui canal de atualização para esta plataforma"
+		s.writeServerUpdateState(ctx, state)
+		return state, errors.New(state.LastError)
+	}
+	if portalResponse.Update == nil {
+		state.Status = "current"
+		state.Update = nil
+		state.LastError = ""
+		s.writeServerUpdateState(ctx, state)
+		return state, nil
+	}
+	candidate := *portalResponse.Update
+	if err := validateServerUpdateInfo(candidate); err != nil {
+		state.Status = "failed"
+		state.LastError = "metadados de atualização inválidos: " + err.Error()
+		s.writeServerUpdateState(ctx, state)
+		return state, err
+	}
+	if err := updatemeta.VerifyServer(serverUpdateManifest(candidate), s.cfg.UpdatePublicKey); err != nil {
+		state.Status = "failed"
+		state.LastError = "assinatura dos metadados de atualização inválida"
+		s.writeServerUpdateState(ctx, state)
+		return state, err
+	}
+	if !updatemeta.IsNewer(candidate.Version, s.version) {
+		state.Status = "current"
+		state.Update = nil
+		state.LastError = ""
+		s.writeServerUpdateState(ctx, state)
+		return state, nil
+	}
+	state.Status = "available"
+	state.Update = &candidate
+	state.LastError = ""
+	s.writeServerUpdateState(ctx, state)
+	if previousStatus != "available" || previousVersion != candidate.Version {
+		s.audit(ctx, sql.NullString{}, "server.update_available", "server", "local", map[string]any{
+			"current_version": s.version,
+			"target_version":  candidate.Version,
+			"artifact_id":     candidate.ArtifactID,
+			"sha256":          candidate.SHA256,
+		}, "")
+	}
+	return state, nil
+}
+
+func (s *Server) serverUpdateWorkDir() string {
+	if s.cfg.DatabasePath == ":memory:" {
+		return filepath.Join(os.TempDir(), "dmc-server-updates")
+	}
+	return filepath.Join(filepath.Dir(s.cfg.DatabasePath), "server-updates")
+}
+
+func (s *Server) downloadServerUpdatePackage(ctx context.Context, info serverUpdateInfo, credential, destinationDir string) (string, error) {
+	if err := updatemeta.VerifyServer(serverUpdateManifest(info), s.cfg.UpdatePublicKey); err != nil {
+		return "", err
+	}
+	endpoint := s.licensePortalURL(info.DownloadPath)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Authorization", "Bearer "+credential)
+	client := &http.Client{Timeout: 15 * time.Minute}
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("baixar pacote de atualização do servidor: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("baixar pacote de atualização do servidor: HTTP %d", response.StatusCode)
+	}
+	if err := os.MkdirAll(destinationDir, 0o700); err != nil {
+		return "", err
+	}
+	if err := serverupdate.SecurePrivateDirectory(destinationDir); err != nil {
+		return "", err
+	}
+	finalPath := filepath.Join(destinationDir, info.FileName)
+	temporaryPath := finalPath + ".download"
+	_ = os.Remove(temporaryPath)
+	file, err := os.OpenFile(temporaryPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	removeTemporary := true
+	defer func() {
+		_ = file.Close()
+		if removeTemporary {
+			_ = os.Remove(temporaryPath)
+		}
+	}()
+	hash := sha256.New()
+	written, err := io.Copy(io.MultiWriter(file, hash), io.LimitReader(response.Body, int64(info.SizeBytes)+1))
+	if err != nil {
+		return "", fmt.Errorf("gravar pacote de atualização do servidor: %w", err)
+	}
+	if uint64(written) != info.SizeBytes {
+		return "", fmt.Errorf("tamanho do pacote baixado diverge do manifesto: esperado=%d recebido=%d", info.SizeBytes, written)
+	}
+	if actual := hex.EncodeToString(hash.Sum(nil)); actual != strings.ToLower(info.SHA256) {
+		return "", errors.New("sha256 do pacote baixado diverge do manifesto assinado")
+	}
+	if err := file.Sync(); err != nil {
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		return "", err
+	}
+	_ = os.Remove(finalPath)
+	if err := os.Rename(temporaryPath, finalPath); err != nil {
+		return "", err
+	}
+	removeTemporary = false
+	return finalPath, nil
+}
+
+func createPreUpdateBackup(ctx context.Context, db *sql.DB, configSnapshot any, workDir, currentVersion, targetVersion string) (string, error) {
+	backupDir := filepath.Join(workDir, "rollback")
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		return "", err
+	}
+	if err := serverupdate.SecurePrivateDirectory(backupDir); err != nil {
+		return "", err
+	}
+	randomKey := make([]byte, 32)
+	if _, err := rand.Read(randomKey); err != nil {
+		return "", fmt.Errorf("gerar senha aleatória do backup de contingência: %w", err)
+	}
+	passphrase := base64.RawURLEncoding.EncodeToString(randomKey)
+	timestamp := time.Now().UTC().Format("20060102T150405Z")
+	name := fmt.Sprintf("dmc-server-before-%s-to-%s-%s.dmcbackup", strings.ReplaceAll(currentVersion, ".", "-"), strings.ReplaceAll(targetVersion, ".", "-"), timestamp)
+	backupPath := filepath.Join(backupDir, name)
+	file, err := os.OpenFile(backupPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	removeBackup := true
+	defer func() {
+		_ = file.Close()
+		if removeBackup {
+			_ = os.Remove(backupPath)
+		}
+	}()
+	if _, err := dmbackup.Create(ctx, db, passphrase, currentVersion, configSnapshot, file); err != nil {
+		return "", err
+	}
+	if err := file.Sync(); err != nil {
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		return "", err
+	}
+	keyPath := backupPath + ".key"
+	if err := os.WriteFile(keyPath, []byte(passphrase+"\n"), 0o600); err != nil {
+		_ = os.Remove(keyPath)
+		_ = os.Remove(backupPath)
+		return "", fmt.Errorf("gravar senha local do backup de contingência: %w", err)
+	}
+	removeBackup = false
+	return backupPath, nil
+}
+
+type applyServerUpdateRequest struct {
+	Version string `json:"version"`
+}
+
+func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, actorUserID, ip string) (serverUpdateState, error) {
+	s.serverUpdateMu.Lock()
+	state := s.reconcileServerUpdateState(ctx)
+	if !state.Supported {
+		s.serverUpdateMu.Unlock()
+		return state, errors.New("autoatualização do servidor não suportada nesta plataforma")
+	}
+	if state.Status != "available" || state.Update == nil {
+		s.serverUpdateMu.Unlock()
+		return state, errors.New("não há uma atualização de servidor disponível para aplicar")
+	}
+	if requestedVersion == "" || requestedVersion != state.Update.Version {
+		s.serverUpdateMu.Unlock()
+		return state, errors.New("a versão confirmada não corresponde à atualização disponível; verifique novamente")
+	}
+	info := *state.Update
+	if err := validateServerUpdateInfo(info); err != nil {
+		s.serverUpdateMu.Unlock()
+		return state, err
+	}
+	if err := updatemeta.VerifyServer(serverUpdateManifest(info), s.cfg.UpdatePublicKey); err != nil {
+		s.serverUpdateMu.Unlock()
+		return state, err
+	}
+	credential, err := s.installationCredentialForUpdates(ctx)
+	if err != nil {
+		s.serverUpdateMu.Unlock()
+		return state, err
+	}
+	workDir := s.serverUpdateWorkDir()
+	now := time.Now().UnixMilli()
+	state.Status = "downloading"
+	state.StartedAt = now
+	state.OperationInstance = s.serverUpdateInstance
+	state.LastError = ""
+	s.writeServerUpdateState(ctx, state)
+	s.audit(ctx, nullString(actorUserID), "server.update_requested", "server", "local", map[string]any{
+		"current_version": s.version,
+		"target_version":  info.Version,
+		"artifact_id":     info.ArtifactID,
+		"sha256":          info.SHA256,
+	}, ip)
+	s.serverUpdateMu.Unlock()
+
+	go func() {
+		operationCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		s.finishServerUpdate(operationCtx, info, credential, workDir, actorUserID, ip)
+	}()
+	return state, nil
+}
+
+func (s *Server) failServerUpdateOperation(ctx context.Context, stage string, info serverUpdateInfo, actorUserID, ip string, err error) serverUpdateState {
+	state := s.readServerUpdateState(ctx)
+	if state.Update == nil || state.Update.Version != info.Version || (state.Status != "downloading" && state.Status != "installing") {
+		return state
+	}
+	state.Status = "available"
+	state.StartedAt = 0
+	state.OperationInstance = ""
+	state.LastError = err.Error()
+	s.writeServerUpdateState(ctx, state)
+	s.audit(ctx, nullString(actorUserID), "server.update_failed", "server", "local", map[string]any{"target_version": info.Version, "stage": stage, "error": err.Error()}, ip)
+	return state
+}
+
+func (s *Server) finishServerUpdate(ctx context.Context, info serverUpdateInfo, credential, workDir, actorUserID, ip string) {
+	packagePath, err := s.downloadServerUpdatePackage(ctx, info, credential, workDir)
+	if err != nil {
+		s.failServerUpdateOperation(ctx, "download", info, actorUserID, ip, err)
+		return
+	}
+	backupCreated := false
+	if s.cfg.DatabasePath != ":memory:" {
+		backupPath, err := createPreUpdateBackup(ctx, s.db, s.cfg, workDir, s.version, info.Version)
+		if err != nil {
+			s.failServerUpdateOperation(ctx, "backup", info, actorUserID, ip, err)
+			return
+		}
+		backupCreated = backupPath != ""
+	}
+
+	state := s.readServerUpdateState(ctx)
+	if state.Update == nil || state.Update.Version != info.Version || state.Status != "downloading" {
+		return
+	}
+	state.Status = "installing"
+	state.StartedAt = time.Now().UnixMilli()
+	state.OperationInstance = ""
+	state.LastError = ""
+	s.writeServerUpdateState(ctx, state)
+
+	logDir := filepath.Join(workDir, "logs")
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
+		s.failServerUpdateOperation(ctx, "prepare_installer", info, actorUserID, ip, err)
+		return
+	}
+	logPath := filepath.Join(logDir, fmt.Sprintf("server-update-%s-%s.log", strings.ReplaceAll(info.Version, ".", "-"), time.Now().UTC().Format("20060102T150405Z")))
+	if err := serverupdate.StartInstaller(packagePath, logPath); err != nil {
+		s.failServerUpdateOperation(ctx, "start_installer", info, actorUserID, ip, err)
+		return
+	}
+	s.audit(ctx, nullString(actorUserID), "server.update_installer_started", "server", "local", map[string]any{
+		"current_version": s.version,
+		"target_version":  info.Version,
+		"artifact_id":     info.ArtifactID,
+		"sha256":          info.SHA256,
+		"backup":          backupCreated,
+	}, ip)
+}
+
+func publicServerUpdateState(state serverUpdateState) serverUpdateState {
+	state.OperationInstance = ""
+	return state
+}
+
+func (s *Server) handleGetServerUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	state := s.reconcileServerUpdateState(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"server_update": publicServerUpdateState(state)})
+}
+
+func (s *Server) handleCheckServerUpdate(w http.ResponseWriter, r *http.Request) {
+	state, err := s.performServerUpdateCheck(r.Context())
+	current, _ := currentAuth(r)
+	if err != nil {
+		s.audit(r.Context(), nullString(current.User.ID), "server.update_check_failed", "server", "local", map[string]any{"error": err.Error()}, requestIP(r))
+		writeError(w, http.StatusBadGateway, "server_update_check_failed", state.LastError)
+		return
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "server.update_checked", "server", "local", map[string]any{"status": state.Status, "available_version": serverUpdateAvailableVersion(state)}, requestIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"server_update": publicServerUpdateState(state)})
+}
+
+func serverUpdateAvailableVersion(state serverUpdateState) string {
+	if state.Update == nil {
+		return ""
+	}
+	return state.Update.Version
+}
+
+func (s *Server) handleApplyServerUpdate(w http.ResponseWriter, r *http.Request) {
+	var request applyServerUpdateRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	request.Version = strings.TrimSpace(request.Version)
+	current, _ := currentAuth(r)
+	state, err := s.startServerUpdate(r.Context(), request.Version, current.User.ID, requestIP(r))
+	if err != nil {
+		writeError(w, http.StatusConflict, "server_update_not_started", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"server_update": publicServerUpdateState(state)})
+}
+
+func (s *Server) ServerUpdateCheckLoop(ctx context.Context) {
+	initial := time.NewTimer(30 * time.Second)
+	select {
+	case <-ctx.Done():
+		initial.Stop()
+		return
+	case <-initial.C:
+		_, err := s.performServerUpdateCheck(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			s.logger.Warn("verificação inicial de atualização do servidor falhou", "error", err)
+		}
+	}
+	ticker := time.NewTicker(serverUpdateCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_, err := s.performServerUpdateCheck(ctx)
+			if err != nil && !errors.Is(err, context.Canceled) {
+				s.logger.Warn("verificação periódica de atualização do servidor falhou", "error", err)
+			}
+		}
+	}
+}
