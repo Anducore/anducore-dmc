@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-13 — Área de trabalho dedicada por dispositivo e explorador de arquivos integrado 0.1.40
+
+- A lista de dispositivos passou a permitir ordenação por nome, status, hostname, sistema, versão do agente e último contato, com nome como ordenação padrão e controles acessíveis também em telas estreitas.
+- Cada dispositivo passou a abrir em nova guia do navegador com uma área de trabalho dedicada: botões de recursos remotos na parte superior, guias internas com fechamento individual e área principal para o recurso ativo.
+- Monitor de recursos, terminal remoto, explorador de arquivos e comando remoto passaram a coexistir em guias internas persistentes, sem interromper os demais recursos ao alternar; o Monitor de recursos abre como padrão.
+- O controle remoto completo passou a aparecer como recurso futuro desabilitado, reservando o ponto de acesso no mesmo modelo de interface.
+- O explorador de arquivos deixou a navegação global do servidor e virou recurso contextual do dispositivo, abrindo com o dispositivo atual no painel esquerdo e o segundo painel aguardando seleção.
+- Os painéis de arquivos passaram a exibir navegação de pastas à esquerda e arquivos à direita, com arrastar/soltar entre painéis; pastas passaram a ser copiadas recursivamente por orquestração da interface, respeitando os limites de concorrência do servidor.
+- Typecheck e build de produção da interface administrativa passaram após a reestruturação.
 
 ## 2026-12-13 — Exploração e transferência inicial de arquivos 0.1.39
 

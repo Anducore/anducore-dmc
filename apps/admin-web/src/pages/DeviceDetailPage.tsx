@@ -1,15 +1,26 @@
-import { useEffect, useMemo, useState } from "react";
-import { api } from "../lib/api";
-import { formatBytes, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
-import { usePreferences } from "../lib/preferences";
-import type { Device, DeviceDetailResponse, DeviceMetrics } from "../types";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
+import { RemoteCommandPanel, supportsRemoteOperations, versionAtLeast } from "../components/RemoteOperations";
 import { Alert, Card, StatusBadge } from "../components/ui";
-import { RemoteCommandPanel, supportsRemoteOperations } from "../components/RemoteOperations";
+import { api } from "../lib/api";
+import { usePreferences } from "../lib/preferences";
 import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
+import type { Device, DeviceDetailResponse } from "../types";
+import FileExplorerPage from "./FileExplorerPage";
+import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
-function numericValue(value?: number | string) {
-  const parsed = Number(value ?? 0);
-  return Number.isFinite(parsed) ? parsed : 0;
+type DeviceResource = "monitor" | "terminal" | "files" | "remote-control" | "command";
+type OpenableDeviceResource = Exclude<DeviceResource, "remote-control">;
+type TerminalConnectionState = "disconnected" | "connecting" | "connected";
+
+interface ResourceDefinition {
+  id: DeviceResource;
+  label: string;
+  description: string;
+  icon: "monitor" | "terminal" | "files" | "screen" | "command";
+  disabled: boolean;
+  disabledReason?: string;
+  planned?: boolean;
 }
 
 function statusLabel(status: Device["status"], t: (message: string) => string) {
@@ -30,121 +41,92 @@ function statusTone(status: Device["status"]) {
   }[status] as "warning" | "success" | "neutral" | "error";
 }
 
-function UsageBar({ value }: { value?: number }) {
-  const width = Math.max(0, Math.min(100, value ?? 0));
-  return (
-    <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-      <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${width}%` }} />
-    </div>
-  );
-}
-
-function MetricChart({ label, metrics, selectValue, color }: {
-  label: string;
-  metrics: DeviceMetrics[];
-  selectValue: (metric: DeviceMetrics) => number;
-  color: string;
-}) {
-  const { t } = usePreferences();
-  const samples = useMemo(() => [...metrics].reverse().slice(-60), [metrics]);
-  const points = useMemo(() => {
-    return samples.map((metric, index) => {
-      const x = samples.length <= 1 ? 100 : (index / (samples.length - 1)) * 100;
-      const value = Math.max(0, Math.min(100, selectValue(metric)));
-      const y = 38 - (value / 100) * 34;
-      return { x, y, value };
-    });
-  }, [samples, selectValue]);
-  const latest = points.length > 0 ? points[points.length - 1].value : 0;
-  const pointList = points.map((point) => `${point.x},${point.y}`).join(" ");
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-medium text-slate-300">{label}</h3>
-        <span className="text-sm font-semibold text-slate-100">{formatPercent(latest)}</span>
-      </div>
-      {points.length === 0 ? (
-        <div className="mt-3 flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-800 text-sm text-slate-500">
-          {t("Sem amostras de métricas ainda.")}
-        </div>
-      ) : (
-        <svg className="mt-3 h-24 w-full" viewBox="0 0 100 40" preserveAspectRatio="none" style={{ color }} role="img" aria-label={label}>
-          <line x1="0" x2="100" y1="38" y2="38" stroke="currentColor" strokeOpacity="0.15" strokeWidth="0.5" />
-          {points.length > 1 ? <polyline fill="none" stroke="currentColor" strokeWidth="1.8" points={pointList} vectorEffect="non-scaling-stroke" /> : null}
-          {points.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="1.2" fill="currentColor" vectorEffect="non-scaling-stroke" />)}
-        </svg>
-      )}
-    </div>
-  );
-}
-
-type DevicePanel = "monitor" | "command";
-type ActionIconName = "monitor" | "terminal" | "command";
-
-function ActionIcon({ name }: { name: ActionIconName }) {
+function ResourceIcon({ name, className = "h-4 w-4" }: { name: ResourceDefinition["icon"]; className?: string }) {
   const common = { fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, strokeWidth: 1.8 };
   if (name === "monitor") {
-    return (
-      <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true" {...common}>
-        <path d="M3 13h3l2-7 4 12 2-5h7" />
-      </svg>
-    );
+    return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="M3 13h3l2-7 4 12 2-5h7" /></svg>;
   }
   if (name === "terminal") {
-    return (
-      <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true" {...common}>
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d="m7 9 3 3-3 3" />
-        <path d="M12 15h5" />
-      </svg>
-    );
+    return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3" /><path d="M12 15h5" /></svg>;
   }
-  return (
-    <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true" {...common}>
-      <path d="m8 6-5 6 5 6" />
-      <path d="m16 6 5 6-5 6" />
-      <path d="m13 4-2 16" />
-    </svg>
-  );
+  if (name === "files") {
+    return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>;
+  }
+  if (name === "screen") {
+    return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8" /><path d="M12 16v4" /></svg>;
+  }
+  return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="m8 6-5 6 5 6" /><path d="m16 6 5 6-5 6" /><path d="m13 4-2 16" /></svg>;
 }
 
-function DeviceActionButton({ icon, title, description, active, disabled, onClick }: {
-  icon: ActionIconName;
-  title: string;
-  description: string;
-  active?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
+function terminalStateLabel(state: TerminalConnectionState, t: (message: string) => string) {
+  return {
+    disconnected: t("Desconectado"),
+    connecting: t("Conectando"),
+    connected: t("Conectado"),
+  }[state];
+}
+
+function EmbeddedTerminalResource({ device }: { device: Device }) {
+  const { t } = usePreferences();
+  const shellOptions = useMemo(() => shellOptionsForOS(device.os_type), [device.os_type]);
+  const [shell, setShell] = useState<ShellName>(() => defaultShellForOS(device.os_type));
+  const [connectionState, setConnectionState] = useState<TerminalConnectionState>("disconnected");
+  const [terminalContext, setTerminalContext] = useState<{ mode: "system" | "user"; username: string }>({ mode: "system", username: "" });
+  const handlersRef: MutableRefObject<TerminalWorkspaceHandlers | null> = useRef(null);
+  const supported = supportsRemoteOperations(device);
+  const connectedOrConnecting = connectionState !== "disconnected";
+
+  useEffect(() => {
+    setShell((current) => shellOptions.some((option) => option.value === current) ? current : defaultShellForOS(device.os_type));
+  }, [device.os_type, shellOptions]);
+
   return (
-    <button
-      className={`rounded-lg border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-cyan-300 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-55 ${
-        active
-          ? "border-cyan-400/70 bg-cyan-400/10 shadow-lg shadow-cyan-950/20"
-          : "border-slate-800 bg-slate-900/80 hover:border-cyan-500/40 hover:bg-slate-900"
-      }`}
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-    >
-      <div className="flex items-start gap-3">
-        <span className={`rounded-md border p-2 ${active ? "border-cyan-400/40 bg-cyan-400/10 text-cyan-200" : "border-slate-700 bg-slate-950 text-cyan-300"}`}>
-          <ActionIcon name={icon} />
+    <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+        <label className="flex items-center gap-2 text-xs text-slate-400">
+          <span>{t("Shell")}</span>
+          <select
+            className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+            value={shell}
+            onChange={(event) => setShell(event.target.value as ShellName)}
+            disabled={connectedOrConnecting || !supported || device.status !== "online"}
+          >
+            {shellOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        <span className="rounded-full border border-slate-700 px-2.5 py-1 text-xs text-slate-300">
+          {terminalContext.mode === "user" ? `${t("usuário")}: ${terminalContext.username || "—"}` : device.os_type?.toLowerCase() === "linux" ? t("serviço") : "SYSTEM"}
         </span>
-        <span className="min-w-0">
-          <span className="block font-semibold text-slate-100">{title}</span>
-          <span className="mt-1 block text-sm leading-5 text-slate-400">{description}</span>
-        </span>
+        <span className="text-xs text-slate-400">{terminalStateLabel(connectionState, t)}</span>
+        <div className="ms-auto flex items-center gap-2">
+          {supported && device.status === "online" ? (
+            <a
+              className="rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/40 hover:bg-slate-900"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={`#/terminal/${encodeURIComponent(device.id)}/${encodeURIComponent(shell)}`}
+            >
+              {t("Abrir em nova janela")}
+            </a>
+          ) : null}
+          <button
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 ${connectedOrConnecting ? "border border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20" : "bg-cyan-500 text-slate-950 hover:bg-cyan-400"}`}
+            type="button"
+            onClick={() => connectedOrConnecting ? handlersRef.current?.close() : handlersRef.current?.connect()}
+            disabled={!supported || device.status !== "online"}
+          >
+            {connectedOrConnecting ? t("Encerrar terminal") : t("Iniciar terminal")}
+          </button>
+        </div>
       </div>
-    </button>
-  );
-}
-
-function Field({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-slate-200">{value || "—"}</dd>
+      <TerminalWorkspace
+        device={device}
+        shell={shell}
+        supported={supported}
+        handlersRef={handlersRef}
+        onStateChange={setConnectionState}
+        onContextChange={setTerminalContext}
+      />
     </div>
   );
 }
@@ -154,9 +136,8 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
   const [detail, setDetail] = useState<DeviceDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [activePanel, setActivePanel] = useState<DevicePanel | null>(null);
-  const [terminalShell, setTerminalShell] = useState<ShellName>("powershell");
-  const [terminalOpenError, setTerminalOpenError] = useState("");
+  const [openTabs, setOpenTabs] = useState<OpenableDeviceResource[]>(["monitor"]);
+  const [activeTab, setActiveTab] = useState<OpenableDeviceResource | undefined>("monitor");
 
   async function loadData(showLoading = false) {
     if (showLoading) {
@@ -192,246 +173,205 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
     };
   }, [deviceId]);
 
-  useEffect(() => {
-    setActivePanel(null);
-    setTerminalOpenError("");
-  }, [deviceId]);
+  const device = detail?.device ?? null;
+  const originalTitleRef = useRef(document.title);
 
-  function openTerminalWindow() {
-    if (!device) {
+  useEffect(() => () => {
+    document.title = originalTitleRef.current;
+  }, []);
+
+  useEffect(() => {
+    document.title = device?.name ? `${device.name} - Anducore DMC` : "Dispositivo - Anducore DMC";
+  }, [device?.name]);
+
+  const resources = useMemo<ResourceDefinition[]>(() => {
+    const remoteOperationsSupported = device ? supportsRemoteOperations(device) : false;
+    const remoteOperationsPlatform = device ? supportsRemoteOperationsOS(device.os_type) : false;
+    const online = device?.status === "online";
+    const filesSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 1, 39));
+    return [
+      {
+        id: "monitor",
+        label: t("Monitor de recursos"),
+        description: t("CPU, memória, discos e rede"),
+        icon: "monitor",
+        disabled: !device || device.status === "pending",
+        disabledReason: t("Disponível após aprovação do dispositivo."),
+      },
+      {
+        id: "terminal",
+        label: t("Terminal remoto"),
+        description: t("Shell interativo"),
+        icon: "terminal",
+        disabled: !device || !online || !remoteOperationsSupported,
+        disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.14+ online."),
+      },
+      {
+        id: "files",
+        label: t("Explorador de arquivos"),
+        description: t("Dois painéis e arrastar/soltar"),
+        icon: "files",
+        disabled: !device || !online || !filesSupported,
+        disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.39+ online."),
+      },
+      {
+        id: "remote-control",
+        label: t("Controle remoto completo"),
+        description: t("Em implementação futura"),
+        icon: "screen",
+        disabled: true,
+        disabledReason: t("Este recurso ainda será implementado."),
+        planned: true,
+      },
+      {
+        id: "command",
+        label: t("Comando remoto"),
+        description: t("Execução não interativa"),
+        icon: "command",
+        disabled: !device || !online || !remoteOperationsSupported,
+        disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.14+ online."),
+      },
+    ];
+  }, [device, t]);
+
+  function openResource(resource: ResourceDefinition) {
+    if (resource.disabled || resource.id === "remote-control") {
       return;
     }
-    setTerminalOpenError("");
-    const url = `${window.location.origin}${window.location.pathname}#/terminal/${encodeURIComponent(device.id)}/${terminalShell}`;
-    const terminalWindow = window.open(url, "_blank", "popup=yes,width=1280,height=800");
-    if (!terminalWindow) {
-      setTerminalOpenError(t("O navegador bloqueou a nova janela do terminal. Permita pop-ups para este servidor e tente novamente."));
-      return;
-    }
-    terminalWindow.focus();
+    const id = resource.id as OpenableDeviceResource;
+    setOpenTabs((current) => current.includes(id) ? current : [...current, id]);
+    setActiveTab(id);
   }
 
-  const device = detail?.device;
-  const terminalShellOptions = useMemo(() => shellOptionsForOS(device?.os_type), [device?.os_type]);
-
-  useEffect(() => {
-    setTerminalShell((current) => terminalShellOptions.some((option) => option.value === current) ? current : defaultShellForOS(device?.os_type));
-  }, [device?.os_type, terminalShellOptions]);
-
-  const inventory = detail?.inventory ?? null;
-  const latestMetrics = detail?.latest_metrics ?? null;
-  const metrics = detail?.metrics ?? [];
-  const cpuSelect = useMemo(() => (metric: DeviceMetrics) => metric.cpuUsagePercent ?? 0, []);
-  const memorySelect = useMemo(() => (metric: DeviceMetrics) => metric.memoryUsedPercent ?? 0, []);
-  const diskUsageByMount = useMemo(() => {
-    const values = new Map<string, NonNullable<DeviceMetrics["disks"]>[number]>();
-    for (const disk of latestMetrics?.disks ?? []) {
-      if (disk.mountPoint) {
-        values.set(disk.mountPoint, disk);
-      }
+  function closeResource(id: OpenableDeviceResource) {
+    const next = openTabs.filter((item) => item !== id);
+    setOpenTabs(next);
+    if (activeTab === id) {
+      setActiveTab(next[next.length - 1]);
     }
-    return values;
-  }, [latestMetrics]);
+  }
+
+  const resourceById = useMemo(() => new Map(resources.map((resource) => [resource.id, resource])), [resources]);
+  const visibleTabs = openTabs;
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <div>
-        <a className="inline-flex items-center gap-1 text-xs font-medium text-slate-400 transition hover:text-cyan-300" href="#/dispositivos">
-          ← {t("Voltar para dispositivos")}
-        </a>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+      <header className="flex shrink-0 flex-col border-b border-slate-800 bg-slate-900/80 lg:flex-row">
+        <div className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3 lg:w-80 lg:border-b-0 lg:border-e">
           <div className="min-w-0">
-            <h1 className="break-words text-xl font-semibold tracking-tight text-slate-50">{device?.name ?? t("Carregando dispositivo...")}</h1>
-            {device?.hostname ? <p className="mt-0.5 font-mono text-xs text-slate-500">{device.hostname}</p> : null}
+            <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500">Anducore DMC</div>
+            <h1 className="mt-1 truncate text-lg font-semibold text-slate-50" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
+            {device?.hostname ? <p className="truncate font-mono text-xs text-slate-500">{device.hostname}</p> : null}
           </div>
           {device ? <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge> : null}
         </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-3 py-2.5" aria-label={t("Recursos remotos")}>
+          {resources.map((resource) => {
+            const isOpen = resource.id !== "remote-control" && openTabs.includes(resource.id as OpenableDeviceResource);
+            return (
+              <button
+                key={resource.id}
+                type="button"
+                title={resource.disabled ? resource.disabledReason : resource.description}
+                disabled={resource.disabled}
+                onClick={() => openResource(resource)}
+                className={`flex min-w-max items-center gap-2 rounded-md border px-3 py-2 text-left text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isOpen
+                    ? "border-cyan-400/60 bg-cyan-400/10 text-cyan-100"
+                    : "border-slate-700 bg-slate-950/70 text-slate-200 hover:border-cyan-500/40 hover:bg-slate-900"
+                }`}
+              >
+                <ResourceIcon name={resource.icon} />
+                <span>{resource.label}</span>
+                {resource.planned ? <span className="rounded border border-slate-600 px-1 text-[10px] text-slate-400">{t("futuro")}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      <div className="flex shrink-0 items-center overflow-x-auto border-b border-slate-800 bg-slate-900/55 px-2 pt-1.5" role="tablist" aria-label={t("Recursos abertos")}>
+        {visibleTabs.length === 0 ? (
+          <div className="px-3 py-2 text-xs text-slate-500">{t("Nenhum recurso aberto.")}</div>
+        ) : visibleTabs.map((tab) => {
+          const resource = resourceById.get(tab);
+          const active = activeTab === tab;
+          return (
+            <div
+              key={tab}
+              className={`me-1 flex min-w-max items-center rounded-t-md border border-b-0 text-xs ${
+                active ? "border-slate-700 bg-slate-950 text-cyan-200" : "border-slate-800 bg-slate-900/80 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className="flex items-center gap-2 px-3 py-2"
+                onClick={() => setActiveTab(tab)}
+              >
+                {resource ? <ResourceIcon name={resource.icon} className="h-3.5 w-3.5" /> : null}
+                <span>{resource?.label ?? tab}</span>
+              </button>
+              <button
+                type="button"
+                className="me-1 rounded px-1.5 py-0.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-100"
+                aria-label={t("Fechar {resource}", { resource: resource?.label ?? tab })}
+                onClick={() => closeResource(tab)}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
       </div>
 
-      {error ? <Alert variant="error">{error}</Alert> : null}
-      {loading ? <Alert variant="info">{t("Carregando detalhes do dispositivo...")}</Alert> : null}
-      {device?.status === "pending" ? <Alert variant="info">{t("Este dispositivo está aguardando autorização. Inventário e métricas serão coletados somente após a aprovação.")}</Alert> : null}
-      {device && device.status !== "pending" && !inventory ? <Alert variant="info">{t("O inventário ainda não foi recebido deste agente. Dispositivos com agentes antigos precisam ser atualizados para enviar estas informações.")}</Alert> : null}
+      {error ? <div className="shrink-0 px-4 pt-3"><Alert variant="error">{error}</Alert></div> : null}
+      {device?.status === "pending" ? <div className="shrink-0 px-4 pt-3"><Alert variant="info">{t("Este dispositivo está aguardando autorização. Os recursos remotos ficam disponíveis após a aprovação.")}</Alert></div> : null}
+      {device && detail && device.status !== "pending" && !detail.inventory ? <div className="shrink-0 px-4 pt-3"><Alert variant="info">{t("O inventário ainda não foi recebido deste agente. Dispositivos com agentes antigos precisam ser atualizados para enviar estas informações.")}</Alert></div> : null}
 
-      {device ? (
-        <>
-          {terminalOpenError ? <Alert variant="error">{terminalOpenError}</Alert> : null}
-
-          <Card className="p-5 sm:p-6">
-            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Sistema e inventário")}</h2>
-            <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label={t("Hostname")} value={device.hostname} />
-              <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
-              <Field label={t("Arquitetura")} value={inventory?.architecture} />
-              <Field label={t("Versão do agente")} value={device.agent_version} />
-              <Field label={t("Processador")} value={inventory?.cpuModel} />
-              <Field label={t("Núcleos lógicos")} value={inventory?.cpuLogicalCores ? String(inventory.cpuLogicalCores) : undefined} />
-              <Field label={t("Memória total")} value={inventory ? formatBytes(inventory.memoryTotalBytes) : undefined} />
-              <Field label={t("Último contato")} value={formatTimestamp(device.last_seen_at)} />
-            </dl>
-          </Card>
-
-          {device.status !== "pending" ? (
-            <div className="grid gap-3 md:grid-cols-3">
-              <DeviceActionButton
-                icon="monitor"
-                title={t("Monitor de recursos")}
-                description={t("Exibir CPU, memória, rede, discos e amostras recentes do agente.")}
-                active={activePanel === "monitor"}
-                onClick={() => setActivePanel(activePanel === "monitor" ? null : "monitor")}
-              />
-              {supportsRemoteOperationsOS(device.os_type) ? (
-                <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 transition hover:border-cyan-500/40">
-                  <div className="flex items-start gap-3">
-                    <span className="rounded-md border border-slate-700 bg-slate-950 p-2 text-cyan-300"><ActionIcon name="terminal" /></span>
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-slate-100">{t("Terminal remoto")}</div>
-                      <p className="mt-1 text-sm leading-5 text-slate-400">{t("Abrir um shell interativo em uma janela dedicada.")}</p>
-                      <div className="mt-3 grid gap-2">
-                        <select
-                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60"
-                          value={terminalShell}
-                          onChange={(event) => setTerminalShell(event.target.value as ShellName)}
-                          disabled={!supportsRemoteOperations(device) || device.status !== "online"}
-                          aria-label={t("Shell do terminal remoto")}
-                        >
-                          {terminalShellOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                        </select>
-                        <button
-                          className="rounded-lg bg-cyan-500 px-3 py-2 text-sm font-semibold text-[#020617] transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-55"
-                          type="button"
-                          onClick={openTerminalWindow}
-                          disabled={!supportsRemoteOperations(device) || device.status !== "online"}
-                        >
-                          {t("Abrir em nova janela")}
-                        </button>
-                      </div>
-                      {!supportsRemoteOperations(device) ? <p className="mt-2 text-xs text-amber-200/80">{t("Requer agente Windows ou Linux 0.1.14 ou superior.")}</p> : null}
-                    </div>
-                  </div>
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {loading && !device ? (
+          <div className="p-4"><Alert variant="info">{t("Carregando detalhes do dispositivo...")}</Alert></div>
+        ) : null}
+        {!loading && !device ? (
+          <div className="p-4"><Alert variant="error">{t("Dispositivo não encontrado ou indisponível.")}</Alert></div>
+        ) : null}
+        {device && detail ? (
+          <>
+            {openTabs.includes("monitor") ? (
+              <section className={activeTab === "monitor" ? "min-h-0 flex-1 overflow-y-auto" : "hidden"} role="tabpanel">
+                <DeviceMonitorPanel detail={detail} />
+              </section>
+            ) : null}
+            {openTabs.includes("terminal") ? (
+              <section className={activeTab === "terminal" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
+                <EmbeddedTerminalResource device={device} />
+              </section>
+            ) : null}
+            {openTabs.includes("files") ? (
+              <section className={activeTab === "files" ? "flex min-h-0 flex-1 flex-col overflow-y-auto" : "hidden"} role="tabpanel">
+                <FileExplorerPage initialDeviceId={device.id} />
+              </section>
+            ) : null}
+            {openTabs.includes("command") ? (
+              <section className={activeTab === "command" ? "min-h-0 flex-1 overflow-y-auto p-4" : "hidden"} role="tabpanel">
+                <Card className="p-5">
+                  <RemoteCommandPanel device={device} supported={supportsRemoteOperations(device)} />
+                </Card>
+              </section>
+            ) : null}
+            {visibleTabs.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center p-8 text-center">
+                <div className="max-w-md rounded-lg border border-dashed border-slate-800 p-8">
+                  <h2 className="text-lg font-semibold text-slate-100">{t("Nenhum recurso aberto")}</h2>
+                  <p className="mt-2 text-sm text-slate-400">{t("Use os botões superiores para abrir monitoramento, terminal, arquivos ou comandos deste dispositivo.")}</p>
                 </div>
-              ) : null}
-              {supportsRemoteOperationsOS(device.os_type) ? (
-                <DeviceActionButton
-                  icon="command"
-                  title={t("Comando remoto")}
-                  description={t("Executar um comando não interativo e visualizar stdout, stderr e código de saída.")}
-                  active={activePanel === "command"}
-                  disabled={!supportsRemoteOperations(device)}
-                  onClick={() => setActivePanel(activePanel === "command" ? null : "command")}
-                />
-              ) : null}
-            </div>
-          ) : null}
-
-          {activePanel === "command" && supportsRemoteOperationsOS(device.os_type) ? (
-            <Card className="p-5 sm:p-6">
-              <RemoteCommandPanel device={device} supported={supportsRemoteOperations(device)} />
-            </Card>
-          ) : null}
-
-          {activePanel === "monitor" ? (
-            <>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="p-5">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-semibold">{t("CPU")}</h2>
-                <span className="text-lg font-semibold">{latestMetrics ? formatPercent(latestMetrics.cpuUsagePercent) : "—"}</span>
               </div>
-              <div className="mt-4"><UsageBar value={latestMetrics?.cpuUsagePercent} /></div>
-              <p className="mt-3 text-sm text-slate-400">{inventory?.cpuModel ?? t("Processador não informado")}</p>
-            </Card>
-            <Card className="p-5">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-semibold">{t("Memória")}</h2>
-                <span className="text-lg font-semibold">{latestMetrics ? formatPercent(latestMetrics.memoryUsedPercent) : "—"}</span>
-              </div>
-              <div className="mt-4"><UsageBar value={latestMetrics?.memoryUsedPercent} /></div>
-              <p className="mt-3 text-sm text-slate-400">
-                {latestMetrics ? `${formatBytes(latestMetrics.memoryUsedBytes)} / ${formatBytes(latestMetrics.memoryTotalBytes)}` : inventory ? formatBytes(inventory.memoryTotalBytes) : "—"}
-              </p>
-            </Card>
-            <Card className="p-5">
-              <h2 className="font-semibold">{t("Rede")}</h2>
-              <dl className="mt-4 space-y-3 text-sm">
-                <div className="flex justify-between gap-4"><dt className="text-slate-400">{t("Recepção")}</dt><dd>{latestMetrics ? formatRate(latestMetrics.networkRxBytesPerSec) : "—"}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-slate-400">{t("Transmissão")}</dt><dd>{latestMetrics ? formatRate(latestMetrics.networkTxBytesPerSec) : "—"}</dd></div>
-                <div className="flex justify-between gap-4"><dt className="text-slate-400">{t("Tempo de atividade")}</dt><dd>{inventory ? formatUptime(inventory.uptimeSeconds) : "—"}</dd></div>
-              </dl>
-            </Card>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <MetricChart label={t("Uso de CPU — amostras recentes")} metrics={metrics} selectValue={cpuSelect} color="#22d3ee" />
-            <MetricChart label={t("Uso de memória — amostras recentes")} metrics={metrics} selectValue={memorySelect} color="#a78bfa" />
-          </div>
-
-          <Card className="p-5 sm:p-6">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Discos")}</h2>
-                <p className="mt-1 text-sm text-slate-400">{t("Capacidade e uso dos volumes fixos reportados pelo agente.")}</p>
-              </div>
-              {latestMetrics?.timestampMs ? <p className="text-xs text-slate-500">{t("Métricas em {time}", { time: formatTimestamp(numericValue(latestMetrics.timestampMs)) })}</p> : null}
-            </div>
-            {(inventory?.disks?.length ?? 0) === 0 ? (
-              <p className="mt-5 text-sm text-slate-400">{t("Nenhum disco foi reportado ainda.")}</p>
-            ) : (
-              <div className="mt-5 grid gap-3">
-                {inventory?.disks?.map((disk) => {
-                  const usage = disk.mountPoint ? diskUsageByMount.get(disk.mountPoint) : undefined;
-                  const total = numericValue(usage?.totalBytes ?? disk.totalBytes);
-                  const free = numericValue(usage?.freeBytes ?? disk.freeBytes);
-                  const usedPercent = usage?.usedPercent ?? (total > 0 ? ((total - free) / total) * 100 : 0);
-                  return (
-                    <div key={disk.mountPoint ?? disk.name} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <h3 className="font-medium text-slate-100">{disk.mountPoint ?? disk.name ?? t("Volume")}</h3>
-                          <p className="text-xs text-slate-500">{[disk.name, disk.fileSystem].filter(Boolean).join(" • ") || "—"}</p>
-                        </div>
-                        <span className="text-sm text-slate-300">{formatBytes(total - free)} / {formatBytes(total)} • {formatPercent(usedPercent)}</span>
-                      </div>
-                      <div className="mt-3"><UsageBar value={usedPercent} /></div>
-                      <p className="mt-2 text-xs text-slate-500">{t("Livre: {size}", { size: formatBytes(free) })}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-
-          <Card className="p-5 sm:p-6">
-            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Interfaces de rede")}</h2>
-            {(inventory?.networkInterfaces?.length ?? 0) === 0 ? (
-              <p className="mt-5 text-sm text-slate-400">{t("Nenhuma interface de rede foi reportada ainda.")}</p>
-            ) : (
-              <div className="mt-5 grid gap-3 lg:grid-cols-2">
-                {inventory?.networkInterfaces?.map((networkInterface, index) => (
-                  <article key={`${networkInterface.name}-${index}`} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="break-words font-medium text-slate-100">{networkInterface.name ?? t("Interface")}</h3>
-                        <p className="mt-1 break-all text-xs text-slate-500">{networkInterface.macAddress || "—"}</p>
-                      </div>
-                      <StatusBadge tone={networkInterface.isUp ? "success" : "neutral"}>{networkInterface.isUp ? t("Ativa") : t("Inativa")}</StatusBadge>
-                    </div>
-                    <dl className="mt-4 space-y-2 text-sm">
-                      <div className="flex justify-between gap-4"><dt className="text-slate-500">MTU</dt><dd>{networkInterface.mtu ?? "—"}</dd></div>
-                      <div>
-                        <dt className="text-slate-500">{t("Endereços")}</dt>
-                        <dd className="mt-1 break-words text-slate-300">{networkInterface.addresses?.length ? networkInterface.addresses.join(", ") : "—"}</dd>
-                      </div>
-                    </dl>
-                  </article>
-                ))}
-              </div>
-            )}
-          </Card>
-            </>
-          ) : null}
-        </>
-      ) : null}
+            ) : null}
+          </>
+        ) : null}
+      </main>
     </div>
   );
 }

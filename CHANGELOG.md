@@ -4,6 +4,31 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.40] — 2026-12-13 — área de trabalho por dispositivo e explorador integrado
+
+### Adicionado
+
+- Lista de dispositivos ordenável por nome, status, hostname, sistema, versão do agente e último contato, com nome crescente como ordenação padrão e controles de ordenação também disponíveis na toolbar para telas estreitas.
+- Área de trabalho dedicada por dispositivo aberta em nova guia do navegador: barra superior com nome/estado e botões de recursos, faixa de guias internas com botão de fechar e área principal para o recurso ativo.
+- Guias internas persistentes para Monitor de recursos, Terminal remoto, Explorador de arquivos e Comando remoto; alternar entre elas não desmonta nem interrompe os demais recursos. Clicar novamente em um recurso já aberto apenas ativa sua guia.
+- Monitor de recursos aberto automaticamente como guia padrão ao acessar um dispositivo.
+- Botão de **Controle remoto completo** apresentado como recurso futuro/desabilitado, reservando o modelo de interface para a implementação da etapa de desktop remoto.
+- Explorador de arquivos integrado à área do dispositivo, com o painel esquerdo iniciado no próprio dispositivo e o painel direito em branco aguardando a escolha de outro agente online.
+- Interface de arquivos mais próxima de gerenciadores desktop: cada painel possui navegação de pastas à esquerda e lista detalhada de arquivos/pastas à direita.
+- Arrastar e soltar arquivos ou pastas entre os painéis. Pastas são copiadas recursivamente por orquestração da interface, criando diretórios no destino e copiando arquivos sequencialmente para respeitar os limites de concorrência do servidor.
+
+### Alterado
+
+- A página global **Arquivos** foi removida da navegação principal; o explorador passa a ser um recurso contextual de cada dispositivo administrado.
+- O terminal remoto passa a poder ser usado em guia interna persistente dentro da área do dispositivo. A rota/janela dedicada legada continua disponível para compatibilidade.
+- A documentação de produto e a especificação técnica passaram a registrar o novo modelo de operação por dispositivo e o comportamento do explorador de arquivos.
+
+### Limitações conhecidas
+
+- A cópia recursiva de pastas é orquestrada pela interface e não forma uma fila persistente no servidor; se a guia for fechada, arquivos ainda não iniciados não serão enfileirados.
+- Links simbólicos são exibidos, mas ignorados durante a cópia recursiva para evitar ciclos e escape acidental da árvore de origem.
+- Controle remoto completo continua pendente e aparece somente como recurso futuro desabilitado.
+
 ## [0.1.39] — 2026-12-13 — exploração e transferência inicial de arquivos
 
 ### Adicionado

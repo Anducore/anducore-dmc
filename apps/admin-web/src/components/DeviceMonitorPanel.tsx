@@ -1,0 +1,201 @@
+import { useMemo } from "react";
+import { formatBytes, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
+import { usePreferences } from "../lib/preferences";
+import type { DeviceDetailResponse, DeviceMetrics } from "../types";
+import { Card, StatusBadge } from "./ui";
+
+function numericValue(value?: number | string) {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function UsageBar({ value }: { value?: number }) {
+  const width = Math.max(0, Math.min(100, value ?? 0));
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+      <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${width}%` }} />
+    </div>
+  );
+}
+
+function MetricChart({ label, metrics, selectValue, color }: {
+  label: string;
+  metrics: DeviceMetrics[];
+  selectValue: (metric: DeviceMetrics) => number;
+  color: string;
+}) {
+  const { t } = usePreferences();
+  const samples = useMemo(() => [...metrics].reverse().slice(-60), [metrics]);
+  const points = useMemo(() => {
+    return samples.map((metric, index) => {
+      const x = samples.length <= 1 ? 100 : (index / (samples.length - 1)) * 100;
+      const value = Math.max(0, Math.min(100, selectValue(metric)));
+      const y = 38 - (value / 100) * 34;
+      return { x, y, value };
+    });
+  }, [samples, selectValue]);
+  const latest = points.length > 0 ? points[points.length - 1].value : 0;
+  const pointList = points.map((point) => `${point.x},${point.y}`).join(" ");
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-medium text-slate-300">{label}</h3>
+        <span className="text-sm font-semibold text-slate-100">{formatPercent(latest)}</span>
+      </div>
+      {points.length === 0 ? (
+        <div className="mt-3 flex h-24 items-center justify-center rounded-lg border border-dashed border-slate-800 text-sm text-slate-500">
+          {t("Sem amostras de métricas ainda.")}
+        </div>
+      ) : (
+        <svg className="mt-3 h-24 w-full" viewBox="0 0 100 40" preserveAspectRatio="none" style={{ color }} role="img" aria-label={label}>
+          <line x1="0" x2="100" y1="38" y2="38" stroke="currentColor" strokeOpacity="0.15" strokeWidth="0.5" />
+          {points.length > 1 ? <polyline fill="none" stroke="currentColor" strokeWidth="1.8" points={pointList} vectorEffect="non-scaling-stroke" /> : null}
+          {points.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="1.2" fill="currentColor" vectorEffect="non-scaling-stroke" />)}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function Field({ label, value }: { label: string; value?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-slate-200">{value || "—"}</dd>
+    </div>
+  );
+}
+
+export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailResponse }) {
+  const { t } = usePreferences();
+  const device = detail.device;
+  const inventory = detail.inventory ?? null;
+  const latestMetrics = detail.latest_metrics ?? null;
+  const metrics = detail.metrics ?? [];
+  const cpuSelect = useMemo(() => (metric: DeviceMetrics) => metric.cpuUsagePercent ?? 0, []);
+  const memorySelect = useMemo(() => (metric: DeviceMetrics) => metric.memoryUsedPercent ?? 0, []);
+  const diskUsageByMount = useMemo(() => {
+    const values = new Map<string, NonNullable<DeviceMetrics["disks"]>[number]>();
+    for (const disk of latestMetrics?.disks ?? []) {
+      if (disk.mountPoint) {
+        values.set(disk.mountPoint, disk);
+      }
+    }
+    return values;
+  }, [latestMetrics]);
+
+  return (
+    <div className="space-y-4 p-4 sm:p-5">
+      <Card className="p-5">
+        <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Sistema e inventário")}</h2>
+        <dl className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label={t("Hostname")} value={device.hostname} />
+          <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
+          <Field label={t("Arquitetura")} value={inventory?.architecture} />
+          <Field label={t("Versão do agente")} value={device.agent_version} />
+          <Field label={t("Processador")} value={inventory?.cpuModel} />
+          <Field label={t("Núcleos lógicos")} value={inventory?.cpuLogicalCores ? String(inventory.cpuLogicalCores) : undefined} />
+          <Field label={t("Memória total")} value={inventory ? formatBytes(inventory.memoryTotalBytes) : undefined} />
+          <Field label={t("Último contato")} value={formatTimestamp(device.last_seen_at)} />
+        </dl>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">{t("CPU")}</h2>
+            <span className="text-lg font-semibold">{latestMetrics ? formatPercent(latestMetrics.cpuUsagePercent) : "—"}</span>
+          </div>
+          <div className="mt-4"><UsageBar value={latestMetrics?.cpuUsagePercent} /></div>
+          <p className="mt-3 text-sm text-slate-400">{inventory?.cpuModel ?? t("Processador não informado")}</p>
+        </Card>
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold">{t("Memória")}</h2>
+            <span className="text-lg font-semibold">{latestMetrics ? formatPercent(latestMetrics.memoryUsedPercent) : "—"}</span>
+          </div>
+          <div className="mt-4"><UsageBar value={latestMetrics?.memoryUsedPercent} /></div>
+          <p className="mt-3 text-sm text-slate-400">
+            {latestMetrics ? `${formatBytes(latestMetrics.memoryUsedBytes)} / ${formatBytes(latestMetrics.memoryTotalBytes)}` : inventory ? formatBytes(inventory.memoryTotalBytes) : "—"}
+          </p>
+        </Card>
+        <Card className="p-5">
+          <h2 className="font-semibold">{t("Rede")}</h2>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex justify-between gap-4"><dt className="text-slate-400">{t("Recepção")}</dt><dd>{latestMetrics ? formatRate(latestMetrics.networkRxBytesPerSec) : "—"}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-slate-400">{t("Transmissão")}</dt><dd>{latestMetrics ? formatRate(latestMetrics.networkTxBytesPerSec) : "—"}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-slate-400">{t("Tempo de atividade")}</dt><dd>{inventory ? formatUptime(inventory.uptimeSeconds) : "—"}</dd></div>
+          </dl>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <MetricChart label={t("Uso de CPU — amostras recentes")} metrics={metrics} selectValue={cpuSelect} color="#22d3ee" />
+        <MetricChart label={t("Uso de memória — amostras recentes")} metrics={metrics} selectValue={memorySelect} color="#a78bfa" />
+      </div>
+
+      <Card className="p-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Discos")}</h2>
+            <p className="mt-1 text-sm text-slate-400">{t("Capacidade e uso dos volumes fixos reportados pelo agente.")}</p>
+          </div>
+          {latestMetrics?.timestampMs ? <p className="text-xs text-slate-500">{t("Métricas em {time}", { time: formatTimestamp(numericValue(latestMetrics.timestampMs)) })}</p> : null}
+        </div>
+        {(inventory?.disks?.length ?? 0) === 0 ? (
+          <p className="mt-5 text-sm text-slate-400">{t("Nenhum disco foi reportado ainda.")}</p>
+        ) : (
+          <div className="mt-5 grid gap-3">
+            {inventory?.disks?.map((disk) => {
+              const usage = disk.mountPoint ? diskUsageByMount.get(disk.mountPoint) : undefined;
+              const total = numericValue(usage?.totalBytes ?? disk.totalBytes);
+              const free = numericValue(usage?.freeBytes ?? disk.freeBytes);
+              const usedPercent = usage?.usedPercent ?? (total > 0 ? ((total - free) / total) * 100 : 0);
+              return (
+                <div key={disk.mountPoint ?? disk.name} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="font-medium text-slate-100">{disk.mountPoint ?? disk.name ?? t("Volume")}</h3>
+                      <p className="text-xs text-slate-500">{[disk.name, disk.fileSystem].filter(Boolean).join(" • ") || "—"}</p>
+                    </div>
+                    <span className="text-sm text-slate-300">{formatBytes(total - free)} / {formatBytes(total)} • {formatPercent(usedPercent)}</span>
+                  </div>
+                  <div className="mt-3"><UsageBar value={usedPercent} /></div>
+                  <p className="mt-2 text-xs text-slate-500">{t("Livre: {size}", { size: formatBytes(free) })}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Interfaces de rede")}</h2>
+        {(inventory?.networkInterfaces?.length ?? 0) === 0 ? (
+          <p className="mt-5 text-sm text-slate-400">{t("Nenhuma interface de rede foi reportada ainda.")}</p>
+        ) : (
+          <div className="mt-5 grid gap-3 xl:grid-cols-2">
+            {inventory?.networkInterfaces?.map((networkInterface, index) => (
+              <article key={`${networkInterface.name}-${index}`} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="break-words font-medium text-slate-100">{networkInterface.name ?? t("Interface")}</h3>
+                    <p className="mt-1 break-all text-xs text-slate-500">{networkInterface.macAddress || "—"}</p>
+                  </div>
+                  <StatusBadge tone={networkInterface.isUp ? "success" : "neutral"}>{networkInterface.isUp ? t("Ativa") : t("Inativa")}</StatusBadge>
+                </div>
+                <dl className="mt-4 space-y-2 text-sm">
+                  <div className="flex justify-between gap-4"><dt className="text-slate-500">MTU</dt><dd>{networkInterface.mtu ?? "—"}</dd></div>
+                  <div>
+                    <dt className="text-slate-500">{t("Endereços")}</dt>
+                    <dd className="mt-1 break-words text-slate-300">{networkInterface.addresses?.length ? networkInterface.addresses.join(", ") : "—"}</dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

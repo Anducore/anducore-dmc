@@ -27,23 +27,23 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.39
+.\tools\dev.ps1 installer 0.1.40
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.39
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.40
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.39-x64.msi
-dist\Anducore-DMC-Server-0.1.39-x64.msi.sha256
-dist\Anducore-DMC-Server-0.1.39-x64.msi.update.json
-dist\Anducore-DMC-Agent-0.1.39-x64.msi
-dist\Anducore-DMC-Agent-0.1.39-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.40-x64.msi
+dist\Anducore-DMC-Server-0.1.40-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.40-x64.msi.update.json
+dist\Anducore-DMC-Agent-0.1.40-x64.msi
+dist\Anducore-DMC-Agent-0.1.40-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256`, manifestos `.update.json` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -51,7 +51,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.39-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.40-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -69,7 +69,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.39-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.40-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -103,7 +103,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.39"}
+{"database":"ok","status":"ok","version":"0.1.40"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -154,7 +154,7 @@ Sem essa ativação, a aprovação de dispositivos retorna `license_activation_r
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.39-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.40-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -241,14 +241,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.39
+.\tools\dev.ps1 installer 0.1.40
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.39-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.39-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.40-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.40-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -272,7 +272,7 @@ Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um ag
 
 A partir da versão 0.1.14, dispositivos Windows aprovados, online e com agente 0.1.14 ou superior podem receber terminal interativo e comandos não interativos pela página de detalhes do dispositivo.
 
-A página de detalhes do dispositivo passa a mostrar inicialmente somente os dados básicos de sistema/inventário e cards de ação. `Monitor de recursos` expande CPU, memória, rede, gráficos, discos e interfaces; `Comando remoto` expande o painel de execução; `Terminal remoto` permite escolher o shell e abrir uma janela dedicada.
+Na versão 0.1.40, a página de detalhes passou a ser uma área de trabalho dedicada aberta em nova guia do navegador. `Monitor de recursos` abre como guia padrão com CPU, memória, rede, gráficos, discos e interfaces; `Comando remoto` e `Terminal remoto` abrem como guias internas persistentes. O terminal embutido permite escolher shell/contexto e conectar na própria guia, com opção de abrir a rota/janela dedicada legada quando uma janela separada for preferível.
 
 Requisitos operacionais:
 
@@ -299,23 +299,23 @@ Para o `winget`, o agente localiza o pacote real do Desktop App Installer em `C:
 
 Validação rápida do terminal:
 
-1. abra o dispositivo na interface administrativa;
-2. no card `Terminal remoto`, mantenha `Windows PowerShell` selecionado e clique em `Abrir em nova janela`;
-3. na janela dedicada, escolha o contexto **SYSTEM** e clique em `Conectar`;
-4. aguarde o prompt aparecer;
-5. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
-6. execute `winget --version` e confirme que o executável é localizado também no contexto SYSTEM; se houver rede, execute `winget search microsoft.powershell --accept-source-agreements` e confirme que a fonte responde sem `Falha ao pesquisar origem`;
-7. redimensione a janela dedicada e confirme que o layout acompanha;
+1. clique no nome do dispositivo na lista e confirme a abertura da área dedicada em nova guia do navegador;
+2. abra o recurso `Terminal remoto`, mantenha `Windows PowerShell` selecionado, escolha o contexto **SYSTEM** e clique em `Conectar`;
+3. aguarde o prompt aparecer na guia interna;
+4. execute `echo %COMPUTERNAME%` no CMD ou `$env:COMPUTERNAME` no PowerShell;
+5. execute `winget --version` e confirme que o executável é localizado também no contexto SYSTEM; se houver rede, execute `winget search microsoft.powershell --accept-source-agreements` e confirme que a fonte responde sem `Falha ao pesquisar origem`;
+6. alterne para `Monitor de recursos` e volte ao terminal, confirmando que a sessão continua aberta e o conteúdo não foi reiniciado;
+7. redimensione a janela do navegador e confirme que o layout do terminal acompanha;
 8. teste um aplicativo interativo simples compatível com console;
 9. encerre a sessão e abra outra no contexto **Usuário informado**, com uma conta de teste autorizada, confirmando `whoami`, o perfil/PATH do usuário, a ausência da senha na auditoria e, se houver rede, a listagem de `winget upgrade` sem falha da fonte `winget`;
-10. mantenha a janela do terminal aberta enquanto navega por outras páginas da interface administrativa na janela principal;
-11. clique em `Encerrar terminal` no cabeçalho da janela dedicada e confirme os eventos na página de auditoria.
+10. use `Abrir em nova janela` para validar também a rota/janela dedicada legada e confirme conexão, redimensionamento e encerramento nela;
+11. clique em `Encerrar terminal` e confirme os eventos na página de auditoria.
 
 A execução remota de comandos é não interativa e adequada para ações pontuais com saída capturada. Ela oferece timeout de 1 a 300 segundos, captura stdout/stderr em UTF-8 sempre que o shell cooperar e encerra a árvore de processos quando o tempo expira. Resultados permanecem consultáveis por até 10 minutos no processo do servidor. Há limite inicial de 8 comandos simultâneos por dispositivo. Solicitações e conclusões são registradas em auditoria.
 
 Validação rápida de comandos:
 
-1. abra o dispositivo, clique no card `Comando remoto` e selecione `CMD`;
+1. abra a área dedicada do dispositivo, clique no recurso `Comando remoto` e selecione `CMD`;
 2. execute `echo DMC_TESTE & hostname` com timeout 30;
 3. confirme `completed`, código de saída 0, stdout com `DMC_TESTE` e o hostname;
 4. execute `exit 7` e confirme código de saída 7;
@@ -332,21 +332,25 @@ Limitações iniciais:
 
 ### Exploração e transferência de arquivos
 
-A partir da versão 0.1.39, dispositivos Windows e Linux aprovados/online com agente 0.1.39 ou superior podem ser navegados na página **Arquivos** da interface administrativa. A página usa dois painéis independentes; cada painel precisa estar associado a um dispositivo online. A cópia inicial transfere um arquivo regular por vez entre os dois dispositivos selecionados, inclusive entre Windows e Linux, com o servidor DMC mediando os chunks.
+A partir da versão 0.1.39, dispositivos Windows e Linux aprovados/online com agente 0.1.39 ou superior podem ser navegados pelo explorador de arquivos. Na versão 0.1.40, esse explorador deixou de ser uma página global e passou a ser um recurso da área de trabalho dedicada do dispositivo: clique no nome de um dispositivo para abrir sua nova guia, acione **Explorador de arquivos** e use o painel esquerdo já aberto no dispositivo atual. O painel direito permanece vazio até que outro dispositivo online seja escolhido. Cada painel mostra pastas à esquerda e arquivos à direita; arquivos e pastas podem ser arrastados entre os painéis, e pastas são copiadas recursivamente arquivo por arquivo.
 
 Validação rápida em laboratório:
 
 1. mantenha dois agentes 0.1.39 ou superiores aprovados e online, pelo menos um deles Windows neste runbook;
-2. abra **Arquivos**, selecione origem e destino nos painéis e navegue até diretórios de teste;
-3. crie uma pasta nova, renomeie-a e exclua-a vazia, confirmando os resultados nos painéis;
-4. crie um arquivo pequeno na origem e copie-o para o destino; acompanhe a transferência na parte inferior até `completed`;
-5. compare tamanho e SHA-256 no destino, por exemplo com `Get-FileHash` no Windows ou `sha256sum` no Linux;
-6. tente copiar novamente sem marcar substituição e confirme erro de arquivo existente;
-7. marque substituição e confirme que o conteúdo é atualizado;
-8. copie um arquivo maior e teste cancelamento, confirmando que nenhum arquivo final parcial nem `.dmctransfer-*.tmp` permanece no destino;
-9. verifique `device.files_listed`, `device.file_operation`, `device.file_transfer_requested` e `device.file_transfer_finished` em **Auditoria**.
+2. na lista de dispositivos, teste ordenação por pelo menos nome, status e último contato;
+3. clique no nome do dispositivo Windows, confirme a abertura de nova guia do navegador e verifique o **Monitor de recursos** aberto por padrão;
+4. abra **Terminal remoto** e **Explorador de arquivos**, alterne entre as guias internas e confirme que o estado/sessão não é reiniciado a cada alternância; clicar de novo no botão de um recurso já aberto deve apenas ativar sua guia;
+5. no explorador, selecione o segundo dispositivo no painel direito e navegue até diretórios de teste;
+6. crie uma pasta nova, renomeie-a e exclua-a vazia, confirmando os resultados nos painéis;
+7. crie um arquivo pequeno na origem e arraste-o para o painel de destino ou use a seta central; acompanhe a transferência na parte inferior até `completed`;
+8. crie uma pasta de teste com subpasta e arquivos pequenos, arraste-a para o outro painel e confirme criação recursiva e hashes no destino;
+9. compare tamanho e SHA-256 de arquivos no destino, por exemplo com `Get-FileHash` no Windows ou `sha256sum` no Linux;
+10. tente copiar novamente sem marcar substituição e confirme erro de arquivo existente;
+11. marque substituição e confirme que o conteúdo é atualizado;
+12. copie um arquivo maior e teste cancelamento, confirmando que nenhum arquivo final parcial nem `.dmctransfer-*.tmp` permanece no destino;
+13. verifique `device.files_listed`, `device.file_operation`, `device.file_transfer_requested` e `device.file_transfer_finished` em **Auditoria**.
 
-Limitações iniciais: não há cópia recursiva de diretórios, retomada, fila persistente, pausa, limite de banda nem upload/download direto do navegador. Agentes em versões anteriores exibem indisponibilidade até serem atualizados.
+Limitações atuais: a cópia recursiva é orquestrada pela interface e não é uma fila persistente no servidor; links simbólicos são ignorados na cópia recursiva; não há retomada, fila persistente, pausa, limite de banda nem upload/download direto do navegador. Agentes em versões anteriores exibem indisponibilidade até serem atualizados.
 
 ## 10. Autoatualização do servidor Windows
 
@@ -497,8 +501,8 @@ Notas operacionais:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.39-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.39-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.40-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.40-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

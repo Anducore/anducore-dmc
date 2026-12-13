@@ -93,7 +93,7 @@ function terminalStatusClasses(state: TerminalConnectionState) {
 
 const terminalInputClass = "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60";
 
-function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChange, onContextChange }: TerminalWorkspaceProps) {
+export function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChange, onContextChange }: TerminalWorkspaceProps) {
   const { t } = usePreferences();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);

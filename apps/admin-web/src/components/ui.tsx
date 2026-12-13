@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { useId } from "react";
 import { usePreferences } from "../lib/preferences";
 
@@ -240,8 +240,12 @@ export function TableHead({ children }: { children: ReactNode }) {
   return <thead className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{children}</thead>;
 }
 
-export function TableRow({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <tr className={`transition-colors hover:bg-slate-800/40 ${className}`}>{children}</tr>;
+interface TableRowProps extends HTMLAttributes<HTMLTableRowElement> {
+  children: ReactNode;
+}
+
+export function TableRow({ children, className = "", ...props }: TableRowProps) {
+  return <tr className={`transition-colors hover:bg-slate-800/40 ${className}`} {...props}>{children}</tr>;
 }
 
 export function Th({ children, className = "" }: { children?: ReactNode; className?: string }) {

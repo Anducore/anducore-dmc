@@ -7,6 +7,25 @@ import { Icon } from "../components/icons";
 import { formatTimestamp } from "../lib/format";
 
 type DeviceStatusFilter = Device["status"] | "all";
+type DeviceSortKey = "name" | "status" | "hostname" | "system" | "agent" | "last_seen";
+type SortDirection = "asc" | "desc";
+
+function compareText(left: string, right: string) {
+  return left.localeCompare(right, undefined, { sensitivity: "base", numeric: true });
+}
+
+function compareVersions(left: string, right: string) {
+  const leftParts = parseVersion(left);
+  const rightParts = parseVersion(right);
+  for (let index = 0; index < 3; index += 1) {
+    const a = leftParts[index] ?? 0;
+    const b = rightParts[index] ?? 0;
+    if (a !== b) {
+      return a - b;
+    }
+  }
+  return compareText(left, right);
+}
 
 function statusLabel(status: Device["status"], t: (message: string) => string) {
   return {
@@ -75,6 +94,8 @@ export default function DevicesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<DeviceStatusFilter>("all");
   const [osFilter, setOSFilter] = useState("all");
+  const [sortKey, setSortKey] = useState<DeviceSortKey>("name");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
   const osOptions = useMemo(() => {
     const options = new Map<string, string>();
@@ -92,7 +113,7 @@ export default function DevicesPage() {
 
   const filteredDevices = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
-    return devices.filter((device) => {
+    const filtered = devices.filter((device) => {
       if (statusFilter !== "all" && device.status !== statusFilter) {
         return false;
       }
@@ -112,7 +133,55 @@ export default function DevicesPage() {
       ].filter(Boolean).join(" ").toLowerCase();
       return searchableText.includes(normalizedSearch);
     });
-  }, [devices, osFilter, searchTerm, statusFilter, t]);
+
+    const direction = sortDirection === "asc" ? 1 : -1;
+    return [...filtered].sort((left, right) => {
+      let result = 0;
+      if (sortKey === "name") {
+        result = compareText(left.name ?? "", right.name ?? "");
+      } else if (sortKey === "status") {
+        result = compareText(statusLabel(left.status, t), statusLabel(right.status, t));
+      } else if (sortKey === "hostname") {
+        result = compareText(left.hostname ?? "", right.hostname ?? "");
+      } else if (sortKey === "system") {
+        result = compareText([left.os_type, left.os_version].filter(Boolean).join(" "), [right.os_type, right.os_version].filter(Boolean).join(" "));
+      } else if (sortKey === "agent") {
+        result = compareVersions(left.agent_version ?? "", right.agent_version ?? "");
+      } else {
+        result = (left.last_seen_at ?? 0) - (right.last_seen_at ?? 0);
+      }
+      if (result === 0) {
+        result = compareText(left.name ?? "", right.name ?? "");
+      }
+      return result * direction;
+    });
+  }, [devices, osFilter, searchTerm, sortDirection, sortKey, statusFilter, t]);
+
+  function toggleSort(key: DeviceSortKey) {
+    if (sortKey === key) {
+      setSortDirection((current) => current === "asc" ? "desc" : "asc");
+      return;
+    }
+    setSortKey(key);
+    setSortDirection("asc");
+  }
+
+  function SortableTh({ column, label, className = "" }: { column: DeviceSortKey; label: string; className?: string }) {
+    const active = sortKey === column;
+    return (
+      <Th className={className}>
+        <button
+          type="button"
+          className={`inline-flex items-center gap-1 font-semibold uppercase tracking-wider transition hover:text-slate-300 ${active ? "text-cyan-300" : ""}`}
+          onClick={() => toggleSort(column)}
+          title={t("Ordenar por {column}", { column: label })}
+        >
+          <span>{label}</span>
+          <span aria-hidden="true" className="text-[10px]">{active ? (sortDirection === "asc" ? "▲" : "▼") : "↕"}</span>
+        </button>
+      </Th>
+    );
+  }
 
   function clearFilters() {
     setSearchTerm("");
@@ -259,6 +328,17 @@ export default function DevicesPage() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <select aria-label={t("Ordenar por")} className={filterSelectClasses} value={sortKey} onChange={(event) => { setSortKey(event.target.value as DeviceSortKey); setSortDirection("asc"); }}>
+              <option value="name">{t("Ordenar: nome")}</option>
+              <option value="status">{t("Ordenar: status")}</option>
+              <option value="hostname">{t("Ordenar: hostname")}</option>
+              <option value="system">{t("Ordenar: sistema")}</option>
+              <option value="agent">{t("Ordenar: agente")}</option>
+              <option value="last_seen">{t("Ordenar: último contato")}</option>
+            </select>
+            <Button size="sm" variant="secondary" type="button" onClick={() => setSortDirection((current) => current === "asc" ? "desc" : "asc")} title={t("Alternar direção da ordenação")}>
+              {sortDirection === "asc" ? "↑" : "↓"}
+            </Button>
             <select aria-label={t("Status")} className={filterSelectClasses} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as DeviceStatusFilter)}>
               <option value="all">{t("Status: todos")}</option>
               <option value="pending">{t("Aguardando autorização")}</option>
@@ -301,7 +381,7 @@ export default function DevicesPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <h3 className="truncate text-sm font-medium text-slate-100">
-                        <a className="transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
+                        <a className="transition hover:text-cyan-300" target="_blank" rel="noopener noreferrer" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
                       </h3>
                       <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">{device.hostname ?? t("Hostname não informado")}</p>
                     </div>
@@ -329,12 +409,12 @@ export default function DevicesPage() {
               <DataTable minWidth="56rem">
                 <TableHead>
                   <tr>
-                    <Th>{t("Nome")}</Th>
-                    <Th>{t("Status")}</Th>
-                    <Th>{t("Hostname")}</Th>
-                    <Th>{t("Sistema")}</Th>
-                    <Th>{t("Agente")}</Th>
-                    <Th>{t("Último contato")}</Th>
+                    <SortableTh column="name" label={t("Nome")} />
+                    <SortableTh column="status" label={t("Status")} />
+                    <SortableTh column="hostname" label={t("Hostname")} />
+                    <SortableTh column="system" label={t("Sistema")} />
+                    <SortableTh column="agent" label={t("Agente")} />
+                    <SortableTh column="last_seen" label={t("Último contato")} />
                     <Th className="text-right">{t("Ações")}</Th>
                   </tr>
                 </TableHead>
@@ -342,7 +422,7 @@ export default function DevicesPage() {
                   {filteredDevices.map((device) => (
                     <TableRow key={device.id}>
                       <Td className="font-medium">
-                        <a className="text-slate-100 transition hover:text-cyan-300" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
+                        <a className="text-slate-100 transition hover:text-cyan-300" target="_blank" rel="noopener noreferrer" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
                       </Td>
                       <Td>
                         <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge>

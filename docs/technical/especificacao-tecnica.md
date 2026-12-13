@@ -120,7 +120,7 @@ A interface deve ser construída com internacionalização desde o início. Port
 
 Preferências de idioma e aparência são individuais por usuário e persistidas no servidor, separadas das configurações gerais da instalação. A interface administrativa deve permitir português (Brasil) ou inglês e tema claro, escuro ou acompanhamento do sistema operacional.
 
-A página de detalhes de um dispositivo deve priorizar dados básicos e ações contextuais. Recursos operacionais extensos, como monitoramento ou execução de comandos, devem ser expandidos sob demanda por cards/ações; o terminal interativo deve abrir em uma página/janela dedicada, com identificação do dispositivo e encerramento explícito, permitindo navegação simultânea na interface principal. Cards/ações indisponíveis para a plataforma ou versão do agente devem ser omitidos ou claramente desabilitados.
+A lista de dispositivos deve permitir ordenação por qualquer coluna de dados exibida, usando o nome como ordenação padrão. Ao acessar um dispositivo, a interface deve abrir uma nova guia do navegador com uma área de trabalho dedicada àquele dispositivo, permitindo administrar vários dispositivos simultaneamente. Essa área dedicada possui uma barra superior com o nome/estado do dispositivo e botões de recursos remotos, uma faixa de guias internas e a área de conteúdo do recurso ativo. Monitor de recursos, terminal remoto, explorador de arquivos, comandos e futuros recursos — incluindo controle remoto completo — devem ser apresentados nesse mesmo modelo. Cada recurso aberto vira uma guia interna com nome/ícone e botão de fechar; clicar novamente no botão de um recurso já aberto apenas ativa sua guia, sem duplicá-lo. As guias permanecem montadas ao alternar entre elas para não interromper sessões ou estados operacionais. Ao abrir o dispositivo, o Monitor de recursos é iniciado como guia padrão. Recursos indisponíveis para a plataforma, versão do agente ou estado online/offline devem ser claramente desabilitados com motivo visível.
 
 ### 2.4 Agentes desktop
 
@@ -958,14 +958,17 @@ Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
 - Auditoria de origem, destino, arquivos e operador.
 - Antivírus/integração de verificação como expansão futura.
 
-### 12.4 Incremento inicial implementado na versão 0.1.39
+### 12.4 Incrementos implementados nas versões 0.1.39 e 0.1.40
 
-A primeira implementação operacional do módulo de arquivos possui este escopo:
+A implementação operacional atual do módulo de arquivos possui este escopo:
 
 - navegação remota de diretórios em agentes Windows e Linux 0.1.39 ou superior;
-- interface administrativa com dois painéis, cada um associado a um dispositivo online;
+- explorador de arquivos como recurso da área de trabalho dedicada de cada dispositivo, não como página independente da navegação principal do servidor;
+- dois painéis lado a lado: ao abrir o recurso, o painel esquerdo inicia no dispositivo administrado e o painel direito permanece em branco até o operador escolher outro dispositivo online;
+- cada painel apresenta uma navegação de pastas à esquerda e a lista detalhada de arquivos/pastas à direita, aproximando-se do modelo de gerenciadores de arquivos desktop;
 - criação de diretórios, renomeação/movimentação e exclusão não recursiva de arquivo, link ou diretório vazio;
-- cópia de um arquivo regular entre dois dispositivos aprovados e online, com o servidor DMC mediando o fluxo;
+- cópia de arquivos regulares entre dois dispositivos aprovados e online, com o servidor DMC mediando o fluxo;
+- cópia recursiva de pastas iniciada por arrastar/soltar ou pelas setas centrais: a interface percorre a árvore de origem, cria os diretórios de destino e copia os arquivos sequencialmente para respeitar os limites de concorrência do servidor;
 - chunks sequenciais de até 256 KiB com controle de fluxo requisição/resposta sobre o canal WSS/Protobuf já autenticado dos agentes;
 - gravação inicial em arquivo temporário no destino e promoção para o caminho final somente após validação de tamanho e SHA-256;
 - substituição opcional de arquivo existente somente quando o operador marca explicitamente essa opção;
@@ -974,10 +977,11 @@ A primeira implementação operacional do módulo de arquivos possui este escopo
 
 Limitações conscientes deste incremento:
 
-- não há transferência recursiva de diretórios nem compactação/expansão automática de pastas;
+- a cópia recursiva é orquestrada pela interface e não forma uma fila persistente no servidor; se a guia for fechada, arquivos ainda não iniciados não serão enfileirados;
+- symlinks são identificados na listagem, mas são ignorados durante a cópia recursiva para evitar ciclos e escape acidental da árvore de origem;
+- não há compactação/expansão automática de pastas nem preservação completa de timestamps/permissões;
 - não há upload/download entre o computador local do navegador e um agente; para usar uma estação como origem/destino, ela precisa ter agente aprovado;
-- não há retomada após falha, fila persistente, histórico durável além da retenção curta em memória, pausa, limite de banda ou preservação completa de timestamps/permissões;
-- symlinks são identificados na listagem, mas não são copiados como links nem seguidos como estratégia especial;
+- não há retomada após falha, fila persistente, histórico durável além da retenção curta em memória, pausa ou limite de banda;
 - restrições de diretórios por política, RBAC granular por caminho/dispositivo e consentimento local continuam pendentes;
 - a escrita final usa arquivo temporário no mesmo diretório de destino e renomeação local; ela não equivale a uma transação distribuída entre os dois agentes.
 

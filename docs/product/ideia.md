@@ -212,6 +212,14 @@ Deverá oferecer progressivamente:
 - Configuração e estado das licenças.
 - Multi-idioma, com inglês como idioma base e suporte inicial planejado para português, espanhol e italiano; outros idiomas poderão ser adicionados progressivamente.
 
+Modelo de operação de dispositivos aprovado para a interface:
+
+- A lista de dispositivos deve permitir ordenação por qualquer coluna de dados exibida; a ordenação padrão é por nome.
+- Ao acessar um dispositivo, o console deve abrir uma nova guia do navegador dedicada àquele dispositivo, permitindo administrar vários dispositivos simultaneamente sem depender de uma única página do console.
+- A área dedicada do dispositivo deve ter uma barra superior com o nome do dispositivo e botões de recursos remotos, uma faixa de guias internas abertas e a área principal onde o recurso ativo é exibido.
+- Monitor de recursos, terminal remoto, explorador de arquivos, controle remoto completo e futuros controles por dispositivo devem ser acionados nessa mesma área. Cada recurso aberto vira uma guia interna com nome/ícone e botão de fechar; clicar novamente no botão de um recurso já aberto somente ativa a guia existente.
+- O operador poderá alternar entre guias internas sem interromper as demais sessões/recursos. Ao abrir um dispositivo, o Monitor de recursos será iniciado como guia padrão.
+
 ## 5. Acesso remoto
 
 O acesso remoto gráfico será implementado na Etapa 3 inicialmente para computadores desktop suportados.
@@ -235,9 +243,11 @@ A transferência de arquivos será feita entre dispositivos que possuam agentes 
 
 Funcionalidades desejadas:
 
-- Painel duplo representando dois dispositivos administrados.
+- Explorador de arquivos acessado como recurso de cada dispositivo administrado, não como uma página global solta do console.
+- Painel duplo representando dois dispositivos administrados: ao abrir o recurso, um painel inicia no dispositivo acessado e o outro aguarda a escolha do segundo dispositivo.
+- Cada painel deve ter navegação de pastas à esquerda e lista de arquivos à direita, em modelo próximo aos gerenciadores de arquivos desktop.
 - Navegação por diretórios conforme permissões do usuário e do agente.
-- Transferência de arquivos e pastas entre os dois dispositivos.
+- Transferência de arquivos e pastas entre os dois dispositivos, inclusive arrastando itens de um painel para o outro.
 - Criação, exclusão, renomeação e movimentação.
 - Visualização de propriedades.
 - Transferência de arquivos grandes.
