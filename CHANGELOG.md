@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-13 — provisionamento reproduzível Ansible e higiene do endpoint legado
+
+### Adicionado
+
+- Provisionamento reproduzível da VPS do portal em `infra/portal/ansible/`: playbook idempotente que converge Ubuntu 24.04 Oracle Cloud ao estado operacional — pacotes base, repositório Docker oficial (com correção de arquitetura arm64/aarch64 e fonte autoritativa), plugin Compose, grupo docker, iptables com exceções Oracle validadas por `iptables-restore --test`, diretórios, sincronização rsync do repositório a partir do nó de controle, compose/Caddyfile/unidade systemd, verificação de segredos com falha orientativa e subida dos serviços com espera de health.
+- Modelo de segredos com Ansible Vault (`group_vars/all/vault.yml.example`): `.env` e segredos nunca são sobrescritos nem versionados; o playbook falha com orientação de restauração quando segredos obrigatórios estão ausentes.
+- Documentação completa na nova seção 6.11.3 de `docs/runbooks/portal-api-desenvolvimento.md`, incluindo os poucos passos manuais documentados restantes (VPS/regras OCI, SSH inicial, restauração de segredos/banco e artefatos).
+
+### Validação
+
+- Execução real na VPS de produção em 2026-12-13: convergência completa com health do portal-api 200 sem indisponibilidade; segunda execução com `changed=0, failed=0` comprovando idempotência. Mecanismo rsync+sudo da sincronização do repositório validado; HTTPS externo confirmado após restart do netfilter-persistent.
+- O processo revelou e corrigiu dois desvios reais: fonte apt do Docker duplicada por divergência de keyring (`docker.gpg` legado vs `docker.asc`) e nomenclatura de arquitetura incompatível — o playbook agora grava a fonte de forma autoritativa.
+- Reconstrução bare-metal em VPS descartável permanece como exercício opcional recomendado antes do beta.
+
+### Higiene do endpoint laboratorial legado
+
+- Verificado em 2026-12-13: VM de laboratório desligada, DNS `portal.anducore.com` resolvendo exclusivamente para a VPS Oracle e teste externo originado da VPS confirmando que o IP residencial não responde nas portas 8081/80 — nenhuma exposição ativa.
+- Pendência operacional registrada no runbook: remover a regra de port forwarding TCP 8081 do roteador doméstico (só o operador tem acesso) e desabilitar o `anducore-portal.service` caso a VM seja ligada novamente.
+
 ## [Operacional] — 2026-12-13 — monitoramento operacional e alertas do portal
 
 ### Adicionado

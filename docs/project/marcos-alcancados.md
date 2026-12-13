@@ -473,3 +473,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Os alertas são enviados por e-mail/webhook somente na transição para falha, com mensagem de recuperação e lembretes limitados a um a cada 6 horas, evitando silêncio e spam; o estado consolidado fica persistido em JSON inspecionável.
 - A validação confirmou as 8 verificações passando em produção e a cadeia completa de alerta: falha simulada de endpoint externo em estado isolado gerou e-mail real de alerta entregue pelo Titan.
 - Restam como bloqueadores de beta: KMS/HSM da chave de licenciamento, provisionamento reproduzível Ansible e higiene do endpoint laboratorial legado.
+
+## 2026-12-13 — Provisionamento reproduzível Ansible validado e endpoint legado higienizado
+
+- O provisionamento da VPS do portal foi versionado em `infra/portal/ansible/` como playbook idempotente que cobre pacotes, Docker, firewall, diretórios, sincronização do repositório, compose, systemd e subida dos serviços, sem jamais sobrescrever `.env` ou segredos e com modelo de segredos por Ansible Vault.
+- A validação em produção convergiu a VPS real sem indisponibilidade (health 200) e a segunda execução reportou zero mudanças, comprovando idempotência; o processo ainda revelou e corrigiu desvios reais na fonte apt do Docker e na nomenclatura de arquitetura ARM64.
+- A higiene do endpoint laboratorial legado foi verificada: VM desligada, DNS consolidado exclusivamente na VPS e IP residencial sem resposta externa nas portas 8081/80; a remoção da regra de port forwarding no roteador doméstico ficou registrada como pendência operacional do operador.
+- Resta como bloqueador estrito de beta apenas o KMS/HSM da chave de licenciamento, cuja decisão de arquitetura está pendente porque o AWS KMS não suporta Ed25519; cópia de backups por object storage e KMS/HSM são exigências de produção formal.
