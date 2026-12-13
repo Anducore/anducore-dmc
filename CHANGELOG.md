@@ -4,6 +4,21 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-13 — monitoramento operacional e alertas do portal
+
+### Adicionado
+
+- Serviço `portal-monitor` no Compose do portal (imagem `anducore/portal-monitor`, fontes em `infra/portal/monitoring/`): rodada de verificações na inicialização e a cada 15 minutos cobrindo o requisito 16.1.3 — saúde dos containers via socket Docker, health interno e externo HTTPS da aplicação, `SELECT 1` real no PostgreSQL, espaço em disco (mínimo 2 GB livres / máximo 85% de uso), validade e expiração do certificado TLS com alerta abaixo de 14 dias, frescor do último backup bem-sucedido (26 horas) e varredura de erros `"level":"ERROR"` nos logs do portal-api (falhas de e-mail, webhooks Paddle e billing) com as primeiras mensagens no alerta.
+- Alertas por transição de estado persistente: e-mail/webhook somente na entrada em falha, mensagem de recuperação ao normalizar e lembretes limitados a um a cada 6 horas por verificação, evitando silêncio e spam. Estado consolidado por rodada em `/monitor-status/last-run.json` e healthcheck do container por frescor das rodadas.
+- Documentação completa na nova seção 6.11.2 de `docs/runbooks/portal-api-desenvolvimento.md`.
+
+### Validação
+
+- Primeira rodada real na VPS Oracle em 2026-12-13 com as 8 verificações passando: containers, api-interna, api-externa, postgres, disco, tls, backup e erros-aplicacao.
+- Falha simulada de endpoint externo em estado isolado de teste gerou transição para falha e e-mail real de alerta entregue pelo Titan, validando a cadeia completa detecção→alerta.
+- Varredura de logs confirmada funcional dentro do container (acesso ao socket Docker); as demais verificações exerceram os caminhos reais de produção.
+- Com este avanço somado ao de backups, restam como bloqueadores de beta da seção 16.1 de `docs/portal/portal-comercial.md` apenas KMS/HSM da chave de licenciamento, provisionamento reproduzível Ansible e a higiene do endpoint laboratorial legado.
+
 ## [Operacional] — 2026-12-13 — backups automatizados criptografados do portal
 
 ### Adicionado

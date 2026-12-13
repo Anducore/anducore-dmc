@@ -611,6 +611,32 @@ Depois da migração inicial, o DNS raiz também foi consolidado na VPS: `anduco
 
 Ao repetir uma migração, não copie dumps, pacotes ou arquivos de segredos para repositório nem os deixe em `/tmp` depois da restauração. Remova arquivos temporários sensíveis conscientemente e confirme contagem de contas/instalações/licenças antes de desligar a instalação anterior.
 
+
+### 6.11.2 Monitoramento e alertas operacionais
+
+**Monitoramento e alertas (serviço `portal-monitor`):** desde 2026-12-13 o Compose inclui também o serviço `portal-monitor` (imagem `anducore/portal-monitor`, fontes em `infra/portal/monitoring/`), que executa uma rodada de verificações na inicialização e a cada 15 minutos (`MONITOR_INTERVAL_SECONDS`), cobrindo o requisito 16.1.3 do portal:
+
+1. **containers** — todos os serviços esperados rodando e saudáveis, via socket Docker montado;
+2. **api-interna** — `GET /api/v1/health` pela rede interna;
+3. **api-externa** — o mesmo health pelo caminho público HTTPS/Caddy, validando proxy e TLS ponta a ponta;
+4. **postgres** — execução real de `SELECT 1`;
+5. **disco** — espaço livre mínimo de 2 GB e uso máximo de 85% no filesystem que hospeda os dados;
+6. **tls** — certificado de `portal.anducore.com` obtido por conexão real, com alerta quando faltam menos de 14 dias para expirar;
+7. **backup** — frescor do último backup bem-sucedido (máximo 26 horas) pelo status JSON do serviço `portal-backup`;
+8. **erros-aplicacao** — varredura dos últimos 20 minutos de logs do portal-api por entradas `"level":"ERROR"` (que incluem falhas de envio de e-mail, processamento de webhooks Paddle e billing), com as primeiras mensagens incluídas no alerta.
+
+Cada verificação mantém estado persistente no volume `monitor-status`: o alerta por e-mail/webhook (mesmo canal SMTP dos alertas de backup) é enviado **somente na transição para falha**, uma mensagem de recuperação é enviada quando a verificação volta ao normal e lembretes são reenviados no máximo a cada 6 horas enquanto a falha persistir — evitando tanto silêncio quanto spam. O estado consolidado de cada rodada fica em `/monitor-status/last-run.json` e o healthcheck do container reflete rodadas recentes. Nota de segurança: o socket Docker é montado para inspeção de saúde e logs; o container não expõe portas e executa somente os scripts versionados, mas o socket equivale a controle do Docker — esse é um motivo adicional para manter a VPS endurecida e o acesso SSH restrito.
+
+Operação:
+
+```bash
+sudo docker logs -f anducore-portal-monitor          # acompanhar rodadas
+sudo docker exec anducore-portal-monitor cat /monitor-status/last-run.json
+sudo docker exec anducore-portal-monitor /usr/local/bin/monitor.sh   # rodada manual
+```
+
+A validação de 2026-12-13 confirmou as 8 verificações passando na VPS e a cadeia completa de alerta: falha simulada de endpoint externo gerou transição para falha e e-mail real de alerta entregue pelo Titan. Métricas históricas/dashboards e monitoramento de recursos de sistema operacional da VPS (CPU/memória) seguem como evolução posterior; o requisito de beta cobre disponibilidade e falhas operacionais, atendido por este serviço.
+
 ### 6.12 Configurar o servidor DMC para usar o portal
 
 No servidor DMC, configure preferencialmente o endereço HTTPS operacional:
@@ -716,7 +742,7 @@ Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, co
 - O portal-web é operacionalmente mínimo e somente em português nesta etapa. A compra inicial, renovação automática pelo Paddle e cancelamento ao fim do ciclo já existem; não há upgrade/downgrade com proration, alteração de método de pagamento pela área do cliente, histórico completo de faturas, tratamento automatizado de reembolsos/chargebacks, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos. Revogar uma instalação não cancela assinaturas automaticamente. A migração que preserva a identidade criptográfica mantém o vínculo; migração para identidade/instalação nova ainda não transfere assinaturas automaticamente.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos para desenvolvimento interno e no ambiente operacional controlado atual, mas KMS/HSM continua obrigatório antes de beta pública ou produção formal. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
-- Backups automatizados criptografados estão implementados e validados (seção 6.11.1), com cópia externa diária por e-mail para a fase beta; a cópia definitiva por object storage (bucket/configuração rclone) será contratada quando o projeto entrar em produção formal ou quando o banco superar o limite de e-mail, o que ocorrer primeiro. Testes periódicos de restauração, monitoramento/alertas abrangentes e provisionamento reproduzível por Ansible ainda são etapas posteriores e requisitos antes de beta pública ou produção formal.
+- Backups automatizados criptografados e monitoramento operacional com alertas estão implementados e validados (seções 6.11.1 e 6.11.2), com cópia externa diária por e-mail para a fase beta; a cópia definitiva por object storage (bucket/configuração rclone) será contratada quando o projeto entrar em produção formal ou quando o banco superar o limite de e-mail, o que ocorrer primeiro. Testes periódicos agendados de restauração, KMS/HSM e provisionamento reproduzível por Ansible ainda são etapas posteriores e requisitos antes de beta pública ou produção formal.
 - A redução de capacidade passa a ser refletida nos próximos tokens emitidos, mas o estado de adequação/excesso de capacidade de sete dias descrito no modelo de licenciamento ainda não está implementado no servidor DMC; atualmente novas aprovações acima da capacidade são bloqueadas e dispositivos já administrados não são desativados automaticamente.
 - Notificações de billing são enviadas de forma síncrona no processamento do webhook e não possuem fila persistente/reentrega própria; falhas são registradas em log, enquanto o Paddle reentrega apenas o evento de webhook conforme sua política.
 - A operação real de cobrança depende de conta Paddle aprovada, domínio/payment link aprovado, price IDs corretos, segredos configurados e revisão jurídica/fiscal antes da abertura comercial ampla.
