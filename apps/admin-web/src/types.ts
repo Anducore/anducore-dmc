@@ -294,9 +294,45 @@ export interface FileTransfer {
   size_bytes: number;
   transferred_bytes: number;
   sha256?: string;
+  copy_job_id?: string;
   created_at: number;
   started_at: number;
   completed_at?: number;
+}
+
+
+export interface FileCopyJob {
+  id: string;
+  source_device_id: string;
+  target_device_id: string;
+  source_path: string;
+  target_path: string;
+  overwrite: boolean;
+  state: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
+  stage: string;
+  error?: string;
+  total_directories: number;
+  completed_directories: number;
+  failed_directories: number;
+  total_files: number;
+  completed_files: number;
+  failed_files: number;
+  cancelled_files: number;
+  active_files: number;
+  skipped_entries: number;
+  total_bytes: number;
+  transferred_bytes: number;
+  created_at: number;
+  started_at: number;
+  completed_at?: number;
+}
+
+export interface FileCopyJobResponse {
+  copy_job: FileCopyJob;
+}
+
+export interface FileCopyJobsResponse {
+  copy_jobs: FileCopyJob[];
 }
 
 export interface FileTransferResponse {

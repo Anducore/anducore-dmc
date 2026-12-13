@@ -27,6 +27,7 @@ type Server struct {
 	remoteOps            *remoteOperations
 	backupImportMu       sync.Mutex
 	fileTransferQueueMu  sync.Mutex
+	fileCopyJobMu        sync.Mutex
 	serverUpdateMu       sync.Mutex
 	serverUpdateInstance string
 }
@@ -119,6 +120,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/file-transfers", s.handleListFileTransfers)
 			r.With(s.requireRole("admin")).Get("/file-transfers/{id}", s.handleGetFileTransfer)
 			r.With(s.requireRole("admin")).Delete("/file-transfers/{id}", s.handleCancelFileTransfer)
+			r.With(s.requireRole("admin")).Post("/file-copy-jobs", s.handleCreateFileCopyJob)
+			r.With(s.requireRole("admin")).Get("/file-copy-jobs", s.handleListFileCopyJobs)
+			r.With(s.requireRole("admin")).Get("/file-copy-jobs/{id}", s.handleGetFileCopyJob)
+			r.With(s.requireRole("admin")).Delete("/file-copy-jobs/{id}", s.handleCancelFileCopyJob)
 			r.With(s.requireRole("admin")).Post("/backups/export", s.handleExportBackup)
 			r.With(s.requireRole("admin")).Post("/backups/verify", s.handleVerifyBackup)
 			r.With(s.requireRole("admin")).Post("/backups/import", s.handleImportBackup)

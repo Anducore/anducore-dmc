@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.42
+  version: 0.1.43
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -1032,7 +1032,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira transferência de um arquivo regular entre dois agentes
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila para nova tentativa do início; ainda não há retomada de bytes já transmitidos. Diretórios/recursão no servidor e upload/download local do navegador ainda não fazem parte deste incremento.
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila para nova tentativa do início; ainda não há retomada de bytes já transmitidos. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download local do navegador ainda não faz parte deste incremento.
       security:
         - sessionCookie: []
       parameters:
@@ -1168,6 +1168,150 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: Transferência não está em execução ou na fila
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /file-copy-jobs:
+    post:
+      tags: [devices]
+      summary: Enfileira cópia recursiva persistente de uma pasta entre dois agentes
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. O trabalho é persistido no servidor antes de qualquer expansão; o servidor lista recursivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais persistentes conforme os arquivos são descobertos. A interface web não precisa permanecer aberta. Dispositivos aprovados podem estar offline e a expansão/execução continuará quando ambos estiverem online. Links simbólicos são ignorados e contabilizados como entradas ignoradas. Nomes incompatíveis com o sistema de arquivos de destino, incluindo caracteres que seriam separadores de caminho em Windows, também são ignorados e contabilizados em vez de permitir escape da árvore de destino. Entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows são ignoradas em vez de mesclar ou substituir dados implicitamente. O limite inicial é de 32 níveis de profundidade e 5000 entradas por listagem de diretório. `target_path` deve ser o caminho completo da pasta de destino a ser criada, não apenas seu diretório pai.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFileCopyJobRequest'
+      responses:
+        '202':
+          description: Cópia recursiva aceita e persistida na fila
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCopyJobResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [devices]
+      summary: Lista fila, execução e histórico persistente de cópias recursivas
+      description: Retorna trabalhos de cópia recursiva em ordem decrescente de criação, com contadores agregados de diretórios, arquivos, entradas ignoradas e bytes. Use `limit` para controlar o tamanho da página simples; o padrão é 100 e o máximo é 500.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Lista de trabalhos de cópia recursiva
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [copy_jobs]
+                properties:
+                  copy_jobs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FileCopyJob'
+        '400':
+          description: Limite de histórico inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /file-copy-jobs/{id}:
+    get:
+      tags: [devices]
+      summary: Consulta estado, estágio e contadores agregados de uma cópia recursiva
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado do trabalho de cópia recursiva
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCopyJobResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Cópia recursiva não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Solicita cancelamento de uma cópia recursiva enfileirada ou em execução
+      description: Diretórios pendentes deixam de ser expandidos e transferências individuais enfileiradas ou ativas são canceladas. Arquivos já concluídos permanecem no destino; arquivos temporários de transferências canceladas são removidos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Cancelamento solicitado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [cancelling]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Cópia recursiva não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Cópia recursiva não está em execução ou na fila
           content:
             application/json:
               schema:
@@ -2375,6 +2519,9 @@ components:
         sha256:
           type: string
           pattern: '^[0-9a-fA-F]{64}$'
+        copy_job_id:
+          type: string
+          description: Presente quando a transferência individual pertence a uma cópia recursiva persistente.
         created_at:
           type: integer
           format: int64
@@ -2390,6 +2537,114 @@ components:
       properties:
         transfer:
           $ref: '#/components/schemas/FileTransfer'
+    CreateFileCopyJobRequest:
+      type: object
+      required: [source_device_id, source_path, target_device_id, target_path]
+      properties:
+        source_device_id:
+          type: string
+        source_path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Caminho completo da pasta de origem.
+        target_device_id:
+          type: string
+        target_path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Caminho completo da pasta de destino a ser criada, incluindo o nome da pasta copiada.
+        overwrite:
+          type: boolean
+          default: false
+    FileCopyJob:
+      type: object
+      required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, state, stage, total_directories, completed_directories, failed_directories, total_files, completed_files, failed_files, cancelled_files, active_files, skipped_entries, total_bytes, transferred_bytes, created_at, started_at]
+      properties:
+        id:
+          type: string
+        source_device_id:
+          type: string
+        target_device_id:
+          type: string
+        source_path:
+          type: string
+        target_path:
+          type: string
+        overwrite:
+          type: boolean
+        state:
+          type: string
+          enum: [queued, running, completed, failed, cancelled]
+        stage:
+          type: string
+          enum: [queued, expanding, waiting_agent, copying, cancelling, finished]
+        error:
+          type: string
+        total_directories:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Diretórios copiáveis já descobertos, excluindo entradas ignoradas; pode crescer durante a expansão.
+        completed_directories:
+          type: integer
+          format: int64
+          minimum: 0
+        failed_directories:
+          type: integer
+          format: int64
+          minimum: 0
+        total_files:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Arquivos copiáveis já descobertos, excluindo entradas ignoradas; pode crescer durante a expansão.
+        completed_files:
+          type: integer
+          format: int64
+          minimum: 0
+        failed_files:
+          type: integer
+          format: int64
+          minimum: 0
+        cancelled_files:
+          type: integer
+          format: int64
+          minimum: 0
+        active_files:
+          type: integer
+          format: int64
+          minimum: 0
+        skipped_entries:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Links simbólicos e nomes incompatíveis com o sistema de destino ignorados durante a expansão.
+        total_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Soma dos tamanhos conhecidos dos arquivos copiáveis já descobertos pela expansão recursiva, excluindo entradas ignoradas; pode crescer enquanto o estágio de expansão estiver ativo.
+        transferred_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        created_at:
+          type: integer
+          format: int64
+        started_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    FileCopyJobResponse:
+      type: object
+      required: [copy_job]
+      properties:
+        copy_job:
+          $ref: '#/components/schemas/FileCopyJob'
     AgentUpdateInfo:
       type: object
       required: [os_type, arch, version, size_bytes, sha256, minimum_agent_version]
@@ -2485,58 +2740,58 @@ components:
         agents_disconnected:
           type: boolean
     RemoteDeployment:
-    type: object
-    properties:
-      id:
-        type: string
-      label:
-        type: string
-      server_url:
-        type: string
-      status:
-        type: string
-        enum: [pending, running, succeeded, partial, failed, interrupted]
-      total_targets:
-        type: integer
-      succeeded_targets:
-        type: integer
-      failed_targets:
-        type: integer
-      created_at:
-        type: integer
-      started_at:
-        type: integer
-      finished_at:
-        type: integer
-  RemoteDeploymentTarget:
-    type: object
-    properties:
-      id:
-        type: string
-      host:
-        type: string
-      os_type:
-        type: string
-      port:
-        type: integer
-      username:
-        type: string
-      auth_method:
-        type: string
-      status:
-        type: string
-        enum: [pending, running, succeeded, failed, interrupted]
-      stage:
-        type: string
-        description: connecting, copying, installing, verifying ou vazio
-      detail:
-        type: string
-        description: Diagnóstico de falha sem segredos
-      started_at:
-        type: integer
-      finished_at:
-        type: integer
-  AuditEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        server_url:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, succeeded, partial, failed, interrupted]
+        total_targets:
+          type: integer
+        succeeded_targets:
+          type: integer
+        failed_targets:
+          type: integer
+        created_at:
+          type: integer
+        started_at:
+          type: integer
+        finished_at:
+          type: integer
+    RemoteDeploymentTarget:
+      type: object
+      properties:
+        id:
+          type: string
+        host:
+          type: string
+        os_type:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        auth_method:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, succeeded, failed, interrupted]
+        stage:
+          type: string
+          description: connecting, copying, installing, verifying ou vazio
+        detail:
+          type: string
+          description: Diagnóstico de falha sem segredos
+        started_at:
+          type: integer
+        finished_at:
+          type: integer
+    AuditEvent:
       type: object
       required: [id, action, metadata_json, created_at]
       properties:

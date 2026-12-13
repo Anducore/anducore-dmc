@@ -64,6 +64,42 @@ type EnrollmentCode struct {
 	CreatedAt int64          `json:"created_at"`
 }
 
+type FileCopyItem struct {
+	ID           string         `json:"id"`
+	JobID        string         `json:"job_id"`
+	Kind         string         `json:"kind"`
+	SourcePath   string         `json:"source_path"`
+	TargetPath   string         `json:"target_path"`
+	Depth        int64          `json:"depth"`
+	SizeBytes    int64          `json:"size_bytes"`
+	State        string         `json:"state"`
+	TransferID   sql.NullString `json:"transfer_id"`
+	ErrorMessage sql.NullString `json:"error_message"`
+	CreatedAt    int64          `json:"created_at"`
+	StartedAt    sql.NullInt64  `json:"started_at"`
+	CompletedAt  sql.NullInt64  `json:"completed_at"`
+	UpdatedAt    int64          `json:"updated_at"`
+}
+
+type FileCopyJob struct {
+	ID                string         `json:"id"`
+	SourceDeviceID    string         `json:"source_device_id"`
+	TargetDeviceID    string         `json:"target_device_id"`
+	SourcePath        string         `json:"source_path"`
+	TargetPath        string         `json:"target_path"`
+	OverwriteExisting int64          `json:"overwrite_existing"`
+	State             string         `json:"state"`
+	Stage             string         `json:"stage"`
+	ErrorMessage      sql.NullString `json:"error_message"`
+	CreatedBy         sql.NullString `json:"created_by"`
+	CreatedIp         sql.NullString `json:"created_ip"`
+	CreatedAt         int64          `json:"created_at"`
+	StartedAt         sql.NullInt64  `json:"started_at"`
+	CompletedAt       sql.NullInt64  `json:"completed_at"`
+	UpdatedAt         int64          `json:"updated_at"`
+	CancelRequested   int64          `json:"cancel_requested"`
+}
+
 type FileTransfer struct {
 	ID                string         `json:"id"`
 	SourceDeviceID    string         `json:"source_device_id"`
@@ -84,6 +120,7 @@ type FileTransfer struct {
 	CompletedAt       sql.NullInt64  `json:"completed_at"`
 	UpdatedAt         int64          `json:"updated_at"`
 	CancelRequested   int64          `json:"cancel_requested"`
+	CopyJobID         sql.NullString `json:"copy_job_id"`
 }
 
 type InstallationIdentity struct {

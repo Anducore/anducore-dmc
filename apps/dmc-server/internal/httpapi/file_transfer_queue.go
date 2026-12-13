@@ -16,7 +16,7 @@ func fileTransferSnapshotFromRow(row storegen.FileTransfer) fileTransferSnapshot
 		ID: row.ID, SourceDeviceID: row.SourceDeviceID, TargetDeviceID: row.TargetDeviceID,
 		SourcePath: row.SourcePath, TargetPath: row.TargetPath, Overwrite: row.OverwriteExisting != 0,
 		State: row.State, Stage: row.Stage, Error: row.ErrorMessage.String, SizeBytes: uint64(row.SizeBytes),
-		TransferredBytes: uint64(row.TransferredBytes), SHA256: row.Sha256.String, CreatedAt: row.CreatedAt,
+		TransferredBytes: uint64(row.TransferredBytes), SHA256: row.Sha256.String, CopyJobID: row.CopyJobID.String, CreatedAt: row.CreatedAt,
 	}
 	if row.StartedAt.Valid {
 		snapshot.StartedAt = row.StartedAt.Int64
@@ -41,6 +41,7 @@ func fileTransferFromRow(row storegen.FileTransfer) *fileTransfer {
 		overwrite: row.OverwriteExisting != 0, state: row.State, stage: row.Stage, errorMessage: row.ErrorMessage.String,
 		sizeBytes: uint64(row.SizeBytes), transferredBytes: uint64(row.TransferredBytes), sha256: row.Sha256.String,
 		createdAt: time.UnixMilli(row.CreatedAt), startedAt: fileTransferTime(row.StartedAt), completedAt: fileTransferTime(row.CompletedAt),
+		copyJobID: row.CopyJobID.String,
 	}
 }
 
@@ -152,7 +153,7 @@ func (s *Server) markQueuedFileTransferFailed(row storegen.FileTransfer, message
 		return
 	}
 	s.audit(context.Background(), row.CreatedBy, "device.file_transfer_finished", "device", row.SourceDeviceID, map[string]any{
-		"transfer_id": row.ID, "state": "failed", "stage": "finished", "error": message,
+		"transfer_id": row.ID, "copy_job_id": row.CopyJobID.String, "state": "failed", "stage": "finished", "error": message,
 		"source_device_id": row.SourceDeviceID, "target_device_id": row.TargetDeviceID,
 		"source_path": row.SourcePath, "target_path": row.TargetPath,
 	}, row.CreatedIp.String)
@@ -257,7 +258,7 @@ func (s *Server) ReconcileInterruptedFileTransfers(ctx context.Context) {
 			}
 			if cancelled > 0 {
 				s.audit(context.Background(), row.CreatedBy, "device.file_transfer_finished", "device", row.SourceDeviceID, map[string]any{
-					"transfer_id": row.ID, "state": "cancelled", "stage": "finished", "error": errFileTransferCancelled.Error(),
+					"transfer_id": row.ID, "copy_job_id": row.CopyJobID.String, "state": "cancelled", "stage": "finished", "error": errFileTransferCancelled.Error(),
 					"source_device_id": row.SourceDeviceID, "target_device_id": row.TargetDeviceID,
 					"source_path": row.SourcePath, "target_path": row.TargetPath,
 				}, row.CreatedIp.String)
@@ -271,7 +272,7 @@ func (s *Server) ReconcileInterruptedFileTransfers(ctx context.Context) {
 		}
 		if requeued > 0 {
 			s.audit(context.Background(), row.CreatedBy, "device.file_transfer_requeued", "device", row.SourceDeviceID, map[string]any{
-				"transfer_id": row.ID, "cause": "servidor reiniciado durante a transferência", "source_device_id": row.SourceDeviceID,
+				"transfer_id": row.ID, "copy_job_id": row.CopyJobID.String, "cause": "servidor reiniciado durante a transferência", "source_device_id": row.SourceDeviceID,
 				"target_device_id": row.TargetDeviceID, "source_path": row.SourcePath, "target_path": row.TargetPath,
 			}, row.CreatedIp.String)
 		}
@@ -306,7 +307,7 @@ func (s *Server) requeueFileTransfer(transferID string, cause error) {
 		}
 		if cancelled > 0 {
 			s.audit(context.Background(), row.CreatedBy, "device.file_transfer_finished", "device", row.SourceDeviceID, map[string]any{
-				"transfer_id": row.ID, "state": "cancelled", "stage": "finished", "error": errFileTransferCancelled.Error(),
+				"transfer_id": row.ID, "copy_job_id": row.CopyJobID.String, "state": "cancelled", "stage": "finished", "error": errFileTransferCancelled.Error(),
 				"source_device_id": row.SourceDeviceID, "target_device_id": row.TargetDeviceID,
 				"source_path": row.SourcePath, "target_path": row.TargetPath,
 			}, row.CreatedIp.String)
@@ -314,9 +315,12 @@ func (s *Server) requeueFileTransfer(transferID string, cause error) {
 		return
 	}
 	s.audit(context.Background(), sql.NullString{String: transfer.userID, Valid: transfer.userID != ""}, "device.file_transfer_requeued", "device", transfer.sourceDeviceID, map[string]any{
-		"transfer_id": transfer.id, "cause": cause.Error(), "source_device_id": transfer.sourceDeviceID,
+		"transfer_id": transfer.id, "copy_job_id": transfer.copyJobID, "cause": cause.Error(), "source_device_id": transfer.sourceDeviceID,
 		"target_device_id": transfer.targetDeviceID, "source_path": transfer.sourcePath, "target_path": transfer.targetPath,
 	}, transfer.ip)
+	if transfer.copyJobID != "" {
+		s.triggerFileCopyJobs()
+	}
 }
 
 func (s *Server) cancelQueuedFileTransfer(row storegen.FileTransfer) bool {
@@ -336,9 +340,12 @@ func (s *Server) cancelQueuedFileTransfer(row storegen.FileTransfer) bool {
 		return false
 	}
 	s.audit(context.Background(), current.CreatedBy, "device.file_transfer_finished", "device", current.SourceDeviceID, map[string]any{
-		"transfer_id": current.ID, "state": "cancelled", "stage": "finished", "error": errFileTransferCancelled.Error(),
+		"transfer_id": current.ID, "copy_job_id": current.CopyJobID.String, "state": "cancelled", "stage": "finished", "error": errFileTransferCancelled.Error(),
 		"source_device_id": current.SourceDeviceID, "target_device_id": current.TargetDeviceID,
 		"source_path": current.SourcePath, "target_path": current.TargetPath,
 	}, current.CreatedIp.String)
+	if current.CopyJobID.Valid {
+		s.triggerFileCopyJobs()
+	}
 	return true
 }

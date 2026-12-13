@@ -960,7 +960,7 @@ Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
 - Auditoria de origem, destino, arquivos e operador.
 - Antivírus/integração de verificação como expansão futura.
 
-### 12.4 Incrementos implementados nas versões 0.1.39 a 0.1.42
+### 12.4 Incrementos implementados nas versões 0.1.39 a 0.1.43
 
 A implementação operacional atual do módulo de arquivos possui este escopo:
 
@@ -970,18 +970,18 @@ A implementação operacional atual do módulo de arquivos possui este escopo:
 - cada painel apresenta uma navegação de pastas à esquerda e a lista detalhada de arquivos/pastas à direita, aproximando-se do modelo de gerenciadores de arquivos desktop;
 - criação de diretórios, renomeação/movimentação e exclusão não recursiva de arquivo, link ou diretório vazio;
 - cópia de arquivos regulares entre dois dispositivos aprovados, com o servidor DMC mediando o fluxo; os dispositivos podem estar offline no momento do pedido, pois a transferência fica enfileirada até que ambos estejam online e houver capacidade de concorrência;
-- cópia recursiva de pastas iniciada por arrastar/soltar ou pelas setas centrais: a interface percorre a árvore de origem, cria os diretórios de destino e copia os arquivos sequencialmente para respeitar os limites de concorrência do servidor;
+- cópia recursiva persistente de pastas iniciada por arrastar/soltar ou pelas setas centrais: o servidor DMC registra um trabalho durável, expande progressivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais conforme os arquivos são descobertos, sem depender da permanência da guia do navegador;
 - chunks sequenciais de até 256 KiB com controle de fluxo requisição/resposta sobre o canal WSS/Protobuf já autenticado dos agentes;
 - gravação inicial em arquivo temporário no destino e promoção para o caminho final somente após validação de tamanho e SHA-256;
 - substituição opcional de arquivo existente somente quando o operador marca explicitamente essa opção;
 - fila persistente e histórico durável no banco do servidor para cada transferência individual, com estados `queued`/`running`/terminais, progresso, cancelamento de itens enfileirados ou em execução e auditoria de listagens, operações e transferências;
 - limite inicial de 5000 entradas por listagem, oito operações de arquivo simultâneas por dispositivo e duas transferências simultâneas envolvendo o mesmo dispositivo;
-- reinício do servidor ou desconexão de agente durante uma transferência recoloca o item na fila para nova tentativa usando novo identificador interno de tentativa; por segurança e simplicidade operacional, a nova tentativa recomeça do byte zero depois que o agente descarta o arquivo temporário anterior.
+- reinício do servidor ou desconexão de agente durante uma transferência recoloca o item na fila para nova tentativa usando novo identificador interno de tentativa; por segurança e simplicidade operacional, a nova tentativa recomeça do byte zero depois que o agente descarta o arquivo temporário anterior;
+- trabalhos de cópia recursiva persistem estado agregado por diretório/arquivo, aguardam agentes aprovados offline, retomam expansões interrompidas após reinício, expõem contadores de diretórios/arquivos/bytes e permitem cancelamento do trabalho inteiro com cancelamento das transferências filhas ainda ativas.
 
 Limitações conscientes deste incremento:
 
-- a expansão da árvore na cópia recursiva continua orquestrada pela interface; se a guia for fechada, pastas/arquivos ainda não descobertos ou ainda não submetidos não serão enfileirados, embora cada arquivo já submetido continue na fila persistente do servidor;
-- symlinks são identificados na listagem, mas são ignorados durante a cópia recursiva para evitar ciclos e escape acidental da árvore de origem;
+- symlinks são identificados na listagem, mas são ignorados durante a cópia recursiva para evitar ciclos e escape acidental da árvore de origem; nomes incompatíveis com o sistema de destino — incluindo caracteres que virariam separadores de caminho em Windows — também são ignorados e contabilizados, sem tentativa de renomeação automática neste incremento; entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows são ignoradas em vez de mesclar ou substituir dados implicitamente;
 - não há compactação/expansão automática de pastas nem preservação completa de timestamps/permissões;
 - não há upload/download entre o computador local do navegador e um agente; para usar uma estação como origem/destino, ela precisa ter agente aprovado;
 - não há retomada de bytes já transmitidos após falha, pausa ou limite de banda; uma transferência interrompida é reiniciada do zero pela fila;

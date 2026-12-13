@@ -4,6 +4,39 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.43] — 2026-12-13 — cópia recursiva persistente de pastas
+
+### Adicionado
+
+- Tabelas `file_copy_jobs` e `file_copy_items` no banco do servidor para representar trabalhos recursivos e seu estado por diretório/arquivo, com ligação das transferências filhas por `copy_job_id`.
+- Endpoints administrativos `/file-copy-jobs` para criar, listar, consultar e cancelar cópias recursivas persistentes.
+- Expansão recursiva executada no servidor DMC: listagens progressivas da origem, criação de diretórios no destino, enfileiramento individual de arquivos descobertos e aguardo por agentes aprovados offline.
+- Contadores agregados de diretórios, arquivos, entradas ignoradas, itens ativos/cancelados/falhos e bytes totais/transferidos para acompanhamento do trabalho inteiro.
+- Cancelamento de cópia recursiva com interrupção de expansões pendentes e cancelamento das transferências filhas enfileiradas ou em execução.
+- Reconciliação de expansões interrompidas por reinício do servidor, retomando a descoberta de diretórios pendentes sem depender do navegador.
+- Validação de nomes de entradas contra o sistema de destino: nomes que seriam interpretados como separadores/caminhos inválidos no destino são ignorados e contabilizados em vez de permitir escape da árvore de destino em cópias multiplataforma; entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows também são ignoradas em vez de mesclar ou substituir dados implicitamente.
+
+### Alterado
+
+- O explorador de arquivos deixou de percorrer recursivamente a árvore no navegador; arrastar/soltar pastas ou usar as setas agora cria um trabalho persistente no servidor e passa a exibir uma seção de acompanhamento agregado de cópias de pastas.
+- A limitação operacional de perda de arquivos ainda não descobertos ao fechar a guia foi removida; a página pode ser fechada sem interromper expansão, fila ou execução.
+- Transferências individuais criadas por uma cópia recursiva passam a expor `copy_job_id` e continuam usando a fila persistente, histórico, limites de concorrência e política de nova tentativa do início do arquivo.
+- Eventos de auditoria de listagem, criação de diretório, transferência filha e finalização da cópia passam a carregar `copy_job_id` quando pertencem a um trabalho recursivo, permitindo correlacionar a operação completa.
+- A mensagem dos agentes para origem que não seja arquivo regular foi atualizada, removendo a afirmação obsoleta de que cópia recursiva ainda não existia.
+- Contrato OpenAPI, especificação técnica, página pública de evolução e documentação operacional foram atualizados para a versão 0.1.43; a hierarquia final dos schemas `RemoteDeployment`, `RemoteDeploymentTarget` e `AuditEvent` também foi corrigida para que todas as referências locais do contrato sejam resolvidas.
+
+### Validação
+
+- Suíte Go completa e `go vet ./...` passaram, incluindo cópia recursiva persistente ponta a ponta entre dois agentes de teste, enfileiramento com dispositivos offline, cancelamento do trabalho inteiro, reconciliação, validação de caminhos com segmentos `..`, compatibilidade de nomes com o destino e colisões case-insensitive em Windows.
+- Typecheck/build de produção do admin-web e do portal-web passaram; o contrato OpenAPI 0.1.43 foi parseado e teve todas as referências locais resolvidas.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.1.43 foram regenerados a partir do código final; manifestos Ed25519 de atualização, SHA-256 e tamanhos dos quatro artefatos foram verificados. Exportação `dist/portal-artifacts/` validada por hash/tamanho dos quatro artefatos publicáveis. SHA-256 finais: servidor Windows `cbabbb702457a02eeda0814ad56f1a6a2e615c15121d20dd3c07e20bb6fd399a`, agente Windows `bc6e1df3240509e75055f3cc6e2119f5faefaad543ad270395e8ae88ad711d70`, agente Linux amd64 `839fc5ae2beba86046304be36cafb0a5bc87473e7d3ce17b4dea60af847b228e`, agente Linux arm64 `02c3e636cc12f408c4d6af5bfba9bfc2bf5c9fca0ec95886e93cb1e67bce7b30`.
+
+### Limitações conhecidas
+
+- Não há retomada de bytes já transmitidos: transferências interrompidas reiniciam do byte zero, preservando a garantia de que destino final só aparece após hash/tamanho completos.
+- Symlinks continuam identificados, mas ignorados e contabilizados durante a cópia recursiva para evitar ciclos e escape acidental da árvore de origem.
+- A expansão recursiva permanece limitada a 32 níveis e 5000 entradas por listagem de diretório; pausa, limite de banda, upload/download direto do navegador, restrições por caminho/RBAC granular e consentimento local continuam pendentes.
+
 ## [0.1.42] — 2026-12-13 — fila persistente e histórico durável de transferências
 
 ### Adicionado

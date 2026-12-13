@@ -2,6 +2,16 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-13 — Cópia recursiva persistente de pastas 0.1.43
+
+- A expansão de cópias recursivas deixou de depender do navegador e passou a ser executada pelo servidor DMC como trabalho durável em `file_copy_jobs`/`file_copy_items`.
+- O servidor passou a listar progressivamente a árvore de origem, criar diretórios no destino, ignorar/contabilizar symlinks e enfileirar transferências filhas persistentes conforme os arquivos são descobertos.
+- Trabalhos recursivos passaram a aguardar agentes aprovados offline, retomar expansões após reinício, expor contadores agregados de diretórios/arquivos/bytes e permitir cancelamento integral com cancelamento das transferências filhas ativas ou enfileiradas.
+- O explorador de arquivos passou a criar e acompanhar esses trabalhos persistentes; a guia pode ser fechada sem interromper a cópia.
+- A revisão final passou a rejeitar caminhos que contornem a proteção contra cópia da pasta para dentro dela mesma por segmentos `..`, ignorar nomes incompatíveis com o destino em vez de permitir escape de caminho multiplataforma e ignorar colisões case-insensitive em Windows em vez de mesclar/substituir dados implicitamente; eventos de auditoria passaram a carregar `copy_job_id` nas operações do trabalho.
+- Validação concluída por suíte Go completa e `go vet`, testes ponta a ponta entre dois agentes, cenário offline/cancelamento, validações de nomes/caminhos, builds de produção do admin-web/portal-web e resolução estrutural das referências do contrato OpenAPI.
+- Instaladores Windows, DEBs Linux amd64/arm64, manifestos assinados de atualização e exportação de artefatos do portal 0.1.43 foram gerados e validados por assinatura Ed25519, SHA-256 e tamanho.
+
 ## 2026-12-13 — Fila persistente e histórico durável de transferências 0.1.42
 
 - Transferências de arquivos passaram a ser registradas no banco do servidor desde a criação, com fila persistente, progresso, estado, cancelamento e histórico consultável após o término.

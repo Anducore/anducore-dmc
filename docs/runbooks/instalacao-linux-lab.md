@@ -133,8 +133,8 @@ Validações esperadas:
 - métricas periódicas de CPU, memória, disco e rede;
 - comando remoto com shell `bash`, por exemplo `uname -a && df -h`;
 - terminal remoto na guia interna da área de trabalho do dispositivo com `bash` ou `sh` — a rota/janela dedicada legada também continua compatível;
-- no recurso **Explorador de arquivos** da área de trabalho do dispositivo, listagem de `/tmp` ou outro diretório de teste, criação/renomeação/exclusão de pasta vazia e cópia de arquivo pequeno ou pasta de teste arrastada para outro agente 0.1.39 ou superior, com comparação de tamanho/SHA-256 no destino;
-- auditoria de aprovação, terminal, comandos, operações de arquivo e transferências.
+- no recurso **Explorador de arquivos** da área de trabalho do dispositivo, listagem de `/tmp` ou outro diretório de teste, criação/renomeação/exclusão de pasta vazia e cópia de arquivo pequeno ou pasta de teste arrastada para outro agente 0.1.39 ou superior, com comparação de tamanho/SHA-256 no destino; pastas devem aparecer como trabalhos persistentes em **Cópias de pastas** e continuar mesmo se a guia for reaberta;
+- auditoria de aprovação, terminal, comandos, operações de arquivo, trabalhos de cópia recursiva e transferências.
 
 Exemplo de verificação local complementar no Linux:
 

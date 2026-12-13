@@ -69,6 +69,7 @@ type fileTransfer struct {
 	writeCh          chan *agentv1.FileWriteAck
 	cancel           context.CancelCauseFunc
 	attemptID        string
+	copyJobID        string
 	lastPersistAt    time.Time
 	lastPersistBytes uint64
 }
@@ -86,6 +87,7 @@ type fileTransferSnapshot struct {
 	SizeBytes        uint64 `json:"size_bytes"`
 	TransferredBytes uint64 `json:"transferred_bytes"`
 	SHA256           string `json:"sha256,omitempty"`
+	CopyJobID        string `json:"copy_job_id,omitempty"`
 	CreatedAt        int64  `json:"created_at"`
 	StartedAt        int64  `json:"started_at"`
 	CompletedAt      int64  `json:"completed_at,omitempty"`
@@ -96,7 +98,7 @@ func snapshotFileTransfer(transfer *fileTransfer) fileTransferSnapshot {
 		ID: transfer.id, SourceDeviceID: transfer.sourceDeviceID, TargetDeviceID: transfer.targetDeviceID,
 		SourcePath: transfer.sourcePath, TargetPath: transfer.targetPath, Overwrite: transfer.overwrite,
 		State: transfer.state, Stage: transfer.stage, Error: transfer.errorMessage, SizeBytes: transfer.sizeBytes,
-		TransferredBytes: transfer.transferredBytes, SHA256: transfer.sha256, CreatedAt: transfer.createdAt.UnixMilli(),
+		TransferredBytes: transfer.transferredBytes, SHA256: transfer.sha256, CopyJobID: transfer.copyJobID, CreatedAt: transfer.createdAt.UnixMilli(),
 		StartedAt: transfer.startedAt.UnixMilli(),
 	}
 	if !transfer.completedAt.IsZero() {
@@ -522,11 +524,15 @@ func (s *Server) finishFileTransfer(transferID, state string, err error, sha256 
 		return
 	}
 	s.persistFileTransfer(context.Background(), transfer)
+	s.triggerFileTransferQueue()
+	if transfer.copyJobID != "" {
+		s.triggerFileCopyJobs()
+	}
 	if state != "completed" {
 		s.sendFileTransferAbort(transfer, errorMessage)
 	}
 	s.audit(context.Background(), sql.NullString{String: transfer.userID, Valid: true}, "device.file_transfer_finished", "device", transfer.sourceDeviceID, map[string]any{
-		"transfer_id": transfer.id, "state": state, "stage": transfer.stage, "error": errorMessage,
+		"transfer_id": transfer.id, "copy_job_id": transfer.copyJobID, "state": state, "stage": transfer.stage, "error": errorMessage,
 		"source_device_id": transfer.sourceDeviceID, "target_device_id": transfer.targetDeviceID,
 		"source_path": transfer.sourcePath, "target_path": transfer.targetPath, "size_bytes": transfer.sizeBytes,
 		"transferred_bytes": transfer.transferredBytes, "sha256": sha256,

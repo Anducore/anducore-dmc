@@ -9,6 +9,9 @@ import type {
   DeviceFileListResponse,
   DeviceFileOperationResponse,
   DevicesResponse,
+  FileCopyJob,
+  FileCopyJobResponse,
+  FileCopyJobsResponse,
   FileTransfer,
   FileTransferResponse,
   FileTransfersResponse,
@@ -85,16 +88,38 @@ function resolveRemotePath(input: string, currentDirectory: string, osType?: str
   return joinRemotePath(currentDirectory, trimmed, osType);
 }
 
+function cleanRemotePathSegments(input: string) {
+  const absolute = input.startsWith("/");
+  const parts: string[] = [];
+  for (const part of input.split("/")) {
+    if (!part || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      if (parts.length > 0 && parts[parts.length - 1] !== "..") {
+        parts.pop();
+      } else if (!absolute) {
+        parts.push(part);
+      }
+      continue;
+    }
+    parts.push(part);
+  }
+  const joined = parts.join("/");
+  if (absolute) {
+    return joined ? `/${joined}` : "/";
+  }
+  return joined || ".";
+}
+
 function normalizeRemotePath(path: string, osType?: string) {
-  const separator = pathSeparatorForOS(osType);
-  let normalized = path.trim().replace(/[\\/]+/g, separator);
-  if (osType?.toLowerCase() !== "linux") {
+  const windows = osType?.toLowerCase() !== "linux";
+  let normalized = path.trim().replace(/[\\/]+/g, "/");
+  if (windows) {
     normalized = normalized.toLowerCase();
   }
-  if (normalized.length > separator.length && normalized.endsWith(separator)) {
-    normalized = normalized.slice(0, -separator.length);
-  }
-  return normalized;
+  normalized = cleanRemotePathSegments(normalized);
+  return windows ? normalized.split("/").join("\\") : normalized;
 }
 
 function sameRemotePath(left: string, right: string, osType?: string) {
@@ -162,9 +187,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   const [panes, setPanes] = useState<Record<PaneSide, PaneState>>({ left: emptyPane, right: emptyPane });
   const [refreshTokens, setRefreshTokens] = useState<Record<PaneSide, number>>({ left: 0, right: 0 });
   const [transfers, setTransfers] = useState<FileTransfer[]>([]);
+  const [copyJobs, setCopyJobs] = useState<FileCopyJob[]>([]);
   const [transferError, setTransferError] = useState("");
-  const [bulkCopyMessage, setBulkCopyMessage] = useState("");
-  const [bulkCopyRunning, setBulkCopyRunning] = useState(false);
   const [overwrite, setOverwrite] = useState(false);
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
@@ -290,6 +314,42 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     };
   }, [t]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const previousStates = new Map<string, string>();
+    async function pollCopyJobs() {
+      try {
+        const response = await api<FileCopyJobsResponse>("/file-copy-jobs");
+        if (cancelled) {
+          return;
+        }
+        const ordered = [...response.copy_jobs].sort((a, b) => b.created_at - a.created_at);
+        let shouldRefresh = false;
+        for (const job of ordered) {
+          const previousState = previousStates.get(job.id);
+          if (previousState && transferActive(previousState) && !transferActive(job.state)) {
+            shouldRefresh = true;
+          }
+          previousStates.set(job.id, job.state);
+        }
+        setCopyJobs(ordered);
+        if (shouldRefresh) {
+          setRefreshTokens((current) => ({ left: current.left + 1, right: current.right + 1 }));
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setTransferError(cause instanceof Error ? cause.message : t("Não foi possível acompanhar as cópias de pastas."));
+        }
+      }
+    }
+    void pollCopyJobs();
+    const interval = window.setInterval(() => void pollCopyJobs(), 1800);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [t]);
+
   function selectDevice(side: PaneSide, deviceId: string) {
     if (!deviceId) {
       updatePane(side, { ...emptyPane });
@@ -357,20 +417,6 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
   }
 
-  async function listRemoteDirectory(deviceId: string, path: string) {
-    return api<DeviceFileListResponse>(`/devices/${encodeURIComponent(deviceId)}/files?path=${encodeURIComponent(path)}`);
-  }
-
-  async function createRemoteDirectory(deviceId: string, path: string) {
-    const result = await api<DeviceFileOperationResponse>(`/devices/${encodeURIComponent(deviceId)}/files/operations`, {
-      method: "POST",
-      body: { operation: "mkdir", path, new_path: "" },
-    });
-    if (result.state !== "ok") {
-      throw new Error(result.error || t("Não foi possível criar a pasta de destino."));
-    }
-  }
-
   async function startFileTransfer(sourceDevice: Device, sourcePath: string, targetDevice: Device, targetPath: string) {
     const response = await api<FileTransferResponse>("/file-transfers", {
       method: "POST",
@@ -385,66 +431,19 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     return response.transfer;
   }
 
-  async function waitForTransferCompletion(transferId: string) {
-    for (;;) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1100));
-      try {
-        const response = await api<FileTransferResponse>(`/file-transfers/${encodeURIComponent(transferId)}`);
-        if (!transferActive(response.transfer.state)) {
-          return response.transfer.state === "completed";
-        }
-      } catch {
-        return false;
-      }
-    }
-  }
-
-  async function copyDirectoryRecursive(sourceDevice: Device, sourceDirectory: string, targetDevice: Device, targetDirectory: string, depth = 0): Promise<{ files: number; failed: number; directories: number; skipped: number }> {
-    if (depth > 32) {
-      throw new Error(t("A pasta possui aninhamento profundo demais para cópia segura."));
-    }
-    const listing = await listRemoteDirectory(sourceDevice.id, sourceDirectory);
-    if (listing.state !== "ok") {
-      throw new Error(listing.error || t("Não foi possível listar uma pasta de origem."));
-    }
-    if (listing.truncated) {
-      throw new Error(t("Uma pasta de origem excede o limite de 5000 entradas por listagem; a cópia foi interrompida para evitar resultado incompleto."));
-    }
-    await createRemoteDirectory(targetDevice.id, targetDirectory);
-    let files = 0;
-    let failed = 0;
-    let directories = 1;
-    let skipped = 0;
-    for (const entry of listing.entries) {
-      const childTargetPath = joinRemotePath(targetDirectory, entry.name, targetDevice.os_type);
-      if (entry.is_symlink) {
-        skipped += 1;
-        continue;
-      }
-      if (entry.is_dir) {
-        try {
-          const child = await copyDirectoryRecursive(sourceDevice, entry.path, targetDevice, childTargetPath, depth + 1);
-          files += child.files;
-          failed += child.failed;
-          directories += child.directories;
-          skipped += child.skipped;
-        } catch {
-          failed += 1;
-        }
-        continue;
-      }
-      try {
-        const transfer = await startFileTransfer(sourceDevice, entry.path, targetDevice, childTargetPath);
-        if (await waitForTransferCompletion(transfer.id)) {
-          files += 1;
-        } else {
-          failed += 1;
-        }
-      } catch {
-        failed += 1;
-      }
-    }
-    return { files, failed, directories, skipped };
+  async function startFileCopyJob(sourceDevice: Device, sourcePath: string, targetDevice: Device, targetPath: string) {
+    const response = await api<FileCopyJobResponse>("/file-copy-jobs", {
+      method: "POST",
+      body: {
+        source_device_id: sourceDevice.id,
+        source_path: sourcePath,
+        target_device_id: targetDevice.id,
+        target_path: targetPath,
+        overwrite,
+      },
+    });
+    setCopyJobs((current) => [response.copy_job, ...current.filter((job) => job.id !== response.copy_job.id)]);
+    return response.copy_job;
   }
 
   function copyEntryToDirectory(dragged: DraggedEntry, targetSide: PaneSide, targetDirectory: string) {
@@ -453,7 +452,6 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     const sourceDevice = deviceById.get(source.deviceId);
     const targetDevice = deviceById.get(target.deviceId);
     setTransferError("");
-    setBulkCopyMessage("");
     if (!sourceDevice || !targetDevice) {
       setTransferError(t("Selecione um dispositivo de destino antes de arrastar arquivos ou pastas."));
       return;
@@ -483,28 +481,9 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       return;
     }
 
-    if (bulkCopyRunning) {
-      setTransferError(t("Aguarde a cópia recursiva atual terminar antes de arrastar outra pasta."));
-      return;
-    }
-    setBulkCopyRunning(true);
-    setBulkCopyMessage(t("Preparando cópia recursiva de {name}...", { name: dragged.name }));
-    void (async () => {
-      try {
-        const result = await copyDirectoryRecursive(sourceDevice, dragged.path, targetDevice, targetPath);
-        if (result.failed > 0) {
-          setBulkCopyMessage(t("Cópia da pasta concluída com falhas: {files} arquivo(s), {failed} falha(s), {skipped} link(s) ignorado(s).", { files: result.files, failed: result.failed, skipped: result.skipped }));
-        } else {
-          setBulkCopyMessage(t("Cópia da pasta concluída: {files} arquivo(s) em {directories} pasta(s).", { files: result.files, directories: result.directories }));
-        }
-        setRefreshTokens((current) => ({ left: current.left + 1, right: current.right + 1 }));
-      } catch (cause) {
-        setBulkCopyMessage("");
-        setTransferError(cause instanceof Error ? cause.message : t("Não foi possível copiar a pasta recursivamente."));
-      } finally {
-        setBulkCopyRunning(false);
-      }
-    })();
+    void startFileCopyJob(sourceDevice, dragged.path, targetDevice, targetPath).catch((cause) => {
+      setTransferError(cause instanceof Error ? cause.message : t("Não foi possível iniciar a cópia recursiva persistente."));
+    });
   }
 
   function copySelection(sourceSide: PaneSide) {
@@ -550,6 +529,14 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       await api(`/file-transfers/${encodeURIComponent(transfer.id)}`, { method: "DELETE" });
     } catch (cause) {
       setTransferError(cause instanceof Error ? cause.message : t("Não foi possível cancelar a transferência."));
+    }
+  }
+
+  async function cancelCopyJob(job: FileCopyJob) {
+    try {
+      await api(`/file-copy-jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" });
+    } catch (cause) {
+      setTransferError(cause instanceof Error ? cause.message : t("Não foi possível cancelar a cópia de pasta."));
     }
   }
 
@@ -747,7 +734,6 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     <div className="space-y-4 p-4 sm:p-5">
       {devicesError ? <Alert variant="error">{devicesError}</Alert> : null}
       {onlineDevices.length === 0 && !devicesError ? <Alert variant="info">{t("Nenhum dispositivo online está disponível para exploração de arquivos.")}</Alert> : null}
-      {bulkCopyMessage ? <Alert variant="info">{bulkCopyMessage}</Alert> : null}
 
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {renderPane("left", t("Dispositivo atual"))}
@@ -765,6 +751,63 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         </div>
         {renderPane("right", t("Outro dispositivo"))}
       </div>
+
+      {copyJobs.length > 0 ? (
+        <Card className="p-5">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Cópias de pastas")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{t("A expansão recursiva, a fila e o acompanhamento agora ficam no servidor; a página pode ser fechada sem interromper a cópia.")}</p>
+          </div>
+          <div className="mt-5 space-y-3">
+            {copyJobs.map((job) => {
+              const percent = job.total_bytes > 0 ? Math.min(100, (job.transferred_bytes / job.total_bytes) * 100) : job.state === "completed" ? 100 : 0;
+              const sourceDevice = deviceById.get(job.source_device_id);
+              const targetDevice = deviceById.get(job.target_device_id);
+              return (
+                <article key={job.id} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={transferTone(job.state)}>{job.state}</StatusBadge>
+                        <span className="text-xs text-slate-500">{job.stage}</span>
+                        <span className="text-xs text-slate-500">{formatTimestamp(job.created_at)}</span>
+                      </div>
+                      <div className="mt-2 break-all font-mono text-xs text-slate-300">
+                        {sourceDevice?.name ?? job.source_device_id}: {job.source_path}
+                      </div>
+                      <div className="mt-1 break-all font-mono text-xs text-slate-500">
+                        → {targetDevice?.name ?? job.target_device_id}: {job.target_path}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                        <span>{t("Arquivos")}: {job.completed_files}/{job.total_files}{job.active_files > 0 ? ` (${job.active_files} ${t("ativos")})` : ""}</span>
+                        <span>{t("Pastas")}: {job.completed_directories}/{job.total_directories}</span>
+                        {job.failed_files + job.failed_directories > 0 ? <span className="text-red-300">{t("Falhas")}: {job.failed_files + job.failed_directories}</span> : null}
+                        {job.cancelled_files > 0 ? <span>{t("Cancelados")}: {job.cancelled_files}</span> : null}
+                        {job.skipped_entries > 0 ? <span>{t("Ignorados")}: {job.skipped_entries}</span> : null}
+                      </div>
+                      {job.error ? <div className="mt-2 text-sm text-red-300">{job.error}</div> : null}
+                    </div>
+                    <div className="w-full shrink-0 xl:w-72">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>{formatBytes(job.transferred_bytes)} / {formatBytes(job.total_bytes)}</span>
+                        <span>{percent.toFixed(1)}%</span>
+                      </div>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
+                        <div className={`h-full rounded-full transition-all ${job.state === "failed" ? "bg-red-400" : job.state === "completed" ? "bg-emerald-400" : "bg-cyan-400"}`} style={{ width: `${percent}%` }} />
+                      </div>
+                      {transferActive(job.state) ? (
+                        <div className="mt-3 text-right">
+                          <Button type="button" size="sm" variant="secondary" onClick={() => void cancelCopyJob(job)}>{t("Cancelar cópia")}</Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       <Card className="p-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">

@@ -4,6 +4,30 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — Nomes Linux podem virar separadores ao copiar para Windows
+
+**Problema:** durante a revisão final da cópia recursiva multiplataforma foi identificado que um nome válido em Linux contendo `\` — por exemplo `..\..\arquivo` — deixaria de ser apenas um nome ao ser concatenado em um destino Windows, onde passaria a significar separador de diretório. Sem validação no servidor, uma entrada descoberta na árvore de origem poderia produzir um caminho fora da pasta de destino pretendida. Segmentos `.`/`..` no caminho raiz também podiam contornar a validação contra copiar uma pasta para dentro dela mesma.
+
+**Solução:** a validação de destino passou a usar normalização lexical de separadores, maiúsculas/minúsculas Windows e segmentos `.`/`..` antes da comparação. Além disso, cada nome descoberto passou a ser verificado contra o sistema de destino antes de compor o caminho filho: nomes com separadores, caracteres inválidos de Windows, nomes reservados ou terminados em espaço/ponto são ignorados e contabilizados como entradas ignoradas, sem renomeação automática. Estatísticas de arquivos/pastas copiáveis excluem essas entradas dos denominadores, mantendo o total de ignorados separado. Entradas distintas que colidem apenas por maiúsculas/minúsculas em destino Windows também são ignoradas para evitar mesclagem ou substituição implícita.
+
+**Direção registrada:** composição de caminhos entre sistemas operacionais diferentes deve tratar nomes de entrada como dados não confiáveis e validar a gramática do sistema de destino; nunca concatenar nomes multiplataforma sem essa verificação.
+
+## 2026-12-13 — OpenAPI aceitava YAML parseável, mas com schemas fora da hierarquia
+
+**Problema:** a validação estrutural da versão 0.1.43 mostrou que `RemoteDeploymentTarget` e `AuditEvent` estavam indentados como filhos diretos de `components`, enquanto o conteúdo de `RemoteDeployment` virou chaves soltas `type`/`properties` dentro de `components.schemas`. O arquivo era YAML sintaticamente válido, por isso uma validação apenas de parse não detectava o problema; referências locais para esses schemas ficavam sem resolução.
+
+**Solução:** os três schemas foram reindentados para a hierarquia correta de `components.schemas` e a validação do contrato passou a resolver todas as referências locais `#/...`, além de conferir presença dos endpoints/schemas da versão.
+
+**Direção registrada:** validação de OpenAPI neste repositório deve incluir resolução estrutural das referências locais, não somente parse YAML; mudanças manuais por bloco exigem atenção especial à indentação final do arquivo.
+
+## 2026-12-13 — Teste de cópia recursiva reproduzia produção sem os loops persistentes
+
+**Problema:** o teste ponta a ponta da cópia recursiva apresentou falhas intermitentes em que um diretório continuava em expansão ou uma transferência filha permanecia ativa por mais de dez segundos. A causa não foi perda permanente do trabalho no servidor, mas uma diferença do harness de teste: ele dependia apenas dos gatilhos imediatos de eventos e não executava os laços periódicos `FileTransferQueueLoop`/`FileCopyJobLoop` que existem no processo real. Uma corrida de conexão ou uma tentativa transitória podia, portanto, esperar o timeout longo da etapa sem nova varredura dentro do limite do teste.
+
+**Solução:** o teste passou a reproduzir o ambiente real do servidor: aguarda explicitamente os dois agentes ficarem online e executa os dois loops persistentes com contexto cancelável durante o cenário. O teste de reconciliação também passou a simular uma expansão `processing` interrompida e confirmar que ela retorna para `pending` antes de continuar a cópia. Vinte execuções repetidas do pipeline recursivo passaram após o ajuste.
+
+**Direção registrada:** testes de filas persistentes devem executar o mesmo reconciliador periódico da produção quando dependerem de recuperação de corridas/timeouts; gatilhos orientados a eventos são otimização de latência, não a única garantia de progresso.
+
 ## 2026-12-13 — Fila persistente exige transições de estado condicionais e varredura sem limite fixo
 
 **Problema:** durante a revisão da fila persistente de transferências foram identificados dois riscos de corrida/escalonamento que uma implementação simples esconderia: (1) um cancelamento poderia ser persistido enquanto uma transferência em execução era recolocada na fila por desconexão, deixando a linha permanentemente `queued` com `cancel_requested=1` e, portanto, invisível ao selecionador da fila; (2) limitar a varredura aos primeiros N itens ordenados permitiria que muitos pedidos antigos para dispositivos offline impedissem indefinidamente pedidos mais novos cujos dispositivos já estivessem online.

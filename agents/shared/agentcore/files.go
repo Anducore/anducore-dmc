@@ -228,7 +228,7 @@ func (m *FileManager) Read(request *agentv1.FileReadRequest) *agentv1.FileReadCh
 			return result
 		}
 		if !info.Mode().IsRegular() {
-			result.Error = "a origem não é um arquivo regular; transferência recursiva de diretórios ainda não está disponível"
+			result.Error = "a origem não é um arquivo regular; somente arquivos regulares podem ser transferidos"
 			return result
 		}
 		if info.Size() < 0 {
