@@ -480,3 +480,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A validação em produção convergiu a VPS real sem indisponibilidade (health 200) e a segunda execução reportou zero mudanças, comprovando idempotência; o processo ainda revelou e corrigiu desvios reais na fonte apt do Docker e na nomenclatura de arquitetura ARM64.
 - A higiene do endpoint laboratorial legado foi verificada: VM desligada, DNS consolidado exclusivamente na VPS e IP residencial sem resposta externa nas portas 8081/80; a remoção da regra de port forwarding no roteador doméstico ficou registrada como pendência operacional do operador.
 - Resta como bloqueador estrito de beta apenas o KMS/HSM da chave de licenciamento, cuja decisão de arquitetura está pendente porque o AWS KMS não suporta Ed25519; cópia de backups por object storage e KMS/HSM são exigências de produção formal.
+
+## 2026-12-13 — Bloqueadores do beta externo integralmente resolvidos ou adiados por decisão formal
+
+- O responsável decidiu adiar a exigência de KMS/HSM durante o beta fechado, mantendo a chave de licenciamento em arquivo protegido com controles compensatórios implementados e verificados: permissões restritas, SSH somente por chave pública, criptografia de volume OCI, cópia offline do operador com hash verificado e validade técnica curta dos tokens. A migração para solução robusta ficou registrada como obrigatória antes da produção formal.
+- O `portal-monitor` ganhou a verificação de integridade dos segredos (SHA-256/modo/dono contra linha de base a cada 15 minutos), com detecção de divergência testada e as 9 verificações passando em produção.
+- O operador removeu a regra de port forwarding 8081 do roteador doméstico e o fechamento foi confirmado externamente a partir da VPS, concluindo integralmente a higiene do ambiente.
+- Com este marco, os cinco requisitos operacionais da seção 16.1 do portal estão atendidos ou formalmente adiados com decisão documentada: backups, monitoramento/alertas, provisionamento reproduzível, higiene do ambiente e proteção da chave de licenciamento.

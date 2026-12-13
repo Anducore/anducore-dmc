@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-13 — controles compensatórios da chave de licenciamento e decisão de KMS/HSM
+
+### Decisão registrada
+
+- O responsável decidiu formalmente adiar a exigência de KMS/HSM durante o beta fechado: a chave privada de licenciamento permanece em arquivo protegido na VPS com controles compensatórios documentados. A migração para solução robusta é obrigatória antes da versão oficial final em produção. Registrado no item 16.1.1 de `docs/portal/portal-comercial.md` com a nota técnica de que o AWS KMS não suporta Ed25519, condicionando a decisão de arquitetura futura.
+
+### Adicionado
+
+- Verificação de integridade dos segredos no `portal-monitor` (nona verificação): SHA-256, modo e dono de todos os arquivos de `secrets/` comparados a cada 15 minutos contra linha de base persistida, com alerta na divergência e procedimento documentado de renovação após rotações intencionais.
+- Cópia offline da chave privada de licenciamento em custódia do operador, com integridade confirmada por SHA-256 — elimina o ponto único de falha de recuperação da capacidade de assinar licenças.
+- Seção 6.11.4 do runbook documentando todos os controles compensatórios verificados: permissões `root:10001` modo 640, SSH exclusivamente por chave pública sem senha, criptografia de volume em repouso da OCI, monitoramento de integridade, cópia offline e blast radius limitado pela validade técnica curta dos tokens.
+- Compromisso formal de saída do beta documentado, com as alternativas de migração já avaliadas (YubiHSM 2/Ed25519 nativo, mudança de esquema para curva NIST com KMS cloud ou equivalente).
+
+### Validação
+
+- Detecção de divergência testada em estado isolado: alteração simulada na linha de base gerou transição para falha na verificação de segredos; estado de produção permanece íntegro com as 9 verificações passando.
+- Fechamento da porta 8081 confirmado externamente a partir da VPS após o operador remover a regra de port forwarding do roteador — item de higiene do ambiente integralmente concluído.
+- Com este marco, todos os bloqueadores do beta externo da seção 16.1 estão resolvidos ou formalmente adiados com decisão documentada do responsável.
+
 ## [Operacional] — 2026-12-13 — provisionamento reproduzível Ansible e higiene do endpoint legado
 
 ### Adicionado

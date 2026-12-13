@@ -660,6 +660,21 @@ Propriedades e limites conscientes:
 - **Peculiaridade netfilter-persistent**: o serviço aplica regras com `--noflush` para preservar cadeias dinâmicas do Docker; reinícios manuais repetidos do serviço acumulam cópias benignas das regras estáticas (aceites duplicados sem efeito funcional). Em boot normal as tabelas partem vazias e não há duplicação. Não use restart do netfilter-persistent como rotina; mudanças de regras devem passar pelo template do playbook.
 - A validação executada cobriu convergência e idempotência na máquina real de produção; uma reconstrução bare-metal completa em VPS nova permanece como exercício recomendado antes do beta (pode ser feita em VPS Always Free adicional temporária e destruída em seguida).
 
+
+### 6.11.4 Proteção da chave de licenciamento na fase beta — controles compensatórios
+
+Por decisão do responsável registrada em 2026-12-13 (item 16.1.1 de `docs/portal/portal-comercial.md`), a exigência de KMS/HSM foi adiada durante o beta fechado: a chave privada Ed25519 de assinatura de licenças permanece em arquivo na VPS, protegida pelos seguintes controles compensatórios implementados e verificados:
+
+1. **Permissões restritas verificadas:** `/opt/anducore-portal/secrets/license-signing-private-key` com dono `root:10001` e modo `640` — somente o container portal-api (UID/GID 10001) lê a chave; nenhum outro serviço ou usuário comum tem acesso.
+2. **Acesso SSH somente por chave pública** verificado na VPS: `PasswordAuthentication no`, `PermitRootLogin without-password` — não há superfície de força bruta de senha (por isso fail2ban é desnecessário neste perfil).
+3. **Criptografia do volume em repouso:** os boot/block volumes OCI são cifrados por padrão pela plataforma Oracle, cobrindo o arquivo mesmo em caso de acesso ao armazenamento subjacente.
+4. **Monitoramento de integridade contínuo:** o serviço `portal-monitor` calcula SHA-256, modo e dono de todos os arquivos de `secrets/` a cada 15 minutos e alerta por e-mail sobre qualquer divergência da linha de base — detecção testada em 2026-12-13 com divergência simulada gerando alerta. Após qualquer rotação/troca intencional de segredo, renove a linha de base: `sudo docker exec anducore-portal-monitor rm /monitor-status/secrets.baseline` e aguarde a próxima rodada (a baseline é recriada automaticamente).
+5. **Cópia offline em custódia do operador:** a chave privada foi copiada com verificação de SHA-256 para a estação do operador (fora da VPS e fora do repositório, em `C:/Users/andre/.anducore/portal-license-signing-private-key`, assim como a chave age de backups). Recomenda-se mover/duplicar ambas para um cofre de senhas ou armazenamento cifrado offline. Sem essa cópia, a perda da VPS impediria novas assinaturas de licença ao fim da tolerância offline dos servidores.
+6. **Inventário e recuperação documentados:** a chave consta do inventário de segredos da seção 6.11.1 e o procedimento de rotação/substituição da instalação está coberto pelo fluxo de migração do portal.
+7. **Redução de blast radius:** a chave assina apenas tokens de licença de validade técnica curta (7 dias, renovação periódica); comprometimento detectado pode ser contido por revogação/rotação sem impacto permanente, e o monitoramento de erros/integridade reduz o tempo de detecção.
+
+**Compromisso de saída:** antes da versão oficial final em produção, a assinatura migrará para solução robusta — HSM/token hardware com suporte nativo a Ed25519 (ex.: YubiHSM 2), mudança de esquema para curva NIST compatível com KMS cloud ou serviço gerenciado equivalente — decisão registrada no item 16.1.1 da especificação do portal. Na avaliação dessa migração, considerar que o AWS KMS não suporta Ed25519.
+
 ### 6.12 Configurar o servidor DMC para usar o portal
 
 No servidor DMC, configure preferencialmente o endereço HTTPS operacional:
