@@ -18,6 +18,10 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Restauração manual offline no próprio `dmc-server.exe` por `-restore-backup`, `-restore-key-file` e confirmação textual `-restore-confirm RESTAURAR`, reutilizando validação, checksums, compatibilidade de migrações e rollback automático do formato de backup existente.
 - Auditoria de disponibilidade, verificação, solicitação, falha, download e conclusão de atualização do servidor; downloads machine-to-machine também são auditados no portal.
 
+### Corrigido
+
+- O Dockerfile do portal-api passou a copiar `packages/updatemeta` para o contexto de build da imagem. Sem essa cópia, a compilação Docker da versão falhava embora os testes Go locais passassem no monorepo completo.
+
 ### Alterado
 
 - O formato compartilhado `packages/updatemeta` e a ferramenta `dmc-update-sign` passaram a suportar manifestos assinados de servidor além dos manifestos já existentes de agentes, usando domínio criptográfico separado para evitar confusão entre os dois tipos de pacote.
@@ -32,6 +36,12 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - A aplicação nunca é totalmente automática nesta etapa: um administrador precisa confirmar a versão exata. Não há anéis, agendamento, janela de manutenção ou rollback automático garantido se o Windows Installer falhar parcialmente.
 - O backup local de contingência existe para recuperação operacional imediata e tem sua senha gravada localmente; ele não substitui backups exportados/armazenados fora do servidor com senha controlada pelo administrador.
 - A primeira versão instalada com esse recurso é a 0.1.31; versões anteriores ainda precisam ser atualizadas manualmente uma vez para passar a usar o fluxo.
+
+### Implantação operacional posterior — 2026-12-13
+
+- O portal operacional da VPS Oracle foi atualizado de 0.1.30 para 0.1.31 com backup PostgreSQL prévio, imagens ARM64 construídas na própria VPS e containers `portal-api`/`portal-web` saudáveis.
+- O catálogo operacional passou a conter os quatro artefatos 0.1.31, todos conferidos por SHA-256/tamanho; o MSI do servidor Windows possui `update_signature` para seleção machine-to-machine.
+- A validação externa confirmou `https://portal.anducore.com/api/v1/health` retornando `0.1.31`, página pública disponível e endpoints de atualização/download rejeitando acesso anônimo ou credencial inválida com HTTP 401.
 
 ## [0.1.30] — 2026-12-12
 

@@ -514,6 +514,8 @@ sudo docker compose up -d --build
 
 Se `docker-compose.yml`, `Caddyfile` ou a unidade systemd mudarem no repositório, copie novamente os artefatos alterados para `/opt/anducore-portal` ou `/etc/systemd/system` antes de reiniciar.
 
+O Dockerfile do portal-api copia explicitamente os pacotes internos necessários de `packages/`. Sempre que o portal-api passar a importar outro pacote compartilhado, inclua a cópia correspondente no Dockerfile e execute `docker compose build portal-api` ou validação equivalente antes da implantação; testes Go locais não detectam essa omissão porque enxergam o monorepo completo.
+
 Logs:
 
 ```bash

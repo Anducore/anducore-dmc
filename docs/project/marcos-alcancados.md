@@ -11,6 +11,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Após confirmação, o fluxo passou a executar em segundo plano sem depender da conexão do navegador; o servidor passou a validar anti-rollback, assinatura Ed25519, SHA-256 e tamanho antes da instalação, criar backup `.dmcbackup` criptografado de contingência, executar o MSI silenciosamente e reconciliar conclusão/falha após reinício.
 - Executável do servidor passou a incluir restauração offline confirmada do backup de contingência para cenários em que a interface não consiga iniciar.
 - Testes automatizados validaram seleção do artefato assinado mais recente, autenticação por credencial, download protegido, rejeição de assinatura inválida, verificação de hash/tamanho e backup de contingência restaurável/verificável.
+- Portal operacional da VPS Oracle foi implantado em 0.1.31 com os quatro artefatos da versão conferidos por SHA-256/tamanho, assinatura de atualização presente no artefato do servidor Windows, health local/público retornando `0.1.31`, página pública disponível e endpoints de atualização protegidos contra acesso sem credencial ou com credencial inválida.
 
 ## 2026-12-12 — Preservação de configuração em upgrades 0.1.30
 

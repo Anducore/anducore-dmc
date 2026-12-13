@@ -4,6 +4,24 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — Build Docker do portal omitiu pacote compartilhado novo
+
+### Problema
+
+Na primeira tentativa de implantar a versão 0.1.31 na VPS Oracle, o build da imagem `anducore/portal-api:0.1.31` falhou com erro de compilação informando que `github.com/superard/anducore-dmc/packages/updatemeta` não existia no módulo. Os testes e builds locais passavam porque enxergam todo o monorepo; o problema só apareceu dentro do contexto reduzido do Dockerfile.
+
+### Causa identificada
+
+O `apps/portal-api/Dockerfile` copiava explicitamente `packages/licensing`, mas ainda não copiava o novo pacote compartilhado `packages/updatemeta`, introduzido pela autoatualização do servidor. O arquivo de aplicação foi copiado para a imagem, mas uma de suas dependências internas ficou fora do contexto de build.
+
+### Solução aplicada
+
+O Dockerfile passou a copiar `packages/updatemeta` antes de `apps/portal-api`. A correção foi enviada ao repositório, o pacote de código 0.1.31 foi regenerado a partir do commit corrigido, transferido para a VPS e o build remoto ARM64 foi concluído com sucesso.
+
+### Direção registrada
+
+Sempre que uma aplicação Go passar a importar outro pacote interno de `packages/`, o Dockerfile correspondente precisa ser revisto no mesmo commit. `go test ./...` e builds locais não validam o contexto Docker; antes de implantar uma versão que adiciona dependências internas, executar pelo menos `docker compose build portal-api` ou validação equivalente no ambiente de destino.
+
 ## 2026-12-12 — Backup de autoatualização precisa ser útil quando a interface não abre
 
 ### Problema
