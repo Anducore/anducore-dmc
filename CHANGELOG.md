@@ -24,6 +24,11 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Não há retomada automática de lotes interrompidos nem verificação de enrollment posterior à instalação: o autorregistro é assíncrono e acompanhado pela fila normal de aprovação.
 - Credenciais são compartilhadas por sistema operacional dentro de um mesmo lote; para credenciais diferentes por dispositivo, crie lotes separados.
 
+### Implantação operacional posterior — 2026-12-13
+
+- Os quatro artefatos 0.1.32 (servidor Windows, agente Windows e agentes Linux amd64/arm64) foram publicados no catálogo operacional da VPS Oracle por troca atômica de diretório, com SHA-256 conferido entre estação de build, pacote transferido, arquivos instalados e manifesto.
+- A seleção machine-to-machine de autoatualização foi validada ponta a ponta com credencial de instalação de teste temporária: o endpoint respondeu a versão 0.1.32 com assinatura `dmc.server.update/v1`, o download autenticado do MSI do servidor foi transferido integralmente com SHA-256 idêntico ao publicado e a credencial de teste foi removida em seguida (acesso posterior rejeitado com HTTP 401).
+
 ## [0.1.31] — 2026-12-12
 
 ### Adicionado
