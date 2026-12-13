@@ -10,6 +10,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY packages/licensing ./packages/licensing
+COPY packages/updatemeta ./packages/updatemeta
 COPY apps/portal-api ./apps/portal-api
 
 ARG VERSION=0.1.0-dev
