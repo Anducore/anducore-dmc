@@ -4,6 +4,10 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.37] — correção do placeholder de usuário Windows
+
+- O exemplo do campo de usuário Windows na implantação remota exibia `DOMINIO\Administrador` com barra dupla por excesso de escape no JSX; corrigido para `DOMINIO\Administrador` (barra simples), formato efetivamente correto.
+
 ## [0.1.36] — implantação SMB/RPC reescrita em RPC nativo e validada em destino real
 
 - Reescrita da execução remota do método SMB/RPC: o controle de serviços passou a usar cliente MSRPC puro em Go sobre o pipe SMB `svcctl` (biblioteca go-msrpc), o mesmo modelo do PsExec, eliminando a dependência do `sc.exe` e das APIs de sessão do Windows — que se mostraram inconsistentes em builds recentes (sc.exe recusando argumento de servidor, OpenSCManager falhando sob impersonação).

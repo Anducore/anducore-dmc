@@ -378,7 +378,7 @@ export default function DeployPage() {
                   <option value="winrm">WinRM</option>
                   <option value="smb_rpc">{t("SMB/RPC (sem WinRM)")}</option>
                 </SelectField>
-                <TextField label={t("Usuário")} value={winUsername} onChange={(event) => setWinUsername(event.target.value)} placeholder="DOMINIO\\Administrador" autoComplete="off" />
+                <TextField label={t("Usuário")} value={winUsername} onChange={(event) => setWinUsername(event.target.value)} placeholder="DOMINIO\Administrador" autoComplete="off" />
                 <TextField label={t("Senha")} type="password" value={winPassword} onChange={(event) => setWinPassword(event.target.value)} autoComplete="new-password" />
                 {winProtocol === "winrm" && (
                   <SelectField label={t("Autenticação WinRM")} value={winAuthMethod} onChange={(event) => setWinAuthMethod(event.target.value)}>
