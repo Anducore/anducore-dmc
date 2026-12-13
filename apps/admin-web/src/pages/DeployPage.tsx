@@ -174,6 +174,7 @@ export default function DeployPage() {
   const [allowInsecure, setAllowInsecure] = useState(() => window.location.protocol === "http:");
   const [rows, setRows] = useState<TargetRow[]>([newRow()]);
 
+  const [winProtocol, setWinProtocol] = useState("winrm");
   const [winUsername, setWinUsername] = useState("");
   const [winPassword, setWinPassword] = useState("");
   const [winAuthMethod, setWinAuthMethod] = useState("ntlm");
@@ -247,6 +248,7 @@ export default function DeployPage() {
           password: winPassword,
           use_tls: winUseTLS,
           insecure_skip_verify: winInsecureSkipVerify,
+          protocol: winProtocol,
         };
       }
       return {
@@ -372,28 +374,40 @@ export default function DeployPage() {
             <div className="rounded-xl border border-slate-800 p-4">
               <div className="mb-3 text-sm font-medium text-slate-200">{t("Credenciais Windows (aplicadas a todos os alvos Windows do lote)")}</div>
               <div className="grid gap-4 md:grid-cols-3">
+                <SelectField label={t("Método de acesso")} value={winProtocol} onChange={(event) => setWinProtocol(event.target.value)}>
+                  <option value="winrm">WinRM</option>
+                  <option value="smb_rpc">{t("SMB/RPC (sem WinRM)")}</option>
+                </SelectField>
                 <TextField label={t("Usuário")} value={winUsername} onChange={(event) => setWinUsername(event.target.value)} placeholder="DOMINIO\\Administrador" autoComplete="off" />
                 <TextField label={t("Senha")} type="password" value={winPassword} onChange={(event) => setWinPassword(event.target.value)} autoComplete="new-password" />
-                <SelectField label={t("Autenticação WinRM")} value={winAuthMethod} onChange={(event) => setWinAuthMethod(event.target.value)}>
-                  <option value="ntlm">NTLM</option>
-                  <option value="basic">Basic</option>
-                </SelectField>
+                {winProtocol === "winrm" && (
+                  <SelectField label={t("Autenticação WinRM")} value={winAuthMethod} onChange={(event) => setWinAuthMethod(event.target.value)}>
+                    <option value="ntlm">NTLM</option>
+                    <option value="basic">Basic</option>
+                  </SelectField>
+                )}
               </div>
-              <div className="mt-3 flex flex-wrap gap-5 text-sm text-slate-300">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={winUseTLS} onChange={(event) => setWinUseTLS(event.target.checked)} className="h-4 w-4 rounded border-slate-600" />
-                  {t("Usar HTTPS (porta 5986)")}
-                </label>
-                {winUseTLS && (
+              {winProtocol === "winrm" ? (
+                <div className="mt-3 flex flex-wrap gap-5 text-sm text-slate-300">
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={winInsecureSkipVerify} onChange={(event) => setWinInsecureSkipVerify(event.target.checked)} className="h-4 w-4 rounded border-slate-600" />
-                    {t("Não validar certificado do destino")}
+                    <input type="checkbox" checked={winUseTLS} onChange={(event) => setWinUseTLS(event.target.checked)} className="h-4 w-4 rounded border-slate-600" />
+                    {t("Usar HTTPS (porta 5986)")}
                   </label>
-                )}
-                {winAuthMethod === "basic" && !winUseTLS && (
-                  <span className="text-amber-400">{t("Autenticação Basic exige HTTPS.")}</span>
-                )}
-              </div>
+                  {winUseTLS && (
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={winInsecureSkipVerify} onChange={(event) => setWinInsecureSkipVerify(event.target.checked)} className="h-4 w-4 rounded border-slate-600" />
+                      {t("Não validar certificado do destino")}
+                    </label>
+                  )}
+                  {winAuthMethod === "basic" && !winUseTLS && (
+                    <span className="text-amber-400">{t("Autenticação Basic exige HTTPS.")}</span>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-3 text-xs text-slate-500">
+                  {t("SMB/RPC copia o pacote pelo compartilhamento administrativo C$ (porta 445) e executa a instalação por serviço remoto criado via RPC. Exige conta de administrador local ou de domínio no destino e está disponível apenas quando o servidor DMC executa em Windows.")}
+                </div>
+              )}
             </div>
           )}
 

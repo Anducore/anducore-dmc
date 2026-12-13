@@ -120,6 +120,7 @@ type RemoteDeploymentTarget struct {
 	CreatedAt    int64          `json:"created_at"`
 	StartedAt    sql.NullInt64  `json:"started_at"`
 	FinishedAt   sql.NullInt64  `json:"finished_at"`
+	Protocol     string         `json:"protocol"`
 }
 
 type ServerSetting struct {

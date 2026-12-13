@@ -3,6 +3,12 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Implantação remota Windows via SMB/RPC 0.1.34
+
+- Destinos Windows passaram a poder ser instalados sem WinRM pelo método SMB/RPC (estilo PsExec): cópia do MSI pelo compartilhamento administrativo C$ na porta 445 e instalação executada por serviço temporário criado via RPC do Service Control Manager, sem WMI/DCOM.
+- Método de acesso Windows passou a ser selecionável por lote na interface (WinRM ou SMB/RPC), com registro do protocolo por alvo no histórico e mensagens de erro específicas, incluindo orientação sobre LocalAccountTokenFilterPolicy.
+- Validação por build, testes automatizados, typecheck/build da interface e teste de fumaça de migrações; limitação documentada de exigir servidor DMC executando em Windows.
+
 ## 2026-12-12 — Diagnóstico claro de falhas na instalação remota 0.1.33
 
 - Erros de implantação remota passaram a indicar causa provável e ação corretiva em português claro: DNS não resolvido, WinRM/SSH desabilitado ou filtrado por firewall, inexistência do listener HTTPS 5986 por padrão, credenciais inválidas ou sem privilégio (incluindo LocalAccountTokenFilterPolicy), problemas de certificado e falhas específicas de autenticação SSH por senha ou chave.

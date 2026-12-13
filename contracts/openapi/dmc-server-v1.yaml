@@ -1291,6 +1291,10 @@ paths:
                         description: WinRM HTTPS (porta 5986)
                       insecure_skip_verify:
                         type: boolean
+                      protocol:
+                        type: string
+                        description: windows: winrm (padrão) ou smb_rpc
+                        enum: [winrm, smb_rpc]
       responses:
         '201':
           description: Lote criado e iniciado

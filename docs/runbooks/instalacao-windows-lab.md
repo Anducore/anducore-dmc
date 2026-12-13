@@ -544,3 +544,13 @@ net stop w32time
 net start w32time
 w32tm /resync /rediscover
 ```
+
+### 12.1 Método SMB/RPC (sem WinRM)
+
+Para destinos Windows onde o WinRM não pode ser habilitado, a página de implantação oferece o método **SMB/RPC (sem WinRM)** no seletor de método de acesso das credenciais Windows:
+
+1. O destino precisa ter o compartilhamento de arquivos ativo e a porta TCP 445 alcançável a partir do servidor DMC (o compartilhamento administrativo `C$` existe por padrão em Windows cliente e servidor);
+2. A conta informada precisa ser administradora local do destino; em redes workgroup, contas locais diferentes de `Administrator` embutida são bloqueadas para acesso remoto pelo UAC — nesse caso, use a conta `Administrator` ou ajuste `LocalAccountTokenFilterPolicy` (DWORD 1) em `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` no destino;
+3. O método está disponível apenas quando o próprio servidor DMC executa em Windows, pois usa os clientes SMB/RPC nativos do sistema operacional;
+4. O fluxo copia o MSI pelo compartilhamento `C$` para `C:\Windows\Temp\dmc-deploy`, cria um serviço temporário `dmcdeploy` via RPC do Service Control Manager e executa a instalação silenciosa; serviço, arquivos temporários e sessão são removidos ao final;
+5. Se a instalação falhar, a mensagem do alvo indica o código de erro do MSI e a causa provável; o log completo do `msiexec` não é preservado no destino após a limpeza — em caso de falhas repetidas, execute a instalação manual com `/l*v` para diagnóstico.

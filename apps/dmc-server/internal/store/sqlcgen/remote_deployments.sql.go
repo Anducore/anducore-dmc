@@ -65,9 +65,9 @@ func (q *Queries) CreateRemoteDeployment(ctx context.Context, arg CreateRemoteDe
 
 const createRemoteDeploymentTarget = `-- name: CreateRemoteDeploymentTarget :exec
 INSERT INTO remote_deployment_targets (
-    id, deployment_id, host, os_type, port, username, auth_method, status, created_at
+    id, deployment_id, host, os_type, port, username, auth_method, protocol, status, created_at
 ) VALUES (
-    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
 )
 `
 
@@ -79,6 +79,7 @@ type CreateRemoteDeploymentTargetParams struct {
 	Port         int64  `json:"port"`
 	Username     string `json:"username"`
 	AuthMethod   string `json:"auth_method"`
+	Protocol     string `json:"protocol"`
 	Status       string `json:"status"`
 	CreatedAt    int64  `json:"created_at"`
 }
@@ -92,6 +93,7 @@ func (q *Queries) CreateRemoteDeploymentTarget(ctx context.Context, arg CreateRe
 		arg.Port,
 		arg.Username,
 		arg.AuthMethod,
+		arg.Protocol,
 		arg.Status,
 		arg.CreatedAt,
 	)
@@ -124,7 +126,7 @@ func (q *Queries) GetRemoteDeploymentByID(ctx context.Context, id string) (Remot
 }
 
 const listInterruptedRemoteDeploymentTargets = `-- name: ListInterruptedRemoteDeploymentTargets :many
-SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at FROM remote_deployment_targets
+SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol FROM remote_deployment_targets
 WHERE status IN ('pending', 'running')
 `
 
@@ -151,6 +153,7 @@ func (q *Queries) ListInterruptedRemoteDeploymentTargets(ctx context.Context) ([
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Protocol,
 		); err != nil {
 			return nil, err
 		}
@@ -166,7 +169,7 @@ func (q *Queries) ListInterruptedRemoteDeploymentTargets(ctx context.Context) ([
 }
 
 const listRemoteDeploymentTargets = `-- name: ListRemoteDeploymentTargets :many
-SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at FROM remote_deployment_targets
+SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol FROM remote_deployment_targets
 WHERE deployment_id = ?1
 ORDER BY created_at ASC
 `
@@ -194,6 +197,7 @@ func (q *Queries) ListRemoteDeploymentTargets(ctx context.Context, deploymentID 
 			&i.CreatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Protocol,
 		); err != nil {
 			return nil, err
 		}

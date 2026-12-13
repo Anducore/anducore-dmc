@@ -23,6 +23,7 @@ type Target struct {
 	Passphrase         string // efêmera, senha da chave privada quando houver
 	UseTLS             bool   // WinRM HTTPS (5986) quando verdadeiro
 	InsecureSkipVerify bool   // não validar certificado TLS do WinRM
+	Protocol           string // windows: "winrm" (padrão) ou "smb_rpc"
 }
 
 // Artifacts aponta para os pacotes de instalação disponíveis no servidor.
@@ -60,6 +61,9 @@ func InstallTarget(ctx context.Context, target Target, opts Options, progress Pr
 	}
 	switch target.OSType {
 	case "windows":
+		if target.Protocol == "smb_rpc" {
+			return installWindowsSMB(ctx, target, opts, progress)
+		}
 		return installWindows(ctx, target, opts, progress)
 	case "linux":
 		return installLinux(ctx, target, opts, progress)

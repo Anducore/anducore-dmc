@@ -38,6 +38,7 @@ type remoteDeploymentTargetRequest struct {
 	Passphrase         string `json:"passphrase"`
 	UseTLS             bool   `json:"use_tls"`
 	InsecureSkipVerify bool   `json:"insecure_skip_verify"`
+	Protocol           string `json:"protocol"`
 }
 
 type createRemoteDeploymentRequest struct {
@@ -62,6 +63,13 @@ func validateRemoteTarget(target remoteDeploymentTargetRequest) error {
 	}
 	switch target.OSType {
 	case "windows":
+		protocol := target.Protocol
+		if protocol == "" {
+			protocol = "winrm"
+		}
+		if protocol != "winrm" && protocol != "smb_rpc" {
+			return fmt.Errorf("método de acesso inválido para %s (use winrm ou smb_rpc)", target.Host)
+		}
 		method := target.AuthMethod
 		if method == "" {
 			method = "ntlm"
@@ -69,11 +77,11 @@ func validateRemoteTarget(target remoteDeploymentTargetRequest) error {
 		if method != "ntlm" && method != "basic" {
 			return fmt.Errorf("método de autenticação WinRM inválido para %s", target.Host)
 		}
-		if method == "basic" && !target.UseTLS {
+		if protocol == "winrm" && method == "basic" && !target.UseTLS {
 			return fmt.Errorf("autenticação Basic exige HTTPS no destino %s", target.Host)
 		}
 		if target.Password == "" {
-			return fmt.Errorf("senha obrigatória para %s (WinRM)", target.Host)
+			return fmt.Errorf("senha obrigatória para %s", target.Host)
 		}
 	case "linux":
 		method := target.AuthMethod
@@ -268,6 +276,7 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 			Port:         int64(port),
 			Username:     target.Username,
 			AuthMethod:   authMethod,
+			Protocol:     target.Protocol,
 			Status:       "pending",
 			CreatedAt:    now.UnixMilli(),
 		}); err != nil {
@@ -363,6 +372,7 @@ func (s *Server) runRemoteDeployment(deploymentID string, targets []remoteDeploy
 				Passphrase:         target.Passphrase,
 				UseTLS:             target.UseTLS,
 				InsecureSkipVerify: target.InsecureSkipVerify,
+				Protocol:           target.Protocol,
 			}
 			progress := func(stageName string) {
 				s.updateTargetProgress(targetID, "running", stageName, "", nullInt64(started, true), sql.NullInt64{})
@@ -505,6 +515,7 @@ type remoteDeploymentTargetResponse struct {
 	Port       int64  `json:"port"`
 	Username   string `json:"username"`
 	AuthMethod string `json:"auth_method"`
+	Protocol   string `json:"protocol,omitempty"`
 	Status     string `json:"status"`
 	Stage      string `json:"stage"`
 	Detail     string `json:"detail,omitempty"`
@@ -520,6 +531,7 @@ func newRemoteDeploymentTargetResponse(target storegen.RemoteDeploymentTarget) r
 		Port:       target.Port,
 		Username:   target.Username,
 		AuthMethod: target.AuthMethod,
+		Protocol:   target.Protocol,
 		Status:     target.Status,
 		Stage:      target.Stage,
 	}

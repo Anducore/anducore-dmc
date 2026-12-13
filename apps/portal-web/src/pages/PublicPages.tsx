@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.34", "Instalação remota Windows sem WinRM (SMB/RPC)", "Novo método SMB/RPC estilo PsExec para instalar o agente em destinos Windows onde o WinRM não pode ser habilitado: cópia pelo compartilhamento administrativo e serviço remoto via RPC na porta 445, selecionável por lote na página de implantação."],
     ["0.1.33", "Diagnóstico claro na instalação remota", "Falhas de implantação remota passam a explicar a causa provável e a correção: WinRM/SSH desabilitado, firewall, HTTPS inexistente por padrão, credenciais ou privilégios insuficientes, problemas de DNS e de certificado."],
     ["0.1.32", "Instalação remota de agentes", "O servidor passa a instalar o agente remotamente em lote nos dispositivos da rede: basta informar nomes ou IPs e credenciais com permissão de instalação. Windows é atendido via WinRM e Linux via SSH, com credenciais efêmeras que nunca são armazenadas e aprovação manual preservada."],
     ["0.1.31", "Autoatualização assistida do servidor", "Servidores Windows x64 ativados passam a identificar novas versões estáveis no portal, avisar o administrador no painel e, após confirmação, baixar pacote assinado, validar integridade, criar backup local de contingência e aplicar a atualização automaticamente."],

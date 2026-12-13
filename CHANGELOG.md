@@ -4,6 +4,13 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.34] — implantação remota Windows via SMB/RPC
+
+- Novo método de acesso **SMB/RPC (sem WinRM)** para destinos Windows na implantação remota assistida: instalação estilo PsExec pelo compartilhamento administrativo `C$` (porta 445) com serviço temporário criado via RPC do Service Control Manager, sem WinRM e sem WMI/DCOM; selecionável por lote na página de implantação.
+- Mensagens de erro específicas para falhas SMB/RPC: compartilhamento administrativo inalcançável, acesso negado com orientação sobre `LocalAccountTokenFilterPolicy`, falhas de criação/início do serviço remoto e códigos de saída do MSI.
+- O protocolo usado por alvo passa a ser registrado no histórico de lotes (migração `000008`).
+- Limitação documentada: o método SMB/RPC está disponível apenas quando o servidor DMC executa em Windows.
+
 ## [0.1.33] — 2026-12-12
 
 ### Alterado
