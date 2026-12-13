@@ -9,7 +9,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Ao detectar a nova versão online, a interface passou a bloquear a operação com aviso obrigatório de recarregamento, evitando que o administrador continue usando JavaScript da versão anterior; falhas passaram a ser apresentadas em aviso claro com orientação operacional.
 - Backend passou a persistir bytes baixados, etapa operacional e timestamp do progresso, com reconciliação de reinícios preservada; instalação MSI permanece indeterminada por limitação de percentual confiável do Windows Installer.
 - Validação por testes Go completos, build/typecheck das interfaces administrativa/pública, verificação dos contratos OpenAPI, geração dos quatro artefatos 0.1.38, conferência SHA-256 do catálogo e verificação criptográfica da assinatura Ed25519 do MSI do servidor.
-- Catálogo operacional da VPS Oracle publicado em 0.1.38 sem reinício do portal-api, por cópia prévia dos artefatos versionados e rename atômico do manifesto; seleção machine-to-machine e download protegido foram validados positivamente com credencial temporária removida em seguida, hashes conferidos de ponta a ponta e catálogo anterior preservado em backup.
+- Catálogo operacional da VPS Oracle publicado em 0.1.38 sem reinício do portal-api, por cópia prévia dos artefatos versionados e rename atômico do manifesto; seleção machine-to-machine e download protegido foram validados positivamente inclusive pelo HTTPS público com credencial temporária removida em seguida, hashes conferidos de ponta a ponta e catálogo anterior preservado em backup.
 
 ## 2026-12-13 — Implantação SMB/RPC validada em destino real 0.1.36
 

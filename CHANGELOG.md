@@ -25,7 +25,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 ### Implantação operacional posterior — 2026-12-13
 
 - Os quatro artefatos 0.1.38 foram publicados no catálogo operacional da VPS Oracle por atualização no lugar: arquivos novos copiados e conferidos primeiro, `manifest.json` ativado por rename atômico no mesmo filesystem e arquivos 0.1.37 removidos somente após validação. Não houve reinício nem indisponibilidade intencional do portal-api.
-- O catálogo ativo foi validado por SHA-256/tamanho no host, seleção machine-to-machine positiva com credencial temporária controlada retornando a versão 0.1.38 assinada e download real do MSI do servidor pelo endpoint protegido com hash idêntico ao artefato publicado; a credencial temporária foi removida e ausência de credencial/credencial inválida continuou retornando HTTP 401 externamente.
+- O catálogo ativo foi validado por SHA-256/tamanho no host, seleção machine-to-machine positiva com credencial temporária controlada retornando a versão 0.1.38 assinada e download real do MSI do servidor pelo endpoint protegido, inclusive pelo caminho HTTPS público, com hash idêntico ao artefato publicado; a credencial temporária foi removida e ausência de credencial/credencial inválida continuou retornando HTTP 401 externamente.
 - Backup do catálogo anterior preservado em `/opt/anducore-portal/artifacts-backup-pre-0.1.38-20261213T113401Z` na VPS.
 
 ## [0.1.37] — correção do placeholder de usuário Windows
