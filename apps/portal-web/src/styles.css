@@ -829,12 +829,7 @@ body {
 
 /* Identidade e elementos complementares */
 .brand-mark {
-  border: 1px solid rgb(255 255 255 / 0.32);
-  background:
-    radial-gradient(circle at 30% 18%, rgb(255 255 255 / 0.34), transparent 30%),
-    linear-gradient(135deg, #22d3ee, #0284c7 72%, #155e75);
-  box-shadow: 0 12px 28px rgb(8 145 178 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.28);
-  text-shadow: 0 1px 8px rgb(8 30 44 / 0.28);
+  filter: drop-shadow(0 10px 20px rgb(8 145 178 / 0.18));
 }
 
 .marketing-button-light {

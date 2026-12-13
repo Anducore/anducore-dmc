@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 651 666" width="651" height="666">
+<title>Anducore — símbolo</title>
+<defs>
+  <linearGradient id="leftLeg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#08c9ed"/><stop offset=".48" stop-color="#087fe8"/><stop offset="1" stop-color="#1457d0"/>
+  </linearGradient>
+  <linearGradient id="rightLeg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#174fc4"/><stop offset=".58" stop-color="#176bd9"/><stop offset="1" stop-color="#06b9e9"/>
+  </linearGradient>
+  <linearGradient id="orbit" x1="0" y1="0" x2="1" y2=".25">
+    <stop offset="0" stop-color="#08d9df"/><stop offset=".55" stop-color="#00bce8"/><stop offset="1" stop-color="#08aee7"/>
+  </linearGradient>
+  <linearGradient id="cubeTop" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#09e0e4"/><stop offset="1" stop-color="#08a9e9"/>
+  </linearGradient>
+  <linearGradient id="cubeLeft" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#078fe7"/><stop offset="1" stop-color="#0755c8"/>
+  </linearGradient>
+  <linearGradient id="cubeRight" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0878dd"/><stop offset="1" stop-color="#123fb5"/>
+  </linearGradient>
+</defs>
+
+<!-- Trecho traseiro da órbita: curva superior à direita -->
+<path d="M410 196
+ C455 189 500 192 535 215
+ C567 236 583 265 578 293
+ C572 327 542 359 505 385
+ C521 361 536 335 540 309
+ C547 267 526 232 492 213
+ C468 200 440 195 410 196Z" fill="url(#orbit)"/>
+
+<!-- Haste esquerda do A -->
+<path d="M87 465
+ L251 151
+ C260 135 274 128 294 128
+ L324 128
+ C342 128 354 136 363 152
+ L385 190
+ L312 222
+ L159 471
+ C145 492 120 484 101 478
+ C88 474 82 472 87 465Z" fill="url(#leftLeg)"/>
+
+<!-- Haste direita do A, inteira e contínua -->
+<path d="M312 222
+ L352 143
+ C357 146 361 151 365 158
+ L578 503
+ L490 503
+ C476 503 466 497 459 485
+ L418 395Z" fill="url(#rightLeg)"/>
+
+<!-- Órbita dianteira, cruzando a base do A -->
+<path d="M115 369
+ C91 398 70 432 54 458
+ C42 478 53 495 82 504
+ C137 521 221 509 308 483
+ C397 457 481 416 535 365
+ C565 338 581 308 579 276
+ C577 241 553 211 520 199
+ C492 189 454 190 410 196
+ C450 195 482 207 500 229
+ C524 258 520 292 495 325
+ C459 373 385 414 306 444
+ C226 474 144 491 99 474
+ C72 464 81 430 115 369Z" fill="url(#orbit)"/>
+
+<!-- Cubo central completo -->
+<path d="M252 342 L310 309 L369 342 L310 375Z" fill="url(#cubeTop)"/>
+<path d="M252 342 L310 375 L310 439 L252 407Z" fill="url(#cubeLeft)"/>
+<path d="M369 342 L310 375 L310 439 L369 407Z" fill="url(#cubeRight)"/>
+</svg>
