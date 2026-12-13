@@ -11,6 +11,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A revisão final passou a rejeitar caminhos que contornem a proteção contra cópia da pasta para dentro dela mesma por segmentos `..`, ignorar nomes incompatíveis com o destino em vez de permitir escape de caminho multiplataforma e ignorar colisões case-insensitive em Windows em vez de mesclar/substituir dados implicitamente; eventos de auditoria passaram a carregar `copy_job_id` nas operações do trabalho.
 - Validação concluída por suíte Go completa e `go vet`, testes ponta a ponta entre dois agentes, cenário offline/cancelamento, validações de nomes/caminhos, builds de produção do admin-web/portal-web e resolução estrutural das referências do contrato OpenAPI.
 - Instaladores Windows, DEBs Linux amd64/arm64, manifestos assinados de atualização e exportação de artefatos do portal 0.1.43 foram gerados e validados por assinatura Ed25519, SHA-256 e tamanho.
+- Catálogo operacional da VPS Oracle publicado em 0.1.43 sem reinício do portal-api, por cópia prévia dos artefatos versionados, validação de presença/tamanho/SHA-256 e rename atômico do manifesto; seleção machine-to-machine retornou o artefato assinado do servidor e o download integral protegido do MSI foi validado por SHA-256/tamanho com credencial temporária removida em seguida, health externo permaneceu íntegro e o catálogo anterior foi preservado em `/opt/anducore-portal/artifacts-backup-pre-0.1.43-20261213T223329Z`.
 
 ## 2026-12-13 — Fila persistente e histórico durável de transferências 0.1.42
 
