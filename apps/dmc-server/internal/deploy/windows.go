@@ -30,15 +30,18 @@ func psSingleQuoted(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
 }
 
-func winrmClient(target Target) (*winrm.Client, error) {
-	port := target.Port
-	if port == 0 {
-		if target.UseTLS {
-			port = 5986
-		} else {
-			port = 5985
-		}
+func winrmPort(target Target) int {
+	if target.Port != 0 {
+		return target.Port
 	}
+	if target.UseTLS {
+		return 5986
+	}
+	return 5985
+}
+
+func winrmClient(target Target) (*winrm.Client, error) {
+	port := winrmPort(target)
 	endpoint := winrm.NewEndpoint(target.Host, port, target.UseTLS, target.InsecureSkipVerify, nil, nil, nil, 60*time.Second)
 	params := winrm.NewParameters("PT60S", "en-US", 512*1024)
 	switch target.AuthMethod {
@@ -156,7 +159,7 @@ func installWindows(ctx context.Context, target Target, opts Options, progress P
 	}
 	shell, err := client.CreateShell()
 	if err != nil {
-		return fmt.Errorf("não foi possível conectar via WinRM: %s", sanitizeRemoteError(err))
+		return friendlyConnectError(err, target, winrmPort(target))
 	}
 	session := &winrmSession{client: client, shell: shell}
 	defer session.close()

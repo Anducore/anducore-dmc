@@ -4,6 +4,17 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.33] — 2026-12-12
+
+### Alterado
+
+- Mensagens de falha da instalação remota de agentes passaram a indicar a causa provável e a ação corretiva em linguagem clara, em vez do erro técnico bruto de transporte: nome não resolvido (DNS), porta recusando conexão (WinRM/SSH não habilitado), timeout com orientação específica para o listener HTTPS inexistente por padrão na 5986, bloqueio de firewall com instrução de `Enable-PSRemoting`, acesso negado HTTP 401/403 com menção a privilégio administrativo e à política LocalAccountTokenFilterPolicy, falha de certificado HTTPS, e falhas de autenticação SSH por senha ou por chave com orientações distintas para cada método.
+
+### Implantação operacional posterior — 2026-12-13
+
+- Os quatro artefatos 0.1.33 foram publicados no catálogo operacional da VPS Oracle por troca atômica de diretório com permissões aplicadas dentro do contexto privilegiado, SHA-256 conferido entre estação de build, pacote transferido e arquivos instalados; a versão anterior ficou preservada em backup local na VPS.
+- A seleção machine-to-machine foi validada novamente com credencial de teste temporária: endpoint respondeu a versão 0.1.33 com assinatura e SHA-256 corretos, e a credencial foi removida em seguida (acesso posterior rejeitado com HTTP 401).
+
 ## [0.1.32] — 2026-12-12
 
 ### Adicionado

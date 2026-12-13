@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.1.33", "Diagnóstico claro na instalação remota", "Falhas de implantação remota passam a explicar a causa provável e a correção: WinRM/SSH desabilitado, firewall, HTTPS inexistente por padrão, credenciais ou privilégios insuficientes, problemas de DNS e de certificado."],
     ["0.1.32", "Instalação remota de agentes", "O servidor passa a instalar o agente remotamente em lote nos dispositivos da rede: basta informar nomes ou IPs e credenciais com permissão de instalação. Windows é atendido via WinRM e Linux via SSH, com credenciais efêmeras que nunca são armazenadas e aprovação manual preservada."],
     ["0.1.31", "Autoatualização assistida do servidor", "Servidores Windows x64 ativados passam a identificar novas versões estáveis no portal, avisar o administrador no painel e, após confirmação, baixar pacote assinado, validar integridade, criar backup local de contingência e aplicar a atualização automaticamente."],
     ["0.1.30", "Preservação de configuração em upgrades", "Correção crítica: o instalador do servidor preserva o arquivo de configuração em atualizações, evitando a perda dos parâmetros de licenciamento; URL padrão do portal de licenciamento corrigida."],

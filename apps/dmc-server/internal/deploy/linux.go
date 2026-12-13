@@ -71,7 +71,11 @@ func sshDial(ctx context.Context, target Target) (*ssh.Client, error) {
 	dialer := net.Dialer{Timeout: 15 * time.Second}
 	connection, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		return nil, fmt.Errorf("não foi possível conectar ao SSH: %s", sanitizeRemoteError(err))
+		port := target.Port
+		if port == 0 {
+			port = 22
+		}
+		return nil, friendlyConnectError(err, target, port)
 	}
 	type dialResult struct {
 		client *ssh.Client
@@ -93,7 +97,7 @@ func sshDial(ctx context.Context, target Target) (*ssh.Client, error) {
 	case result := <-resultChannel:
 		if result.err != nil {
 			_ = connection.Close()
-			return nil, fmt.Errorf("autenticação SSH falhou: %s", sanitizeRemoteError(result.err))
+			return nil, friendlyAuthError(result.err, target)
 		}
 		return result.client, nil
 	}

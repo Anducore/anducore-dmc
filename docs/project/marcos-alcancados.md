@@ -3,6 +3,11 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-12 — Diagnóstico claro de falhas na instalação remota 0.1.33
+
+- Erros de implantação remota passaram a indicar causa provável e ação corretiva em português claro: DNS não resolvido, WinRM/SSH desabilitado ou filtrado por firewall, inexistência do listener HTTPS 5986 por padrão, credenciais inválidas ou sem privilégio (incluindo LocalAccountTokenFilterPolicy), problemas de certificado e falhas específicas de autenticação SSH por senha ou chave.
+- Classificadores cobertos por testes unitários; artefatos 0.1.33 publicados no portal operacional e seleção machine-to-machine revalidada ponta a ponta.
+
 ## 2026-12-12 — Instalação remota assistida de agentes 0.1.32
 
 - Servidor DMC passou a instalar agentes remotamente em lote pela interface administrativa: o operador informa hosts/IPs e credenciais com permissão de instalação, e o servidor executa as instalações em paralelo controlado com acompanhamento individual por dispositivo.
