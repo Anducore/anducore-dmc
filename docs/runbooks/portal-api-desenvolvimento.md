@@ -530,7 +530,70 @@ sudo docker compose logs -f postgres
 sudo docker compose logs -f caddy
 ```
 
-O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backup automatizado ainda não faz parte desta implantação mínima; qualquer exportação manual deve ser protegida como dado sensível.
+O banco fica no volume Docker nomeado pelo projeto, normalmente `anducore-portal_postgres-data`. Backups automatizados criptografados estão implementados pelo serviço `portal-backup` descrito na seção 6.11.1.
+
+### 6.11.1 Backups automatizados criptografados do PostgreSQL
+
+Desde 2026-12-13, o Compose inclui o serviço `portal-backup` (imagem `anducore/portal-backup`, Dockerfile em `infra/portal/backups/`). Arquitetura e propriedades:
+
+- **Agendamento:** backup imediato na inicialização do container e depois exatamente no início de cada hora UTC. A execução das 00:00 UTC é tratada como backup diário e copiada ao destino externo.
+- **Conteúdo:** `pg_dump` em formato customizado (`--no-owner --no-privileges`) do banco do portal, criptografado imediatamente com **age** antes de tocar o disco persistente — nenhum dump em texto claro fica em repouso.
+- **Criptografia age:** par de chaves gerado uma única vez. Somente a **chave pública** fica no servidor (`/opt/anducore-portal/secrets/backup-age-public-key`); como a criptografia é assimétrica, um invasor com acesso à VPS não consegue descriptografar backups novos nem antigos. A **chave privada** fica exclusivamente com o operador, fora da VPS (na estação do operador em `C:\Users\andre\.anducore\portal-backup-age-private-key` e idealmente também em cofre de senhas/cópia offline). **Sem a chave privada os backups são irrecuperáveis** — perder essa chave equivale a perder todos os backups. A chave atual usa o formato híbrido pós-quântico do age moderno (`AGE-SECRET-KEY-PQ`/`age1pq...`); restaurações exigem age versão 1.3 ou superior, e o container `portal-backup` já embute essa versão.
+- **Retenção local:** horários por `BACKUP_HOURLY_RETENTION_HOURS` (padrão 48 h) em `/opt/anducore-portal/backups/hourly/` e diários por `BACKUP_DAILY_RETENTION_DAYS` (padrão 31 dias, satisfazendo o mínimo de 30 dias do beta) em `daily/`. A reconciliação remove arquivos expirados a cada execução.
+- **Cópia externa:** o backup diário é copiado via rclone para `BACKUP_RCLONE_REMOTE` (formato `<remote>:<bucket>/<prefixo>`) com `--immutable`, e a retenção externa é reconciliada com `--min-age`. A configuração rclone fica em arquivo protegido no host (`PORTAL_BACKUP_RCLONE_CONFIG_HOST_FILE`). Com destino vazio, os backups ficam apenas locais — **configuração não aceita para beta**; ver "Configurar a cópia externa" abaixo.
+- **Monitoramento de falhas:** cada execução grava `/backup-status/last-backup.json` com resultado, arquivo, tamanho e erro. O healthcheck do container fica não saudável se o último sucesso tiver mais de 26 horas (visível em `docker ps`). Toda falha dispara alerta operacional por e-mail SMTP (`BACKUP_ALERT_*`, reutilizando o Titan transacional) e/ou webhook (`BACKUP_ALERT_WEBHOOK_URL`).
+- **Serialização:** `flock` impede execuções concorrentes do agendador com execuções manuais de validação.
+
+Operação e validação:
+
+```bash
+# acompanhar execuções
+sudo docker logs -f anducore-portal-backup
+# status da última execução
+sudo docker exec anducore-portal-backup cat /backup-status/last-backup.json
+# forçar backup manual (seguro; pg_dump é somente leitura)
+sudo docker exec anducore-portal-backup /usr/local/bin/backup.sh
+# validar canal de alerta
+sudo docker exec anducore-portal-backup /usr/local/bin/alert.sh "teste" "validação do canal"
+```
+
+**Restauração:** use `restore.sh` dentro do container, fornecendo a chave privada age somente durante o procedimento:
+
+```bash
+# na estação do operador: copiar a chave privada temporariamente
+scp portal-backup-age-private-key ubuntu@<vps>:/tmp/age-key.tmp
+ssh ubuntu@<vps>
+sudo docker cp /tmp/age-key.tmp anducore-portal-backup:/tmp/age-key && rm -f /tmp/age-key.tmp
+
+# validação em banco de teste (recria o banco de destino do zero!)
+sudo docker exec anducore-portal-backup /usr/local/bin/restore.sh \
+  --file /backups/hourly/portal-<timestamp>.pgdump.age \
+  --key /tmp/age-key \
+  --target-db portal_restore_test --yes
+
+# compare contagens de linhas entre os bancos e, concluído, limpe:
+sudo docker exec anducore-portal-postgres psql -U portal -d postgres -c "DROP DATABASE IF EXISTS portal_restore_test"
+sudo docker exec anducore-portal-backup rm -f /tmp/age-key
+```
+
+Para restauração real de produção, o procedimento é o mesmo com `--target-db portal`, precedido de parada do `portal-api` e seguido de verificação de contagens antes de religar o serviço. **Nunca deixe a chave privada no servidor após o procedimento.** O teste de restauração funcional foi executado em 2026-12-13: backup real das 17:00 UTC restaurado em `portal_restore_test` com as 11 tabelas do schema público e contagens de linhas idênticas à produção em todas elas (incluindo 5 contas, 5 instalações, 18 licenças e eventos de billing).
+
+**Configurar a cópia externa (pendência operacional obrigatória antes do beta):** crie um bucket dedicado (recomendado: OCI Object Storage na mesma tenancy da VPS, ou Amazon S3/Wasabi/Backblaze B2) e um arquivo `rclone.conf` protegido no host. Exemplo OCI Object Storage compatível com S3:
+
+```ini
+[oci]
+type = s3
+provider = Other
+env_auth = false
+access_key_id = <customer-secret-key-id>
+secret_access_key = <customer-secret-key>
+endpoint = <namespace>.compat.objectstorage.<regiao>.oraclecloud.com
+region = <regiao>
+```
+
+Depois ajuste no `.env`: `PORTAL_BACKUP_RCLONE_CONFIG_HOST_FILE=/opt/anducore-portal/secrets/rclone.conf` e `BACKUP_RCLONE_REMOTE=oci:<bucket>/daily`, e recrie o serviço com `docker compose up -d portal-backup`. Valide com um backup manual e `rclone lsf` no destino. O ideal é que o bucket tenha retenção/versionamento e credenciais somente de escrita ou de escopo mínimo, para que um invasor na VPS não consiga apagar os backups externos.
+
+**Inventário de segredos necessários à recuperação do portal:** senha PostgreSQL, chave privada Ed25519 de assinatura de licenças, senha SMTP/segredos Paddle, chave privada age dos backups (somente para restaurar) e configuração rclone do destino externo. Todos exceto a chave age já residem em `/opt/anducore-portal/secrets/` e no `.env`; a chave age privada reside apenas com o operador.
 
 ### 6.11 Migração validada para a VPS Oracle
 
@@ -653,7 +716,7 @@ Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, co
 - O portal-web é operacionalmente mínimo e somente em português nesta etapa. A compra inicial, renovação automática pelo Paddle e cancelamento ao fim do ciclo já existem; não há upgrade/downgrade com proration, alteração de método de pagamento pela área do cliente, histórico completo de faturas, tratamento automatizado de reembolsos/chargebacks, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos. Revogar uma instalação não cancela assinaturas automaticamente. A migração que preserva a identidade criptográfica mantém o vínculo; migração para identidade/instalação nova ainda não transfere assinaturas automaticamente.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos para desenvolvimento interno e no ambiente operacional controlado atual, mas KMS/HSM continua obrigatório antes de beta pública ou produção formal. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
-- Backups automatizados com cópia externa criptografada, testes periódicos de restauração, monitoramento/alertas e provisionamento reproduzível por Ansible ainda são etapas posteriores e são requisitos antes de beta pública ou produção formal.
+- Backups automatizados criptografados estão implementados e validados (seção 6.11.1), mas a **cópia externa** ainda depende da criação do bucket/configuração rclone pelo operador, e testes periódicos de restauração, monitoramento/alertas abrangentes e provisionamento reproduzível por Ansible ainda são etapas posteriores e requisitos antes de beta pública ou produção formal.
 - A redução de capacidade passa a ser refletida nos próximos tokens emitidos, mas o estado de adequação/excesso de capacidade de sete dias descrito no modelo de licenciamento ainda não está implementado no servidor DMC; atualmente novas aprovações acima da capacidade são bloqueadas e dispositivos já administrados não são desativados automaticamente.
 - Notificações de billing são enviadas de forma síncrona no processamento do webhook e não possuem fila persistente/reentrega própria; falhas são registradas em log, enquanto o Paddle reentrega apenas o evento de webhook conforme sua política.
 - A operação real de cobrança depende de conta Paddle aprovada, domínio/payment link aprovado, price IDs corretos, segredos configurados e revisão jurídica/fiscal antes da abertura comercial ampla.

@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-13 — backups automatizados criptografados do portal
+
+### Adicionado
+
+- Serviço `portal-backup` no Compose do portal (imagem `anducore/portal-backup`, fontes em `infra/portal/backups/`): backup do PostgreSQL por `pg_dump` customizado executado na inicialização e no início de cada hora UTC, com a execução das 00:00 UTC tratada como backup diário.
+- Criptografia imediata dos dumps com age usando somente chave pública no servidor (`/opt/anducore-portal/secrets/backup-age-public-key`); a chave privada (formato híbrido pós-quântico do age ≥ 1.3) existe apenas na estação do operador e nunca fica em repouso na VPS.
+- Retenção local reconciliada a cada execução: horários por 48 horas e diários por 31 dias em `/opt/anducore-portal/backups/hourly/` e `daily/`.
+- Cópia externa do backup diário via rclone (`BACKUP_RCLONE_REMOTE`, configuração por arquivo protegido) com `--immutable` e reconciliação da retenção externa; a mecânica foi validada e o destino externo real (bucket dedicado) continua pendência operacional documentada.
+- Monitoramento de falhas: status JSON por execução em `/backup-status/last-backup.json`, healthcheck do container não saudável após 26 horas sem sucesso e alerta operacional por e-mail SMTP (canal Titan validado com envio real) e/ou webhook configurável.
+- `restore.sh` de restauração assistida com confirmação `RESTAURAR`, recriação do banco de destino, verificação estrutural do dump e lembrete de remoção da chave privada.
+- Documentação completa de operação, restauração, inventário de segredos e configuração da cópia externa na seção 6.11.1 de `docs/runbooks/portal-api-desenvolvimento.md`.
+
+### Validação
+
+- Primeira execução real na VPS Oracle em 2026-12-13: backup imediato e backup agendado das 17:00 UTC gerados criptografados (45 KiB) com status `success`.
+- Teste de restauração funcional: backup real restaurado em banco `portal_restore_test` com as 11 tabelas do schema público e contagens de linhas idênticas à produção em todas elas; banco de teste e chave privada temporária removidos em seguida.
+- Roundtrip de criptografia age validado dentro do container; canal de alerta por e-mail validado com envio real para `support@anducore.com`; healthcheck do container reportando `healthy`.
+- Este avanço cobre parcialmente o bloqueador 2 da seção 16.1 de `docs/portal/portal-comercial.md`: falta apenas a cópia externa real (pendente de criação do bucket/credenciais pelo operador) para completá-lo. KMS/HSM, monitoramento abrangente e provisionamento Ansible continuam pendentes.
+
 ## [0.1.40] — 2026-12-13 — área de trabalho por dispositivo e explorador integrado
 
 ### Adicionado

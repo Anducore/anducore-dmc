@@ -456,3 +456,12 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O Caddy passou a atender `portal.anducore.com`, `anducore.com` e `www.anducore.com`, mantendo `https://portal.anducore.com` como host canônico da aplicação.
 - Certificados Let's Encrypt válidos foram emitidos automaticamente para o domínio raiz e para `www`; o certificado do subdomínio canônico já existente continuou operando.
 - Acessos HTTP/HTTPS a `anducore.com` e `www.anducore.com` passaram a redirecionar permanentemente para `https://portal.anducore.com`, terminando em HTTP 200 na aplicação.
+
+## 2026-12-13 — Backups automatizados criptografados do portal validados em produção
+
+- O serviço `portal-backup` foi implementado em `infra/portal/backups/` e implantado na VPS Oracle: backup do PostgreSQL por `pg_dump` customizado na inicialização e no início de cada hora UTC, criptografado imediatamente com age antes de persistir, sem nenhum dump em texto claro em repouso.
+- A criptografia usa par de chaves age híbrido pós-quântico gerado uma única vez: somente a chave pública permanece no servidor e a privada foi transferida exclusivamente para a estação do operador, sendo removida da VPS; um invasor com acesso ao servidor não consegue descriptografar os backups.
+- A retenção local é reconciliada automaticamente (48 horas para horários, 31 dias para diários) e a execução das 00:00 UTC é o backup diário destinado à cópia externa via rclone com retenção própria, cuja mecânica de cópia/reconciliação foi validada.
+- O monitoramento de falhas registra status JSON por execução, marca o container como não saudável após 26 horas sem sucesso e dispara alerta operacional por e-mail SMTP/webhook; o canal de e-mail foi validado com envio real pela caixa Titan.
+- A evidência de restauração funcional exigida para beta foi produzida: backup real das 17:00 UTC de 2026-12-13 foi descriptografado e restaurado em banco de teste `portal_restore_test`, com as 11 tabelas do schema público recriadas e contagens de linhas idênticas à produção em todas elas (5 contas, 5 instalações, 18 licenças, eventos de billing e auditoria); o banco de teste e a chave privada temporária foram removidos após a validação.
+- Restam para concluir o bloqueador de beta correspondente a criação do bucket/credenciais da cópia externa pelo operador e, separadamente, KMS/HSM, monitoramento abrangente e provisionamento reproduzível Ansible.
