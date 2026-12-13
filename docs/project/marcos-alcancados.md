@@ -3,6 +3,13 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-13 — Monitoramento visual da autoatualização do servidor 0.1.38
+
+- Interface administrativa passou a acompanhar globalmente a autoatualização confirmada do servidor com barra de progresso real do download, etapas persistidas de verificação/backup, tela de espera durante instalação/reinício e recuperação do monitoramento após recarregamento da página em andamento.
+- Ao detectar a nova versão online, a interface passou a bloquear a operação com aviso obrigatório de recarregamento, evitando que o administrador continue usando JavaScript da versão anterior; falhas passaram a ser apresentadas em aviso claro com orientação operacional.
+- Backend passou a persistir bytes baixados, etapa operacional e timestamp do progresso, com reconciliação de reinícios preservada; instalação MSI permanece indeterminada por limitação de percentual confiável do Windows Installer.
+- Validação por testes Go completos, build/typecheck das interfaces administrativa/pública, verificação dos contratos OpenAPI, geração dos quatro artefatos 0.1.38, conferência SHA-256 do catálogo e verificação criptográfica da assinatura Ed25519 do MSI do servidor.
+
 ## 2026-12-13 — Implantação SMB/RPC validada em destino real 0.1.36
 
 - Controle remoto de serviços reescrito com cliente MSRPC puro em Go sobre o pipe SMB svcctl (modelo PsExec), após investigação demonstrar que sc.exe e OpenSCManager/impersonação falham de formas inconsistentes em builds recentes do Windows.

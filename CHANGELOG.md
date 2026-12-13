@@ -4,6 +4,24 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.38] — monitoramento visual da autoatualização do servidor
+
+### Adicionado
+
+- Monitoramento global da autoatualização na interface administrativa: após a confirmação do administrador, uma barra acompanha o download com bytes e percentual persistidos pelo servidor e indica as etapas de verificação e backup de contingência.
+- Tela de espera bloqueante durante instalação e reinício do serviço, com monitoramento contínuo mesmo quando a API fica temporariamente indisponível.
+- Aviso bloqueante obrigatório quando a nova versão é detectada online, exigindo o recarregamento da página para carregar os arquivos atualizados da interface; falhas operacionais exibem erro claro e podem ser fechadas após revisão.
+- O estado da autoatualização passou a expor `progress_stage`, `downloaded_bytes` e `progress_updated_at` no contrato administrativo.
+
+### Alterado
+
+- O progresso do download é persistido no banco local em intervalos curtos, permitindo que páginas abertas ou recarregadas durante a preparação retomem o acompanhamento da operação.
+- Backup, instalação MSI e reinício continuam representados como etapas indeterminadas porque o Windows Installer não expõe um percentual confiável ao processo do servidor.
+
+### Corrigido
+
+- O contrato OpenAPI do servidor voltou a ser YAML válido: a descrição do protocolo de implantação Windows continha um segundo dois-pontos não citado (`windows: winrm`), problema introduzido na documentação da implantação remota e detectado pela validação desta versão.
+
 ## [0.1.37] — correção do placeholder de usuário Windows
 
 - O exemplo do campo de usuário Windows na implantação remota exibia `DOMINIO\Administrador` com barra dupla por excesso de escape no JSX; corrigido para `DOMINIO\Administrador` (barra simples), formato efetivamente correto.

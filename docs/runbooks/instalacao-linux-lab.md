@@ -16,17 +16,17 @@ Este runbook descreve como gerar, instalar, autorizar, validar e atualizar o age
 Na raiz do repositório, em um ambiente com Go e Bash:
 
 ```bash
-bash agents/linux/packaging/build-deb.sh 0.1.31 amd64
-bash agents/linux/packaging/build-deb.sh 0.1.31 arm64
+bash agents/linux/packaging/build-deb.sh 0.1.38 amd64
+bash agents/linux/packaging/build-deb.sh 0.1.38 arm64
 ```
 
 Artefatos esperados:
 
 ```text
-dist/linux/0.1.31/dmc-agent_0.1.31_amd64.deb
-dist/linux/0.1.31/dmc-agent_0.1.31_amd64.deb.sha256
-dist/linux/0.1.31/dmc-agent_0.1.31_arm64.deb
-dist/linux/0.1.31/dmc-agent_0.1.31_arm64.deb.sha256
+dist/linux/0.1.38/dmc-agent_0.1.38_amd64.deb
+dist/linux/0.1.38/dmc-agent_0.1.38_amd64.deb.sha256
+dist/linux/0.1.38/dmc-agent_0.1.38_arm64.deb
+dist/linux/0.1.38/dmc-agent_0.1.38_arm64.deb.sha256
 ```
 
 O script não depende de `dpkg-deb` no computador de build: ele monta `control.tar.gz`, `data.tar.gz` e o contêiner `ar` do DEB de forma determinística. Mesmo assim, a validação final da instalação deve ocorrer em um sistema Linux real.
@@ -34,14 +34,14 @@ O script não depende de `dpkg-deb` no computador de build: ele monta `control.t
 Antes de copiar o pacote, confira o hash no Linux de destino ou em outra máquina confiável:
 
 ```bash
-sha256sum -c dmc-agent_0.1.31_amd64.deb.sha256
+sha256sum -c dmc-agent_0.1.38_amd64.deb.sha256
 ```
 
 Também é possível inspecionar os metadados sem instalar:
 
 ```bash
-dpkg-deb --info dmc-agent_0.1.31_amd64.deb
-dpkg-deb --contents dmc-agent_0.1.31_amd64.deb
+dpkg-deb --info dmc-agent_0.1.38_amd64.deb
+dpkg-deb --contents dmc-agent_0.1.38_amd64.deb
 ```
 
 ## 3. Preparar o servidor DMC e o código de enrollment
@@ -76,7 +76,7 @@ Copie o DEB e o arquivo de configuração para um disco local do Linux de destin
 ```bash
 sudo install -d -m 700 /etc/dmc
 sudo install -m 600 dmc-agent.json /etc/dmc/dmc-agent.json
-sudo dpkg -i ./dmc-agent_0.1.31_amd64.deb
+sudo dpkg -i ./dmc-agent_0.1.38_amd64.deb
 ```
 
 O `postinst` habilita o serviço e, quando `/etc/dmc/dmc-agent.json` já existe, aplica permissão `600` e reinicia `dmc-agent.service`. Verifique:
@@ -101,7 +101,7 @@ Desde a versão 0.1.32, o servidor pode instalar o agente Linux remotamente via 
 Também é possível instalar primeiro e executar o enrollment manualmente:
 
 ```bash
-sudo dpkg -i ./dmc-agent_0.1.31_amd64.deb
+sudo dpkg -i ./dmc-agent_0.1.38_amd64.deb
 sudo /opt/anducore/dmc-agent/dmc-agent enroll \
   --server-url "http://SERVIDOR:8080" \
   --code "COLE-O-CODIGO-AQUI" \

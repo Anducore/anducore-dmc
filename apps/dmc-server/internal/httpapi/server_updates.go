@@ -53,6 +53,9 @@ type serverUpdateState struct {
 	Update               *serverUpdateInfo `json:"update,omitempty"`
 	StartedAt            int64             `json:"started_at,omitempty"`
 	OperationInstance    string            `json:"operation_instance,omitempty"`
+	ProgressStage        string            `json:"progress_stage,omitempty"`
+	DownloadedBytes      uint64            `json:"downloaded_bytes,omitempty"`
+	ProgressUpdatedAt    int64             `json:"progress_updated_at,omitempty"`
 	LastCompletedVersion string            `json:"last_completed_version,omitempty"`
 	LastCompletedAt      int64             `json:"last_completed_at,omitempty"`
 }
@@ -102,6 +105,12 @@ func (s *Server) writeServerUpdateState(ctx context.Context, state serverUpdateS
 	}
 }
 
+func clearServerUpdateProgress(state *serverUpdateState) {
+	state.ProgressStage = ""
+	state.DownloadedBytes = 0
+	state.ProgressUpdatedAt = 0
+}
+
 func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateState {
 	state := s.readServerUpdateState(ctx)
 	if (state.Status != "installing" && state.Status != "downloading") || state.Update == nil {
@@ -117,6 +126,7 @@ func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateSta
 		state.LastError = ""
 		state.LastCompletedVersion = completedVersion
 		state.LastCompletedAt = now
+		clearServerUpdateProgress(&state)
 		s.writeServerUpdateState(ctx, state)
 		s.audit(ctx, sql.NullString{}, "server.update_completed", "server", "local", map[string]any{"version": completedVersion}, "")
 		return state
@@ -132,6 +142,7 @@ func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateSta
 		state.StartedAt = 0
 		state.OperationInstance = ""
 		state.LastError = "o servidor reiniciou durante o download ou a preparação da atualização; verifique novamente antes de tentar aplicar"
+		clearServerUpdateProgress(&state)
 		s.writeServerUpdateState(ctx, state)
 		s.audit(ctx, sql.NullString{}, "server.update_failed", "server", "local", map[string]any{"target_version": failedVersion, "error": state.LastError}, "")
 		return state
@@ -146,6 +157,7 @@ func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateSta
 		} else {
 			state.LastError = "o servidor reiniciou sem concluir a atualização; revise o log do Windows Installer e o backup local de contingência anterior à atualização"
 		}
+		clearServerUpdateProgress(&state)
 		s.writeServerUpdateState(ctx, state)
 		s.audit(ctx, sql.NullString{}, "server.update_failed", "server", "local", map[string]any{"target_version": failedVersion, "error": state.LastError}, "")
 	}
@@ -336,6 +348,38 @@ func (s *Server) serverUpdateWorkDir() string {
 	return filepath.Join(filepath.Dir(s.cfg.DatabasePath), "server-updates")
 }
 
+func (s *Server) updateServerUpdateProgress(ctx context.Context, info serverUpdateInfo, stage string, downloadedBytes uint64) {
+	state := s.readServerUpdateState(ctx)
+	if state.Update == nil || state.Update.Version != info.Version || (state.Status != "downloading" && state.Status != "installing") {
+		return
+	}
+	state.ProgressStage = stage
+	state.DownloadedBytes = downloadedBytes
+	state.ProgressUpdatedAt = time.Now().UnixMilli()
+	s.writeServerUpdateState(ctx, state)
+}
+
+type serverUpdateProgressReader struct {
+	reader     io.Reader
+	written    uint64
+	lastReport time.Time
+	report     func(uint64)
+}
+
+func (r *serverUpdateProgressReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	if n <= 0 {
+		return n, err
+	}
+	r.written += uint64(n)
+	now := time.Now()
+	if now.Sub(r.lastReport) >= 250*time.Millisecond {
+		r.lastReport = now
+		r.report(r.written)
+	}
+	return n, err
+}
+
 func (s *Server) downloadServerUpdatePackage(ctx context.Context, info serverUpdateInfo, credential, destinationDir string) (string, error) {
 	if err := updatemeta.VerifyServer(serverUpdateManifest(info), s.cfg.UpdatePublicKey); err != nil {
 		return "", err
@@ -376,10 +420,17 @@ func (s *Server) downloadServerUpdatePackage(ctx context.Context, info serverUpd
 		}
 	}()
 	hash := sha256.New()
-	written, err := io.Copy(io.MultiWriter(file, hash), io.LimitReader(response.Body, int64(info.SizeBytes)+1))
+	progressReader := &serverUpdateProgressReader{
+		reader: io.LimitReader(response.Body, int64(info.SizeBytes)+1),
+		report: func(downloaded uint64) {
+			s.updateServerUpdateProgress(ctx, info, "download", downloaded)
+		},
+	}
+	written, err := io.Copy(io.MultiWriter(file, hash), progressReader)
 	if err != nil {
 		return "", fmt.Errorf("gravar pacote de atualização do servidor: %w", err)
 	}
+	s.updateServerUpdateProgress(ctx, info, "verify", uint64(written))
 	if uint64(written) != info.SizeBytes {
 		return "", fmt.Errorf("tamanho do pacote baixado diverge do manifesto: esperado=%d recebido=%d", info.SizeBytes, written)
 	}
@@ -484,6 +535,9 @@ func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, actorU
 	state.Status = "downloading"
 	state.StartedAt = now
 	state.OperationInstance = s.serverUpdateInstance
+	state.ProgressStage = "download"
+	state.DownloadedBytes = 0
+	state.ProgressUpdatedAt = now
 	state.LastError = ""
 	s.writeServerUpdateState(ctx, state)
 	s.audit(ctx, nullString(actorUserID), "server.update_requested", "server", "local", map[string]any{
@@ -511,6 +565,7 @@ func (s *Server) failServerUpdateOperation(ctx context.Context, stage string, in
 	state.StartedAt = 0
 	state.OperationInstance = ""
 	state.LastError = err.Error()
+	clearServerUpdateProgress(&state)
 	s.writeServerUpdateState(ctx, state)
 	s.audit(ctx, nullString(actorUserID), "server.update_failed", "server", "local", map[string]any{"target_version": info.Version, "stage": stage, "error": err.Error()}, ip)
 	return state
@@ -524,6 +579,7 @@ func (s *Server) finishServerUpdate(ctx context.Context, info serverUpdateInfo, 
 	}
 	backupCreated := false
 	if s.cfg.DatabasePath != ":memory:" {
+		s.updateServerUpdateProgress(ctx, info, "backup", info.SizeBytes)
 		backupPath, err := createPreUpdateBackup(ctx, s.db, s.cfg, workDir, s.version, info.Version)
 		if err != nil {
 			s.failServerUpdateOperation(ctx, "backup", info, actorUserID, ip, err)
@@ -539,6 +595,9 @@ func (s *Server) finishServerUpdate(ctx context.Context, info serverUpdateInfo, 
 	state.Status = "installing"
 	state.StartedAt = time.Now().UnixMilli()
 	state.OperationInstance = ""
+	state.ProgressStage = "install"
+	state.DownloadedBytes = info.SizeBytes
+	state.ProgressUpdatedAt = time.Now().UnixMilli()
 	state.LastError = ""
 	s.writeServerUpdateState(ctx, state)
 

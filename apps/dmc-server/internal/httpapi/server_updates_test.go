@@ -162,9 +162,22 @@ func TestDownloadServerUpdatePackageVerifiesHashAndSize(t *testing.T) {
 	defer portal.Close()
 
 	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	server.writeServerUpdateState(t.Context(), serverUpdateState{
+		Status:            "downloading",
+		Supported:         true,
+		CurrentVersion:    "0.1.28",
+		Update:            &update,
+		StartedAt:         time.Now().UnixMilli(),
+		OperationInstance: server.serverUpdateInstance,
+		ProgressStage:     "download",
+	})
 	packagePath, err := server.downloadServerUpdatePackage(t.Context(), update, "test-credential", t.TempDir())
 	if err != nil {
 		t.Fatalf("baixar pacote verificado: %v", err)
+	}
+	state := server.readServerUpdateState(t.Context())
+	if state.ProgressStage != "verify" || state.DownloadedBytes != update.SizeBytes || state.ProgressUpdatedAt == 0 {
+		t.Fatalf("progresso persistido inválido: %#v", state)
 	}
 	content, err := os.ReadFile(packagePath)
 	if err != nil {

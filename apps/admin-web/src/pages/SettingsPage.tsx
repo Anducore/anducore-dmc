@@ -167,7 +167,8 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
         body: { version: targetVersion },
       });
       setServerUpdate(response.server_update);
-      setNotice("Atualização iniciada. O servidor será reiniciado automaticamente; aguarde e recarregue a interface se a conexão cair.");
+      window.dispatchEvent(new Event("dmc:server-update-started"));
+      setNotice("Atualização iniciada. Acompanhe o progresso na interface; ao final será necessário recarregar a página.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível iniciar a atualização do servidor."));
       await loadServerUpdate().catch(() => undefined);

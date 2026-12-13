@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Shell, { type NavigationGroup } from "./components/Shell";
+import ServerUpdateMonitor from "./components/ServerUpdateMonitor";
 import { Alert, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
 import { defaultUserInterfacePreferences, translate, translateDocumentLanguage, type UserInterfacePreferences } from "./lib/i18n";
@@ -309,6 +310,7 @@ export default function App() {
           {content}
         </Shell>
       )}
+      {view === "dashboard" && user?.role === "admin" ? <ServerUpdateMonitor /> : null}
     </PreferencesContext.Provider>
   );
 }

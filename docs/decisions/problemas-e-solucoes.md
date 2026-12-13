@@ -4,6 +4,12 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — Contrato OpenAPI inválido por dois-pontos não citado
+
+**Problema:** a validação YAML da versão 0.1.38 revelou que `contracts/openapi/dmc-server-v1.yaml` já estava sintaticamente inválido desde a documentação da implantação remota: a descrição `windows: winrm (padrão) ou smb_rpc` continha um segundo dois-pontos em texto simples. Builds e testes Go não validam o contrato, então o problema passou despercebido pelas versões intermediárias.
+
+**Solução:** a descrição foi colocada entre aspas e os dois contratos OpenAPI voltaram a ser carregados por parser YAML antes do empacotamento. Direção registrada: qualquer alteração em `contracts/openapi/` deve ser acompanhada de parse YAML explícito, mesmo quando a mudança parecer apenas documental.
+
 ## 2026-12-13 — sc.exe e OpenSCManager nativos são inconfiáveis para controle remoto de serviços em builds recentes
 
 **Problema:** a implementação SMB/RPC dependia de ferramentas do próprio Windows para controlar serviços remotos e falhava de múltiplas formas independentes: (1) `sc.exe \host` retornava "comando não reconhecido" para qualquer forma de argumento de servidor no build 26300; (2) `OpenSCManager` via P/Invoke falhava com erro 5 sem impersonação (o RPC do SCM não reutiliza a sessão SMB estabelecida por `net use`/WNet) e com erro 123 sob impersonação `LogonUser` NEW_CREDENTIALS; (3) `schtasks` remoto retornava "não há suporte para o pedido". Até o PsExec original progredia corretamente (copiava serviço, conectava ao SCM), provando que o mecanismo é viável quando implementado com cliente RPC próprio sobre o pipe SMB.

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.32
+  version: 0.1.38
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -1293,7 +1293,7 @@ paths:
                         type: boolean
                       protocol:
                         type: string
-                        description: windows: winrm (padrão) ou smb_rpc
+                        description: "windows: winrm (padrão) ou smb_rpc"
                         enum: [winrm, smb_rpc]
       responses:
         '201':
@@ -1697,6 +1697,18 @@ components:
         started_at:
           type: integer
           format: int64
+        progress_stage:
+          type: string
+          enum: [download, verify, backup, install]
+          description: Etapa operacional atual da atualização em andamento. O percentual exato existe apenas durante o download; backup, instalação e reinício são indeterminados.
+        downloaded_bytes:
+          type: integer
+          format: int64
+          description: Quantidade de bytes já baixados e gravados do pacote em andamento.
+        progress_updated_at:
+          type: integer
+          format: int64
+          description: Data/hora Unix em milissegundos da última atualização persistida de progresso.
         last_completed_version:
           type: string
         last_completed_at:

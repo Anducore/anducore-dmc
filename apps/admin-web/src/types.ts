@@ -47,6 +47,9 @@ export interface ServerUpdateState {
   last_error?: string;
   update?: ServerUpdateInfo;
   started_at?: number;
+  progress_stage?: "download" | "verify" | "backup" | "install" | string;
+  downloaded_bytes?: number;
+  progress_updated_at?: number;
   last_completed_version?: string;
   last_completed_at?: number;
 }
