@@ -4,6 +4,43 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.41] — 2026-12-13 — atualização remota assinada de agentes Linux
+
+### Adicionado
+
+- Receptor de atualização remota no agente Linux `amd64`/`arm64`: validação de plataforma/arquitetura, anti-rollback, assinatura Ed25519, SHA-256, tamanho e origem do pacote antes da instalação.
+- Aplicação desacoplada do DEB por unidade transient do systemd (`systemd-run`), necessária porque o próprio `dpkg`/`postinst` interrompe e reinicia o serviço do agente; logs em `/var/lib/dmc-agent/updates/apply-agent-update.log` e tentativa de recuperação do serviço anterior em falha.
+- Campo `os_arch` no enrollment e no handshake Protobuf dos agentes, persistido pelo servidor na migração `000009_device_os_arch.sql`; agentes Windows/Linux usam fallback pela arquitetura de compilação quando necessário.
+- Distribuição de atualizações de agentes por sistema operacional e arquitetura no servidor: `updates/windows/x64/`, `updates/linux/amd64/` e `updates/linux/arm64/`, endpoint de download por plataforma, seleção automática do pacote correto e versão mínima Linux 0.1.41 para o fluxo remoto.
+- DEBs Linux `amd64`/`arm64` e manifestos Ed25519 embutidos no MSI do servidor; o instalador passa a distribuir os pacotes necessários à implantação remota e à atualização de agentes sem cópia manual inicial.
+- Exportação dos quatro artefatos da versão para o portal (servidor Windows, agente Windows, agente Linux amd64 e agente Linux arm64) com metadados de atualização remota Linux documentados.
+
+### Alterado
+
+- O botão manual de atualização por dispositivo e a opção global de atualização automática passaram a considerar Linux além de Windows, usando arquitetura normalizada (`x86_64`/`x64` → `amd64`, `aarch64` → `arm64`).
+- A implantação remota SSH passou a preservar `/etc/dmc/dmc-agent.json` existente em vez de sobrescrevê-lo, permitindo migrar agentes Linux antigos sem apagar `device_id`, chave privada ou aprovação.
+- O empacotamento DEB passou a normalizar scripts de mantenedor, unit systemd e exemplo de configuração para LF mesmo quando o checkout/build em Windows usa CRLF, evitando falha do `postinst` no alvo Linux.
+- Documentação técnica, runbooks, portal público de evolução e contratos OpenAPI/Protobuf foram atualizados para o fluxo multiplataforma.
+
+### Validação
+
+- Testes Go completos, testes específicos de atualização/implantação Linux, typecheck/build do admin-web e portal-web, inspeção dos DEBs e verificação das assinaturas Ed25519 dos manifestos passaram.
+- Validação operacional real em VM Ubuntu amd64 (`192.168.68.59`) contra servidor DMC Windows 0.1.41: implantação remota SSH concluída, dispositivo aprovado, arquitetura `amd64` persistida, inventário/métricas, comando remoto Bash, terminal PTY interativo e listagem de arquivos confirmados.
+- Atualização remota validada ponta a ponta usando um pacote temporário 0.1.42 exclusivamente de laboratório: o fluxo manual e o fluxo automático aplicaram a atualização a partir de 0.1.41 com `dpkg_exit_code=0`, serviço `active`/`enabled` e reconexão do mesmo `device_id`, sem duplicar dispositivo. A VM e o servidor foram restaurados ao estado final 0.1.41 após o teste.
+- O servidor DMC do laboratório foi atualizado de 0.1.40 para 0.1.41 pela autoatualização assistida do portal, exercitando também a continuidade da chave Ed25519 embutida.
+
+### Publicação operacional — 2026-12-13
+
+- Os artefatos 0.1.41 foram rebuildados após a correção de CRLF e republicados no catálogo operacional da VPS Oracle. SHA-256 finais: servidor Windows `dc8c455510d3af09e7f1687d9c3c65585e6041eb5de5aed9c9d13562162c7119`, agente Windows `129e92a18c8a9c360a5a757a272a82896f9f6646ab0bccde77c1f19449582811`, agente Linux amd64 `690824ed9da90b925561c1f22f33a1066f277f08077d34d96010c63de0c6afa3`, agente Linux arm64 `b302e40184e6086f4e23d2e01a94ab34089488e60d90d323ad287d0592569d93`.
+- A transferência do pacote de artefatos teve SHA-256 conferido (`f1ce411b3603fee110593dcad6605613b68e781985574d597a57ed770db89a68`); os quatro artefatos foram validados por presença, tamanho e hash antes e depois da ativação do manifesto, e o container `portal-api` confirmou leitura do catálogo. Backup anterior preservado em `/opt/anducore-portal/artifacts-backup-republish-0.1.41-20261213T193719Z`.
+- A seleção machine-to-machine usada pela autoatualização do servidor foi revalidada pelo próprio servidor DMC, retornando estado `current` na versão 0.1.41. Por decisão operacional do responsável, a correção foi republicada sob a mesma versão 0.1.41; essa exceção fica registrada e não substitui a regra normal de não alterar artefatos já versionados.
+
+### Limitações conhecidas
+
+- Agentes Linux anteriores a 0.1.41 não possuem receptor de atualização e precisam ser migrados uma vez por DEB manual ou implantação remota SSH.
+- Não há repositório APT assinado, rollout faseado, anéis, agendamento ou rollback automático garantido para falha parcial de instalação.
+- O cliente SSH da implantação remota ainda aceita qualquer host key nesta etapa; uso recomendado somente em redes controladas até a verificação estrita ser implementada.
+
 ## [Operacional] — 2026-12-13 — controles compensatórios da chave de licenciamento e decisão de KMS/HSM
 
 ### Decisão registrada

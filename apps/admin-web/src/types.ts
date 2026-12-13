@@ -112,6 +112,7 @@ export interface Device {
   hostname?: string;
   os_type?: string;
   os_version?: string;
+  os_arch?: string;
   agent_version?: string;
   last_seen_at?: number;
   created_at: number;
@@ -223,6 +224,7 @@ export interface AgentUpdateInfo {
 
 export interface CurrentAgentUpdateResponse {
   update: AgentUpdateInfo | null;
+  updates?: AgentUpdateInfo[];
 }
 
 export interface AgentUpdateRequestResponse {

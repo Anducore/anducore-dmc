@@ -27,23 +27,23 @@ Pré-requisitos na máquina de build:
 Na raiz do repositório:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.40
+.\tools\dev.ps1 installer 0.1.41
 ```
 
 ou diretamente:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.40
+powershell -ExecutionPolicy Bypass -File .\tools\build-windows-installers.ps1 0.1.41
 ```
 
 Artefatos gerados:
 
 ```text
-dist\Anducore-DMC-Server-0.1.40-x64.msi
-dist\Anducore-DMC-Server-0.1.40-x64.msi.sha256
-dist\Anducore-DMC-Server-0.1.40-x64.msi.update.json
-dist\Anducore-DMC-Agent-0.1.40-x64.msi
-dist\Anducore-DMC-Agent-0.1.40-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.41-x64.msi
+dist\Anducore-DMC-Server-0.1.41-x64.msi.sha256
+dist\Anducore-DMC-Server-0.1.41-x64.msi.update.json
+dist\Anducore-DMC-Agent-0.1.41-x64.msi
+dist\Anducore-DMC-Agent-0.1.41-x64.msi.sha256
 ```
 
 No início de cada build, o script move automaticamente os MSIs, arquivos `.sha256`, manifestos `.update.json` e `.wixpdb` de versões anteriores de `dist\` para `dist\versoes-anteriores\`. Assim `dist\` sempre contém apenas os artefatos da versão mais recente, enquanto o histórico completo fica preservado na subpasta. Ao copiar instaladores manualmente, siga a mesma regra.
@@ -51,7 +51,7 @@ No início de cada build, o script move automaticamente os MSIs, arquivos `.sha2
 Os arquivos `.sha256` permitem conferir a integridade depois de copiar os pacotes para as máquinas do laboratório. No Windows, compare o conteúdo do arquivo com a saída de:
 
 ```powershell
-Get-FileHash .\Anducore-DMC-Server-0.1.40-x64.msi -Algorithm SHA256
+Get-FileHash .\Anducore-DMC-Server-0.1.41-x64.msi -Algorithm SHA256
 ```
 
 A versão do MSI deve usar três partes numéricas, por exemplo `0.1.0`, `0.1.1` ou `0.2.0`.
@@ -69,7 +69,7 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.40-x64.msi /qn /l*v dmc-server-install.log
+msiexec /i Anducore-DMC-Server-0.1.41-x64.msi /qn /l*v dmc-server-install.log
 ```
 
 Para instalação interativa, execute o MSI sem `/qn`. O assistente do servidor exibe:
@@ -86,7 +86,7 @@ A instalação:
 
 - copia o servidor para `C:\Program Files\Anducore\DMC Server\`;
 - instala os arquivos da interface web em `web\`;
-- instala o pacote assinado de atualização do agente em `updates\windows\x64\`;
+- instala os pacotes assinados de atualização dos agentes em `updates\windows\x64\`, `updates\linux\amd64\` e `updates\linux\arm64\`;
 - registra e inicia o serviço Windows `DMCServer`;
 - configura escuta HTTP em `0.0.0.0:8080`;
 - cria uma regra de entrada no firewall do Windows para TCP 8080;
@@ -103,7 +103,7 @@ Invoke-RestMethod http://127.0.0.1:8080/api/v1/health
 Resposta esperada:
 
 ```json
-{"database":"ok","status":"ok","version":"0.1.40"}
+{"database":"ok","status":"ok","version":"0.1.41"}
 ```
 
 A versão do servidor também deve aparecer no cabeçalho da interface web.
@@ -154,7 +154,7 @@ Sem essa ativação, a aprovação de dispositivos retorna `license_activation_r
 Copie o MSI para um disco local do computador gerenciado e execute em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Agent-0.1.40-x64.msi /qn `
+msiexec /i Anducore-DMC-Agent-0.1.41-x64.msi /qn `
   SERVERURL="http://SERVIDOR:8080" `
   ENROLLMENTCODE="COLE-O-CODIGO-AQUI" `
   ALLOWINSECUREHTTP=1 `
@@ -241,14 +241,14 @@ Para rejeitar um autorregistro, clique em `Rejeitar`. Isso remove o registro tem
 Os pacotes usam `UpgradeCode` estável e `MajorUpgrade`. Para atualizar, gere um pacote com versão superior:
 
 ```powershell
-.\tools\dev.ps1 installer 0.1.40
+.\tools\dev.ps1 installer 0.1.41
 ```
 
 Depois instale normalmente por cima, em terminal elevado:
 
 ```powershell
-msiexec /i Anducore-DMC-Server-0.1.40-x64.msi /qn /l*v dmc-server-upgrade.log
-msiexec /i Anducore-DMC-Agent-0.1.40-x64.msi /qn /l*v dmc-agent-upgrade.log
+msiexec /i Anducore-DMC-Server-0.1.41-x64.msi /qn /l*v dmc-server-upgrade.log
+msiexec /i Anducore-DMC-Agent-0.1.41-x64.msi /qn /l*v dmc-agent-upgrade.log
 ```
 
 O Windows Installer remove a versão anterior e instala a nova. Devem ser preservados:
@@ -272,7 +272,7 @@ Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um ag
 
 A partir da versão 0.1.14, dispositivos Windows aprovados, online e com agente 0.1.14 ou superior podem receber terminal interativo e comandos não interativos pela página de detalhes do dispositivo.
 
-Na versão 0.1.40, a página de detalhes passou a ser uma área de trabalho dedicada aberta em nova guia do navegador. `Monitor de recursos` abre como guia padrão com CPU, memória, rede, gráficos, discos e interfaces; `Comando remoto` e `Terminal remoto` abrem como guias internas persistentes. O terminal embutido permite escolher shell/contexto e conectar na própria guia, com opção de abrir a rota/janela dedicada legada quando uma janela separada for preferível.
+Na versão 0.1.41, a página de detalhes passou a ser uma área de trabalho dedicada aberta em nova guia do navegador. `Monitor de recursos` abre como guia padrão com CPU, memória, rede, gráficos, discos e interfaces; `Comando remoto` e `Terminal remoto` abrem como guias internas persistentes. O terminal embutido permite escolher shell/contexto e conectar na própria guia, com opção de abrir a rota/janela dedicada legada quando uma janela separada for preferível.
 
 Requisitos operacionais:
 
@@ -332,7 +332,7 @@ Limitações iniciais:
 
 ### Exploração e transferência de arquivos
 
-A partir da versão 0.1.39, dispositivos Windows e Linux aprovados/online com agente 0.1.39 ou superior podem ser navegados pelo explorador de arquivos. Na versão 0.1.40, esse explorador deixou de ser uma página global e passou a ser um recurso da área de trabalho dedicada do dispositivo: clique no nome de um dispositivo para abrir sua nova guia, acione **Explorador de arquivos** e use o painel esquerdo já aberto no dispositivo atual. O painel direito permanece vazio até que outro dispositivo online seja escolhido. Cada painel mostra pastas à esquerda e arquivos à direita; arquivos e pastas podem ser arrastados entre os painéis, e pastas são copiadas recursivamente arquivo por arquivo.
+A partir da versão 0.1.39, dispositivos Windows e Linux aprovados/online com agente 0.1.39 ou superior podem ser navegados pelo explorador de arquivos. Na versão 0.1.41, esse explorador deixou de ser uma página global e passou a ser um recurso da área de trabalho dedicada do dispositivo: clique no nome de um dispositivo para abrir sua nova guia, acione **Explorador de arquivos** e use o painel esquerdo já aberto no dispositivo atual. O painel direito permanece vazio até que outro dispositivo online seja escolhido. Cada painel mostra pastas à esquerda e arquivos à direita; arquivos e pastas podem ser arrastados entre os painéis, e pastas são copiadas recursivamente arquivo por arquivo.
 
 Validação rápida em laboratório:
 
@@ -401,32 +401,33 @@ Limitações iniciais:
 - o servidor instalado precisa ter a chave pública de assinatura de atualização embutida/configurada e credencial de instalação válida;
 - a versão 0.1.31 é a primeira que contém o cliente de autoatualização; servidores em versões anteriores precisam ser atualizados manualmente para 0.1.31 ou superior, e o fluxo automatizado só poderá ser exercido ponta a ponta quando uma versão futura for publicada no portal.
 
-## 11. Atualização remota de agentes Windows
+## 11. Atualização remota de agentes Windows e Linux
 
-A partir da versão 0.1.4, o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto assinado com Ed25519. Quando o servidor é atualizado, a interface passa a oferecer atualização para agentes compatíveis e desatualizados.
+A partir da versão 0.1.4, o MSI do servidor embute o MSI correspondente do agente Windows x64 e um manifesto assinado com Ed25519. A partir da versão 0.1.41, o MSI do servidor também embute DEBs Linux `amd64`/`arm64` e manifestos assinados por arquitetura. Quando o servidor é atualizado, a interface passa a oferecer atualização para agentes compatíveis e desatualizados conforme o sistema operacional e a arquitetura informados pelo agente.
 
-A partir da versão 0.1.14, a página **Configurações** também possui a opção global `Atualização automática dos agentes`. Ela fica desativada por padrão em novas instalações e em instalações atualizadas que ainda não tenham essa configuração gravada. Quando um administrador a ativa, sempre que um agente Windows aprovado, compatível e desatualizado se conectar, o servidor envia automaticamente o comando de atualização pelo canal do agente. Se um autorregistro pendente já estiver conectado quando for aprovado, a mesma verificação automática é executada imediatamente após a aprovação. O botão manual por dispositivo continua disponível para intervenção pontual.
+A partir da versão 0.1.14, a página **Configurações** também possui a opção global `Atualização automática dos agentes`. Ela fica desativada por padrão em novas instalações e em instalações atualizadas que ainda não tenham essa configuração gravada. Quando um administrador a ativa, sempre que um agente aprovado, compatível e desatualizado se conectar, o servidor envia automaticamente o comando de atualização pelo canal do agente. Se um autorregistro pendente já estiver conectado quando for aprovado, a mesma verificação automática é executada imediatamente após a aprovação. O botão manual por dispositivo continua disponível para intervenção pontual.
 
 Requisitos para atualização remota manual ou automática:
 
 - dispositivo aprovado, não pendente;
-- sistema operacional Windows;
-- agente na versão 0.1.4 ou superior, porque versões anteriores não possuem receptor do comando remoto;
-- versão do agente inferior à versão do pacote embutido no servidor.
+- sistema operacional Windows ou Linux com arquitetura possuindo pacote embutido no servidor;
+- agente Windows na versão 0.1.4 ou superior, porque versões anteriores não possuem receptor do comando remoto;
+- agente Linux na versão 0.1.41 ou superior, porque versões anteriores não possuem receptor do comando remoto nem informam arquitetura operacional ao servidor;
+- versão do agente inferior à versão do pacote compatível embutido no servidor.
 
 Para o botão manual aparecer, o dispositivo também precisa estar `Online`. Na atualização automática, o comando é enviado logo após a autenticação da conexão do agente, sem depender do primeiro heartbeat dessa conexão.
 
-Importante: um agente 0.1.3 ou anterior precisa ser atualizado manualmente uma vez com o MSI 0.1.4 ou superior. Depois disso, atualizações futuras podem ser solicitadas remotamente pela interface ou aplicadas automaticamente se a opção global estiver ativada.
+Importante: um agente Windows 0.1.3 ou anterior precisa ser atualizado manualmente uma vez com o MSI 0.1.4 ou superior. Um agente Linux anterior a 0.1.41 precisa ser atualizado uma vez pelo DEB manual ou pela instalação remota SSH com servidor 0.1.41 ou superior; essa reinstalação controlada preserva `/etc/dmc/dmc-agent.json` existente. Depois disso, atualizações futuras podem ser solicitadas remotamente pela interface ou aplicadas automaticamente se a opção global estiver ativada.
 
 Fluxo operacional manual:
 
 1. instale/atualize o servidor com o MSI mais novo;
 2. abra o painel web;
-3. localize o dispositivo Windows online;
+3. localize o dispositivo Windows ou Linux online;
 4. clique em `Atualizar para X.Y.Z`;
 5. confirme a operação;
 6. aguarde o dispositivo ficar offline e retornar online;
-7. confirme que a coluna `Agente` passou a exibir a nova versão.
+7. confirme que a coluna `Agente` passou a exibir a nova versão e que o mesmo dispositivo continua aprovado, sem duplicidade.
 
 Fluxo operacional automático:
 
@@ -445,21 +446,28 @@ O agente executa as seguintes verificações antes de instalar:
 - o arquivo precisa ser baixado do mesmo servidor configurado no agente;
 - SHA-256 e tamanho precisam corresponder exatamente ao manifesto.
 
-Arquivos úteis no dispositivo durante a atualização:
+Arquivos úteis no dispositivo Windows durante a atualização:
 
 ```text
 C:\ProgramData\Anducore\DMC\Agent\updates\
 C:\ProgramData\Anducore\DMC\Agent\updates\apply-agent-update.log
 ```
 
-Se a instalação falhar, o script auxiliar tenta reiniciar o serviço antigo `DMCAgent`. Verifique o log acima e o log normal do agente. A solicitação e os estados reportados também ficam na página Auditoria do servidor.
+Arquivos úteis no dispositivo Linux durante a atualização:
+
+```text
+/var/lib/dmc-agent/updates/
+/var/lib/dmc-agent/updates/apply-agent-update.log
+```
+
+Se a instalação falhar, o script auxiliar tenta reiniciar o serviço antigo `DMCAgent` no Windows ou `dmc-agent.service` no Linux. Verifique os logs acima e o log normal do agente. A solicitação e os estados reportados também ficam na página Auditoria do servidor. No Linux, a instalação é executada por uma unidade transient do systemd, porque o próprio `dpkg`/`postinst` pode interromper e reiniciar o serviço do agente durante a atualização.
 
 Limitações desta implementação:
 
 - a atualização automática ocorre na conexão do agente ou imediatamente após aprovação de um agente já conectado, mas não possui agendamento, anéis, rollout faseado ou seleção de grupos;
-- não há rollback automático garantido para uma instalação MSI que falhe parcialmente;
-- o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode;
-- o fluxo foi projetado inicialmente para Windows x64.
+- não há rollback automático garantido para uma instalação MSI/DEB que falhe parcialmente;
+- o pacote é assinado com chave Ed25519 de conteúdo/manifesto, mas o MSI ainda não possui assinatura Authenticode e o DEB não pertence a um repositório APT assinado;
+- o fluxo Windows foi projetado inicialmente para x64; o fluxo Linux cobre os pacotes `amd64`/`arm64` produzidos pelo build oficial.
 
 ## 12. Instalação remota assistida de agentes (push)
 
@@ -476,7 +484,7 @@ Desde a versão 0.1.32, o servidor pode instalar o agente remotamente em disposi
 
 - SSH habilitado e alcançável (porta TCP 22 por padrão).
 - Usuário `root` direto, ou usuário com `sudo` — sem senha (`NOPASSWD`) ou com a mesma senha usada na autenticação por senha.
-- O pacote DEB da arquitetura correspondente precisa estar no diretório de atualizações do servidor: copie os artefatos oficiais (verificados por SHA-256, conforme a seção 2 do runbook Linux) para `C:\Program Files\Anducore\DMC Server\updates\linux\amd64\` e `...\linux\arm64\` em instalações Windows do servidor, criando as subpastas se necessário. A página de implantação avisa quais pacotes foram encontrados.
+- O pacote DEB da arquitetura correspondente precisa estar no diretório de atualizações do servidor. Em servidores Windows instalados pela versão 0.1.41 ou superior, os pacotes oficiais `amd64`/`arm64` já são embutidos em `C:\Program Files\Anducore\DMC Server\updates\linux\`. Em servidores mais antigos ou quando um artefato precisar ser substituído manualmente, copie os arquivos oficiais verificados por SHA-256 para `updates\linux\amd64\` e `updates\linux\arm64\`, criando as subpastas se necessário. A página de implantação avisa quais pacotes foram encontrados.
 
 ### Procedimento
 
@@ -493,6 +501,7 @@ Notas operacionais:
 - O servidor cria automaticamente um código de ativação dedicado por lote (usos limitados à quantidade de alvos, validade de 24 horas); não é necessário gerar códigos manualmente.
 - Se o servidor reiniciar durante um lote, os alvos em andamento são marcados como interrompidos e o resultado no dispositivo é incerto — verifique manualmente e reexecute para esses alvos.
 - O autorregistro do agente é assíncrono: mesmo com a instalação concluída, o dispositivo pode levar alguns segundos para aparecer como pendente.
+- Em destinos Linux que já possuam `/etc/dmc/dmc-agent.json`, a instalação remota preserva esse arquivo e executa o DEB como upgrade, mantendo identidade e `device_id`; use esse caminho para migrar agentes Linux antigos uma única vez para uma versão com receptor de atualização.
 - Limitação de segurança desta etapa: o cliente SSH aceita qualquer host key; use apenas em redes controladas até que a verificação estrita seja implementada.
 - Para credenciais diferentes por dispositivo, crie lotes separados.
 
@@ -501,8 +510,8 @@ Notas operacionais:
 Desinstalar pelos aplicativos instalados do Windows ou por comando elevado:
 
 ```powershell
-msiexec /x Anducore-DMC-Server-0.1.40-x64.msi /qn
-msiexec /x Anducore-DMC-Agent-0.1.40-x64.msi /qn
+msiexec /x Anducore-DMC-Server-0.1.41-x64.msi /qn
+msiexec /x Anducore-DMC-Agent-0.1.41-x64.msi /qn
 ```
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.

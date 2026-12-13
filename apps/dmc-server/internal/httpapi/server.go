@@ -72,7 +72,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/health", s.handleHealth)
 		r.Post("/agents/enroll", s.handleAgentEnroll)
 		r.Get("/agents/connect", s.handleAgentConnect)
-		r.Get("/agent-updates/windows/x64/download", s.handleDownloadWindowsX64AgentUpdate)
+		r.Get("/agent-updates/{osType}/{arch}/download", s.handleDownloadAgentUpdate)
 
 		r.Get("/bootstrap/status", s.handleBootstrapStatus)
 		r.Post("/bootstrap/admin", s.handleBootstrapAdmin)

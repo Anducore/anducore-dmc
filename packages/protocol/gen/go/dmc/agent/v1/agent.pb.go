@@ -562,6 +562,7 @@ type AgentHello struct {
 	Hostname      string                 `protobuf:"bytes,3,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	OsType        string                 `protobuf:"bytes,4,opt,name=os_type,json=osType,proto3" json:"os_type,omitempty"`
 	OsVersion     string                 `protobuf:"bytes,5,opt,name=os_version,json=osVersion,proto3" json:"os_version,omitempty"`
+	OsArch        string                 `protobuf:"bytes,6,opt,name=os_arch,json=osArch,proto3" json:"os_arch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -627,6 +628,13 @@ func (x *AgentHello) GetOsType() string {
 func (x *AgentHello) GetOsVersion() string {
 	if x != nil {
 		return x.OsVersion
+	}
+	return ""
+}
+
+func (x *AgentHello) GetOsArch() string {
+	if x != nil {
+		return x.OsArch
 	}
 	return ""
 }
@@ -2934,7 +2942,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"file_write\x18\r \x01(\v2\x1c.dmc.agent.v1.FileWriteChunkH\x00R\tfileWrite\x12Q\n" +
 	"\x13file_transfer_abort\x18\x0e \x01(\v2\x1f.dmc.agent.v1.FileTransferAbortH\x00R\x11fileTransferAbortB\t\n" +
-	"\apayload\"\xa2\x01\n" +
+	"\apayload\"\xbb\x01\n" +
 	"\n" +
 	"AgentHello\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12#\n" +
@@ -2942,7 +2950,8 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\bhostname\x18\x03 \x01(\tR\bhostname\x12\x17\n" +
 	"\aos_type\x18\x04 \x01(\tR\x06osType\x12\x1d\n" +
 	"\n" +
-	"os_version\x18\x05 \x01(\tR\tosVersion\"H\n" +
+	"os_version\x18\x05 \x01(\tR\tosVersion\x12\x17\n" +
+	"\aos_arch\x18\x06 \x01(\tR\x06osArch\"H\n" +
 	"\rAuthChallenge\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\fR\x05nonce\x12!\n" +
 	"\ftimestamp_ms\x18\x02 \x01(\x03R\vtimestampMs\",\n" +

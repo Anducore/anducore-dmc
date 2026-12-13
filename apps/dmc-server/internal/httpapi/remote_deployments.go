@@ -121,7 +121,7 @@ func (s *Server) linuxDeploymentArtifacts() map[string]string {
 
 func (s *Server) deploymentArtifacts() deploy.Artifacts {
 	artifacts := deploy.Artifacts{LinuxDEBPaths: s.linuxDeploymentArtifacts()}
-	manifest, err := s.loadWindowsX64UpdateManifest()
+	manifest, err := s.loadAgentUpdateManifest(agentUpdatePlatform{OSType: "windows", Arch: "x64"})
 	if err == nil {
 		artifacts.WindowsMSIPath = filepath.Join(s.cfg.UpdateRoot, "windows", "x64", manifest.FileName)
 	}

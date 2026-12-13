@@ -7,8 +7,8 @@ Este runbook descreve como gerar, instalar, autorizar, validar e atualizar o age
 - O pacote é destinado inicialmente a Ubuntu 24.04 e distribuições Linux compatíveis com systemd; valide outras distribuições antes de uso amplo.
 - O agente executa como `root` porque terminal, comandos e administração do sistema exigem privilégios elevados nesta etapa.
 - O terminal Linux usa PTY e executa no contexto do serviço. Terminal em contexto de usuário informado continua disponível apenas no Windows.
-- O agente Linux ainda não participa da atualização remota assinada implementada para agentes Windows. Upgrades Linux são feitos instalando um DEB mais novo.
-- Não há repositório APT nem assinatura de repositório nesta etapa; a verificação SHA-256 do artefato é obrigatória antes da instalação.
+- A partir da versão 0.1.41 o agente Linux participa da atualização remota assinada por pacote DEB. Agentes Linux anteriores não possuem receptor de atualização e precisam ser atualizados uma vez por instalação manual do DEB ou pela implantação remota SSH, que preserva a identidade existente.
+- Não há repositório APT nem assinatura de repositório nesta etapa; a verificação SHA-256 do artefato é obrigatória antes da instalação manual, e a atualização remota usa manifesto Ed25519, SHA-256, tamanho e anti-rollback verificados pelo agente.
 - `allow_insecure_http: true` é exclusivamente para laboratório isolado com servidor HTTP. Não use essa opção em redes não controladas.
 
 ## 2. Gerar os pacotes DEB
@@ -16,32 +16,34 @@ Este runbook descreve como gerar, instalar, autorizar, validar e atualizar o age
 Na raiz do repositório, em um ambiente com Go e Bash:
 
 ```bash
-bash agents/linux/packaging/build-deb.sh 0.1.40 amd64
-bash agents/linux/packaging/build-deb.sh 0.1.40 arm64
+bash agents/linux/packaging/build-deb.sh 0.1.41 amd64
+bash agents/linux/packaging/build-deb.sh 0.1.41 arm64
 ```
 
 Artefatos esperados:
 
 ```text
-dist/linux/0.1.40/dmc-agent_0.1.40_amd64.deb
-dist/linux/0.1.40/dmc-agent_0.1.40_amd64.deb.sha256
-dist/linux/0.1.40/dmc-agent_0.1.40_arm64.deb
-dist/linux/0.1.40/dmc-agent_0.1.40_arm64.deb.sha256
+dist/linux/0.1.41/dmc-agent_0.1.41_amd64.deb
+dist/linux/0.1.41/dmc-agent_0.1.41_amd64.deb.sha256
+dist/linux/0.1.41/dmc-agent_0.1.41_arm64.deb
+dist/linux/0.1.41/dmc-agent_0.1.41_arm64.deb.sha256
 ```
 
-O script não depende de `dpkg-deb` no computador de build: ele monta `control.tar.gz`, `data.tar.gz` e o contêiner `ar` do DEB de forma determinística. Mesmo assim, a validação final da instalação deve ocorrer em um sistema Linux real.
+O script não depende de `dpkg-deb` no computador de build: ele monta `control.tar.gz`, `data.tar.gz` e o contêiner `ar` do DEB de forma determinística. Mesmo assim, a validação final da instalação deve ocorrer em um sistema Linux real. Para pacotes com receptor de atualização funcional, a chave pública Ed25519 precisa ser embutida no binário. O build completo por `tools/build-windows-installers.ps1` já faz isso automaticamente usando a chave de release; builds manuais de laboratório podem informar `DMC_UPDATE_PUBLIC_KEY` no ambiente antes de chamar `build-deb.sh`.
+
+Como o build oficial atualmente ocorre em Windows/Git Bash, o script normaliza scripts de mantenedor, unit systemd e exemplo de configuração para LF dentro do pacote. Não basta confiar no `.gitattributes` nem no estilo de checkout local. Se uma instalação falhar em `postinst` com erro de interpretador `/bin/sh` inexistente/terminado em controle de carro, inspecione o artefato por `dpkg-deb -e` e confirme que não há bytes CR nos scripts antes de tentar contornos no destino.
 
 Antes de copiar o pacote, confira o hash no Linux de destino ou em outra máquina confiável:
 
 ```bash
-sha256sum -c dmc-agent_0.1.40_amd64.deb.sha256
+sha256sum -c dmc-agent_0.1.41_amd64.deb.sha256
 ```
 
 Também é possível inspecionar os metadados sem instalar:
 
 ```bash
-dpkg-deb --info dmc-agent_0.1.40_amd64.deb
-dpkg-deb --contents dmc-agent_0.1.40_amd64.deb
+dpkg-deb --info dmc-agent_0.1.41_amd64.deb
+dpkg-deb --contents dmc-agent_0.1.41_amd64.deb
 ```
 
 ## 3. Preparar o servidor DMC e o código de enrollment
@@ -76,7 +78,7 @@ Copie o DEB e o arquivo de configuração para um disco local do Linux de destin
 ```bash
 sudo install -d -m 700 /etc/dmc
 sudo install -m 600 dmc-agent.json /etc/dmc/dmc-agent.json
-sudo dpkg -i ./dmc-agent_0.1.40_amd64.deb
+sudo dpkg -i ./dmc-agent_0.1.41_amd64.deb
 ```
 
 O `postinst` habilita o serviço e, quando `/etc/dmc/dmc-agent.json` já existe, aplica permissão `600` e reinicia `dmc-agent.service`. Verifique:
@@ -94,14 +96,16 @@ sudo systemctl restart dmc-agent.service
 
 ## 5. Alternativa: instalação remota assistida (push)
 
-Desde a versão 0.1.32, o servidor pode instalar o agente Linux remotamente via SSH pela página **Implantação remota** da interface administrativa, inclusive em lote misto com Windows. Pré-requisitos: SSH alcançável, usuário root ou com sudo, e o DEB da arquitetura correspondente copiado para `updates/linux/<arch>/` no diretório de atualizações do servidor. O procedimento completo e as limitações (inclusive aceitação de qualquer host key nesta etapa) estão na seção 12 de `docs/runbooks/instalacao-windows-lab.md`.
+Desde a versão 0.1.32, o servidor pode instalar o agente Linux remotamente via SSH pela página **Implantação remota** da interface administrativa, inclusive em lote misto com Windows. Pré-requisitos: SSH alcançável, usuário root ou com sudo, e pacote DEB da arquitetura correspondente disponível no servidor. A partir da versão 0.1.41, os DEBs `amd64`/`arm64` já vêm embutidos no MSI do servidor; em instalações antigas ou substituições manuais eles podem ser copiados para `updates/linux/<arch>/` no diretório de atualizações do servidor.
+
+Se `/etc/dmc/dmc-agent.json` já existir no destino, o script remoto preserva esse arquivo e executa o DEB como upgrade. Isso permite corrigir/atualizar agentes Linux antigos sem apagar `device_id`, chave privada e aprovação existente. O procedimento completo e as limitações (inclusive aceitação de qualquer host key nesta etapa) estão na seção 12 de `docs/runbooks/instalacao-windows-lab.md`.
 
 ## 6. Alternativa: enrollment manual
 
 Também é possível instalar primeiro e executar o enrollment manualmente:
 
 ```bash
-sudo dpkg -i ./dmc-agent_0.1.40_amd64.deb
+sudo dpkg -i ./dmc-agent_0.1.41_amd64.deb
 sudo /opt/anducore/dmc-agent/dmc-agent enroll \
   --server-url "http://SERVIDOR:8080" \
   --code "COLE-O-CODIGO-AQUI" \
@@ -124,6 +128,7 @@ No console administrativo:
 Validações esperadas:
 
 - status online após aprovação;
+- sistema `linux` e arquitetura (`amd64`/`arm64`) corretos na lista/detalhe do dispositivo;
 - inventário com CPU, memória, uptime, discos e interfaces de rede;
 - métricas periódicas de CPU, memória, disco e rede;
 - comando remoto com shell `bash`, por exemplo `uname -a && df -h`;
@@ -141,6 +146,8 @@ systemctl is-active dmc-agent.service
 
 ## 8. Upgrade do agente Linux
 
+### Upgrade manual controlado
+
 Gere ou obtenha o DEB da versão mais nova, verifique o SHA-256 e instale sobre a versão anterior:
 
 ```bash
@@ -150,7 +157,31 @@ systemctl status dmc-agent.service --no-pager
 
 O `postinst` reinicia o serviço quando a configuração existe. A identidade e o `device_id` em `/etc/dmc/dmc-agent.json` são preservados porque não fazem parte dos arquivos empacotados.
 
-A atualização remota de agentes Linux ainda não está implementada. Não use a ação de atualização de agentes Windows como referência para Linux nesta versão.
+### Atualização remota assinada (0.1.41 ou superior)
+
+A partir da versão 0.1.41, agentes Linux `amd64`/`arm64` já em execução com versão 0.1.41 ou superior podem receber atualização pelo mesmo modelo assinado dos agentes Windows:
+
+- o servidor embute manifestos Ed25519 e DEBs em `updates/linux/amd64/` e `updates/linux/arm64/`;
+- a interface só habilita a ação quando o dispositivo está online, aprovado e possui pacote de versão superior compatível com `linux` + arquitetura informada pelo agente;
+- se a atualização automática global estiver ativada, o comando também é enviado na conexão/aprovação de agentes Linux compatíveis e desatualizados;
+- o agente valida anti-rollback, assinatura Ed25519, SHA-256, tamanho e origem do download antes de instalar;
+- a instalação usa `dpkg -i` em unidade transient do systemd, fora do ciclo de vida do processo principal, para sobreviver à reinicialização controlada do serviço pelo `postinst`.
+
+Após disparar a atualização, valide no Linux:
+
+```bash
+systemctl status dmc-agent.service --no-pager
+/opt/anducore/dmc-agent/dmc-agent --version
+sudo ls -lh /var/lib/dmc-agent/updates/
+sudo cat /var/lib/dmc-agent/updates/apply-agent-update.log 2>/dev/null || true
+journalctl -u dmc-agent.service -n 120 --no-pager
+```
+
+A conexão do agente cai e retorna durante a atualização; isso é esperado. No console, confirme que a versão e o heartbeat foram atualizados e que o mesmo `device_id` continua aprovado, sem criar dispositivo duplicado.
+
+Se `dpkg` falhar, o script de aplicação tenta iniciar novamente o serviço anterior e registra o código de saída em `apply-agent-update.log`. Pacotes com assinatura inválida, hash divergente, tamanho divergente, versão não superior ou arquitetura não suportada são rejeitados antes da instalação.
+
+**Migração de agentes antigos:** versões Linux anteriores a 0.1.41 não possuem receptor de atualização. Para migrá-las, execute uma vez o upgrade manual do DEB ou use a instalação remota SSH com um servidor 0.1.41 ou superior; o script remoto preserva `/etc/dmc/dmc-agent.json` existente e instala o pacote novo sem apagar identidade/aprovação.
 
 ## 9. Remoção e diagnóstico
 

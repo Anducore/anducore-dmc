@@ -68,16 +68,41 @@ function isNewerVersion(candidate: string, current?: string) {
   return false;
 }
 
-function agentUpdateAvailable(device: Device, update: AgentUpdateInfo | null) {
-  return Boolean(
-    update &&
-      device.status === "online" &&
-      device.os_type?.toLowerCase() === "windows" &&
-      update.os_type === "windows" &&
-      update.arch === "x64" &&
-      !isNewerVersion(update.minimum_agent_version, device.agent_version) &&
-      isNewerVersion(update.version, device.agent_version),
-  );
+function normalizedAgentArch(osType: string | undefined, arch: string | undefined) {
+  const normalizedOS = osType?.trim().toLowerCase() ?? "";
+  const normalizedArch = arch?.trim().toLowerCase() ?? "";
+  if (normalizedOS === "windows") {
+    return normalizedArch === "" || normalizedArch === "amd64" || normalizedArch === "x86_64" ? "x64" : normalizedArch;
+  }
+  if (normalizedOS === "linux") {
+    if (normalizedArch === "x86_64" || normalizedArch === "x64") {
+      return "amd64";
+    }
+    if (normalizedArch === "aarch64") {
+      return "arm64";
+    }
+  }
+  return normalizedArch;
+}
+
+function agentUpdateForDevice(device: Device, updates: AgentUpdateInfo[]) {
+  const osType = device.os_type?.trim().toLowerCase();
+  const arch = normalizedAgentArch(device.os_type, device.os_arch);
+  const update = updates.find((candidate) => candidate.os_type === osType && candidate.arch === arch) ?? null;
+  return update &&
+    device.status === "online" &&
+    !isNewerVersion(update.minimum_agent_version, device.agent_version) &&
+    isNewerVersion(update.version, device.agent_version)
+    ? update
+    : null;
+}
+
+function formatDeviceSystem(device: Device) {
+  const system = [device.os_type, device.os_version].filter(Boolean).join(" ");
+  if (!system) {
+    return "";
+  }
+  return device.os_arch ? `${system} (${device.os_arch})` : system;
 }
 
 const filterSelectClasses =
@@ -86,7 +111,7 @@ const filterSelectClasses =
 export default function DevicesPage() {
   const { t } = usePreferences();
   const [devices, setDevices] = useState<Device[]>([]);
-  const [agentUpdate, setAgentUpdate] = useState<AgentUpdateInfo | null>(null);
+  const [agentUpdates, setAgentUpdates] = useState<AgentUpdateInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -128,6 +153,7 @@ export default function DevicesPage() {
         device.hostname,
         device.os_type,
         device.os_version,
+        device.os_arch,
         device.agent_version,
         statusLabel(device.status, t),
       ].filter(Boolean).join(" ").toLowerCase();
@@ -144,7 +170,7 @@ export default function DevicesPage() {
       } else if (sortKey === "hostname") {
         result = compareText(left.hostname ?? "", right.hostname ?? "");
       } else if (sortKey === "system") {
-        result = compareText([left.os_type, left.os_version].filter(Boolean).join(" "), [right.os_type, right.os_version].filter(Boolean).join(" "));
+        result = compareText(formatDeviceSystem(left), formatDeviceSystem(right));
       } else if (sortKey === "agent") {
         result = compareVersions(left.agent_version ?? "", right.agent_version ?? "");
       } else {
@@ -199,7 +225,7 @@ export default function DevicesPage() {
         api<CurrentAgentUpdateResponse>("/agent-updates/current"),
       ]);
       setDevices(devicesResponse.devices);
-      setAgentUpdate(updateResponse.update);
+      setAgentUpdates(updateResponse.updates ?? (updateResponse.update ? [updateResponse.update] : []));
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível carregar os dispositivos."));
@@ -242,6 +268,7 @@ export default function DevicesPage() {
   }
 
   async function updateAgent(device: Device) {
+    const agentUpdate = agentUpdateForDevice(device, agentUpdates);
     if (!agentUpdate || !window.confirm(t("Atualizar o agente de {name} para a versão {version}? O dispositivo ficará offline por alguns instantes.", { name: device.name, version: agentUpdate.version }))) {
       return;
     }
@@ -276,6 +303,7 @@ export default function DevicesPage() {
   }
 
   function renderDeviceActions(device: Device) {
+    const agentUpdate = agentUpdateForDevice(device, agentUpdates);
     return (
       <div className="flex flex-wrap items-center gap-1.5">
         {device.status === "pending" ? (
@@ -283,9 +311,9 @@ export default function DevicesPage() {
             {t("Aprovar")}
           </Button>
         ) : null}
-        {agentUpdateAvailable(device, agentUpdate) ? (
+        {agentUpdate ? (
           <Button size="sm" variant="secondary" disabled={actionDeviceID === device.id} onClick={() => void updateAgent(device)}>
-            {t("Atualizar para {version}", { version: agentUpdate?.version ?? "" })}
+            {t("Atualizar para {version}", { version: agentUpdate.version })}
           </Button>
         ) : null}
         <Button size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
@@ -390,7 +418,7 @@ export default function DevicesPage() {
                   <dl className="grid gap-1.5 text-xs">
                     <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Sistema")}</dt>
-                      <dd className="text-right text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</dd>
+                      <dd className="text-right text-slate-300">{formatDeviceSystem(device) || "—"}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Agente")}</dt>
@@ -428,7 +456,7 @@ export default function DevicesPage() {
                         <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge>
                       </Td>
                       <Td className="font-mono text-xs text-slate-300">{device.hostname ?? "—"}</Td>
-                      <Td className="text-slate-300">{[device.os_type, device.os_version].filter(Boolean).join(" ") || "—"}</Td>
+                      <Td className="text-slate-300">{formatDeviceSystem(device) || "—"}</Td>
                       <Td className="font-mono text-xs text-slate-300">{device.agent_version ?? "—"}</Td>
                       <Td className="whitespace-nowrap text-xs text-slate-400">{formatTimestamp(device.last_seen_at)}</Td>
                       <Td>

@@ -21,6 +21,7 @@ import (
 )
 
 var version = "0.1.0-dev"
+var updatePublicKey = ""
 
 func main() {
 	os.Exit(runCLI())
@@ -138,7 +139,7 @@ func runAgent(ctx context.Context, configPath string) error {
 			logger.Info("autorregistro concluído", "device_id", result.DeviceID, "status", result.Status)
 		}
 
-		err := agentcore.ConnectAndServeWithOperations(ctx, cfg, info, version, nil, telemetryCollector, operationHandlers)
+		err := agentcore.ConnectAndServeWithOperations(ctx, cfg, info, version, newPlatformUpdateHandler(cfg), telemetryCollector, operationHandlers)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -153,5 +154,5 @@ func runAgent(ctx context.Context, configPath string) error {
 
 func fallbackSystemInfo() agentcore.SystemInfo {
 	hostname, _ := os.Hostname()
-	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS}
+	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS, OSArch: runtime.GOARCH}
 }

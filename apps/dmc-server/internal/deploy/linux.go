@@ -151,6 +151,19 @@ func runElevated(client *ssh.Client, target Target, script string) (string, stri
 	return sshRun(client, "sudo -S -p '' -- sh -c "+shSingleQuoted(script), []byte(target.Password+"\n"))
 }
 
+func linuxInstallScript(remoteDEB, remoteConfig string) string {
+	quotedDEB := shSingleQuoted(remoteDEB)
+	quotedConfig := shSingleQuoted(remoteConfig)
+	return strings.Join([]string{
+		"set -e",
+		"install -d -m 700 /etc/dmc",
+		"if [ ! -f /etc/dmc/dmc-agent.json ]; then install -m 600 " + quotedConfig + " /etc/dmc/dmc-agent.json; fi",
+		"rm -f " + quotedConfig,
+		"dpkg -i " + quotedDEB,
+		"rm -f " + quotedDEB,
+	}, " && ")
+}
+
 func installLinux(ctx context.Context, target Target, opts Options, progress ProgressFunc) error {
 	if len(opts.Artifacts.LinuxDEBPaths) == 0 {
 		return errors.New("nenhum pacote DEB do agente está disponível no servidor; copie os artefatos oficiais para o diretório de atualizações")
@@ -208,14 +221,7 @@ func installLinux(ctx context.Context, target Target, opts Options, progress Pro
 	}
 
 	stage(progress, "installing")
-	installScript := strings.Join([]string{
-		"set -e",
-		"install -d -m 700 /etc/dmc",
-		"install -m 600 " + shSingleQuoted(remoteConfig) + " /etc/dmc/dmc-agent.json",
-		"rm -f " + shSingleQuoted(remoteConfig),
-		"dpkg -i " + shSingleQuoted(remoteDEB),
-		"rm -f " + shSingleQuoted(remoteDEB),
-	}, " && ")
+	installScript := linuxInstallScript(remoteDEB, remoteConfig)
 	stdout, stderr, code, err := runElevated(client, target, installScript)
 	if err != nil {
 		return fmt.Errorf("instalação remota falhou: %s", sanitizeRemoteError(err))

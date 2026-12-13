@@ -91,7 +91,7 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
         <dl className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Field label={t("Hostname")} value={device.hostname} />
           <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
-          <Field label={t("Arquitetura")} value={inventory?.architecture} />
+          <Field label={t("Arquitetura")} value={device.os_arch ?? inventory?.architecture} />
           <Field label={t("Versão do agente")} value={device.agent_version} />
           <Field label={t("Processador")} value={inventory?.cpuModel} />
           <Field label={t("Núcleos lógicos")} value={inventory?.cpuLogicalCores ? String(inventory.cpuLogicalCores) : undefined} />

@@ -165,5 +165,5 @@ func runAgent(ctx context.Context, configPath string) error {
 
 func fallbackSystemInfo() agentcore.SystemInfo {
 	hostname, _ := os.Hostname()
-	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS}
+	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS, OSArch: runtime.GOARCH}
 }

@@ -181,7 +181,7 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 
 	if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_Hello{
 		Hello: &agentv1.AgentHello{
-			DeviceId: cfg.DeviceID, AgentVersion: agentVersion, Hostname: info.Hostname, OsType: info.OSType, OsVersion: info.OSVersion,
+			DeviceId: cfg.DeviceID, AgentVersion: agentVersion, Hostname: info.Hostname, OsType: info.OSType, OsVersion: info.OSVersion, OsArch: info.OSArch,
 		},
 	}}); err != nil {
 		return err

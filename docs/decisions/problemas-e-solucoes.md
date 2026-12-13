@@ -4,6 +4,30 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — CRLF em scripts DEB impedia instalação remota
+
+**Problema:** a primeira validação real da implantação SSH em Ubuntu falhou no `dpkg` com código 1 depois de copiar e iniciar a configuração do pacote. O arquivo DEB era válido e continha os arquivos esperados, mas os scripts `postinst`/`prerm`/`postrm` tinham sido gerados com quebras CRLF porque o checkout/build aconteceu no Windows; no Linux, o interpretador `/bin/sh` inválido impedia a execução do mantenedor. O mesmo risco existia para a unit systemd e o exemplo de configuração embutidos no pacote.
+
+**Solução:** `agents/linux/packaging/build-deb.sh` passou a normalizar explicitamente os scripts de mantenedor, o unit e o exemplo de configuração para LF no diretório temporário do pacote, independentemente do estilo de checkout local. A inspeção dos artefatos gerados passou a incluir conferência da ausência de retorno de carro nos scripts.
+
+**Direção registrada:** todo arquivo interpretado por Linux que seja montado em build Windows deve ser normalizado no momento do empacotamento, não apenas confiado em `.gitattributes`; a validação de release deve inspecionar o artefato final.
+
+## 2026-12-13 — Atualização DEB não pode executar dentro do cgroup do agente
+
+**Problema:** o processo de atualização do agente Linux precisa executar `dpkg -i`, mas o próprio pacote interrompe/reinicia o serviço `dmc-agent`. Se o aplicador fosse um filho comum do serviço, o systemd encerraria o processo junto com o cgroup do agente antes da conclusão da instalação, deixando o resultado indeterminado ou quebrado.
+
+**Solução:** o agente agora valida e prepara o pacote, mas delega a aplicação a uma unidade transient criada por `systemd-run` fora do cgroup do serviço principal. Essa unidade executa o `dpkg`, registra diagnóstico em `/var/lib/dmc-agent/updates/apply-agent-update.log`, tenta reativar o serviço em falha e finaliza de forma independente. O `postinst` reinicia o agente já atualizado.
+
+**Direção registrada:** operações de upgrade que alteram o próprio serviço devem ser desacoplamento do processo que solicitou a atualização; não executar `dpkg` diretamente como filho do agente.
+
+## 2026-12-13 — Catálogo do portal montado, mas ilegível dentro do container
+
+**Problema:** após publicar artefatos no host, o endpoint de autoatualização falhava embora os arquivos existissem em `/opt/anducore-portal/artifacts`. A causa era a combinação de diretórios/arquivos criados como `root:root` ou com permissões insuficientes e o processo do `portal-api` executando como UID/GID fixo `10001`; a montagem bind existia, mas o container não conseguia atravessar/ler o catálogo.
+
+**Solução:** o diretório operacional passou a ser mantido como `root:10001` com modo `0750` e os artefatos/manifestos como `root:10001` modo `0640`. A republicação 0.1.41 validou os hashes no host e também a leitura real dentro do container `anducore-portal-api`.
+
+**Direção registrada:** validação de publicação do portal deve incluir leitura pelo UID/GID do container, não apenas inspeção como usuário administrativo no host; novos artefatos devem ser instalados com dono/modo explícitos.
+
 ## 2026-12-13 — Finalização atômica de arquivos exigiu mecanismos diferentes por sistema operacional
 
 **Problema:** a transferência de arquivos precisava concluir a gravação temporária sem substituir um destino existente quando o operador não autorizasse overwrite, mas também sem depender de uma sequência não atômica de verificar existência e depois renomear. A biblioteca padrão do Go não oferece uma operação única multiplataforma com semânticas separadas de substituir/não substituir; em Windows, `os.Rename` não substitui destino existente, enquanto em Unix a substituição é o comportamento padrão e a versão disponível de `x/sys` não expõe `renameat2`/`RENAME_NOREPLACE`.

@@ -210,7 +210,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.queries.UpdateDeviceAgentInfo(r.Context(), storegen.UpdateDeviceAgentInfoParams{
 		ID: device.ID, Hostname: nullString(hello.Hostname), OsType: nullString(strings.ToLower(hello.OsType)),
-		OsVersion: nullString(hello.OsVersion), AgentVersion: nullString(hello.AgentVersion), UpdatedAt: time.Now().UnixMilli(),
+		OsVersion: nullString(hello.OsVersion), OsArch: nullString(normalizeAgentArch(hello.OsType, hello.OsArch)), AgentVersion: nullString(hello.AgentVersion), UpdatedAt: time.Now().UnixMilli(),
 	}); err != nil {
 		s.logger.Warn("atualizar inventário inicial do agente", "device_id", device.ID, "error", err)
 	}

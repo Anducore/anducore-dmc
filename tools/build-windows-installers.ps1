@@ -104,6 +104,24 @@ if ($UpdatePublicKey -eq "") {
     throw "Não foi possível obter a chave pública de assinatura de atualizações."
 }
 
+Write-Host "Compilando pacotes DEB Linux amd64/arm64 versão $Version..."
+$BashExe = Resolve-Executable "bash"
+$hadDmcUpdatePublicKey = Test-Path Env:DMC_UPDATE_PUBLIC_KEY
+$previousDmcUpdatePublicKey = $env:DMC_UPDATE_PUBLIC_KEY
+$env:DMC_UPDATE_PUBLIC_KEY = $UpdatePublicKey
+try {
+    Invoke-Checked $BashExe @("agents/linux/packaging/build-deb.sh", $Version, "amd64")
+    Invoke-Checked $BashExe @("agents/linux/packaging/build-deb.sh", $Version, "arm64")
+}
+finally {
+    if ($hadDmcUpdatePublicKey) {
+        $env:DMC_UPDATE_PUBLIC_KEY = $previousDmcUpdatePublicKey
+    }
+    else {
+        Remove-Item Env:DMC_UPDATE_PUBLIC_KEY -ErrorAction SilentlyContinue
+    }
+}
+
 Write-Host "Compilando interface administrativa..."
 Invoke-Checked $NpmExe @("run", "build:admin")
 
@@ -167,6 +185,29 @@ Invoke-Checked $GoExe @(
     "-arch", "x64",
     "-out", $updateManifestPath
 )
+
+Write-Host "Copiando e assinando pacotes de atualização Linux..."
+foreach ($linuxArch in @("amd64", "arm64")) {
+    $debName = "dmc-agent_$($Version)_$linuxArch.deb"
+    $debPath = Join-Path $RepoRoot "dist\linux\$Version\$debName"
+    if (-not (Test-Path $debPath)) {
+        throw "Pacote DEB não encontrado: $debPath"
+    }
+    $linuxUpdatePayload = Join-Path $serverPayload "updates\linux\$linuxArch"
+    New-Item -ItemType Directory -Force -Path $linuxUpdatePayload | Out-Null
+    Copy-Item $debPath $linuxUpdatePayload -Force
+    $linuxUpdatePackagePath = Join-Path $linuxUpdatePayload $debName
+    $linuxUpdateManifestPath = Join-Path $linuxUpdatePayload "agent-update.json"
+    Invoke-Checked $GoExe @(
+        "run", ".\tools\signing\cmd\dmc-update-sign",
+        "-key", $SigningKeyPath,
+        "-package", $linuxUpdatePackagePath,
+        "-version", $Version,
+        "-os", "linux",
+        "-arch", $linuxArch,
+        "-out", $linuxUpdateManifestPath
+    )
+}
 
 Write-Host "Gerando MSI do servidor com WiX..."
 Invoke-Checked $DotNetExe @(

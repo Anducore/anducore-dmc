@@ -116,14 +116,14 @@ if ($serverUpdateManifest.schema -ne "dmc.server.update/v1" -or
     throw "Manifesto assinado de atualização do servidor inválido ou divergente do MSI exportado."
 }
 
-$serverArtifact = New-PortalArtifact -Product "server" -DisplayName "Servidor DMC" -Description "Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacote de atualização compatível de agentes Windows." -SourcePath $serverMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
+$serverArtifact = New-PortalArtifact -Product "server" -DisplayName "Servidor DMC" -Description "Instalador do servidor self-hosted, incluindo console administrativo, serviço do sistema e pacotes de atualização compatíveis de agentes Windows e Linux." -SourcePath $serverMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
 $serverArtifact["update_signature"] = [string]$serverUpdateManifest.signature
 
 $artifacts = @(
     $serverArtifact
     New-PortalArtifact -Product "agent" -DisplayName "Agente Windows" -Description "Agente para estações e servidores Windows, com suporte a instalação interativa, silenciosa e autorregistro pendente de aprovação." -SourcePath $agentMsi -OS "windows" -Arch "x64" -Extension "msi" -ContentType "application/x-msi"
-    New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (amd64)" -Description "Pacote DEB do agente para servidores e estações Linux amd64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário e monitoramento." -SourcePath $agentDebAmd64 -OS "linux" -Arch "amd64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
-    New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (arm64)" -Description "Pacote DEB do agente para servidores e estações Linux arm64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário e monitoramento." -SourcePath $agentDebArm64 -OS "linux" -Arch "arm64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
+    New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (amd64)" -Description "Pacote DEB do agente para servidores e estações Linux amd64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário, monitoramento e atualização remota assinada." -SourcePath $agentDebAmd64 -OS "linux" -Arch "amd64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
+    New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (arm64)" -Description "Pacote DEB do agente para servidores e estações Linux arm64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário, monitoramento e atualização remota assinada." -SourcePath $agentDebArm64 -OS "linux" -Arch "arm64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
 )
 
 $manifest = [ordered]@{

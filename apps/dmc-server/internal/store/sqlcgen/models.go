@@ -35,6 +35,7 @@ type Device struct {
 	Fingerprint      sql.NullString `json:"fingerprint"`
 	GroupKey         string         `json:"group_key"`
 	ApprovedAt       sql.NullInt64  `json:"approved_at"`
+	OsArch           sql.NullString `json:"os_arch"`
 }
 
 type DeviceInventory struct {

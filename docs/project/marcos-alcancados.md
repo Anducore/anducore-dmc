@@ -2,6 +2,17 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-13 — Instalação remota e atualização automática de agentes Linux validadas 0.1.41
+
+- O agente Linux passou a receber atualizações remotas assinadas com validação anti-rollback, Ed25519, SHA-256, tamanho, plataforma/arquitetura e origem do servidor; a instalação do DEB é executada por unidade transient do systemd fora do ciclo do serviço principal, com log local e tentativa de recuperação em falha.
+- O protocolo passou a informar `os_arch` no enrollment/handshake e o servidor passou a distribuir pacotes e manifestos por sistema/arquitetura (`windows/x64`, `linux/amd64`, `linux/arm64`), tanto no botão manual quanto na atualização automática global.
+- O MSI do servidor passou a embutir os DEBs Linux assinados e seus manifestos, eliminando a cópia manual inicial de pacotes Linux para implantação remota ou atualização.
+- A implantação remota SSH passou a preservar `/etc/dmc/dmc-agent.json` existente, permitindo migrar agentes Linux antigos sem perder identidade, chave privada ou aprovação.
+- O empacotamento DEB passou a normalizar arquivos textuais para LF em builds realizados em Windows, corrigindo falha real de `dpkg` causada por CRLF nos scripts de mantenedor.
+- Validação operacional real concluída em VM Ubuntu amd64 (`192.168.68.59`) contra servidor DMC Windows 0.1.41: implantação remota SSH, aprovação, persistência de arquitetura, inventário/métricas, comando remoto Bash, terminal PTY e listagem de arquivos funcionaram.
+- Atualização manual e automática foram validadas ponta a ponta usando um pacote temporário 0.1.42 exclusivamente de laboratório: ambos os fluxos aplicaram a atualização a partir de 0.1.41 com `dpkg_exit_code=0`, serviço `active`/`enabled` e reconexão do mesmo `device_id`, sem duplicação; servidor e VM foram restaurados ao estado final 0.1.41.
+- O servidor DMC do laboratório foi atualizado de 0.1.40 para 0.1.41 pela autoatualização assistida do portal; o catálogo operacional foi republicado com os quatro artefatos 0.1.41 corrigidos, validação de SHA-256/tamanho e confirmação de leitura pelo container `portal-api`, preservando backup em `/opt/anducore-portal/artifacts-backup-republish-0.1.41-20261213T193719Z`.
+
 ## 2026-12-13 — Área de trabalho dedicada por dispositivo e explorador de arquivos integrado 0.1.40
 
 - A lista de dispositivos passou a permitir ordenação por nome, status, hostname, sistema, versão do agente e último contato, com nome como ordenação padrão e controles acessíveis também em telas estreitas.

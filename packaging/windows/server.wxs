@@ -45,6 +45,8 @@
       <ComponentRef Id="ServerConfig" />
       <ComponentGroupRef Id="WebFiles" />
       <ComponentGroupRef Id="UpdateFiles" />
+      <ComponentGroupRef Id="LinuxAmd64UpdateFiles" />
+      <ComponentGroupRef Id="LinuxArm64UpdateFiles" />
     </Feature>
   </Package>
 
@@ -106,6 +108,10 @@
         <Directory Id="UpdatesWindowsFolder" Name="windows">
           <Directory Id="UpdatesX64Folder" Name="x64" />
         </Directory>
+        <Directory Id="UpdatesLinuxFolder" Name="linux">
+          <Directory Id="UpdatesLinuxAmd64Folder" Name="amd64" />
+          <Directory Id="UpdatesLinuxArm64Folder" Name="arm64" />
+        </Directory>
       </Directory>
     </DirectoryRef>
 
@@ -115,6 +121,14 @@
 
     <ComponentGroup Id="UpdateFiles" Directory="UpdatesX64Folder">
       <Files Include="$(var.ServerPayload)\updates\windows\x64\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="LinuxAmd64UpdateFiles" Directory="UpdatesLinuxAmd64Folder">
+      <Files Include="$(var.ServerPayload)\updates\linux\amd64\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="LinuxArm64UpdateFiles" Directory="UpdatesLinuxArm64Folder">
+      <Files Include="$(var.ServerPayload)\updates\linux\arm64\**" />
     </ComponentGroup>
   </Fragment>
 </Wix>

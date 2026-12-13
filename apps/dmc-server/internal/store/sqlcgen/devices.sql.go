@@ -56,14 +56,14 @@ func (q *Queries) CountManagedDevices(ctx context.Context) (int64, error) {
 
 const createDevice = `-- name: CreateDevice :one
 INSERT INTO devices (
-    id, name, status, hostname, os_type, os_version, agent_version,
+    id, name, status, hostname, os_type, os_version, os_arch, agent_version,
     enrollment_code_id, public_key, fingerprint, group_key, created_at, updated_at
 ) VALUES (
     ?1, ?2, ?3, ?4, ?5,
-    ?6, ?7, ?8,
-    ?9, ?10, ?11, ?12, ?13
+    ?6, ?7, ?8, ?9,
+    ?10, ?11, ?12, ?13, ?14
 )
-RETURNING id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at
+RETURNING id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch
 `
 
 type CreateDeviceParams struct {
@@ -73,6 +73,7 @@ type CreateDeviceParams struct {
 	Hostname         sql.NullString `json:"hostname"`
 	OsType           sql.NullString `json:"os_type"`
 	OsVersion        sql.NullString `json:"os_version"`
+	OsArch           sql.NullString `json:"os_arch"`
 	AgentVersion     sql.NullString `json:"agent_version"`
 	EnrollmentCodeID sql.NullString `json:"enrollment_code_id"`
 	PublicKey        sql.NullString `json:"public_key"`
@@ -90,6 +91,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		arg.Hostname,
 		arg.OsType,
 		arg.OsVersion,
+		arg.OsArch,
 		arg.AgentVersion,
 		arg.EnrollmentCodeID,
 		arg.PublicKey,
@@ -115,6 +117,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		&i.Fingerprint,
 		&i.GroupKey,
 		&i.ApprovedAt,
+		&i.OsArch,
 	)
 	return i, err
 }
@@ -133,7 +136,7 @@ func (q *Queries) DeleteDevice(ctx context.Context, id string) (int64, error) {
 }
 
 const getDeviceByID = `-- name: GetDeviceByID :one
-SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at FROM devices
+SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch FROM devices
 WHERE id = ?1
 LIMIT 1
 `
@@ -157,12 +160,13 @@ func (q *Queries) GetDeviceByID(ctx context.Context, id string) (Device, error) 
 		&i.Fingerprint,
 		&i.GroupKey,
 		&i.ApprovedAt,
+		&i.OsArch,
 	)
 	return i, err
 }
 
 const listDevices = `-- name: ListDevices :many
-SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at FROM devices
+SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch FROM devices
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -192,6 +196,7 @@ func (q *Queries) ListDevices(ctx context.Context, limitCount int64) ([]Device, 
 			&i.Fingerprint,
 			&i.GroupKey,
 			&i.ApprovedAt,
+			&i.OsArch,
 		); err != nil {
 			return nil, err
 		}
@@ -250,14 +255,15 @@ func (q *Queries) MarkDeviceOnline(ctx context.Context, arg MarkDeviceOnlinePara
 const updateDeviceAgentInfo = `-- name: UpdateDeviceAgentInfo :exec
 UPDATE devices
 SET hostname = ?1, os_type = ?2, os_version = ?3,
-    agent_version = ?4, updated_at = ?5
-WHERE id = ?6
+    os_arch = ?4, agent_version = ?5, updated_at = ?6
+WHERE id = ?7
 `
 
 type UpdateDeviceAgentInfoParams struct {
 	Hostname     sql.NullString `json:"hostname"`
 	OsType       sql.NullString `json:"os_type"`
 	OsVersion    sql.NullString `json:"os_version"`
+	OsArch       sql.NullString `json:"os_arch"`
 	AgentVersion sql.NullString `json:"agent_version"`
 	UpdatedAt    int64          `json:"updated_at"`
 	ID           string         `json:"id"`
@@ -268,6 +274,7 @@ func (q *Queries) UpdateDeviceAgentInfo(ctx context.Context, arg UpdateDeviceAge
 		arg.Hostname,
 		arg.OsType,
 		arg.OsVersion,
+		arg.OsArch,
 		arg.AgentVersion,
 		arg.UpdatedAt,
 		arg.ID,

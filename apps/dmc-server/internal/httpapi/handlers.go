@@ -41,6 +41,7 @@ type deviceResponse struct {
 	Hostname     string `json:"hostname,omitempty"`
 	OSType       string `json:"os_type,omitempty"`
 	OSVersion    string `json:"os_version,omitempty"`
+	OSArch       string `json:"os_arch,omitempty"`
 	AgentVersion string `json:"agent_version,omitempty"`
 	LastSeenAt   int64  `json:"last_seen_at,omitempty"`
 	CreatedAt    int64  `json:"created_at"`
@@ -61,6 +62,9 @@ func newDeviceResponse(device storegen.Device) deviceResponse {
 	}
 	if device.OsVersion.Valid {
 		response.OSVersion = device.OsVersion.String
+	}
+	if device.OsArch.Valid {
+		response.OSArch = device.OsArch.String
 	}
 	if device.AgentVersion.Valid {
 		response.AgentVersion = device.AgentVersion.String

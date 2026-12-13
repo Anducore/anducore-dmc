@@ -32,7 +32,8 @@ mkdir -p \
 
 (
     cd "$ROOT_DIR"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$STAGING/opt/anducore/dmc-agent/dmc-agent" ./agents/linux/cmd/dmc-agent
+    UPDATE_PUBLIC_KEY="${DMC_UPDATE_PUBLIC_KEY:-}"
+    CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.updatePublicKey=$UPDATE_PUBLIC_KEY" -o "$STAGING/opt/anducore/dmc-agent/dmc-agent" ./agents/linux/cmd/dmc-agent
 )
 
 chmod 755 "$STAGING/opt/anducore/dmc-agent/dmc-agent"
@@ -45,6 +46,9 @@ sed -e "s/^Version:.*/Version: $VERSION/" -e "s/^Architecture:.*/Architecture: $
 cp "$SCRIPT_DIR/debian/postinst" "$STAGING/DEBIAN/postinst"
 cp "$SCRIPT_DIR/debian/prerm" "$STAGING/DEBIAN/prerm"
 cp "$SCRIPT_DIR/debian/postrm" "$STAGING/DEBIAN/postrm"
+# Checkouts Windows podem usar CRLF; scripts de mantenedor DEB precisam ser LF
+# para que o systemd/dpkg consigam executá-los corretamente no alvo.
+sed -i 's/\r$//' "$STAGING/DEBIAN/control" "$STAGING/DEBIAN/postinst" "$STAGING/DEBIAN/prerm" "$STAGING/DEBIAN/postrm" "$STAGING/lib/systemd/system/dmc-agent.service" "$STAGING/usr/share/doc/dmc-agent/dmc-agent.json.example"
 chmod 755 "$STAGING/DEBIAN/postinst" "$STAGING/DEBIAN/prerm" "$STAGING/DEBIAN/postrm"
 chmod 644 "$STAGING/DEBIAN/control"
 

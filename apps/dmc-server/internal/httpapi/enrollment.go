@@ -190,6 +190,7 @@ type agentEnrollRequest struct {
 	Hostname     string `json:"hostname"`
 	OSType       string `json:"os_type"`
 	OSVersion    string `json:"os_version"`
+	OSArch       string `json:"os_arch"`
 	AgentVersion string `json:"agent_version"`
 	PublicKey    string `json:"public_key"`
 }
@@ -200,7 +201,7 @@ func (s *Server) handleAgentEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.Hostname = strings.TrimSpace(request.Hostname)
-	if request.Code == "" || len(request.Hostname) > 120 || len(request.OSType) > 40 || len(request.OSVersion) > 120 || len(request.AgentVersion) > 40 {
+	if request.Code == "" || len(request.Hostname) > 120 || len(request.OSType) > 40 || len(request.OSVersion) > 120 || len(request.OSArch) > 40 || len(request.AgentVersion) > 40 {
 		writeError(w, http.StatusBadRequest, "invalid_request", "dados de enrollment inválidos")
 		return
 	}
@@ -258,6 +259,7 @@ func (s *Server) handleAgentEnroll(w http.ResponseWriter, r *http.Request) {
 		Hostname:         nullString(request.Hostname),
 		OsType:           nullString(strings.ToLower(request.OSType)),
 		OsVersion:        nullString(request.OSVersion),
+		OsArch:           nullString(normalizeAgentArch(request.OSType, request.OSArch)),
 		AgentVersion:     nullString(request.AgentVersion),
 		EnrollmentCodeID: nullString(code.ID),
 		PublicKey:        nullString(request.PublicKey),
@@ -342,6 +344,9 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 			}
 			if device.AgentVersion.Valid {
 				hello.AgentVersion = device.AgentVersion.String
+			}
+			if device.OsArch.Valid {
+				hello.OsArch = device.OsArch.String
 			}
 			s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 		} else {

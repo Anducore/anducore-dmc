@@ -18,6 +18,7 @@ type SystemInfo struct {
 	Hostname  string
 	OSType    string
 	OSVersion string
+	OSArch    string
 }
 
 func ValidateServerURL(raw string, allowInsecure bool) (string, error) {
@@ -72,6 +73,7 @@ func Enroll(ctx context.Context, configPath string, cfg Config, info SystemInfo,
 		"hostname":      info.Hostname,
 		"os_type":       info.OSType,
 		"os_version":    info.OSVersion,
+		"os_arch":       info.OSArch,
 		"agent_version": agentVersion,
 		"public_key":    cfg.PublicKey,
 	})

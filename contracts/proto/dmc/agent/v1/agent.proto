@@ -49,6 +49,7 @@ message AgentHello {
   string hostname = 3;
   string os_type = 4;
   string os_version = 5;
+  string os_arch = 6;
 }
 
 message AuthChallenge {

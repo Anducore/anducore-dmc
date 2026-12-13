@@ -443,14 +443,14 @@ A exportação inclui servidor Windows, agente Windows e agentes Linux amd64/arm
 
 O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Para o artefato do servidor Windows, a exportação também exige o arquivo `<msi>.update.json` gerado/validado pelo build e copia a assinatura Ed25519 `dmc.server.update/v1` para o campo `update_signature`; sem esse campo o portal disponibiliza o download manual autenticado, mas não oferece o artefato na seleção machine-to-machine de autoatualização.
 
-Se o diretório ainda não estiver montado pela stack, instale o diretório completo como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo usuário do container. Para uma stack já montada, não substitua o diretório inteiro por `mv` sem reiniciar o container: o bind-mount existente continua apontando para o diretório/inode antigo mesmo que o caminho no host passe a indicar outro diretório. Como os nomes dos arquivos de artefato incluem produto, plataforma e versão, a publicação operacional preferencial é no lugar e quase sem indisponibilidade:
+Se o diretório ainda não estiver montado pela stack, instale o diretório completo como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo usuário do container. O processo do `portal-api` executa com UID/GID fixo `10001`; mantenha `/opt/anducore-portal/artifacts` e `artifacts/files` como `root:10001` modo `0750`, e manifestos/artefatos como `root:10001` modo `0640`. Para uma stack já montada, não substitua o diretório inteiro por `mv` sem reiniciar o container: o bind-mount existente continua apontando para o diretório/inode antigo mesmo que o caminho no host passe a indicar outro diretório. Como os nomes dos arquivos de artefato incluem produto, plataforma e versão, a publicação operacional preferencial é no lugar e quase sem indisponibilidade:
 
 ```bash
 # no servidor, depois de conferir o SHA-256 do pacote transferido e extraí-lo em /tmp/portal-artifacts
 backup="/opt/anducore-portal/artifacts-backup-pre-<versao>-$(date -u +%Y%m%dT%H%M%SZ)"
 sudo cp -a /opt/anducore-portal/artifacts "$backup"
-sudo install -m 0644 -o root -g root /tmp/portal-artifacts/files/* /opt/anducore-portal/artifacts/files/
-sudo install -m 0644 -o root -g root /tmp/portal-artifacts/manifest.json /opt/anducore-portal/artifacts/manifest.json.new
+sudo install -m 0640 -o root -g 10001 /tmp/portal-artifacts/files/* /opt/anducore-portal/artifacts/files/
+sudo install -m 0640 -o root -g 10001 /tmp/portal-artifacts/manifest.json /opt/anducore-portal/artifacts/manifest.json.new
 
 # valide primeiro o conteúdo de manifest.json.new contra todos os arquivos já copiados,
 # conferindo presença, tamanho e SHA-256 antes de ativar o novo catálogo;
@@ -459,6 +459,10 @@ sudo mv -T /opt/anducore-portal/artifacts/manifest.json.new /opt/anducore-portal
 ```
 
 Enquanto o novo manifesto não é ativado, o manifesto antigo continua consistente porque os arquivos antigos ainda estão presentes. Quando o rename ocorre, os arquivos novos já estão completos no destino. Somente depois de validar o catálogo ativo e idealmente exercitar consulta/download machine-to-machine com credencial válida controlada/removida em seguida, remova os arquivos de versões anteriores que não estejam mais referenciados pelo manifesto. Nunca remova os arquivos antigos antes dessa validação; o backup copiado deve permanecer fora do diretório ativo.
+
+Depois da ativação, valide também a leitura dentro do próprio container, por exemplo `sudo docker exec anducore-portal-api sh -c 'test -r /artifacts/manifest.json'`; conferir arquivos como administrador no host não é suficiente porque o bind-mount é lido pelo UID/GID `10001` do container.
+
+Não sobrescreva artefatos de uma mesma versão já publicada: a regra operacional é corrigir falhas criando versão nova. A única exceção registrada foi a republicação controlada dos artefatos 0.1.41 em 2026-12-13, decidida pelo responsável antes do uso externo da versão; ela usou arquivos `.new`, validação completa de hashes e rename em sequência curta. Se uma exceção semelhante for inevitável, trate-a como operação de emergência documentada e nunca como fluxo normal.
 
 Na primeira leitura do catálogo, o portal valida presença, tamanho e SHA-256 dos arquivos; se o manifesto estiver inválido ou um artefato divergir, o catálogo inteiro retorna `artifact_catalog_unavailable` em vez de distribuir arquivo suspeito. A seleção de atualização do servidor considera somente artefatos `server` do canal `stable` com `update_signature` presente, escolhendo a maior versão semântica compatível com a plataforma solicitada. A validação criptográfica Ed25519 continua sendo responsabilidade obrigatória do servidor DMC cliente; o portal não possui a chave privada de assinatura de atualizações.
 

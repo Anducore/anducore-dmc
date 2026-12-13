@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.40
+  version: 0.1.41
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -700,35 +700,55 @@ paths:
   /agent-updates/current:
     get:
       tags: [agents]
-      summary: Retorna o pacote de atualização de agente atualmente distribuído pelo servidor
+      summary: Retorna os pacotes de atualização de agentes atualmente distribuídos pelo servidor
       security:
         - sessionCookie: []
       responses:
         '200':
-          description: Pacote disponível ou nulo quando não houver pacote instalado
+          description: Pacotes disponíveis por plataforma/arquitetura; o campo legado update continua representando Windows x64 para compatibilidade
           content:
             application/json:
               schema:
                 type: object
-                required: [update]
+                required: [update, updates]
                 properties:
                   update:
                     oneOf:
                       - $ref: '#/components/schemas/AgentUpdateInfo'
                       - type: 'null'
+                    description: Pacote Windows x64 mantido para compatibilidade com clientes anteriores.
+                  updates:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentUpdateInfo'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /agent-updates/windows/x64/download:
+  /agent-updates/{osType}/{arch}/download:
     get:
       tags: [agents]
-      summary: Baixa o pacote MSI de atualização do agente Windows x64
-      description: Endpoint público usado pelo agente depois que o servidor entrega um comando assinado no canal WebSocket. A integridade e autenticidade são garantidas por hash e assinatura Ed25519 verificados no agente.
+      summary: Baixa o pacote de atualização do agente para uma plataforma/arquitetura
+      description: |
+        Endpoint público usado pelo agente depois que o servidor entrega um comando assinado no canal WebSocket. A integridade e autenticidade são garantidas por hash e assinatura Ed25519 verificados no agente.
+        Plataformas iniciais: windows/x64 (MSI), linux/amd64 e linux/arm64 (DEB).
       security: []
+      parameters:
+        - name: osType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [windows, linux]
+        - name: arch
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [x64, amd64, arm64]
       responses:
         '200':
-          description: Pacote MSI
+          description: Pacote MSI ou DEB
           content:
             application/octet-stream:
               schema:
@@ -744,7 +764,7 @@ paths:
     post:
       tags: [devices, agents]
       summary: Solicita atualização remota imediata do agente de um dispositivo online
-      description: Disponível somente para administradores. Dispositivos pendentes nunca recebem comandos de atualização. O agente valida anti-rollback, assinatura Ed25519 do manifesto, SHA-256 e tamanho antes de executar o MSI silenciosamente.
+      description: Disponível somente para administradores. Dispositivos pendentes nunca recebem comandos de atualização. O agente valida anti-rollback, assinatura Ed25519 do manifesto, SHA-256 e tamanho antes de executar o MSI/DEB silenciosamente em processo ou unidade desacoplada do agente atual.
       security:
         - sessionCookie: []
       parameters:
@@ -1806,6 +1826,10 @@ components:
         os_version:
           type: string
           maxLength: 120
+        os_arch:
+          type: string
+          maxLength: 40
+          description: Arquitetura informada pelo agente, como amd64 ou arm64. Agentes antigos podem omitir o campo.
         agent_version:
           type: string
           maxLength: 40
@@ -2027,6 +2051,8 @@ components:
         os_type:
           type: string
         os_version:
+          type: string
+        os_arch:
           type: string
         agent_version:
           type: string
