@@ -4,9 +4,17 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — Fila persistente exige transições de estado condicionais e varredura sem limite fixo
+
+**Problema:** durante a revisão da fila persistente de transferências foram identificados dois riscos de corrida/escalonamento que uma implementação simples esconderia: (1) um cancelamento poderia ser persistido enquanto uma transferência em execução era recolocada na fila por desconexão, deixando a linha permanentemente `queued` com `cancel_requested=1` e, portanto, invisível ao selecionador da fila; (2) limitar a varredura aos primeiros N itens ordenados permitiria que muitos pedidos antigos para dispositivos offline impedissem indefinidamente pedidos mais novos cujos dispositivos já estivessem online.
+
+**Solução:** as transições críticas passaram a ser condicionais no próprio SQL: marcar cancelamento só vale em `running`, recolocar na fila só vale em `running` sem cancelamento e a finalização por cancelamento só vale quando o cancelamento já foi persistido. Se a corrida terminar com o item de volta em `queued`, a API recarrega a linha e executa o cancelamento de fila; se terminar com cancelamento marcado, a interrupção finaliza como `cancelled` em vez de reenfileirar. A consulta da fila deixou de usar limite fixo e filtra por SQL apenas itens acionáveis — dispositivos online, ausentes ou em estado terminal de elegibilidade — evitando tanto starvation quanto varredura repetida de pedidos apenas offline.
+
+**Direção registrada:** filas persistentes com ações concorrentes precisam modelar transições de estado no banco, não apenas em memória; testes de corrida devem cobrir cancelamento durante interrupção/restart. Não usar os primeiros N registros de uma fila como substituto de escalonamento quando itens antigos podem permanecer indefinidamente inelegíveis.
+
 ## 2026-12-13 — CRLF em scripts DEB impedia instalação remota
 
-**Problema:** a primeira validação real da implantação SSH em Ubuntu falhou no `dpkg` com código 1 depois de copiar e iniciar a configuração do pacote. O arquivo DEB era válido e continha os arquivos esperados, mas os scripts `postinst`/`prerm`/`postrm` tinham sido gerados com quebras CRLF porque o checkout/build aconteceu no Windows; no Linux, o interpretador `/bin/sh` inválido impedia a execução do mantenedor. O mesmo risco existia para a unit systemd e o exemplo de configuração embutidos no pacote.
+**Problema:** a primeira validação real da implantação SSH em Ubuntu falhou no `dpkg` com código 1 depois de copiar e iniciar a configuração do pacote. O arquivo DEB era válido e continha os arquivos esperados, mas os scripts `postinst`/`prerm`/`postrm` tinham sido gerados com quebras CRLF porque o checkout/build aconteceu no Windows; no Linux, o interpretador `/bin/sh\r` inválido impedia a execução do mantenedor. O mesmo risco existia para a unit systemd e o exemplo de configuração embutidos no pacote.
 
 **Solução:** `agents/linux/packaging/build-deb.sh` passou a normalizar explicitamente os scripts de mantenedor, o unit e o exemplo de configuração para LF no diretório temporário do pacote, independentemente do estilo de checkout local. A inspeção dos artefatos gerados passou a incluir conferência da ausência de retorno de carro nos scripts.
 

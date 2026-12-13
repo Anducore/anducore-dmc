@@ -127,6 +127,10 @@ function transferTone(state: string) {
   return "info" as const;
 }
 
+function transferActive(state: string) {
+  return state === "queued" || state === "running";
+}
+
 function fileOperationCompatible(device?: Device) {
   return Boolean(device && versionAtLeast(device.agent_version, 0, 1, 39));
 }
@@ -262,7 +266,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         const ordered = [...response.transfers].sort((a, b) => b.created_at - a.created_at);
         let shouldRefresh = false;
         for (const transfer of ordered) {
-          if (previousStates.get(transfer.id) === "running" && transfer.state !== "running") {
+          const previousState = previousStates.get(transfer.id);
+          if (previousState && transferActive(previousState) && !transferActive(transfer.state)) {
             shouldRefresh = true;
           }
           previousStates.set(transfer.id, transfer.state);
@@ -385,7 +390,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       await new Promise((resolve) => window.setTimeout(resolve, 1100));
       try {
         const response = await api<FileTransferResponse>(`/file-transfers/${encodeURIComponent(transferId)}`);
-        if (response.transfer.state !== "running") {
+        if (!transferActive(response.transfer.state)) {
           return response.transfer.state === "completed";
         }
       } catch {
@@ -765,12 +770,12 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Transferências")}</h2>
-            <p className="mt-1 text-xs text-slate-500">{t("Arraste arquivos ou pastas entre os painéis ou use as setas. Cópias de pastas são processadas arquivo por arquivo para respeitar os limites de concorrência do servidor.")}</p>
+            <p className="mt-1 text-xs text-slate-500">{t("Arraste arquivos ou pastas entre os painéis ou use as setas. Transferências entram em uma fila persistente do servidor e o histórico permanece disponível após a conclusão.")}</p>
           </div>
         </div>
         {transferError ? <div className="mt-4"><Alert variant="error">{transferError}</Alert></div> : null}
         {transfers.length === 0 ? (
-          <p className="mt-5 text-sm text-slate-400">{t("Nenhuma transferência recente.")}</p>
+          <p className="mt-5 text-sm text-slate-400">{t("Nenhuma transferência registrada.")}</p>
         ) : (
           <div className="mt-5 space-y-3">
             {transfers.map((transfer) => {
@@ -802,7 +807,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
                         <div className={`h-full rounded-full transition-all ${transfer.state === "failed" ? "bg-red-400" : transfer.state === "completed" ? "bg-emerald-400" : "bg-cyan-400"}`} style={{ width: `${percent}%` }} />
                       </div>
-                      {transfer.state === "running" ? (
+                      {transferActive(transfer.state) ? (
                         <div className="mt-3 text-right">
                           <Button type="button" size="sm" variant="secondary" onClick={() => void cancelTransfer(transfer)}>{t("Cancelar")}</Button>
                         </div>

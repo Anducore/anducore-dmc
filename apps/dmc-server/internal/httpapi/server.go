@@ -26,6 +26,7 @@ type Server struct {
 	agents               *agentHub
 	remoteOps            *remoteOperations
 	backupImportMu       sync.Mutex
+	fileTransferQueueMu  sync.Mutex
 	serverUpdateMu       sync.Mutex
 	serverUpdateInstance string
 }

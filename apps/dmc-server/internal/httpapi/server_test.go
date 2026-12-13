@@ -32,14 +32,26 @@ func testLicenseKeys(t *testing.T) (string, ed25519.PrivateKey) {
 	return base64.RawURLEncoding.EncodeToString(publicKey), privateKey
 }
 
+func newTestServer(t *testing.T) (*Server, *sql.DB) {
+	t.Helper()
+	server, db := newTestServerWithoutLicense(t)
+	seedTestLicense(t, db, 100)
+	return server, db
+}
+
 func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
 	t.Helper()
-	handler, db := newTestHandlerWithoutLicense(t)
-	seedTestLicense(t, db, 100)
-	return handler, db
+	server, db := newTestServer(t)
+	return server.Handler(), db
 }
 
 func newTestHandlerWithoutLicense(t *testing.T) (http.Handler, *sql.DB) {
+	t.Helper()
+	server, db := newTestServerWithoutLicense(t)
+	return server.Handler(), db
+}
+
+func newTestServerWithoutLicense(t *testing.T) (*Server, *sql.DB) {
 	t.Helper()
 	db, err := database.Open(":memory:")
 	if err != nil {
@@ -54,7 +66,7 @@ func newTestHandlerWithoutLicense(t *testing.T) (http.Handler, *sql.DB) {
 	cfg.LicensePublicKey = licensePublicKey
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	server := NewServer(cfg, logger, db, storegen.New(db), "test-version")
-	return server.Handler(), db
+	return server, db
 }
 
 func seedTestLicense(t *testing.T, db *sql.DB, deviceLimit int64) {

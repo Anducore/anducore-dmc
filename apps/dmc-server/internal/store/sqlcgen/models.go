@@ -64,6 +64,28 @@ type EnrollmentCode struct {
 	CreatedAt int64          `json:"created_at"`
 }
 
+type FileTransfer struct {
+	ID                string         `json:"id"`
+	SourceDeviceID    string         `json:"source_device_id"`
+	TargetDeviceID    string         `json:"target_device_id"`
+	SourcePath        string         `json:"source_path"`
+	TargetPath        string         `json:"target_path"`
+	OverwriteExisting int64          `json:"overwrite_existing"`
+	State             string         `json:"state"`
+	Stage             string         `json:"stage"`
+	ErrorMessage      sql.NullString `json:"error_message"`
+	SizeBytes         int64          `json:"size_bytes"`
+	TransferredBytes  int64          `json:"transferred_bytes"`
+	Sha256            sql.NullString `json:"sha256"`
+	CreatedBy         sql.NullString `json:"created_by"`
+	CreatedIp         sql.NullString `json:"created_ip"`
+	CreatedAt         int64          `json:"created_at"`
+	StartedAt         sql.NullInt64  `json:"started_at"`
+	CompletedAt       sql.NullInt64  `json:"completed_at"`
+	UpdatedAt         int64          `json:"updated_at"`
+	CancelRequested   int64          `json:"cancel_requested"`
+}
+
 type InstallationIdentity struct {
 	ID          int64  `json:"id"`
 	PublicKey   string `json:"public_key"`

@@ -4,6 +4,37 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.42] — 2026-12-13 — fila persistente e histórico durável de transferências
+
+### Adicionado
+
+- Tabela `file_transfers` no banco do servidor para registrar cada transferência individual desde a criação, incluindo origem/destino, caminhos, substituição, estado, etapa, progresso, hash final, solicitante, timestamps e solicitação de cancelamento.
+- Fila persistente de transferências: novas cópias entram primeiro como `queued`; dispositivos aprovados podem estar offline no pedido e a execução começa automaticamente quando ambos estiverem online e dentro dos limites de concorrência.
+- Histórico durável consultável pela interface e pela API após conclusão, falha ou cancelamento, com limite simples de 100 itens por padrão e máximo de 500 por consulta.
+- Cancelamento de transferências ainda enfileiradas, além do cancelamento já existente de transferências em execução.
+- Reconciliação operacional de interrupções: desconexão de agente ou reinício do servidor recoloca a transferência na fila para nova tentativa; cancelamentos solicitados antes de um reinício são preservados como cancelados.
+- Identificador interno de tentativa por execução, separado do identificador persistente da transferência, evitando contaminação entre tentativas repetidas e descartando arquivos temporários anteriores nos agentes.
+
+### Alterado
+
+- Transferências excedentes aos limites de concorrência deixam de ser rejeitadas imediatamente e passam a aguardar na fila persistente.
+- O escalonamento evita bloqueio por itens antigos cujos dispositivos continuam offline e usa transições condicionais no banco para que cancelamento concorrente com desconexão/reinício não deixe a transferência presa na fila.
+- O progresso persistido é atualizado de forma controlada durante a execução para evitar escrita excessiva no SQLite a cada chunk de 256 KiB; o resultado final continua persistido imediatamente.
+- O explorador de arquivos passa a acompanhar `queued` e `running` como estados ativos, permitir cancelamento em ambos e manter o histórico visível após a conclusão.
+- Contrato OpenAPI, especificação técnica, runbook Windows, página pública de evolução e testes automatizados foram atualizados.
+
+### Validação
+
+- Suíte Go completa e `go vet ./...` passaram, incluindo pipeline real entre dois agentes de teste, transferência criada offline e iniciada quando os agentes conectaram, enfileiramento de excesso de concorrência, cancelamento/histórico persistente, reconciliação de transferências interrompidas por reinício e preservação de cancelamento concorrente com interrupção.
+- Typecheck/build de produção do admin-web e do portal-web passaram; o contrato OpenAPI foi parseado como YAML válido na versão 0.1.42.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.1.42 foram gerados; manifestos Ed25519 de atualização, SHA-256 e tamanhos dos quatro artefatos foram verificados. Exportação `dist/portal-artifacts/` validada por hash/tamanho dos quatro artefatos publicáveis.
+
+### Limitações conhecidas
+
+- Não há retomada de bytes já transmitidos: transferências interrompidas reiniciam do byte zero, preservando a garantia de que destino final só aparece após hash/tamanho completos.
+- A expansão da árvore em cópias recursivas continua orquestrada pela interface; somente arquivos já submetidos entram na fila persistente.
+- Pausa, limite de banda, upload/download direto do navegador, restrições por caminho/RBAC granular e consentimento local continuam pendentes.
+
 ## [0.1.41] — 2026-12-13 — atualização remota assinada de agentes Linux
 
 ### Adicionado

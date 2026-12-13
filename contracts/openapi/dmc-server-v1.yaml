@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.41
+  version: 0.1.42
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -1031,8 +1031,8 @@ paths:
   /file-transfers:
     post:
       tags: [devices]
-      summary: Inicia transferência de um arquivo regular entre dois agentes
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Diretórios/recursão, retomada após falha e upload/download local do navegador ainda não fazem parte deste incremento.
+      summary: Enfileira transferência de um arquivo regular entre dois agentes
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila para nova tentativa do início; ainda não há retomada de bytes já transmitidos. Diretórios/recursão no servidor e upload/download local do navegador ainda não fazem parte deste incremento.
       security:
         - sessionCookie: []
       parameters:
@@ -1045,7 +1045,7 @@ paths:
               $ref: '#/components/schemas/CreateFileTransferRequest'
       responses:
         '202':
-          description: Transferência aceita e iniciada
+          description: Transferência aceita e persistida na fila
           content:
             application/json:
               schema:
@@ -1064,18 +1064,21 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           $ref: '#/components/responses/Conflict'
-        '429':
-          description: Limite de transferências simultâneas atingido
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
     get:
       tags: [devices]
-      summary: Lista transferências de arquivos ativas e concluídas recentemente
-      description: Resultados concluídos ficam disponíveis em memória por até 10 minutos. O histórico persistente detalhado será implementado em incremento posterior.
+      summary: Lista fila, execução e histórico persistente de transferências de arquivos
+      description: Retorna transferências persistidas em ordem decrescente de criação, incluindo estados `queued`, `running` e resultados terminais. Use `limit` para controlar o tamanho da página simples; o padrão é 100 e o máximo é 500.
       security:
         - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
       responses:
         '200':
           description: Lista de transferências
@@ -1089,6 +1092,12 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/FileTransfer'
+        '400':
+          description: Limite de histórico inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1117,15 +1126,15 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Transferência não encontrada ou expirada
+          description: Transferência não encontrada
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       tags: [devices]
-      summary: Solicita cancelamento de uma transferência em execução
-      description: O cancelamento instrui os agentes a descartar estado temporário; o arquivo temporário no destino é removido e nunca é movido como arquivo completo.
+      summary: Solicita cancelamento de uma transferência enfileirada ou em execução
+      description: Transferências enfileiradas são canceladas antes de iniciar. Para transferências em execução, o cancelamento instrui os agentes a descartar estado temporário; o arquivo temporário no destino é removido e nunca é movido como arquivo completo.
       security:
         - sessionCookie: []
       parameters:
@@ -1146,13 +1155,19 @@ paths:
                 properties:
                   status:
                     type: string
-                    enum: [cancelling]
+                    enum: [cancelling, cancelled]
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Transferência não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Transferência não está em execução
+          description: Transferência não está em execução ou na fila
           content:
             application/json:
               schema:
@@ -2343,10 +2358,10 @@ components:
           type: boolean
         state:
           type: string
-          enum: [running, completed, failed, cancelled]
+          enum: [queued, running, completed, failed, cancelled]
         stage:
           type: string
-          enum: [starting, reading, writing, finished]
+          enum: [queued, waiting_agent, starting, reading, writing, finished]
         error:
           type: string
         size_bytes:

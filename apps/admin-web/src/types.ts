@@ -288,7 +288,7 @@ export interface FileTransfer {
   source_path: string;
   target_path: string;
   overwrite: boolean;
-  state: "running" | "completed" | "failed" | "cancelled" | string;
+  state: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
   stage: string;
   error?: string;
   size_bytes: number;

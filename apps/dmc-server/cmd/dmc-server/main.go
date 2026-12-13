@@ -124,6 +124,8 @@ func runServer(ctx context.Context, configPath string) int {
 
 	api := httpapi.NewServer(cfg, logger, db, storegen.New(db), version)
 	api.ReconcileInterruptedDeployments(ctx)
+	api.ReconcileInterruptedFileTransfers(ctx)
+	go api.FileTransferQueueLoop(ctx)
 	go api.LicenseRenewalLoop(ctx)
 	go api.ServerUpdateCheckLoop(ctx)
 	server := &http.Server{

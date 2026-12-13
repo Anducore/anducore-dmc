@@ -332,7 +332,7 @@ Limitações iniciais:
 
 ### Exploração e transferência de arquivos
 
-A partir da versão 0.1.39, dispositivos Windows e Linux aprovados/online com agente 0.1.39 ou superior podem ser navegados pelo explorador de arquivos. Na versão 0.1.41, esse explorador deixou de ser uma página global e passou a ser um recurso da área de trabalho dedicada do dispositivo: clique no nome de um dispositivo para abrir sua nova guia, acione **Explorador de arquivos** e use o painel esquerdo já aberto no dispositivo atual. O painel direito permanece vazio até que outro dispositivo online seja escolhido. Cada painel mostra pastas à esquerda e arquivos à direita; arquivos e pastas podem ser arrastados entre os painéis, e pastas são copiadas recursivamente arquivo por arquivo.
+A partir da versão 0.1.39, dispositivos Windows e Linux aprovados/online com agente 0.1.39 ou superior podem ser navegados pelo explorador de arquivos. Na versão 0.1.40, esse explorador deixou de ser uma página global e passou a ser um recurso da área de trabalho dedicada do dispositivo: clique no nome de um dispositivo para abrir sua nova guia, acione **Explorador de arquivos** e use o painel esquerdo já aberto no dispositivo atual. O painel direito permanece vazio até que outro dispositivo online seja escolhido. Cada painel mostra pastas à esquerda e arquivos à direita; arquivos e pastas podem ser arrastados entre os painéis, e pastas são copiadas recursivamente arquivo por arquivo.
 
 Validação rápida em laboratório:
 
@@ -342,15 +342,17 @@ Validação rápida em laboratório:
 4. abra **Terminal remoto** e **Explorador de arquivos**, alterne entre as guias internas e confirme que o estado/sessão não é reiniciado a cada alternância; clicar de novo no botão de um recurso já aberto deve apenas ativar sua guia;
 5. no explorador, selecione o segundo dispositivo no painel direito e navegue até diretórios de teste;
 6. crie uma pasta nova, renomeie-a e exclua-a vazia, confirmando os resultados nos painéis;
-7. crie um arquivo pequeno na origem e arraste-o para o painel de destino ou use a seta central; acompanhe a transferência na parte inferior até `completed`;
+7. crie um arquivo pequeno na origem e arraste-o para o painel de destino ou use a seta central; acompanhe a transferência na parte inferior pelos estados `queued`/`running` até `completed`;
 8. crie uma pasta de teste com subpasta e arquivos pequenos, arraste-a para o outro painel e confirme criação recursiva e hashes no destino;
 9. compare tamanho e SHA-256 de arquivos no destino, por exemplo com `Get-FileHash` no Windows ou `sha256sum` no Linux;
 10. tente copiar novamente sem marcar substituição e confirme erro de arquivo existente;
 11. marque substituição e confirme que o conteúdo é atualizado;
 12. copie um arquivo maior e teste cancelamento, confirmando que nenhum arquivo final parcial nem `.dmctransfer-*.tmp` permanece no destino;
-13. verifique `device.files_listed`, `device.file_operation`, `device.file_transfer_requested` e `device.file_transfer_finished` em **Auditoria**.
+13. verifique `device.files_listed`, `device.file_operation`, `device.file_transfer_requested`, `device.file_transfer_requeued` quando aplicável e `device.file_transfer_finished` em **Auditoria**;
+14. opcionalmente, deixe um dos agentes offline antes de criar a transferência e confirme que ela permanece `queued`; ao reconectar o agente, a fila persistente deve iniciar a transferência automaticamente;
+15. reinicie o servidor durante uma transferência maior e confirme que, após o retorno do serviço e dos agentes, o item volta à fila e é reiniciado do zero; o histórico final permanece consultável na própria tela.
 
-Limitações atuais: a cópia recursiva é orquestrada pela interface e não é uma fila persistente no servidor; links simbólicos são ignorados na cópia recursiva; não há retomada, fila persistente, pausa, limite de banda nem upload/download direto do navegador. Agentes em versões anteriores exibem indisponibilidade até serem atualizados.
+Limitações atuais: a expansão da árvore na cópia recursiva continua orquestrada pela interface, embora cada arquivo já submetido entre na fila persistente do servidor; links simbólicos são ignorados na cópia recursiva; não há retomada de bytes já transmitidos, pausa, limite de banda nem upload/download direto do navegador. Uma transferência interrompida é reiniciada do zero pela fila. Agentes em versões anteriores exibem indisponibilidade até serem atualizados.
 
 ## 10. Autoatualização do servidor Windows
 

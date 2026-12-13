@@ -2,6 +2,16 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-13 — Fila persistente e histórico durável de transferências 0.1.42
+
+- Transferências de arquivos passaram a ser registradas no banco do servidor desde a criação, com fila persistente, progresso, estado, cancelamento e histórico consultável após o término.
+- Pedidos passaram a ser aceitos mesmo quando um dispositivo aprovado está offline; a execução inicia automaticamente quando origem e destino estão online e dentro dos limites de concorrência.
+- Transferências que excedem a concorrência imediata passaram a aguardar na fila em vez de serem rejeitadas; itens enfileirados também podem ser cancelados.
+- Desconexão de agente ou reinício do servidor passou a recolocar a transferência na fila para nova tentativa do início, usando identificador interno de tentativa para evitar contaminação de estado antigo nos agentes; cancelamentos solicitados antes do reinício são preservados.
+- Interface passou a exibir estados `queued`/`running`, histórico durável e cancelamento tanto da fila quanto da execução.
+- Validação concluída por suíte Go completa e `go vet` com testes ponta a ponta entre dois agentes, início automático após conexão de dispositivos offline, enfileiramento de excesso de concorrência, cancelamento/histórico persistente, reconciliação de reinício e cancelamento concorrente com interrupção; typecheck/build das interfaces passaram.
+- Instaladores Windows, DEBs Linux amd64/arm64, manifestos assinados de atualização e exportação de artefatos do portal 0.1.42 foram gerados e validados por assinatura, SHA-256 e tamanho.
+
 ## 2026-12-13 — Instalação remota e atualização automática de agentes Linux validadas 0.1.41
 
 - O agente Linux passou a receber atualizações remotas assinadas com validação anti-rollback, Ed25519, SHA-256, tamanho, plataforma/arquitetura e origem do servidor; a instalação do DEB é executada por unidade transient do systemd fora do ciclo do serviço principal, com log local e tentativa de recuperação em falha.

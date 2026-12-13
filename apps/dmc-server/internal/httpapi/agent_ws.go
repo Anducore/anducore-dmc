@@ -307,6 +307,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		})
 		if err == nil && updated == 1 {
 			connectedAsOnline = true
+			s.triggerFileTransferQueue()
 		}
 	}
 }

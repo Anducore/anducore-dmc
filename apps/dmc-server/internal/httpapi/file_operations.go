@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,10 @@ import (
 	"github.com/superard/anducore-dmc/packages/updatemeta"
 )
 
-var errFileTransferCancelled = errors.New("transferência cancelada pelo administrador")
+var (
+	errFileTransferCancelled = errors.New("transferência cancelada pelo administrador")
+	errFileTransferRequeue   = errors.New("transferência interrompida e recolocada na fila")
+)
 
 const (
 	minimumFileOperationsAgentVersion = "0.1.39"
@@ -26,7 +30,8 @@ const (
 	maxFileTransfersTotal             = 16
 	fileRequestTimeout                = 15 * time.Second
 	fileTransferStepTimeout           = 45 * time.Second
-	fileTransferResultRetention       = 10 * time.Minute
+	fileTransferHistoryDefaultLimit   = 100
+	fileTransferHistoryMaxLimit       = 500
 	fileTransferChunkBytes            = 256 * 1024
 )
 
@@ -63,6 +68,9 @@ type fileTransfer struct {
 	readCh           chan *agentv1.FileReadChunk
 	writeCh          chan *agentv1.FileWriteAck
 	cancel           context.CancelCauseFunc
+	attemptID        string
+	lastPersistAt    time.Time
+	lastPersistBytes uint64
 }
 
 type fileTransferSnapshot struct {
@@ -168,19 +176,30 @@ func (ops *remoteOperations) failFileRequestsForDevice(deviceID, message string)
 	}
 }
 
-func (ops *remoteOperations) purgeFileTransfersLocked() {
-	cutoff := time.Now().Add(-fileTransferResultRetention)
-	for id, transfer := range ops.fileTransfers {
-		if !transfer.completedAt.IsZero() && transfer.completedAt.Before(cutoff) {
-			delete(ops.fileTransfers, id)
+func (ops *remoteOperations) fileTransferCapacityAvailable(sourceDeviceID, targetDeviceID string) bool {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	total := 0
+	sourceCount := 0
+	targetCount := 0
+	for _, active := range ops.fileTransfers {
+		if active.state != "running" {
+			continue
+		}
+		total++
+		if active.sourceDeviceID == sourceDeviceID || active.targetDeviceID == sourceDeviceID {
+			sourceCount++
+		}
+		if active.sourceDeviceID == targetDeviceID || active.targetDeviceID == targetDeviceID {
+			targetCount++
 		}
 	}
+	return total < maxFileTransfersTotal && sourceCount < maxFileTransfersPerDevice && targetCount < maxFileTransfersPerDevice
 }
 
 func (ops *remoteOperations) registerFileTransfer(transfer *fileTransfer) error {
 	ops.mu.Lock()
 	defer ops.mu.Unlock()
-	ops.purgeFileTransfersLocked()
 	total := 0
 	sourceCount := 0
 	targetCount := 0
@@ -199,19 +218,11 @@ func (ops *remoteOperations) registerFileTransfer(transfer *fileTransfer) error 
 	if total >= maxFileTransfersTotal || sourceCount >= maxFileTransfersPerDevice || targetCount >= maxFileTransfersPerDevice {
 		return errors.New("limite de transferências simultâneas atingido para um dos dispositivos")
 	}
+	if ops.fileTransfers[transfer.id] != nil {
+		return errors.New("transferência já está em execução")
+	}
 	ops.fileTransfers[transfer.id] = transfer
 	return nil
-}
-
-func (ops *remoteOperations) mutateFileTransfer(transferID string, mutate func(*fileTransfer)) bool {
-	ops.mu.Lock()
-	defer ops.mu.Unlock()
-	transfer := ops.fileTransfers[transferID]
-	if transfer == nil {
-		return false
-	}
-	mutate(transfer)
-	return true
 }
 
 func (ops *remoteOperations) finishFileTransfer(transferID, state, errorMessage, sha256 string) (*fileTransfer, bool) {
@@ -227,14 +238,13 @@ func (ops *remoteOperations) finishFileTransfer(transferID, state, errorMessage,
 	transfer.sha256 = sha256
 	transfer.completedAt = time.Now()
 	copyTransfer := *transfer
-	ops.purgeFileTransfersLocked()
+	delete(ops.fileTransfers, transferID)
 	return &copyTransfer, true
 }
 
 func (ops *remoteOperations) getFileTransferSnapshot(transferID string) (fileTransferSnapshot, bool) {
 	ops.mu.Lock()
 	defer ops.mu.Unlock()
-	ops.purgeFileTransfersLocked()
 	transfer := ops.fileTransfers[transferID]
 	if transfer == nil {
 		return fileTransferSnapshot{}, false
@@ -242,20 +252,15 @@ func (ops *remoteOperations) getFileTransferSnapshot(transferID string) (fileTra
 	return snapshotFileTransfer(transfer), true
 }
 
-func (ops *remoteOperations) listFileTransferSnapshots() []fileTransferSnapshot {
-	ops.mu.Lock()
-	defer ops.mu.Unlock()
-	ops.purgeFileTransfersLocked()
-	result := make([]fileTransferSnapshot, 0, len(ops.fileTransfers))
-	for _, transfer := range ops.fileTransfers {
-		result = append(result, snapshotFileTransfer(transfer))
-	}
-	return result
-}
-
 func (ops *remoteOperations) routeFileReadChunk(deviceID string, chunk *agentv1.FileReadChunk) {
 	ops.mu.Lock()
-	transfer := ops.fileTransfers[chunk.TransferId]
+	var transfer *fileTransfer
+	for _, candidate := range ops.fileTransfers {
+		if candidate.attemptID == chunk.TransferId {
+			transfer = candidate
+			break
+		}
+	}
 	if transfer != nil && transfer.sourceDeviceID != deviceID {
 		transfer = nil
 	}
@@ -271,7 +276,13 @@ func (ops *remoteOperations) routeFileReadChunk(deviceID string, chunk *agentv1.
 
 func (ops *remoteOperations) routeFileWriteAck(deviceID string, ack *agentv1.FileWriteAck) {
 	ops.mu.Lock()
-	transfer := ops.fileTransfers[ack.TransferId]
+	var transfer *fileTransfer
+	for _, candidate := range ops.fileTransfers {
+		if candidate.attemptID == ack.TransferId {
+			transfer = candidate
+			break
+		}
+	}
 	if transfer != nil && transfer.targetDeviceID != deviceID {
 		transfer = nil
 	}
@@ -495,7 +506,7 @@ type createFileTransferBody struct {
 }
 
 func (s *Server) sendFileTransferAbort(transfer *fileTransfer, reason string) {
-	abort := &agentv1.FileTransferAbort{TransferId: transfer.id, Reason: reason}
+	abort := &agentv1.FileTransferAbort{TransferId: transfer.attemptID, Reason: reason}
 	for _, deviceID := range []string{transfer.sourceDeviceID, transfer.targetDeviceID} {
 		_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileTransferAbort{FileTransferAbort: abort}})
 	}
@@ -510,6 +521,7 @@ func (s *Server) finishFileTransfer(transferID, state string, err error, sha256 
 	if !ok {
 		return
 	}
+	s.persistFileTransfer(context.Background(), transfer)
 	if state != "completed" {
 		s.sendFileTransferAbort(transfer, errorMessage)
 	}
@@ -543,26 +555,29 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 	var declaredSize uint64
 	sizeKnown := false
 	for {
-		s.remoteOps.mutateFileTransfer(transferID, func(transfer *fileTransfer) {
+		s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
 			transfer.stage = "reading"
 		})
-		var snapshot fileTransferSnapshot
-		var ok bool
-		snapshot, ok = s.remoteOps.getFileTransferSnapshot(transferID)
+		snapshot, ok := s.remoteOps.getFileTransferSnapshot(transferID)
 		if !ok {
 			return
 		}
-		readRequest := &agentv1.FileReadRequest{TransferId: transferID, Path: snapshot.SourcePath, Offset: offset, MaxBytes: fileTransferChunkBytes}
+		activeTransfer, ok := s.remoteOps.fileTransferByID(transferID)
+		if !ok {
+			return
+		}
+		attemptID := activeTransfer.attemptID
+		readRequest := &agentv1.FileReadRequest{TransferId: attemptID, Path: snapshot.SourcePath, Offset: offset, MaxBytes: fileTransferChunkBytes}
 		if err := s.agents.send(snapshot.SourceDeviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileRead{FileRead: readRequest}}); err != nil {
-			s.finishFileTransfer(transferID, "failed", errors.New("não foi possível solicitar leitura ao agente de origem"), "")
+			s.requeueFileTransfer(transferID, errors.New("não foi possível solicitar leitura ao agente de origem"))
 			return
 		}
-		transferForChannels, ok := s.remoteOps.fileTransferByID(transferID)
-		if !ok {
-			return
-		}
-		chunk, err := transferWait(ctx, transferForChannels.readCh, fileTransferStepTimeout)
+		chunk, err := transferWait(ctx, activeTransfer.readCh, fileTransferStepTimeout)
 		if err != nil {
+			if errors.Is(err, errFileTransferRequeue) {
+				s.requeueFileTransfer(transferID, err)
+				return
+			}
 			state := "failed"
 			if errors.Is(err, errFileTransferCancelled) {
 				state = "cancelled"
@@ -589,7 +604,7 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 		if !sizeKnown {
 			declaredSize = chunk.SizeBytes
 			sizeKnown = true
-			s.remoteOps.mutateFileTransfer(transferID, func(transfer *fileTransfer) {
+			s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
 				transfer.sizeBytes = declaredSize
 			})
 		} else if chunk.SizeBytes != declaredSize {
@@ -601,19 +616,23 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 			return
 		}
 
-		s.remoteOps.mutateFileTransfer(transferID, func(transfer *fileTransfer) {
+		s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
 			transfer.stage = "writing"
 		})
 		writeRequest := &agentv1.FileWriteChunk{
-			TransferId: transferID, Path: snapshot.TargetPath, Offset: offset, Data: chunk.Data,
+			TransferId: attemptID, Path: snapshot.TargetPath, Offset: offset, Data: chunk.Data,
 			Final: chunk.EndOfFile, SizeBytes: declaredSize, Sha256: chunk.Sha256, Overwrite: snapshot.Overwrite,
 		}
 		if err := s.agents.send(snapshot.TargetDeviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileWrite{FileWrite: writeRequest}}); err != nil {
-			s.finishFileTransfer(transferID, "failed", errors.New("não foi possível enviar escrita ao agente de destino"), "")
+			s.requeueFileTransfer(transferID, errors.New("não foi possível enviar escrita ao agente de destino"))
 			return
 		}
-		ack, err := transferWait(ctx, transferForChannels.writeCh, fileTransferStepTimeout)
+		ack, err := transferWait(ctx, activeTransfer.writeCh, fileTransferStepTimeout)
 		if err != nil {
+			if errors.Is(err, errFileTransferRequeue) {
+				s.requeueFileTransfer(transferID, err)
+				return
+			}
 			state := "failed"
 			if errors.Is(err, errFileTransferCancelled) {
 				state = "cancelled"
@@ -630,7 +649,7 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 			return
 		}
 		offset += uint64(len(chunk.Data))
-		s.remoteOps.mutateFileTransfer(transferID, func(transfer *fileTransfer) {
+		s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
 			transfer.transferredBytes = offset
 		})
 		if chunk.EndOfFile {
@@ -677,12 +696,12 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "same_file", "origem e destino não podem ser o mesmo arquivo")
 		return
 	}
-	source, status, code, message := s.getValidatedFileDevice(r.Context(), body.SourceDeviceID)
+	source, status, code, message := s.getValidatedFileTransferDevice(r.Context(), body.SourceDeviceID)
 	if code != "" {
 		writeError(w, status, code, "origem: "+message)
 		return
 	}
-	target, status, code, message := s.getValidatedFileDevice(r.Context(), body.TargetDeviceID)
+	target, status, code, message := s.getValidatedFileTransferDevice(r.Context(), body.TargetDeviceID)
 	if code != "" {
 		writeError(w, status, code, "destino: "+message)
 		return
@@ -692,51 +711,119 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
-	transferCtx, cancel := context.WithCancelCause(context.Background())
-	now := time.Now()
-	transfer := &fileTransfer{
-		id: transferID, sourceDeviceID: source.ID, targetDeviceID: target.ID, sourcePath: body.SourcePath, targetPath: body.TargetPath,
-		userID: current.User.ID, ip: requestIP(r), overwrite: body.Overwrite, state: "running", stage: "starting",
-		createdAt: now, startedAt: now, readCh: make(chan *agentv1.FileReadChunk, 1), writeCh: make(chan *agentv1.FileWriteAck, 1), cancel: cancel,
+	now := time.Now().UnixMilli()
+	overwriteValue := int64(0)
+	if body.Overwrite {
+		overwriteValue = 1
 	}
-	if err := s.remoteOps.registerFileTransfer(transfer); err != nil {
-		cancel(errors.New("transferência não registrada"))
-		writeError(w, http.StatusTooManyRequests, "too_many_transfers", err.Error())
+	row, err := s.queries.CreateFileTransfer(r.Context(), storegen.CreateFileTransferParams{
+		ID: transferID, SourceDeviceID: source.ID, TargetDeviceID: target.ID, SourcePath: body.SourcePath, TargetPath: body.TargetPath,
+		OverwriteExisting: overwriteValue, State: "queued", Stage: "queued", CreatedBy: nullString(current.User.ID), CreatedIp: nullString(requestIP(r)),
+		CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		s.logger.Error("criar transferência persistente", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_transfer_requested", "device", source.ID, map[string]any{
 		"transfer_id": transferID, "source_device_id": source.ID, "target_device_id": target.ID,
-		"source_path": body.SourcePath, "target_path": body.TargetPath, "overwrite": body.Overwrite,
+		"source_path": body.SourcePath, "target_path": body.TargetPath, "overwrite": body.Overwrite, "queued": true,
 	}, requestIP(r))
-	go s.runFileTransfer(transferCtx, transferID)
-	snapshot, _ := s.remoteOps.getFileTransferSnapshot(transferID)
-	writeJSON(w, http.StatusAccepted, map[string]any{"transfer": snapshot})
+	s.triggerFileTransferQueue()
+	writeJSON(w, http.StatusAccepted, map[string]any{"transfer": fileTransferSnapshotFromRow(row)})
 }
 
 func (s *Server) handleListFileTransfers(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"transfers": s.remoteOps.listFileTransferSnapshots()})
+	limit := int64(fileTransferHistoryDefaultLimit)
+	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
+		parsed, err := strconv.ParseInt(rawLimit, 10, 64)
+		if err != nil || parsed < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_limit", "limite de histórico inválido")
+			return
+		}
+		limit = parsed
+	}
+	if limit > fileTransferHistoryMaxLimit {
+		limit = fileTransferHistoryMaxLimit
+	}
+	rows, err := s.queries.ListFileTransfers(r.Context(), limit)
+	if err != nil {
+		s.logger.Error("listar histórico de transferências", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	transfers := make([]fileTransferSnapshot, 0, len(rows))
+	for _, row := range rows {
+		transfers = append(transfers, fileTransferSnapshotFromRow(row))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"transfers": transfers})
 }
 
 func (s *Server) handleGetFileTransfer(w http.ResponseWriter, r *http.Request) {
 	transferID := chi.URLParam(r, "id")
-	snapshot, ok := s.remoteOps.getFileTransferSnapshot(transferID)
-	if !ok {
-		writeError(w, http.StatusNotFound, "transfer_not_found", "transferência não encontrada ou expirada")
+	row, err := s.queries.GetFileTransferByID(r.Context(), transferID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "transfer_not_found", "transferência não encontrada")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"transfer": snapshot})
+	if err != nil {
+		s.logger.Error("consultar transferência", "transfer_id", transferID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"transfer": fileTransferSnapshotFromRow(row)})
 }
 
 func (s *Server) handleCancelFileTransfer(w http.ResponseWriter, r *http.Request) {
 	transferID := chi.URLParam(r, "id")
-	if !s.remoteOps.cancelFileTransfer(transferID, errFileTransferCancelled) {
-		writeError(w, http.StatusConflict, "transfer_not_running", "transferência não está em execução")
+	row, err := s.queries.GetFileTransferByID(r.Context(), transferID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "transfer_not_found", "transferência não encontrada")
 		return
 	}
+	if err != nil {
+		s.logger.Error("consultar transferência para cancelamento", "transfer_id", transferID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if row.State == "queued" {
+		if s.cancelQueuedFileTransfer(row) {
+			writeJSON(w, http.StatusAccepted, map[string]any{"status": "cancelled"})
+			return
+		}
+		current, err := s.queries.GetFileTransferByID(r.Context(), transferID)
+		if err != nil || current.State != "running" {
+			writeError(w, http.StatusConflict, "transfer_not_running", "transferência não está mais na fila")
+			return
+		}
+		row = current
+	}
+	if row.State != "running" {
+		writeError(w, http.StatusConflict, "transfer_not_running", "transferência não está em execução ou na fila")
+		return
+	}
+	now := time.Now().UnixMilli()
+	marked, err := s.queries.MarkFileTransferCancelRequested(r.Context(), storegen.MarkFileTransferCancelRequestedParams{ID: transferID, UpdatedAt: now})
+	if err != nil {
+		s.logger.Error("marcar cancelamento de transferência", "transfer_id", transferID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if marked == 0 {
+		current, err := s.queries.GetFileTransferByID(r.Context(), transferID)
+		if err == nil && current.State == "queued" && s.cancelQueuedFileTransfer(current) {
+			writeJSON(w, http.StatusAccepted, map[string]any{"status": "cancelled"})
+			return
+		}
+		writeError(w, http.StatusConflict, "transfer_not_running", "transferência não está mais em execução ou na fila")
+		return
+	}
+	_ = s.remoteOps.cancelFileTransfer(transferID, errFileTransferCancelled)
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "cancelling"})
 }
 
 func (s *Server) failFileOperationsForDevice(deviceID, message string) {
 	s.remoteOps.failFileRequestsForDevice(deviceID, message)
-	s.remoteOps.cancelFileTransfersForDevice(deviceID, errors.New(message))
+	s.remoteOps.cancelFileTransfersForDevice(deviceID, errFileTransferRequeue)
 }
