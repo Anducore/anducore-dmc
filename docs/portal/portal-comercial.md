@@ -1,5 +1,5 @@
 # PORTAL COMERCIAL E SERVIÇO DE LICENCIAMENTO
-**Versão 0.4 — Baseline técnica/comercial para revisão e aprovação**
+**Versão 0.5 — Baseline técnica/comercial para revisão e aprovação**
 
 Este documento define o site comercial oficial em **www.anducore.com**, a conta do cliente, aquisição de licenças, integração com pagamentos e os serviços de ativação/licenciamento usados pelos servidores self-hosted do DMC.
 
@@ -41,6 +41,8 @@ A estrutura de navegação do portal deve separar claramente vitrine comercial, 
 
 A vitrine pública deve usar identidade visual comercial clara, com ciano e branco como base. A área autenticada pode manter um console operacional mais denso, mas deve oferecer seleção de aparência claro/escuro/sistema com preferência persistente. Novos recursos devem nascer já dentro dessa separação, evitando misturar conteúdo institucional, autenticação e operação da conta.
 
+O portal deve ser multi-idioma. A detecção inicial usará as preferências expostas pelo navegador (`Accept-Language`/`navigator.language`), com inglês como fallback quando não houver tradução; essa é apenas uma aproximação do idioma do computador, pois o navegador não expõe confiavelmente o idioma do sistema operacional. Visitantes não autenticados devem poder trocar o idioma na interface pública, com preferência persistida localmente. Usuários autenticados devem ter seleção de idioma nas configurações da conta, e essa preferência deve prevalecer em qualquer navegador e orientar também e-mails transacionais quando houver tradução disponível.
+
 As páginas públicas já possuem conteúdo editorial MVP em português, escrito para ser comercialmente apresentável sem inventar disponibilidade futura: capacidades implementadas são separadas de roadmap e limitações da fase de validação são explícitas. O catálogo comercial Beta implementado usa os preços internos definidos neste documento, mas a operação pública continua dependente da aprovação/configuração da conta Paddle e da revisão jurídica/contratual final. Novas versões devem preservar esse padrão de transparência.
 
 A área `#/conta/downloads` deve distribuir artefatos somente para sessões autenticadas com MFA. A primeira implementação operacional usa um manifesto versionado e arquivos montados somente leitura no portal-api, com validação de tamanho e SHA-256 antes da disponibilização; upload pela interface, administração editorial de versões/canais e object storage gerenciado permanecem evoluções posteriores. O catálogo nunca deve expor caminhos internos de armazenamento, e o download deve exibir nome do arquivo, versão, canal, tamanho, hash e instruções de verificação. Artefatos do servidor Windows também devem carregar a assinatura Ed25519 de atualização quando publicados, permitindo que instalações ativadas consultem a versão estável mais recente e baixem o MSI por endpoints machine-to-machine autenticados com a credencial da instalação; a interface interativa de downloads continua exigindo sessão com MFA.
@@ -67,6 +69,8 @@ A conta comercial é separada das contas locais dos servidores self-hosted.
 
 ## 3. Desenvolvimento por etapas
 
+As etapas abaixo descrevem a evolução funcional do portal. A priorização executiva integrada com as releases do DMC, incluindo a trilha paralela do portal, está em `docs/project/roadmap-executivo.md`.
+
 ### Etapa 1 — Portal básico funcional
 
 Objetivo: permitir venda e ativação mínima do DMC.
@@ -91,6 +95,9 @@ Escopo:
 - Emissão de recibos/faturas básicas pelo processador de pagamentos/merchant of record.
 - Notificações essenciais por e-mail.
 - Suporte a migração/revogação de instalação.
+- Internacionalização estrutural desde cedo, com inglês como fallback, detecção inicial pelas preferências do navegador e seleção manual persistente.
+- Monitoramento operacional de capacidade da infraestrutura do portal, com alertas proativos antes de saturação de recursos.
+- Painel administrativo interno mínimo para a equipe Anducore consultar contas, instalações, licenças e revogar licenças/instalações com MFA e auditoria antes da abertura pública ampla.
 
 ### Etapa 2 — Operação comercial completa
 
@@ -112,6 +119,8 @@ Escopo:
 - Logs comerciais e auditoria da conta.
 - Exportação de dados da conta.
 - Exclusão/encerramento de conta conforme regras legais.
+- Ampliação do painel administrativo interno com métricas comerciais, sinais de abuso, pesquisa avançada, notas de suporte e ações corretivas adicionais.
+- Consolidação das traduções do portal público, área autenticada e e-mails transacionais nos idiomas iniciais do produto.
 
 ### Etapa 3 — Expansão comercial
 
@@ -501,14 +510,26 @@ Funcionalidades iniciais:
 
 - consultar conta por e-mail/ID;
 - consultar instalações e licenças;
+- visualizar capacidade contratada, capacidade consumida informada/renovada, validade dos tokens e histórico de eventos de licenciamento;
 - ver estado de pagamentos/assinaturas;
+- identificar sinais operacionais de abuso, como ativações repetidas, migrações frequentes, excesso de instalações, divergências de capacidade ou padrões anômalos de renovação;
 - reenviar e-mails ou instruções;
 - reprocessar webhook;
-- revogar instalação em caso de segurança;
+- revogar licença ou instalação em caso de abuso, fraude, utilização ilegal ou segurança, sempre com motivo registrado;
 - registrar notas de suporte;
 - aplicar ajustes comerciais com trilha de auditoria.
 
-Ações internas privilegiadas devem exigir MFA, permissões restritas e auditoria obrigatória.
+O painel deve ser separado da área do cliente, usar autenticação e autorização próprias da equipe interna, exigir MFA e aplicar menor privilégio. Revogação de licença/instalação é ação destrutiva do ponto de vista operacional do cliente e deve exigir step-up authentication, motivo obrigatório, confirmação explícita e auditoria imutável. Sempre que viável, acesso administrativo deve ser adicionalmente restrito por rede/VPN ou lista de origem.
+
+Escopo mínimo antes da abertura pública ampla:
+
+1. pesquisa de contas e instalações;
+2. visão detalhada de licenças, assinaturas e eventos relevantes;
+3. revogação auditada de licença/instalação;
+4. visualização de logs/auditoria comercial relacionados;
+5. bloqueio de ações por usuários internos sem permissão.
+
+Relatórios gerenciais, métricas agregadas, regras automáticas antifraude e fluxos de suporte mais sofisticados podem evoluir na Etapa 2 do portal.
 
 ## 14. Requisitos técnicos do portal
 
@@ -554,6 +575,8 @@ Arquitetura inicial de referência na VPS:
 - acesso administrativo por SSH com autenticação por chave, preferencialmente protegido por VPN/WireGuard ou restrição de origem;
 - provisionamento reproduzível com Ansible e Docker Compose;
 - logs e métricas locais, com alertas externos simples;
+- monitoramento proativo de capacidade, abrangendo pelo menos uso e tendência de armazenamento, memória, CPU/carga, espaço de backups, tamanho do banco, conexões do PostgreSQL, saúde dos containers e disponibilidade externa;
+- alertas por e-mail para o responsável operacional em níveis de atenção e crítico, com folga suficiente para planejar expansão antes da saturação; métricas adicionais viáveis, como tráfego de rede, erros de aplicação, fila/e-mails, certificados e frescor de backup, devem ser incorporadas progressivamente;
 - backups locais frequentes e cópia externa criptografada.
 
 Referência mínima para beta fechado público:
@@ -646,7 +669,7 @@ A abertura de um beta para testadores externos convidados exige, além dos crit�
 
 1. **Proteção da chave de licenciamento:** assinatura de tokens por AWS KMS com chave Ed25519 ou HSM/token hardware equivalente; chave privada em arquivo de software não é aceita no ambiente beta. **Decisão do responsável em 2026-12-13:** durante a fase beta fechada, a exigência é formalmente adiada e a chave permanece em arquivo protegido com controles compensatórios documentados — ver seção 6.11.4 de `docs/runbooks/portal-api-desenvolvimento.md`. Nota técnica registrada: o AWS KMS não oferece suporte a Ed25519, portanto a migração ao fim do beta exigirá decisão entre HSM/token hardware com suporte nativo (ex.: YubiHSM 2), mudança do esquema de assinatura para curva NIST suportada por KMS cloud ou serviço equivalente. **A migração para solução robusta é obrigatória antes da versão oficial final em produção**, e este adiamento não pode ser estendido além do beta sem nova decisão documentada do responsável.
 2. **Backups automatizados:** backup PostgreSQL pelo menos horário, cópia externa criptografada diária, retenção mínima de 30 dias, monitoramento de falhas e evidência de teste de restauração funcional antes do convite aos testadores. Decisão operacional de 2026-12-13: durante a fase beta, a cópia externa criptografada é feita por **e-mail** (anexo cifrado com age enviado à caixa externa do operador), por decisão de não investir em armazenamento dedicado nesta fase — aceito porque o backup já sai do servidor cifrado e o volume de dados é pequeno; o canal possui limite enforced de 15 MB que, ao ser superado, bloqueia o backup com alerta e exige a migração. Para produção formal, object storage dedicado com credenciais de escopo mínimo continua obrigatório.
-3. **Monitoramento e alertas:** métricas/health checks de aplicação, PostgreSQL, disco, certificado/TLS, fila ou falhas de envio de e-mail, webhooks de billing e jobs de backup, com alerta operacional para o responsável. Implementado e validado em 2026-12-13 pelo serviço `portal-monitor` — ver seção 6.11.2 de `docs/runbooks/portal-api-desenvolvimento.md`.
+3. **Monitoramento e alertas:** métricas/health checks de aplicação, PostgreSQL, disco, certificado/TLS, fila ou falhas de envio de e-mail, webhooks de billing e jobs de backup, com alerta operacional para o responsável. Implementado e validado em 2026-12-13 pelo serviço `portal-monitor` — ver seção 6.11.2 de `docs/runbooks/portal-api-desenvolvimento.md`. A evolução planejada desse requisito é ampliar a cobertura para capacidade e tendência de CPU, memória, armazenamento, banco e demais recursos viáveis, com alertas antecipados de expansão, sem remover as verificações já implementadas.
 4. **Provisionamento reproduzível:** configuração da VPS e dos serviços versionada e executável com Ansible/Docker Compose, segredos fora do repositório ou protegidos por Ansible Vault, permitindo reconstruir o ambiente sem passos manuais não documentados. Implementado e validado em 2026-12-13 por convergência real e idempotência na VPS de produção — ver seção 6.11.3 de `docs/runbooks/portal-api-desenvolvimento.md`.
 5. **Higiene do ambiente:** endpoint laboratorial HTTP legado desativado ou restrito a rede isolada, host canônico HTTPS validado, inventário de segredos necessários à restauração e procedimento de recuperação documentado. Verificado em 2026-12-13: sem exposição ativa (VM desligada, DNS consolidado, portas externas sem resposta); a remoção da regra de port forwarding no roteador doméstico é pendência operacional registrada no runbook. Inventário de segredos e procedimento de restauração documentados na seção 6.11.1 do runbook.
 

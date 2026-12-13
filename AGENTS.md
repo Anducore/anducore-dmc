@@ -30,6 +30,7 @@ Contém:
 - nome, marca e objetivo do projeto;
 - características gerais;
 - estratégia de desenvolvimento por etapas;
+- fila planejada de recursos por momento de implementação;
 - escopo funcional progressivo;
 - interface de gerenciamento;
 - acesso remoto;
@@ -207,6 +208,12 @@ Use este arquivo quando precisar montar ou validar o laboratório Linux com agen
 Registro cronológico dos marcos efetivamente alcançados no projeto.
 
 Contém somente avanços concluídos e validados, sem narrativa de falhas ou contornos. Use este arquivo para entender rapidamente o que já está pronto e qual foi a evolução objetiva do projeto.
+
+### `docs/project/roadmap-executivo.md`
+
+Roadmap executivo de releases futuras, com prioridades executivas R0–R3, agrupamento por versões-alvo, dependências, critérios de saída e trilha paralela do portal comercial.
+
+Use este arquivo quando precisar decidir **quando** um recurso planejado deve ser implementado, qual release ele deve anteceder ou quais bloqueios precisam ser resolvidos antes de uma versão maior. Para comportamento funcional detalhado, continue consultando os documentos de produto, técnica e portal.
 
 ### `CHANGELOG.md`
 

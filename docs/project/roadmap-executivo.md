@@ -1,0 +1,303 @@
+# Roadmap executivo — Anducore DMC
+
+**Versão 0.1 — Planejamento executivo para revisão e aprovação**
+
+Este documento transforma a fila conceitual de recursos em uma proposta de releases priorizadas. Ele é o ponto de consulta rápido para decidir **o que vem primeiro**, **qual problema cada release resolve** e **quais dependências precisam ser respeitadas**.
+
+## 1. Regras de leitura
+
+- Linha de base atual: **0.1.43**, já com licenciamento inicial, portal comercial mínimo, agentes Windows/Linux, terminal, atualização remota, implantação assistida e transferência persistente de arquivos.
+- Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
+- Como o projeto ainda está na linha `0.1.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
+- O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.
+- Nada aqui substitui as especificações de produto, técnica e portal. Em caso de divergência de prioridade ou ordem de release, este roadmap prevalece; em caso de divergência de comportamento funcional ou segurança, as especificações detalhadas prevalecem.
+
+## 2. Prioridades executivas
+
+Os códigos abaixo são prioridades de release (`R`), independentes dos códigos `P1`–`P5` da matriz técnica de capacidades, que indicam fases de implementação por plataforma.
+
+| Prioridade | Significado |
+|---|---|
+| **R0 — Crítico para beta/operação** | Corrige atrito relevante, reduz risco operacional ou é requisito obrigatório para o marco/release em que aparece. No ciclo atual, itens R0 entram na primeira fila executiva; nem todo R0 é bloqueador formal de beta. |
+| **R1 — Alto valor operacional** | Aumenta diretamente a utilidade diária do DMC para técnicos e administradores antes do desktop remoto. |
+| **R2 — Depende de desktop remoto ou maior complexidade** | Só deve entrar depois que a base técnica correspondente estiver estável e segura. |
+| **R3 — Expansão futura** | Valioso, mas não deve competir com as frentes anteriores nem ser prometido como recurso inicial. |
+
+“Gate técnico” e “gate obrigatório” não são classes de prioridade: indicam conjuntos de critérios que precisam ser atendidos antes de avançar para release candidate ou produção formal.
+
+## 3. Visão executiva das releases
+
+| Release alvo | Tema executivo | Prioridade | Resultado esperado |
+|---|---|---:|---|
+| **0.1.x — Consolidação imediata da base beta** | Correções visuais, inventário básico e endurecimento operacional | R0 | Reduzir confusão operacional e riscos simples sem adicionar módulos grandes. |
+| **0.1.x → 0.2.0 — Conta local, implantação e idiomas** | Autosserviço do usuário, recuperação de acesso, distribuição de agentes e base multi-idioma | R0 | Tornar a operação menos dependente de intervenção manual e preparar o produto para uso recorrente. |
+| **Portal 0.1.x/0.2.x — Operação comercial segura** | Monitoramento de capacidade, painel interno mínimo e base multi-idioma do portal | R0/R1 | Operar beta e abertura comercial com visibilidade, controle de abuso e menor dependência de ações manuais. |
+| **0.2.x — Operação diária e arquivos** | Explorador de arquivos mais produtivo, anotações e informações de usuários | R1 | Melhorar o trabalho cotidiano de técnicos em módulos já existentes. |
+| **0.2.x — Diagnóstico e inventário avançado** | GPU/NPU, testes de rede, análise de disco e inventário ampliado | R1 | Aumentar a capacidade de diagnóstico remoto antes do desktop gráfico. |
+| **0.2.x → 0.3.0 — Administração avançada do sistema** | Programas de inicialização, eventos do sistema e bloqueio básico | R1 | Completar uma primeira camada forte de administração remota do sistema operacional. |
+| **0.4.x — Fundação do desktop remoto** | Captura, controle, consentimento e unattended | R2 | Entregar a primeira base segura e validada de acesso gráfico remoto. |
+| **0.4.x → 0.5.0 — Controles de sessão remota** | Bloqueio de input local, cortina de privacidade e integração RDP | R2 | Tornar o desktop remoto mais útil e seguro em cenários reais de suporte. |
+| **0.5.x — Colaboração e monitoramento visual** | Chat, áudio, vídeo e mosaico de telas | R2 | Ampliar suporte ao usuário e monitoramento de dispositivos sem operador local. |
+| **0.6.x — Estabilização e produção-candidata** | Correção de defeitos, desempenho, segurança, compatibilidade e documentação operacional | Gate técnico | Transformar os recursos entregues em uma versão sustentável e candidata a produção. |
+| **1.0.0 — Produção formal** | Endurecimento final, compatibilidade, operação comercial e requisitos bloqueadores | Gate obrigatório | Fechar uma versão formalmente sustentável para clientes em produção. |
+| **1.x+ — Expansões futuras** | Anti-roubo avançado, relay, companion app, HA e integrações | R3 | Evoluir sem comprometer a entrega das frentes anteriores. |
+
+## 4. Release 0.1.x — Consolidação imediata da base beta
+
+**Objetivo executivo:** resolver rapidamente inconsistências e atritos percebidos por quem já está usando o laboratório/beta, sem abrir frentes grandes de engenharia.
+
+### Escopo sugerido
+
+| Item | Prioridade | Motivo executivo |
+|---|---:|---|
+| Exibir IPv4 e IPv6 por interface de rede | R0 | Informação básica esperada para diagnóstico de rede; a ausência de IPv4 reduz confiança no inventário. |
+| Corrigir detecção de Windows 11 e simplificar rótulos de sistema operacional | R0 | Erro visível de inventário em plataforma principal do produto. |
+| Melhorar contraste Online/Offline com pills/indicadores acessíveis | R0 | Leitura rápida de status em lista operacional. |
+| Substituir popups nativos do navegador por diálogos próprios | R0 | Consistência visual, acessibilidade e profissionalização da interface. |
+| Filtros ao clicar nos cartões da Visão Geral | R0 | Pequena melhoria com impacto direto na navegação diária. |
+| Validar/endurecer proteção do serviço do agente contra usuários não administradores | R0 | Reduz interferência acidental ou indevida de usuários comuns; não é garantia contra administrador local. |
+
+### Portal em paralelo
+
+| Item | Prioridade | Motivo executivo |
+|---|---:|---|
+| Ampliar `portal-monitor` para CPU, memória, armazenamento, banco, containers e tendências com alertas antecipados por e-mail | R0 | Permitir expansão planejada antes que a VPS comprometa ativação, compras ou licenciamento. |
+
+### Critérios de saída
+
+- IPv4/IPv6 e sistema operacional corretos em Windows e Linux suportados.
+- Estados online/offline legíveis nos dois temas e sem depender apenas de cor.
+- Fluxos principais sem `alert`, `confirm` ou `prompt` nativos do navegador.
+- Cartões de Visão Geral navegando para a lista com filtro correto.
+- Permissões de serviço validadas/documentadas em Windows e systemd/Linux.
+- Alertas simulados/reais de capacidade do portal recebidos por e-mail antes de limite crítico.
+
+## 5. Release 0.1.x → 0.2.0 — Conta local, implantação e idiomas
+
+**Objetivo executivo:** reduzir dependência de suporte manual e facilitar implantação de agentes, tornando a operação mais autônoma antes de ampliar módulos de administração.
+
+### Escopo sugerido
+
+| Item | Prioridade | Dependências e observações |
+|---|---:|---|
+| Perfil do usuário local com edição de dados básicos e preferências | R0 | Base para idioma, e-mail e segurança da conta. |
+| Alteração da própria senha pelo perfil | R0 | Exige senha atual, política de sessões e auditoria. |
+| E-mail no perfil local | R0 | Pré-requisito para recuperação e alertas futuros. |
+| Recuperação de senha na tela de login | R0 | Depende de e-mail cadastrado e SMTP confiável; sem SMTP deve orientar recuperação administrativa. |
+| Exibição controlada de códigos de ativação válidos | R0 | Exige evolução do armazenamento: hash para verificação + cópia cifrada reversível para exibição. Códigos antigos continuam irrecuperáveis. |
+| Download de agentes pela interface local do servidor DMC | R0 | Usa artefatos já embutidos/distribuídos pelo servidor; reduz dependência do portal comercial na operação diária. |
+| CMD pré-configurado para instalação do agente Windows | R0 | Depende do fluxo seguro de códigos/artefatos; deve ser auditado por conter credencial de enrollment. |
+| Arquitetura de internacionalização | R0 | Strings externalizadas, fallback inglês, preferência persistente e seleção manual. |
+| Traduções iniciais progressivas da interface do servidor DMC | R1 | Cobertura pode ser incremental; não deve bloquear correções críticas. |
+
+### Portal em paralelo
+
+| Item | Prioridade | Dependências e observações |
+|---|---:|---|
+| Seleção de idioma na interface pública e preferência na conta autenticada | R1 | A detecção automática usa o navegador, não o idioma real do sistema operacional. |
+| Painel administrativo interno mínimo da Anducore | R0 | Deve existir antes da abertura pública ampla; consulta contas/instalações/licenças, eventos essenciais e revogação com MFA/step-up/motivo/auditoria. |
+
+### Critérios de saída da versão 0.2.0
+
+- Usuário consegue manter perfil, e-mail, senha e idioma sem intervenção de outro administrador.
+- Recuperação de senha funciona quando SMTP está configurado e falha de forma segura/explicativa quando não está.
+- Códigos novos podem ser revelados com controle de permissão, step-up e auditoria; nenhum segredo aparece em logs/URL.
+- Administrador baixa agente e CMD pré-configurado pelo servidor local.
+- Estrutura multi-idioma está presente e novos textos não nascem fixos diretamente no código.
+- Painel interno mínimo existe antes da abertura pública ampla; se essa abertura ainda não estiver no horizonte da 0.2.0, o adiamento deve estar formalmente documentado.
+
+## 6. Release 0.2.x — Operação diária e arquivos
+
+**Objetivo executivo:** tornar os módulos já usados pelos técnicos mais produtivos antes de investir na complexidade do desktop remoto.
+
+### Escopo sugerido
+
+| Item | Prioridade | Motivo executivo |
+|---|---:|---|
+| Árvore hierárquica de pastas com indentação no painel esquerdo | R1 | Navegação próxima a gerenciadores de arquivos desktop. |
+| Painel direito somente com arquivos da pasta selecionada | R1 | Reduz ruído visual e padroniza modelo de navegação. |
+| Confirmação e exclusão recursiva de pasta não vazia | R1 | Operação esperada em suporte real, com proteção contra exclusão acidental. |
+| Seleção múltipla Ctrl/Shift para copiar ou excluir | R1 | Essencial para produtividade em lote. |
+| Módulo de anotações do dispositivo | R1 | Compartilha contexto entre técnicos sem interagir com o agente. |
+| Último usuário logado como coluna na lista de dispositivos | R1 | Ajuda a localizar responsáveis/estações antes da conexão. |
+| Usuários logados e sessões desconectadas no Monitor de recursos | R1 | Importante para suporte, reinicialização e administração de sessões. |
+
+### Critérios de saída
+
+- Navegação de arquivos validada em Windows e Linux, inclusive permissões e pastas profundas.
+- Exclusão recursiva auditada, cancelável quando tecnicamente viável e com confirmação inequívoca.
+- Seleção múltipla acessível por mouse/teclado.
+- Anotações com autor/timestamp e controle de permissão.
+- Informações de sessão apresentadas como “desconhecido/indisponível” quando o sistema não as fornecer, sem simulação.
+
+## 7. Release 0.2.x — Diagnóstico e inventário avançado
+
+**Objetivo executivo:** transformar o monitoramento em ferramenta de diagnóstico remoto útil antes de abrir a tela do dispositivo.
+
+### Escopo sugerido
+
+| Item | Prioridade | Dependências e observações |
+|---|---:|---|
+| Utilização de GPU e memória de GPU | R1 | Depende de APIs/fabricantes; ausência deve ser explícita. |
+| Utilização de NPU/aceleradores | R1 | Depende de hardware/APIs ainda heterogêneas. |
+| Teste de velocidade dispositivo–servidor DMC | R1 | Pode usar fluxo controlado do próprio servidor; requer confirmação/limite/auditoria. |
+| Teste de velocidade de internet | R1 | Requer endpoints externos configuráveis e documentados; não deve enviar dados sensíveis. |
+| Análise visual de uso de disco | R1 | Varredura sob demanda, cancelável e com controle de impacto de I/O; visual treemap/gráficos. |
+| Inventário ampliado de hardware interno e externo | R1 | WMI/PnP no Windows; sysfs/udev/usbutils no Linux; dados variam por hardware. |
+
+### Critérios de saída
+
+- Métricas novas não aumentam significativamente o consumo ocioso do agente.
+- Testes de rede são explícitos, canceláveis e não executam em segundo plano sem solicitação.
+- Análise de disco diferencia falta de permissão de erro real e nunca lê conteúdo de arquivos.
+- Inventário distingue claramente hardware interno, periféricos e dados indisponíveis.
+
+## 8. Release 0.2.x → 0.3.0 — Administração avançada do sistema
+
+**Objetivo executivo:** completar a primeira camada de administração remota do sistema operacional, com ações sensíveis controladas e auditáveis.
+
+### Escopo sugerido
+
+| Item | Prioridade | Dependências e observações |
+|---|---:|---|
+| Gerenciamento de programas de inicialização | R1 | Deve distinguir escopo sistema/usuário e mecanismos diferentes de cada plataforma. |
+| Visualização de Event Viewer no Windows e journald/logs equivalentes | R1 | Logs podem conter dados sensíveis; exige permissão separada, filtros e minimização. |
+| Bloqueio/desbloqueio remoto básico do uso do dispositivo | R1 | Inicialmente limitado a mecanismos legítimos e reversíveis da plataforma; não é solução anti-roubo completa. |
+
+### Critérios de saída da versão 0.3.0
+
+- Programas de inicialização podem ser listados com origem/escopo e alterados apenas onde suportado.
+- Eventos podem ser filtrados por período, fonte, severidade e texto sem transferir volumes desnecessários.
+- Bloqueio/desbloqueio tem confirmação, permissão específica, auditoria e comportamento documentado por plataforma.
+- Documentação deixa claro que desbloquear credenciais do usuário ou contornar segurança local não faz parte do recurso.
+
+## 9. Release 0.4.x — Fundação do desktop remoto
+
+**Objetivo executivo:** entregar a primeira versão real de visualização/controle gráfico com segurança e desempenho validados, antes de recursos colaborativos.
+
+### Escopo estrutural necessário
+
+- Captura de tela Windows e Linux conforme matriz de plataforma.
+- Controle de mouse/teclado autorizado.
+- WebRTC, H.264 inicial, Opus quando houver áudio do sistema, adaptação de qualidade e múltiplos monitores.
+- Indicação de sessão, consentimento local configurável, encerramento e auditoria.
+- Política explícita de acesso unattended para dispositivos sem usuário local.
+- Benchmarks de captura, codificação, latência, banda e comportamento em X11/Wayland.
+
+### Critérios de saída
+
+- Sessões Windows/Linux funcionam em laboratório real com qualidade aceitável.
+- Consentimento, indicação e encerramento seguem a política configurada.
+- Unattended não é presumido por padrão e exige autorização explícita.
+- Limitações de Wayland, UAC, desktop seguro e sessões múltiplas estão documentadas.
+
+## 10. Release 0.4.x → 0.5.0 — Controles de sessão remota
+
+**Objetivo executivo:** tornar o desktop remoto adequado a cenários reais de suporte e privacidade.
+
+### Escopo sugerido
+
+| Item | Prioridade | Dependências e observações |
+|---|---:|---|
+| Bloqueio temporário de input local | R2 | Depende de APIs de plataforma; exige timeout/failsafe, desbloqueio ao encerrar sessão e auditoria. |
+| Cortina opaca de privacidade em tela inteira | R2 | Oculta conteúdo local durante manipulação de credenciais/dados sensíveis; não é garantia contra administrador local. |
+| Integração alternativa RDP | R2 | Inicialmente por `.rdp`, protocolo registrado ou companion futuro; navegador não executa RDP nativamente. Não deve contornar credenciais/NLA nem incentivar exposição insegura. |
+
+### Critérios de saída da versão 0.5.0
+
+- Controles são oferecidos somente quando a plataforma/sessão informar suporte.
+- Input local não permanece bloqueado após queda/encerramento da sessão.
+- Cortina de privacidade cobre a tela de forma eficaz contra observação casual onde implementada.
+- Ação RDP é auditada e documentada com implicações de rede/segurança.
+
+## 11. Release 0.5.x — Colaboração e monitoramento visual
+
+**Objetivo executivo:** melhorar a comunicação entre técnico e usuário e permitir acompanhamento visual de múltiplos dispositivos sem exigir streaming contínuo de todos.
+
+### Ordem interna recomendada
+
+1. **Chat técnico–usuário** — menor complexidade e validação do canal de comunicação da sessão.
+2. **Chamada de áudio** — usa WebRTC/Opus, microfone e indicação/consentimento.
+3. **Chamada de vídeo** — somente quando câmera, sessão interativa e permissões permitirem.
+4. **Mosaico de telas** — grades 4/9/16/25, dispositivos escolhidos manualmente, atualização periódica configurável.
+
+### Critérios de saída
+
+- Chat não grava histórico além do necessário e possui comportamento de retenção documentado.
+- Microfone/câmera nunca são capturados implicitamente e são encerrados com a chamada/sessão.
+- Em dispositivos unattended, controles de comunicação ficam ocultos/desabilitados.
+- Mosaico informa última atualização/falha por quadro e permite abrir a sessão individual autorizada.
+
+## 12. Release 0.6.x — Estabilização e produção-candidata
+
+**Objetivo executivo:** interromper a adição de grandes frentes funcionais e transformar o conjunto entregue em uma versão sustentável, previsível e candidata a produção.
+
+### Escopo sugerido
+
+- Correção de defeitos críticos e altos encontrados no beta, incluindo regressões de desktop remoto, transferência de arquivos, terminal, licenciamento e atualizações.
+- Benchmarks e ajustes de desempenho do agente ocioso, captura/codificação de desktop, transferências, interface com muitos dispositivos e consumo do servidor.
+- Revisão de segurança das permissões novas, step-up authentication, auditoria, tokens, sessões, downloads e artefatos sensíveis.
+- Testes de upgrade a partir de versões recentes, compatibilidade servidor/agente, rollback/recuperação quando aplicável e restauração de backups.
+- Endurecimento de acessibilidade, internacionalização dos fluxos principais, comportamento responsivo e tratamento consistente de erros.
+- Documentação operacional final dos fluxos implementados, limitações por plataforma e procedimentos de recuperação.
+- Publicação em canal Beta/Internal seguida de release candidate no canal Stable conforme a política de versionamento.
+
+### Critérios de saída
+
+- Não há defeito crítico conhecido sem correção ou decisão formal documentada.
+- As principais jornadas de administrador e técnico foram exercitadas em Windows e Linux reais.
+- Upgrade, backup/restauração e recuperação de falhas foram testados com evidências.
+- Métricas de desempenho estão dentro das metas ou as exceções estão documentadas com plano de correção.
+- Documentação, interface e changelog não prometem recursos indisponíveis.
+
+## 13. Trilha paralela do portal comercial
+
+A trilha do portal deve avançar sem esperar o desktop remoto, porque ativação, cobrança e administração comercial são independentes do agente.
+
+| Momento sugerido | Item | Prioridade |
+|---|---|---:|
+| Imediato/0.1.x | Ampliar monitoramento de capacidade do portal com alertas antecipados de CPU, memória, armazenamento, banco, containers e sinais viáveis | R0 |
+| Antes da abertura pública ampla | Painel administrativo interno mínimo para contas, instalações, licenças, assinaturas, eventos e revogação auditada | R0 |
+| 0.2.x | Internacionalização estrutural, seleção de idioma pública/na conta e traduções iniciais | R1 |
+| Etapa 2 do portal | Métricas comerciais, sinais avançados de abuso, notas de suporte, pesquisa avançada e automações antifraude | R1 |
+| Antes de 1.0.0 | KMS/HSM ou esquema criptográfico equivalente, backups em object storage, revisão jurídica/comercial e critérios de produção formal | R0 |
+
+## 14. Release 1.0.0 — Produção formal
+
+A versão `1.0.0` não deve ser apenas uma numeração simbólica. Ela deve representar que o produto está pronto para uso comercial formal em ambientes reais.
+
+### Portas de entrada obrigatórias
+
+- Requisitos críticos de segurança e licenciamento fechados.
+- Proteção robusta da chave de licenciamento por KMS/HSM/esquema compatível, conforme decisão final.
+- Backups do portal com cópia externa apropriada para produção e restauração testada.
+- Painel administrativo interno mínimo operacional.
+- Monitoramento de capacidade e saúde do portal com alertas validados.
+- Documentação de instalação, operação, recuperação e suporte consistente.
+- Compatibilidade servidor/agente e política de atualização validadas.
+- Testes de carga, segurança, backup/restauração, upgrade e rollback/recuperação executados.
+- Internacionalização estrutural implementada e idiomas iniciais cobrindo os fluxos principais.
+- Escopo de desktop remoto incluído ou explicitamente documentado como versão posterior, sem promessa comercial indevida.
+
+## 15. Expansões futuras 1.x+
+
+Não devem competir com as releases anteriores:
+
+- contenção avançada para perda/roubo, integrada a MDM/plataformas legítimas;
+- relay/NAT traversal dedicado;
+- companion app desktop;
+- alta disponibilidade/escalabilidade horizontal;
+- gamepad/streaming avançado;
+- integrações OIDC/SAML/LDAP;
+- automações e IA avançadas;
+- recursos mobile mais amplos conforme Android Enterprise/MDM e limitações de iOS/iPadOS.
+
+## 16. Decisões de escopo que devem permanecer explícitas
+
+- Bloqueio de input local, cortina de privacidade e proteção do serviço do agente não são garantias contra administradores locais ou controle físico do dispositivo.
+- Bloqueio/desbloqueio básico do dispositivo não deve ser vendido como solução anti-roubo completa.
+- Códigos de ativação já gravados apenas como hash não poderão ser exibidos retroativamente.
+- O navegador não executa RDP nativamente; a integração inicial deve ser por artefato `.rdp`, protocolo registrado ou companion app futuro.
+- A detecção automática de idioma usa preferências do navegador, não o idioma interno do sistema operacional.
+- Chat/áudio/vídeo não se aplicam da mesma forma a dispositivos unattended sem usuário local.
+- Recursos dependentes de hardware, como GPU/NPU, inventário de periféricos e sensores, devem mostrar “indisponível” quando a plataforma não expuser dados confiáveis.

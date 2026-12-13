@@ -1,5 +1,5 @@
 # DEVICE MANAGEMENT CENTER (DMC) — ESPECIFICAÇÃO TÉCNICA DETALHADA
-**Versão 0.5 — Baseline técnica para revisão e aprovação**
+**Versão 0.6 — Baseline técnica para revisão e aprovação**
 
 Este documento consolida as decisões técnicas do Device Management Center (DMC). Ele complementa `docs/product/ideia.md` e `docs/licensing/licenciamento.md`. Nada aqui deve ser interpretado como implementação final antes da revisão e aprovação.
 
@@ -196,6 +196,8 @@ Toda alteração de stack, protocolo, banco de dados, criptografia, empacotament
 
 ## 3. Fases técnicas de implementação
 
+As fases abaixo descrevem dependências técnicas estruturais. A priorização executiva por versões-alvo e os critérios de saída de releases estão em `docs/project/roadmap-executivo.md`; mudanças relevantes de sequência devem ser refletidas em ambos os documentos.
+
 ### Fase 1 — Base operacional
 
 - Servidor Linux/Windows.
@@ -213,6 +215,16 @@ Toda alteração de stack, protocolo, banco de dados, criptografia, empacotament
 - Backup criptografado.
 - Atualizações assinadas.
 
+Incrementos planejados de consolidação da base, sem depender do desktop remoto:
+
+- inventário de rede com IPv4 e IPv6 por interface e identificação correta de Windows 11, com rótulos de sistema operacional sem prefixo redundante de plataforma;
+- área de perfil do usuário local, alteração da própria senha, e-mail opcional e recuperação de senha quando houver SMTP confiável;
+- downloads autenticados de pacotes de agente no servidor local e geração auditada de script CMD pré-configurado para instalação Windows;
+- exibição controlada de códigos de ativação válidos, exigindo evolução do armazenamento atualmente baseado apenas em hash;
+- substituição dos diálogos nativos do navegador por componentes próprios, filtros dos cartões da Visão Geral e melhor contraste de status online/offline;
+- endurecimento das permissões do serviço do agente contra interferência de usuários não administradores;
+- arquitetura de internacionalização com strings externalizadas e preferência persistente de idioma.
+
 ### Fase 2 — Operações de TI
 
 - Transferência de arquivos agente-agente.
@@ -222,6 +234,10 @@ Toda alteração de stack, protocolo, banco de dados, criptografia, empacotament
 - Dashboards e alertas.
 - API pública inicial.
 - Grupos dinâmicos/tags.
+- Melhorias planejadas do explorador de arquivos: árvore hierárquica, painel de arquivos sem pastas, seleção múltipla Ctrl/Shift e exclusão recursiva confirmada.
+- Análise visual sob demanda de uso de disco, métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários.
+- Programas de inicialização, eventos do sistema, inventário ampliado de hardware interno/externo e anotações do dispositivo.
+- Bloqueio/desbloqueio remoto básico do uso do dispositivo dentro dos mecanismos legítimos da plataforma.
 
 ### Fase 3 — Desktop remoto
 
@@ -230,6 +246,10 @@ Toda alteração de stack, protocolo, banco de dados, criptografia, empacotament
 - Qualidade adaptativa.
 - Áudio quando suportado.
 - Indicadores e consentimento de sessão.
+- Política de acesso unattended para dispositivos sem usuário local antes da liberação estável.
+- Controles de privacidade/plataforma: bloqueio temporário de input local e cortina opaca de privacidade com mensagem persistente de sessão quando suportados.
+- Integração alternativa com RDP em sistemas compatíveis.
+- Incrementos posteriores à base estável: chat técnico–usuário, chamada de áudio, chamada de vídeo e mosaico periódico de telas.
 
 ### Fase 4 — macOS
 
@@ -271,9 +291,18 @@ Legenda:
 | Terminal remoto | P1 | P1 | P4 | N | N |
 | Execução de comandos/scripts | P1 | P1 | P4 | L/P5, apenas ações permitidas | L/P5, extremamente limitado |
 | Monitoramento CPU/RAM/disco/rede | P1 | P1 | P4 | L/P5 | L/P5 |
+| Monitoramento GPU/memória de GPU/NPU | P2/L | P2/L | P4/L | L/P5 | L/P5 |
+| Endereços IPv4/IPv6 por interface | P1 | P1 | P4 | L/P5 | L/P5 |
+| Usuários/sessões logadas | P2 | P2/L | P4/L | L | N/L |
+| Testes de velocidade sob demanda | P2 | P2 | P4/L | L/F | L/F |
+| Análise visual de uso de disco | P2/L | P2/L | P4/L | N/L | N/L |
 | Processos: visualizar/gerenciar | P1/P2 | P1/P2 | P4 | L | N |
 | Serviços do sistema | P2 | P2 | P4/L | N | N |
 | Inventário de software | P2 | P2 | P4 | L/P5 | L/P5/MDM |
+| Inventário ampliado de hardware interno/externo | P2/L | P2/L | P4/L | L/P5 | L/P5/MDM |
+| Programas de inicialização | P2/L | P2/L | P4/L | L/Device Owner | N/L |
+| Eventos do sistema/Event Viewer/journald | P2 | P2 | P4/L | L/P5 | N/L |
+| Bloqueio/desbloqueio básico de uso | P2/L | P2/L | P4/L | L/MDM | L/MDM |
 | Reiniciar/desligar | P1/P2 | P1/P2 | P4 | L/Device Owner | L/MDM |
 | Transferência de arquivos | P2 | P2 | P4 | L/P5 | L, sandbox apenas |
 | Explorador duplo agente-agente | P2 | P2 | P4 | L/P5 | L |
@@ -281,6 +310,13 @@ Legenda:
 | Desktop remoto: controlar | P3 | P3/L | P4/L | L/F | N/L, não irrestrito |
 | Múltiplos monitores | P3 | P3/L | P4/L | N/A | N/A |
 | Áudio remoto | P3/L | P3/L | P4/L | F/L | N/L |
+| Chat na sessão remota | P3 | P3/L | P4/L | L/F | L/F |
+| Chamada de áudio técnico–usuário | P3/L | P3/L | P4/L | L/F | L/F |
+| Chamada de vídeo técnico–usuário | P3/L | P3/L | P4/L | L/F | L/F |
+| Bloqueio temporário de input local | P3/L | P3/L | P4/L | L/F | N/L |
+| Mensagem persistente de sessão/privacidade | P3/L | P3/L | P4/L | L/F | N/L |
+| Integração alternativa RDP | P3/L | P3/L | N/L | N/L | N/L |
+| Mosaico periódico de telas | P3/L | P3/L | P4/L | N/L | N/L |
 | Gamepad remoto | F/L | F/L | F/L | F/L | N/L |
 | Acesso unattended | P3 | P3/L | P4/L | L/Device Owner | N/L |
 | Políticas corporativas/MDM | F/L | F/L | F/L | P5/F | P5/F/MDM |
@@ -435,6 +471,21 @@ Formato e política:
 
 O servidor deverá oferecer um pacote/bundle de ativação contendo endereço do servidor, código e fingerprint do servidor, além de permitir entrada manual quando necessário. Isso evita confiança cega em servidores autoassinados ou endereços digitados incorretamente.
 
+#### Recuperação controlada de códigos válidos e artefatos de instalação
+
+A implementação inicial persiste códigos de enrollment apenas como hash, o que é adequado para verificação, mas torna impossível recuperar retroativamente um código já emitido. Para atender ao requisito de exibição posterior de códigos ainda válidos, a evolução planejada deverá manter o hash como mecanismo de verificação e adicionar uma cópia reversível cifrada do código, protegida por chave do servidor e associada ao mesmo ciclo de vida do registro.
+
+Requisitos dessa evolução:
+
+- somente códigos criados ou reemitidos após a mudança poderão ser exibidos; códigos legados existentes apenas como hash permanecerão irrecuperáveis;
+- a interface poderá revelar apenas códigos não expirados, não revogados e com usos restantes;
+- revelar, copiar ou baixar artefato contendo código exigirá permissão específica e step-up authentication conforme política, além de registro em auditoria com usuário, código/registro afetado e origem;
+- o valor completo não deve aparecer em logs, auditoria, URLs ou telemetria;
+- códigos reutilizáveis devem exibir limite, usos consumidos e validade para reduzir a necessidade de compartilhamento inseguro;
+- o servidor local deverá permitir download autenticado dos pacotes de agente disponíveis para as plataformas suportadas, com versão, arquitetura, hash e instruções de verificação;
+- para Windows, o servidor poderá gerar um arquivo CMD pré-configurado contendo endereço do servidor, fingerprint e código de ativação escolhido, destinado a ficar na mesma pasta do MSI do agente; esse arquivo é sensível, deve ser gerado sob confirmação explícita e nunca deve ser transmitido ou armazenado fora do controle do administrador;
+- artefatos pré-configurados não eliminam a exigência de aprovação manual de autorregistros silenciosos.
+
 #### Instalação silenciosa e autorização pendente
 
 A instalação silenciosa do agente poderá receber os dados do bundle de ativação por parâmetros do instalador ou por arquivo de configuração. Quando uma instalação silenciosa solicitar autorregistro no servidor, o dispositivo deverá ser criado com estado **aguardando autorização** e associado a um grupo temporário reservado do sistema, distinto do grupo `DEFAULT` e dos grupos operacionais definidos pelo cliente. O identificador interno desse grupo será `PENDING_APPROVAL`; o nome exibido poderá ser localizado como “Aguardando autorização”.
@@ -582,6 +633,9 @@ Decisões para a primeira versão:
 - Step-up authentication será exigida para operações sensíveis como exclusão em massa, alteração de licenciamento, exportação de credenciais, alteração de MFA e execução privilegiada ampla.
 - Proteção contra brute force e credential stuffing por rate limiting, backoff, alertas e bloqueio progressivo.
 - Recuperação de conta local deve exigir controle administrativo ou fluxo seguro documentado; recuperação por e-mail dependerá de configuração confiável de SMTP.
+- O usuário deverá ter uma área de perfil para editar dados básicos, cadastrar/atualizar e-mail e gerenciar preferências. Alterações de e-mail relevantes à segurança devem exigir confirmação e ser auditadas.
+- Alteração da própria senha deve exigir senha atual, aplicar a política vigente, invalidar ou renovar sessões conforme decisão de segurança e registrar o evento sem expor dados sensíveis.
+- A recuperação de senha pela tela de login usará token aleatório opaco de uso único, curta validade, hash em repouso, invalidação de tokens anteriores e invalidação de sessões após redefinição. O fluxo só poderá ser oferecido quando o usuário tiver e-mail validado/cadastrado e o servidor tiver SMTP confiável configurado; sem SMTP, a interface deve orientar contato com administrador ou procedimento operacional documentado, sem revelar se uma conta existe.
 - OIDC/SAML/LDAP ficam para fase posterior.
 
 ### 7.4 Autorização
@@ -603,7 +657,10 @@ Arquitetura definida:
 - componente de sessão do usuário para captura/input quando necessário;
 - componente de atualização separado e com verificação de assinatura;
 - allowlist de operações internas;
-- auditoria local e no servidor.
+- auditoria local e no servidor;
+- descritores de segurança/ACLs de serviço no Windows e hardening de unidade/permissões no systemd/Linux devem impedir que usuários sem privilégio administrativo parem, removam ou alterem o agente.
+
+Essa proteção de serviço é uma barreira operacional contra usuários comuns, não uma garantia contra administradores locais ou controle físico da máquina. Quando a plataforma permitir, o agente também poderá registrar tentativa de parada/alteração e reportar indisponibilidade inesperada ao servidor.
 
 O administrador autorizado ainda poderá executar ações privilegiadas arbitrárias quando necessário, por exemplo comandos shell com elevação. A diferença é que essa capacidade será explicitamente autorizada, controlada, registrada e tecnicamente isolada, em vez de todo o agente operar sempre com privilégio máximo.
 
@@ -620,6 +677,14 @@ Para desktop remoto e terminal:
 - timeout de inatividade;
 - políticas de acesso unattended;
 - bloqueio de clipboard/arquivo/input conforme perfil.
+
+Controles planejados para desktop remoto:
+
+- **acesso unattended:** política explícita por dispositivo/grupo para máquinas sem usuário local, como painéis industriais, quiosques e telas de atendimento. A permissão deve ser separada da permissão comum de desktop, exigir escopo adequado, ser auditada e continuar compatível com indicação local/configuração de segurança. Não deve ser presumida apenas porque o dispositivo está online;
+- **bloqueio de input local:** quando suportado, o técnico poderá bloquear teclado/mouse da sessão local durante a sessão remota. A implementação deve prever aviso, expiração/failsafe, desbloqueio ao encerrar a sessão, desbloqueio de emergência local quando o sistema permitir e auditoria. No Windows, APIs como `BlockInput` possuem limitações e não devem ser tratadas como controle de segurança absoluto; em Linux/X11/Wayland as capacidades variam ainda mais;
+- **cortina de privacidade com mensagem persistente:** helper em sessão de usuário poderá exibir uma sobreposição opaca em tela inteira, preferencialmente sempre visível, informando controle remoto ativo e ocultando o conteúdo local. O objetivo é impedir observação casual de dados/credenciais durante a operação e orientar o usuário local, não resistir a um administrador local determinado; suporte dependerá do sistema e do modelo de sessão;
+- **comunicação técnico–usuário:** chat será o primeiro incremento após a estabilização do desktop remoto, seguido por áudio e depois vídeo. Chat pode usar canal de dados autenticado; voz/vídeo devem usar WebRTC/Opus e permissões explícitas de microfone/câmera. Câmera e microfone dependem da sessão interativa e de consentimento do sistema operacional, não devendo ser acessados por serviço em segundo plano sem participação do usuário;
+- **gravação:** nenhuma gravação de chat, áudio, vídeo ou tela será ativada implicitamente por esses recursos. Se gravação futura for criada, exigirá consentimento/configuração explícitos, retenção definida e auditoria.
 
 Implementação inicial na versão 0.1.14: o terminal Windows é multiplexado como streams lógicos protobuf sobre o canal WebSocket autenticado do agente e exibido no navegador por xterm.js; o agente usa ConPTY para preservar entrada, saída ANSI/VT, aplicativos de console e redimensionamento em tempo real. O servidor autoriza inicialmente apenas usuários com papel administrador, exige dispositivo Windows aprovado/online e agente 0.1.14 ou superior, registra abertura/encerramento na auditoria e limita sessões simultâneas por dispositivo. Execuções não interativas de comando seguem o mesmo canal e autorização, com comando limitado, timeout, captura limitada de stdout/stderr, encerramento da árvore de processos e auditoria de solicitação/conclusão. A partir da versão 0.1.17, o terminal pode executar em dois contextos explícitos: SYSTEM (`LocalSystem`, para administração do sistema) ou usuário informado pelo operador. No modo usuário, a senha é enviada apenas no primeiro frame WebSocket operacional, nunca em query string, é encaminhada em memória ao agente e não é persistida nem registrada; o agente carrega perfil/ambiente da conta e cria o shell por APIs Windows de logon/token/ConPTY. Essa modalidade não contorna UAC nem concede elevação adicional à conta informada. Shells remotos resolvem o winget pelo pacote protegido do Desktop App Installer em `C:\Program Files\WindowsApps`, sem importar PATH controlado por usuários comuns para SYSTEM. A partir da versão 0.1.18, o agente prepara um launcher não empacotado versionado em `C:\Program Files\Anducore\DMC Agent\winget-unpackaged`, por cópias controladas dos arquivos já instalados/assinados, colocando-o antes dos aliases por usuário no PATH remoto. Essa adaptação faz o winget usar seu armazenamento de índice em arquivo local em vez da implantação MSIX por usuário que falha em sessões criadas por serviços; recursos que dependam de componentes MSIX além do núcleo CLI continuam limitados pelo Windows. Ainda não há indicação/consentimento local, gravação/transcrição de sessão, RBAC granular, timeout de inatividade ou isolamento de componente privilegiado; esses controles permanecem obrigatórios na evolução da arquitetura de segurança.
 
@@ -654,7 +719,15 @@ Registrar pelo menos:
 - alterações de configuração;
 - licenciamento e migração;
 - backup/restauração;
-- atualizações.
+- atualizações;
+- revelação/cópia de código de ativação e download de artefato pré-configurado;
+- downloads de pacotes de agentes;
+- alterações de perfil, e-mail e senha;
+- anotações de dispositivos;
+- gerenciamento de programas de inicialização;
+- bloqueio/desbloqueio de dispositivo;
+- bloqueio/desbloqueio de input local;
+- abertura de sessão unattended, chat/áudio/vídeo e integração RDP.
 
 Registros devem conter timestamp confiável, ator, origem, alvo, ação e resultado. Deve haver proteção contra edição indevida e retenção configurável.
 
@@ -709,6 +782,16 @@ Categorias definidas:
 - configurar atualizações;
 - visualizar auditoria;
 - exportar dados;
+- visualizar ou revelar códigos de ativação válidos;
+- baixar pacotes/artefatos de instalação de agentes;
+- editar anotações de dispositivos;
+- visualizar eventos do sistema;
+- gerenciar programas de inicialização;
+- executar testes de velocidade/diagnóstico;
+- bloquear/desbloquear uso do dispositivo;
+- usar acesso unattended;
+- bloquear input local durante sessão remota;
+- usar chat/áudio/vídeo em sessões remotas;
 
 ### 8.4 Matriz inicial sugerida
 
@@ -818,7 +901,12 @@ Métricas iniciais:
 - uptime;
 - processos;
 - serviços;
-- estado do agente.
+- estado do agente;
+- GPU e memória de GPU, quando disponíveis;
+- NPU/aceleradores, quando disponíveis;
+- endereços IPv4 e IPv6 por interface;
+- usuários logados, sessões ativas e sessões desconectadas;
+- último usuário interativo conhecido, quando o sistema operacional expuser essa informação com confiabilidade.
 
 Frequência inicial sugerida:
 
@@ -868,6 +956,19 @@ Canais progressivos:
 - e-mail;
 - webhook;
 - integrações futuras.
+
+### 10.5 Diagnósticos e inventário operacional planejados
+
+Recursos sob demanda previstos para a Fase 2:
+
+- **teste de velocidade dispositivo–servidor:** medir latência, download e upload entre agente e servidor DMC usando streams controlados pelo próprio servidor, sem depender de serviço externo. Deve ter confirmação, limite de duração/banda, cancelamento e auditoria porque pode consumir rede de forma significativa;
+- **teste de velocidade de internet:** medir latência/download/upload usando endpoints externos configuráveis e documentados. A implementação não deve depender de um provedor público indocumentado nem enviar dados sensíveis; o administrador deve poder desabilitar ou trocar endpoints;
+- **análise de uso de disco:** varredura sob demanda e cancelável de uma unidade/pasta, retornando somente metadados de tamanho/contagem/caminho necessários à visualização hierárquica. A interface deverá apresentar treemap/gráficos e permitir identificar grandes consumidores. A varredura deve respeitar permissões, controlar impacto de I/O e nunca ler conteúdo de arquivos;
+- **inventário ampliado de hardware:** coletar componentes internos e periféricos externos por fontes nativas, como WMI/PnP no Windows e sysfs/udev/usbutils no Linux, distinguindo barramento, tipo, fabricante, modelo, identificadores e estado quando disponíveis. Nem todo dispositivo expõe dados completos; ausência de detalhe não deve ser tratada como erro;
+- **eventos do sistema:** visualizar Event Viewer no Windows e journald/logs equivalentes em Linux/macOS com filtros por fonte, severidade, período e texto. Logs podem conter dados pessoais ou sensíveis; o acesso deve ser permissão separada, auditada e sujeita a retenção/minimização;
+- **programas de inicialização:** listar entradas de inicialização por sistema e por usuário, permitindo incluir, remover, habilitar ou desabilitar quando a plataforma permitir. Windows pode envolver Run keys, Startup folder, tarefas agendadas e serviços; Linux/systemd pode envolver units, autostart XDG e mecanismos de sessão. Operações devem indicar escopo sistema/usuário e exigir permissões adequadas;
+- **bloqueio/desbloqueio básico do dispositivo:** implementar ações legítimas e reversíveis disponíveis, como bloquear sessão/tela ou ativar uma política de contenção do agente. O DMC não deve prometer desbloquear a credencial do usuário nem substituir soluções anti-roubo/MDM. Toda ação deve exigir permissão específica, confirmação e auditoria;
+- **anotações do dispositivo:** registro textual persistido apenas no servidor DMC, vinculado ao dispositivo, com autor, timestamps e histórico ou trilha de alteração suficiente para uso colaborativo. Não há chamada ao agente nem consumo de dados do dispositivo.
 
 ## 11. Automação
 
@@ -944,7 +1045,11 @@ Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
 ### 12.2 Requisitos funcionais
 
 - Navegação por diretórios conforme permissões.
+- Árvore hierárquica expansível de pastas à esquerda de cada painel, com indentação visual de subpastas.
+- Painel de conteúdo à direita exibindo somente arquivos da pasta selecionada; pastas são navegadas pela árvore.
+- Seleção múltipla por Ctrl para itens individuais e Shift para intervalo, com operações em lote quando autorizadas.
 - Transferência de arquivos e pastas.
+- Exclusão recursiva de pasta somente após confirmação explícita do operador, com identificação clara do caminho e aviso de que todo o conteúdo será removido.
 - Fila e progresso.
 - Cancelamento.
 - Retomada após falha.
@@ -985,6 +1090,8 @@ Limitações conscientes deste incremento:
 - não há compactação/expansão automática de pastas nem preservação completa de timestamps/permissões;
 - não há upload/download entre o computador local do navegador e um agente; para usar uma estação como origem/destino, ela precisa ter agente aprovado;
 - não há retomada de bytes já transmitidos após falha, pausa ou limite de banda; uma transferência interrompida é reiniciada do zero pela fila;
+- a navegação ainda não possui a árvore hierárquica completa com indentação esperada nem painel direito restrito somente a arquivos;
+- seleção múltipla Ctrl/Shift e exclusão recursiva confirmada de pastas não vazias continuam pendentes;
 - restrições de diretórios por política, RBAC granular por caminho/dispositivo e consentimento local continuam pendentes;
 - a escrita final usa arquivo temporário no mesmo diretório de destino e renomeação local; ela não equivale a uma transação distribuída entre os dois agentes.
 
@@ -1058,6 +1165,39 @@ Um companion app desktop opcional poderá ser criado quando o navegador não ofe
 - experiência nativa de janelas.
 
 Quando atuar apenas como console do operador, o companion app não será tratado como dispositivo administrado e não consumirá licença por si só. Se o mesmo computador também tiver agente cadastrado para administração ou uso como endpoint permanente de transferência, contará normalmente como dispositivo. As capacidades locais do companion deverão operar no contexto e com as permissões do usuário operador, sem contornar a segurança do sistema operacional.
+
+### 13.6 Comunicação técnico–usuário
+
+Ordem planejada após a estabilização da captura/controle:
+
+1. **chat textual** entre operador e usuário local, usando canal autenticado associado à sessão remota ou RTCDataChannel;
+2. **chamada de áudio** bidirecional usando WebRTC/Opus, com seleção de microfone/alto-falante quando viável, indicação de captura e controle de encerramento;
+3. **chamada de vídeo** bidirecional quando câmera, drivers, permissões e sessão interativa permitirem.
+
+Esses recursos são de comunicação entre pessoas e não devem ser confundidos com a transmissão do áudio da área de trabalho remota. A captura de microfone/câmera exige consentimento e indicação visível, deve ser encerrada com a sessão ou chamada e não pode ser presumida em modo unattended. Em dispositivos sem usuário, a interface deve omitir ou desabilitar esses controles.
+
+### 13.7 Integração RDP
+
+A integração RDP será alternativa complementar, não substituta do desktop remoto WebRTC. Requisitos planejados:
+
+- detectar e exibir quando o dispositivo Windows/edition/configuração suportar RDP de forma utilizável; suporte a outras implementações RDP será avaliado separadamente;
+- oferecer geração de arquivo `.rdp`, uso de esquema/protocolo registrado ou integração futura com companion app; o navegador não executa RDP nativamente;
+- não armazenar senha do usuário Windows nem contornar NLA/credenciais locais na primeira versão;
+- registrar abertura da ação no DMC e exigir permissão apropriada;
+- documentar portas, exposição de rede e implicações de segurança, evitando incentivar exposição direta insegura de RDP à internet;
+- tunelamento RDP pelo servidor/companion poderá ser avaliado como evolução posterior, com criptografia e autorização equivalentes às demais sessões.
+
+### 13.8 Mosaico de telas
+
+O mosaico será recurso de monitoramento visual posterior à estabilização do desktop remoto. Requisitos planejados:
+
+- grades quadradas de 4, 9, 16 ou 25 posições;
+- seleção manual de dispositivos para cada posição e possibilidade de layouts salvos;
+- atualização por capturas periódicas em intervalo configurável, em vez de streaming contínuo em tempo real de todos os quadros;
+- o intervalo padrão e os limites de banda/CPU serão definidos por benchmark antes da implementação;
+- cada quadro deve indicar estado de atualização, falha e última captura;
+- clicar em um quadro poderá abrir a sessão completa do dispositivo;
+- o recurso é somente visualização; controle deve continuar exigindo sessão individual autorizada.
 
 ## 14. Licenciamento técnico
 
@@ -1433,11 +1573,16 @@ Terminal e desktop remoto possuem limitações específicas, mas a interface ao 
 
 ### 20.3 Internacionalização
 
-- Inglês como idioma base de desenvolvimento.
+- Inglês como idioma base de desenvolvimento e fallback quando não houver tradução.
 - Português, espanhol e italiano como idiomas iniciais adicionais.
 - Strings externalizadas.
 - Suporte a formatos regionais de data, hora e números.
 - Arquitetura preparada para novos idiomas.
+- Na interface web, a detecção automática usará preferências do navegador (`Accept-Language`/`navigator.language`), não o idioma interno do sistema operacional, porque esse dado não é exposto de forma confiável ao navegador. Se o idioma detectado não tiver tradução, o fallback será inglês.
+- No servidor DMC, a preferência manual de idioma ficará no perfil do usuário e prevalecerá sobre a detecção automática depois do login.
+- No portal comercial, usuários não autenticados poderão escolher idioma na interface pública com persistência local; usuários autenticados também terão preferência na conta, que prevalecerá em qualquer navegador.
+- Textos de e-mails transacionais devem seguir o idioma preferido da conta quando essa informação existir.
+- Todo novo recurso deve nascer com mensagens externalizadas; não é aceitável embutir texto fixo em português ou inglês diretamente em componentes quando houver alternativa estrutural.
 
 ## 21. Instalação e operação
 
@@ -1451,7 +1596,9 @@ Deve ser simples e documentada:
 - criação segura do administrador;
 - configuração de endereço público/DNS;
 - configuração TLS;
-- ativação de licença.
+- ativação de licença;
+- área autenticada para download dos pacotes de agentes distribuídos pelo próprio servidor, com versão, plataforma/arquitetura, SHA-256 e instruções;
+- geração controlada de artefatos auxiliares, como CMD de instalação Windows associado a um bundle/código de ativação.
 
 Containers podem ser oferecidos futuramente como método adicional, mas não devem ser o único método inicial se o objetivo for simplicidade para clientes pequenos.
 

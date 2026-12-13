@@ -1,5 +1,5 @@
 # ANDUCORE DMC
-## Especificação Geral do Produto — Versão 2.3
+## Especificação Geral do Produto — Versão 2.4
 
 **Status:** Rascunho para revisão e aprovação<br>
 **Nome do produto:** Anducore DMC<br>
@@ -190,6 +190,82 @@ Escopo futuro, sem compromisso de inclusão nas primeiras versões:
 - Recursos avançados de inteligência artificial (sob total controle do cliente).
 - Integração ou suporte ampliado a MDM mobile.
 
+### Fila planejada de recursos por momento de implementação
+
+A fila abaixo registra recursos aprovados para o planejamento do produto, mas ainda não implementados ou implementados apenas parcialmente. Ela não altera a ordem estrutural das etapas; apenas distribui cada recurso no momento em que ele deve ser construído. “Consolidação da base” significa correção, endurecimento ou melhoria de funcionalidades já existentes e deve ocorrer antes ou em paralelo à conclusão da Etapa 2, sem esperar o desktop remoto. “Etapa 3 inicial” significa junto com a primeira versão estável do desktop remoto; “Etapa 3 avançada” significa depois que visualização, controle, segurança e desempenho básicos estiverem validados.
+
+A priorização executiva por versões-alvo, ordem de releases, dependências e critérios de saída está consolidada em `docs/project/roadmap-executivo.md`. Em caso de divergência de prioridade ou sequência de implementação, o roadmap executivo prevalece sobre esta distribuição conceitual.
+
+#### Consolidação da base operacional
+
+| Recurso | Planejamento de produto |
+|---|---|
+| Exibir IPv4 e demais endereços por interface de rede | Corrigir/completar o inventário de rede para listar IPv4 e IPv6 associados a cada interface, sem privilegiar apenas um protocolo. |
+| Detecção correta de Windows 11 e rótulo simplificado do sistema operacional | Corrigir a identificação de versões Windows e exibir somente o nome/edição/build/arquitetura do sistema, sem prefixo redundante da plataforma; o mesmo formato limpo vale para Linux e demais sistemas. |
+| Distinção visual clara entre Online e Offline | Revisar contraste e usar pills/indicadores com fundo e texto adequados aos temas claro e escuro, sem depender apenas de cor. |
+| Substituir popups nativos do navegador | Padronizar confirmações, alertas e prompts em componentes visuais próprios da interface web, acessíveis e consistentes com o tema. |
+| Cartões da Visão Geral com filtros | Ao clicar em “Online” ou “Aguardando autorização”, abrir a lista de dispositivos com o respectivo filtro já aplicado; “Dispositivos registrados” continua levando à lista completa. |
+| Exibição controlada de códigos de ativação válidos | Permitir recuperar códigos ainda válidos e com usos restantes, com controle de permissão, confirmação/step-up e auditoria; códigos antigos que existam apenas como hash não poderão ser recuperados retroativamente. |
+| Download de agentes pela interface local do servidor DMC | Disponibilizar os instaladores/pacotes de agente já distribuídos ou embutidos pelo servidor, sem exigir acesso ao portal comercial para a operação diária. |
+| Script CMD pré-configurado de instalação Windows | Permitir baixar um CMD associado ao servidor, fingerprint e código de ativação escolhido, para ser colocado ao lado do MSI do agente em implantações manuais ou silenciosas; o download deve ser auditado e tratado como material sensível. |
+| Perfil do usuário local | Criar área para o usuário editar seus dados básicos e preferências. |
+| Alteração de senha pelo perfil | Permitir alteração da própria senha com validação da senha atual e invalidação/renovação controlada de sessões conforme política de segurança. |
+| E-mail no perfil local | Permitir cadastrar e atualizar e-mail para recuperação de conta e, futuramente, alertas do servidor. |
+| Recuperação de senha na tela de login do servidor DMC | Implementar fluxo seguro quando houver e-mail cadastrado e SMTP confiável configurado; sem SMTP, a interface deve orientar recuperação administrativa/operacional sem simular envio. |
+| Proteção do serviço do agente contra usuários não administradores | Validar e endurecer ACLs/permissões de serviço em Windows e systemd/Linux para impedir que usuários comuns parem, removam ou alterem o agente; administradores locais continuarão tecnicamente capazes de contornar essa proteção. |
+| Internacionalização estrutural | Introduzir cedo a arquitetura de strings externalizadas, seleção e persistência de idioma para evitar retrabalho; cobertura de traduções será ampliada progressivamente. |
+
+#### Etapa 2 — operação remota avançada
+
+| Recurso | Planejamento de produto |
+|---|---|
+| Árvore hierárquica de pastas no Explorador de arquivos | No lado esquerdo de cada painel, exibir árvore expansível com indentação de subpastas; no lado direito, exibir somente arquivos da pasta selecionada. |
+| Exclusão recursiva confirmada | Ao excluir pasta não vazia, exigir confirmação explícita informando que todo o conteúdo será removido; somente então executar exclusão recursiva auditada. |
+| Seleção múltipla de arquivos | Permitir seleção individual múltipla com Ctrl e seleção por intervalo com Shift para copiar ou excluir arquivos. |
+| Análise visual de uso de disco | Criar visualização sob demanda do que ocupa espaço nas unidades, com gráficos hierárquicos/treemap semelhantes em finalidade a WinDirStat ou WizTree, quando o sistema remoto permitir. |
+| Métricas de GPU, memória de GPU e NPU | Acrescentar utilização de GPU, memória de GPU e NPU quando disponíveis e acessíveis pelas APIs do sistema/hardware. |
+| Teste de velocidade de internet | Criar teste sob demanda, explícito e controlado, para medir download/upload/latência do dispositivo remoto com endpoints configuráveis e documentados. |
+| Teste de velocidade dispositivo–servidor DMC | Criar teste sob demanda da largura de banda e latência entre agente e servidor, útil para diagnosticar terminal, arquivos e desktop remoto. |
+| Usuários logados no Monitor de recursos | Exibir usuário atualmente logado e demais sessões existentes, inclusive sessões desconectadas, quando o sistema operacional fornecer essa informação. |
+| Último usuário logado na lista de dispositivos | Incluir coluna com o último usuário conhecido que fez login no sistema, quando essa informação estiver disponível no inventário. |
+| Gerenciamento de programas de inicialização | Criar módulo para listar, incluir, remover, habilitar e desabilitar programas que iniciam com o sistema ou com a sessão, conforme mecanismos e permissões de cada plataforma. |
+| Visualização de eventos do sistema | Exibir eventos do Event Viewer no Windows e equivalentes em Linux/macOS, como journald/logs do sistema, com filtros e limites de privacidade. |
+| Inventário ampliado de hardware interno e externo | Identificar componentes integrados e periféricos conectados, incluindo USB e demais barramentos quando expostos pelo sistema operacional. |
+| Anotações do dispositivo | Criar módulo de anotações persistido no servidor DMC, sem interação com o agente, para que técnicos registrem informações operacionais úteis ao compartilhar a administração do dispositivo. |
+| Bloqueio/desbloqueio remoto do uso do dispositivo | Implementar primeiro os mecanismos legítimos disponíveis no sistema operacional, como bloqueio de sessão/tela ou política de contenção reversível aplicada pelo agente; não prometer desbloqueio de credenciais do usuário nem proteção anti-intrusão equivalente a soluções anti-roubo. Casos de perda/roubo exigirão evolução futura mais robusta. |
+
+#### Etapa 3 inicial — controles necessários do desktop remoto
+
+| Recurso | Planejamento de produto |
+|---|---|
+| Modo de acesso unattended | Antes da primeira liberação estável do desktop remoto, definir política explícita por dispositivo/grupo para computadores sem usuário local, como painéis, quiosques e telas industriais, com autorização forte, auditoria e indicação/configuração apropriadas. |
+| Opção de conexão via RDP | Quando o dispositivo remoto suportar RDP, oferecer integração para iniciar esse tipo de conexão como alternativa ao desktop remoto WebRTC, sem contornar autenticação, autorização e auditoria do DMC. |
+| Bloqueio de entrada local durante sessão remota | Permitir ao técnico bloquear temporariamente teclado/mouse do usuário local quando o sistema operacional remoto oferecer mecanismo compatível, com aviso, timeout/failsafe e encerramento de emergência. |
+| Mensagem fixa de privacidade em tela inteira | Permitir exibir no dispositivo remoto uma cortina/opacidade de privacidade em tela inteira com aviso persistente de que ele está sendo controlado, ocultando o conteúdo local enquanto o técnico manipula dados sensíveis ou credenciais; será implementado somente onde houver suporte e sem tratá-lo como garantia contra um administrador local. |
+
+#### Etapa 3 avançada — comunicação e monitoramento visual
+
+| Recurso | Planejamento de produto |
+|---|---|
+| Chat técnico–usuário | Depois da base estável do desktop remoto, adicionar chat textual entre a interface do técnico e o usuário da sessão remota. |
+| Chamada de áudio técnico–usuário | Em incremento posterior ao chat, adicionar chamada de voz usando a infraestrutura WebRTC, com consentimento/indicação claros e controles de privacidade. |
+| Chamada de vídeo técnico–usuário | Depois do áudio, adicionar vídeo bidirecional quando câmera, permissões de sistema e sessão do usuário permitirem; não depender de captura de câmera por serviço em segundo plano. |
+| Mosaico de telas | Depois da estabilização do desktop remoto, oferecer grade quadrada de 4, 9, 16 ou 25 miniaturas com dispositivos escolhidos pelo operador, usando capturas/atualizações periódicas configuráveis em vez de exigir streaming em tempo real de todos os dispositivos. |
+
+#### Portal comercial — trilha paralela de operação
+
+| Recurso | Planejamento de produto |
+|---|---|
+| Monitoramento de capacidade do portal | Ampliar o monitoramento operacional já existente para acompanhar CPU, memória, armazenamento, banco, containers e demais sinais viáveis, com alertas por e-mail antes de valores críticos para permitir expansão planejada. |
+| Administração interna Anducore | Implementar interface administrativa separada para analisar contas comerciais, instalações, licenças, assinaturas e sinais de abuso, incluindo revogação de licenças com MFA, motivo e auditoria. O mínimo operacional deve existir antes da abertura pública ampla; análises avançadas podem evoluir na Etapa 2 do portal. |
+| Internacionalização do portal | Aplicar o mesmo modelo estrutural multi-idioma ao portal público e à área autenticada, com preferência persistente no perfil e seleção também na área pública. |
+
+#### Expansões futuras
+
+| Recurso | Planejamento de produto |
+|---|---|
+| Contenção avançada para perda/roubo | Evoluir além do bloqueio básico da Etapa 2 para integrações com MDM, políticas corporativas, mecanismos de plataforma ou recuperação/reativação mais robustos, sempre dentro das APIs legítimas de cada sistema. |
+
 ## 4. Interface de gerenciamento
 
 A interface web deverá ser moderna, responsiva e acessível, centralizando as funcionalidades do DMC.
@@ -210,7 +286,7 @@ Deverá oferecer progressivamente:
 - Dashboards e alertas.
 - Configurações gerais do DMC.
 - Configuração e estado das licenças.
-- Multi-idioma, com inglês como idioma base e suporte inicial planejado para português, espanhol e italiano; outros idiomas poderão ser adicionados progressivamente.
+- Multi-idioma, com inglês como idioma base e suporte inicial planejado para português, espanhol e italiano; outros idiomas poderão ser adicionados progressivamente. A interface deve detectar inicialmente o idioma preferido exposto pelo navegador (`Accept-Language`), usar inglês quando não houver tradução disponível e permitir escolha manual persistente no perfil do usuário; essa detecção é uma aproximação, pois o navegador não expõe de forma confiável o idioma completo do sistema operacional.
 
 Modelo de operação de dispositivos aprovado para a interface:
 
@@ -219,6 +295,12 @@ Modelo de operação de dispositivos aprovado para a interface:
 - A área dedicada do dispositivo deve ter uma barra superior com o nome do dispositivo e botões de recursos remotos, uma faixa de guias internas abertas e a área principal onde o recurso ativo é exibido.
 - Monitor de recursos, terminal remoto, explorador de arquivos, controle remoto completo e futuros controles por dispositivo devem ser acionados nessa mesma área. Cada recurso aberto vira uma guia interna com nome/ícone e botão de fechar; clicar novamente no botão de um recurso já aberto somente ativa a guia existente.
 - O operador poderá alternar entre guias internas sem interromper as demais sessões/recursos. Ao abrir um dispositivo, o Monitor de recursos será iniciado como guia padrão.
+- Todos os diálogos de confirmação, erro, aviso e entrada simples devem usar componentes personalizados da interface web, não popups nativos do navegador, preservando acessibilidade, foco de teclado e consistência com o tema.
+- A Visão Geral deve permitir navegar para a lista de dispositivos já filtrada pelos cartões de status quando o cartão representar um recorte específico, como online ou aguardando autorização.
+- A lista de dispositivos deve distinguir online/offline com contraste suficiente em ambos os temas, preferencialmente usando indicadores tipo pill com fundo apropriado e não apenas texto colorido.
+- A interface deve oferecer área de perfil para dados básicos, senha, e-mail e preferências de idioma/tema do usuário local.
+- A interface deve oferecer downloads operacionais de agentes e artefatos auxiliares de instalação gerados pelo servidor, restritos a usuários autorizados.
+- A área do dispositivo deve incluir um módulo de anotações persistido no servidor, visível conforme permissões, sem executar qualquer ação no dispositivo remoto.
 
 ## 5. Acesso remoto
 
@@ -234,8 +316,14 @@ Objetivos:
 - Transmissão eficiente em redes com qualidade variável.
 - Uso de aceleração de hardware quando disponível.
 - Controle explícito de permissões e consentimento.
+- Política de acesso unattended para dispositivos sem usuário local, configurável por dispositivo/grupo e auditável.
+- Opção de bloquear temporariamente a entrada local quando suportada, com aviso e mecanismo de segurança para não deixar o usuário ou técnico presos em uma sessão inválida.
+- Opção de cortina de privacidade em tela inteira com mensagem persistente informando que o dispositivo está sendo controlado remotamente, ocultando o conteúdo local em cenários de manipulação de dados sensíveis ou credenciais, quando suportada.
+- Opção de utilizar RDP como caminho alternativo em sistemas compatíveis, sem transformar o DMC em bypass das credenciais e políticas do sistema remoto.
+- Comunicação progressiva entre técnico e usuário local: primeiro chat textual, depois chamada de áudio e, por fim, chamada de vídeo, sempre com consentimento, indicação de uso e controles de encerramento.
+- Visualização em mosaico de 4, 9, 16 ou 25 telas escolhidas pelo operador, com atualização periódica configurável e foco em monitoramento de dispositivos sem usuário, não em controle simultâneo em tempo real.
 
-Não será garantido suporte a atalhos reservados do navegador ou do sistema operacional local. Para esses casos, a interface poderá oferecer botões ou comandos explícitos para enviar a combinação desejada ao dispositivo remoto.
+Não será garantido suporte a atalhos reservados do navegador ou do sistema operacional local. Para esses casos, a interface poderá oferecer botões ou comandos explícitos para enviar a combinação desejada ao dispositivo remoto. Recursos de bloqueio de input, sobreposição de tela, RDP, chat e chamadas dependerão das APIs e permissões de cada plataforma e não devem ser prometidos onde o sistema operacional não os suportar.
 
 ## 6. Gerenciamento de arquivos
 
@@ -245,15 +333,16 @@ Funcionalidades desejadas:
 
 - Explorador de arquivos acessado como recurso de cada dispositivo administrado, não como uma página global solta do console.
 - Painel duplo representando dois dispositivos administrados: ao abrir o recurso, um painel inicia no dispositivo acessado e o outro aguarda a escolha do segundo dispositivo.
-- Cada painel deve ter navegação de pastas à esquerda e lista de arquivos à direita, em modelo próximo aos gerenciadores de arquivos desktop.
+- Cada painel deve ter uma árvore hierárquica de pastas à esquerda, com expansão e indentação de subpastas, e somente os arquivos da pasta selecionada à direita, em modelo próximo aos gerenciadores de arquivos desktop.
 - Navegação por diretórios conforme permissões do usuário e do agente.
 - Transferência de arquivos e pastas entre os dois dispositivos, inclusive arrastando itens de um painel para o outro.
-- Criação, exclusão, renomeação e movimentação.
+- Criação, exclusão, renomeação e movimentação; exclusão de pastas não vazias deve exigir confirmação explícita antes da remoção recursiva.
 - Visualização de propriedades.
 - Transferência de arquivos grandes.
 - Retomada após interrupção.
 - Verificação de integridade.
 - Fila de transferências e acompanhamento de progresso.
+- Seleção múltipla de arquivos com Ctrl para itens individuais e Shift para intervalos, aplicável a cópia e exclusão.
 
 Se o usuário quiser transferir arquivos entre seu computador local e um computador remoto, poderá instalar e cadastrar o agente também no computador local. Essa abordagem elimina a necessidade de o navegador acessar livremente o sistema de arquivos local, o que não é permitido por motivos de segurança. Depois de aprovado como dispositivo administrado, esse computador local também consumirá capacidade enquanto permanecer cadastrado; o administrador poderá removê-lo quando não precisar mais dele.
 
@@ -285,7 +374,7 @@ Indicadores desejados:
 
 - Processador (CPU).
 - Memória RAM.
-- GPU, quando disponível.
+- GPU, memória de GPU e NPU, quando disponíveis.
 - Armazenamento e uso de disco.
 - Temperaturas, quando disponíveis.
 - Consumo e tráfego de rede.
@@ -293,6 +382,9 @@ Indicadores desejados:
 - Serviços do sistema operacional.
 - Tempo de atividade.
 - Estado geral do dispositivo.
+- Endereços IPv4 e IPv6 associados a cada interface de rede.
+- Usuários logados e sessões desconectadas, quando disponíveis.
+- Testes sob demanda de velocidade/latência entre o dispositivo e a internet e entre o dispositivo e o servidor DMC.
 
 As versões iniciais poderão oferecer monitoramento básico. Histórico longo, dashboards avançados, alertas, retenção configurável e integrações de observabilidade serão implementados progressivamente.
 
@@ -309,6 +401,10 @@ O DMC deverá oferecer, conforme suporte de cada sistema operacional:
 - Reinicialização e desligamento remoto.
 - Execução de operações administrativas autorizadas.
 - Controle de tarefas agendadas e serviços em segundo plano.
+- Gerenciamento de programas que iniciam com o sistema operacional ou com a sessão do usuário.
+- Visualização filtrada de eventos do sistema, como Event Viewer no Windows e journald/logs equivalentes em outras plataformas.
+- Inventário ampliado de hardware interno e dispositivos externos conectados.
+- Bloqueio/desbloqueio remoto do uso do dispositivo dentro dos mecanismos legítimos e reversíveis suportados pela plataforma.
 
 Ações sensíveis deverão exigir permissões específicas e ser registradas em auditoria.
 
@@ -370,6 +466,7 @@ Características:
 - Atualização remota segura e assinada.
 - Ativação e desativação de funcionalidades conforme permissões e capacidades da plataforma.
 - Arquitetura modular para incorporação de novos recursos.
+- Configuração e permissões do serviço devem impedir, dentro do razoável, que usuários não administradores interrompam, removam ou alterem o agente; essa proteção não elimina a capacidade técnica de um administrador local.
 
 ### 12.2 Privilégios e elevação controlada
 
