@@ -4,6 +4,12 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.35] — correções na implantação SMB/RPC e na interface de implantação
+
+- Correção crítica no método SMB/RPC: a sessão SMB passou a ser estabelecida pela API nativa `WNetAddConnection2` (a mesma do `net use`), porque `New-PSDrive -Persist` exige letra de unidade e falhava em qualquer destino; mecanismo validado ponta a ponta contra destino real.
+- Mensagens de erro SMB/RPC passaram a reconhecer códigos Win32 numéricos (86/1326 credenciais, 1219 sessão conflitante, 53/67/1203 compartilhamento inalcançável).
+- Interface: o seletor de sistema operacional dos alvos passou a exibir apenas "Windows" e "Linux", sem o método de acesso no rótulo (a escolha do método fica no seletor próprio das credenciais Windows).
+
 ## [0.1.34] — implantação remota Windows via SMB/RPC
 
 - Novo método de acesso **SMB/RPC (sem WinRM)** para destinos Windows na implantação remota assistida: instalação estilo PsExec pelo compartilhamento administrativo `C$` (porta 445) com serviço temporário criado via RPC do Service Control Manager, sem WinRM e sem WMI/DCOM; selecionável por lote na página de implantação.

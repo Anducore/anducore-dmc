@@ -352,8 +352,8 @@ export default function DeployPage() {
                     value={row.os_type}
                     onChange={(event) => updateRow(row.key, { os_type: event.target.value as "windows" | "linux" })}
                   >
-                    <option value="windows">Windows (WinRM)</option>
-                    <option value="linux">Linux (SSH)</option>
+                    <option value="windows">Windows</option>
+                    <option value="linux">Linux</option>
                   </select>
                   <input
                     className="w-24 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"

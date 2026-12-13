@@ -109,12 +109,41 @@ type smbSession struct {
 // administrativo do destino usando as credenciais em memória. A senha chega
 // ao PowerShell pelo stdin, nunca pela linha de comando.
 func openSMBSession(ctx context.Context, target Target) (*smbSession, error) {
+	// A sessão SMB é estabelecida pela API WNetAddConnection2 (a mesma usada
+	// pelo net use), porque New-PSDrive -Persist exige letra de unidade e não
+	// aceita nome arbitrário. A senha chega pelo stdin em JSON e é passada
+	// diretamente à API, sem aparecer em linha de comando.
 	script := `$ErrorActionPreference = 'Stop'
 try {
   $data = [Console]::In.ReadToEnd() | ConvertFrom-Json
-  $secure = ConvertTo-SecureString $data.password -AsPlainText -Force
-  $credential = New-Object System.Management.Automation.PSCredential($data.username, $secure)
-  $null = New-PSDrive -Name 'DMCDEPLOY' -PSProvider FileSystem -Root ('\\' + $data.host + '\C$') -Credential $credential -Persist -Scope Global -ErrorAction Stop
+  $source = @'
+using System;
+using System.Runtime.InteropServices;
+public static class DmcWNet {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct NETRESOURCE {
+    public int dwScope;
+    public int dwType;
+    public int dwDisplayType;
+    public int dwUsage;
+    public string lpLocalName;
+    public string lpRemoteName;
+    public string lpComment;
+    public string lpProvider;
+  }
+  [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+  public static extern int WNetAddConnection2(ref NETRESOURCE netResource, string password, string username, int flags);
+}
+'@
+  Add-Type -TypeDefinition $source
+  $resource = New-Object DmcWNet+NETRESOURCE
+  $resource.dwType = 1
+  $resource.lpRemoteName = ('\\' + $data.host + '\C$')
+  $code = [DmcWNet]::WNetAddConnection2([ref]$resource, $data.password, $data.username, 0)
+  if ($code -ne 0) {
+    Write-Output ('SMB-SESSION-ERROR: WNetAddConnection2 erro ' + $code)
+    exit 1
+  }
   Write-Output 'SMB-SESSION-OK'
 } catch {
   Write-Output ('SMB-SESSION-ERROR: ' + $_.Exception.Message)
@@ -216,10 +245,12 @@ func smbOutput(err error, out string) string {
 func friendlySMBError(output string, target Target) error {
 	message := strings.ToLower(output)
 	switch {
-	case strings.Contains(message, "network path was not found") || strings.Contains(message, "network name cannot be found") || strings.Contains(message, "caminho"):
-		return fmt.Errorf("o compartilhamento administrativo não foi alcançado: verifique se o destino está ligado, se a porta TCP 445 está liberada no firewall e se o compartilhamento de arquivos está ativo")
-	case strings.Contains(message, "access is denied") || strings.Contains(message, "acesso negado") || strings.Contains(message, "logon failure") || strings.Contains(message, "user name or password") || strings.Contains(message, "username or password"):
+	case strings.Contains(message, "erro 1326") || strings.Contains(message, "error 1326") || strings.Contains(message, "erro 86") || strings.Contains(message, "error 86") || strings.Contains(message, "erro 5") || strings.Contains(message, "access is denied") || strings.Contains(message, "acesso negado") || strings.Contains(message, "logon failure") || strings.Contains(message, "user name or password") || strings.Contains(message, "username or password"):
 		return fmt.Errorf("acesso negado no compartilhamento administrativo: usuário ou senha incorretos, ou a conta não é administradora local do destino; em redes workgroup, contas locais diferentes de Administrator são bloqueadas remotamente pela política LocalAccountTokenFilterPolicy")
+	case strings.Contains(message, "erro 1219") || strings.Contains(message, "error 1219"):
+		return fmt.Errorf("já existe uma sessão SMB aberta para este destino com credenciais diferentes; aguarde alguns minutos ou encerre conexões anteriores no servidor (net use /delete)")
+	case strings.Contains(message, "erro 1203") || strings.Contains(message, "erro 53") || strings.Contains(message, "erro 67") || strings.Contains(message, "error 1203") || strings.Contains(message, "error 53") || strings.Contains(message, "error 67") || strings.Contains(message, "network path was not found") || strings.Contains(message, "network name cannot be found") || strings.Contains(message, "caminho"):
+		return fmt.Errorf("o compartilhamento administrativo não foi alcançado: verifique se o destino está ligado, se a porta TCP 445 está liberada no firewall e se o compartilhamento de arquivos está ativo")
 	case strings.Contains(message, "timeout") || strings.Contains(message, "did not properly respond") || strings.Contains(message, "unreachable"):
 		return fmt.Errorf("o dispositivo não respondeu na porta 445: verifique se o host está ligado, se o compartilhamento de arquivos/impressoras está habilitado e se o firewall libera SMB")
 	case strings.Contains(message, "no such host") || strings.Contains(message, "cannot find"):

@@ -4,6 +4,12 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — New-PSDrive -Persist não aceita nome arbitrário para unidade SMB
+
+**Problema:** a primeira implementação do método SMB/RPC de implantação remota (0.1.34) falhava em todo destino com "Para usar o parâmetro de opção Persist, o sistema operacional deve dar suporte ao nome da unidade (por exemplo, letras de unidade A-Z)" — `New-PSDrive -Persist` só funciona com nomes de uma letra.
+
+**Solução:** a sessão SMB passou a ser estabelecida pela API Win32 `WNetAddConnection2` via P/Invoke em PowerShell embutido (mesma API usada pelo `net use`), sem letra de unidade local, com a senha passada em memória pelo stdin — nunca em linha de comando. A correção foi validada ponta a ponta contra um destino Windows 11 real: com credenciais propositalmente inválidas, o alvo respondeu erro Win32 86 (senha incorreta), provando que a negociação SMB completa ocorre até a autenticação.
+
 ## 2026-12-13 — Build Docker do portal omitiu pacote compartilhado novo
 
 ### Problema

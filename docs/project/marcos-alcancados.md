@@ -3,6 +3,11 @@
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
 
+## 2026-12-13 — Correção da sessão SMB/RPC 0.1.35
+
+- Sessão SMB da implantação remota passou a usar a API nativa `WNetAddConnection2` em vez de `New-PSDrive -Persist` (que exige letra de unidade e impedia qualquer implantação pelo método); validação ponta a ponta contra destino Windows real confirmou negociação SMB completa até a etapa de autenticação.
+- Rótulos do seletor de sistema operacional simplificados para "Windows" e "Linux"; classificador de erros passou a mapear códigos Win32 numéricos de autenticação e alcançabilidade SMB.
+
 ## 2026-12-12 — Implantação remota Windows via SMB/RPC 0.1.34
 
 - Destinos Windows passaram a poder ser instalados sem WinRM pelo método SMB/RPC (estilo PsExec): cópia do MSI pelo compartilhamento administrativo C$ na porta 445 e instalação executada por serviço temporário criado via RPC do Service Control Manager, sem WMI/DCOM.
