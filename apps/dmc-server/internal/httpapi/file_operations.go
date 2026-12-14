@@ -131,6 +131,13 @@ func (ops *remoteOperations) removeFileRequest(requestID string) {
 	delete(ops.fileRequests, requestID)
 }
 
+func (ops *remoteOperations) hasFileRequest(requestID string) bool {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	_, exists := ops.fileRequests[requestID]
+	return exists
+}
+
 func (ops *remoteOperations) completeFileListResult(deviceID string, result *agentv1.FileListResult) {
 	ops.mu.Lock()
 	request := ops.fileRequests[result.RequestId]
@@ -512,9 +519,8 @@ func (s *Server) handleDeviceFileOperation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if body.Operation == "delete" && body.Recursive {
-		s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_operation_requested", "device", device.ID, map[string]any{
-			"operation": body.Operation, "path": body.Path, "recursive": true,
-		}, requestIP(r))
+		s.createFileDeleteJob(w, r, device, body.Path)
+		return
 	}
 	result, err := s.performFileOperationRequest(r.Context(), device, body, current.User.ID, requestIP(r))
 	if err != nil {

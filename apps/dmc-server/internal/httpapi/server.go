@@ -29,6 +29,8 @@ type Server struct {
 	backupImportMu       sync.Mutex
 	fileTransferQueueMu  sync.Mutex
 	fileCopyJobMu        sync.Mutex
+	fileDeleteJobMu      sync.Mutex
+	fileDeleteRuns       sync.Map
 	serverUpdateMu       sync.Mutex
 	serverUpdateInstance string
 	emailSender          email.Sender
@@ -140,6 +142,9 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/file-copy-jobs", s.handleListFileCopyJobs)
 			r.With(s.requireRole("admin")).Get("/file-copy-jobs/{id}", s.handleGetFileCopyJob)
 			r.With(s.requireRole("admin")).Delete("/file-copy-jobs/{id}", s.handleCancelFileCopyJob)
+			r.With(s.requireRole("admin")).Get("/file-delete-jobs", s.handleListFileDeleteJobs)
+			r.With(s.requireRole("admin")).Get("/file-delete-jobs/{id}", s.handleGetFileDeleteJob)
+			r.With(s.requireRole("admin")).Delete("/file-delete-jobs/{id}", s.handleCancelFileDeleteJob)
 			r.With(s.requireRole("admin")).Post("/backups/export", s.handleExportBackup)
 			r.With(s.requireRole("admin")).Post("/backups/verify", s.handleVerifyBackup)
 			r.With(s.requireRole("admin")).Post("/backups/import", s.handleImportBackup)

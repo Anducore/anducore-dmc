@@ -112,8 +112,28 @@ func TestFileExplorerAndTransferPipeline(t *testing.T) {
 	}
 	deleteBody, _ := json.Marshal(map[string]any{"operation": "delete", "path": recursiveRoot, "recursive": true})
 	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+targetID+"/files/operations", deleteBody, cookie, true)
-	if response.Code != http.StatusOK || decodeResponse(t, response)["state"] != "ok" {
-		t.Fatalf("exclusão recursiva status=%d body=%s", response.Code, response.Body.String())
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criar exclusão recursiva status=%d body=%s", response.Code, response.Body.String())
+	}
+	deleteJobID := decodeResponse(t, response)["delete_job"].(map[string]any)["id"].(string)
+	deadline = time.Now().Add(5 * time.Second)
+	var deleteJob map[string]any
+	for time.Now().Before(deadline) {
+		response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/file-delete-jobs/"+deleteJobID, nil, cookie, false)
+		if response.Code != http.StatusOK {
+			t.Fatalf("consultar exclusão recursiva status=%d body=%s", response.Code, response.Body.String())
+		}
+		deleteJob = decodeResponse(t, response)["delete_job"].(map[string]any)
+		if deleteJob["state"] != "queued" && deleteJob["state"] != "running" {
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if deleteJob == nil || deleteJob["state"] != "completed" {
+		t.Fatalf("exclusão recursiva não concluiu: %#v", deleteJob)
+	}
+	if deleteJob["entries_processed"].(float64) != 4 || deleteJob["entries_discovered"].(float64) != 4 {
+		t.Fatalf("progresso final da exclusão recursiva incorreto: %#v", deleteJob)
 	}
 	if _, err := os.Stat(recursiveRoot); !os.IsNotExist(err) {
 		t.Fatalf("árvore não foi removida recursivamente: %v", err)

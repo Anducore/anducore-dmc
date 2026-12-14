@@ -268,3 +268,53 @@ func TestFileManagerOverwriteReplacesExistingTarget(t *testing.T) {
 		t.Fatalf("arquivo temporário não foi removido: %v", err)
 	}
 }
+
+func TestFileManagerRecursiveDeleteCancellationBeforeStart(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	directory := filepath.Join(root, "cancelada")
+	if err := os.MkdirAll(filepath.Join(directory, "subpasta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "subpasta", "item.txt"), []byte("conteudo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewFileManager()
+	manager.CancelOperation("file_delete_cancelled")
+	result := manager.Operation(&agentv1.FileOperationRequest{RequestId: "file_delete_cancelled", Operation: "delete", Path: directory, Recursive: true})
+	if result.State != "cancelled" {
+		t.Fatalf("exclusão pré-cancelada deveria retornar cancelled: %#v", result)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "subpasta", "item.txt")); err != nil {
+		t.Fatalf("conteúdo não deveria ter sido removido após cancelamento prévio: %v", err)
+	}
+}
+
+func TestFileManagerRecursiveDeleteEmitsProgress(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	directory := filepath.Join(root, "progresso")
+	if err := os.MkdirAll(filepath.Join(directory, "subpasta"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < 4; index++ {
+		if err := os.WriteFile(filepath.Join(directory, "subpasta", string(rune('a'+index))+".txt"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager := NewFileManager()
+	events := make([]*agentv1.FileOperationProgress, 0)
+	result := manager.OperationWithProgress(&agentv1.FileOperationRequest{RequestId: "file_delete_progress", Operation: "delete", Path: directory, Recursive: true}, func(progress *agentv1.FileOperationProgress) {
+		events = append(events, progress)
+	})
+	if result.State != "ok" {
+		t.Fatalf("exclusão recursiva falhou: %#v", result)
+	}
+	if len(events) == 0 {
+		t.Fatal("nenhum evento de progresso foi emitido")
+	}
+	last := events[len(events)-1]
+	if last.EntriesProcessed != last.EntriesDiscovered || last.EntriesProcessed != 6 {
+		t.Fatalf("progresso final incorreto: processed=%d discovered=%d eventos=%d", last.EntriesProcessed, last.EntriesDiscovered, len(events))
+	}
+}

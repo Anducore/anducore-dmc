@@ -20,6 +20,7 @@ message ClientEnvelope {
     FileOperationResult file_operation_result = 11;
     FileReadChunk file_read_chunk = 12;
     FileWriteAck file_write_ack = 13;
+    FileOperationProgress file_operation_progress = 14;
   }
 }
 
@@ -40,6 +41,7 @@ message ServerEnvelope {
     FileReadRequest file_read = 12;
     FileWriteChunk file_write = 13;
     FileTransferAbort file_transfer_abort = 14;
+    FileOperationCancel file_operation_cancel = 15;
   }
 }
 
@@ -263,13 +265,33 @@ message FileOperationRequest {
   bool recursive = 5;
 }
 
-// FileOperationResult é correlacionado pelo request_id. States: ok, failed e
-// unsupported.
+// FileOperationResult é correlacionado pelo request_id. States: ok, failed,
+// cancelled e unsupported.
 message FileOperationResult {
   string request_id = 1;
   string state = 2;
   string error = 3;
   string path = 4;
+}
+
+// FileOperationProgress informa o avanço de uma operação longa. A contagem de
+// entradas descobertas pode aumentar durante a varredura; entries_processed
+// representa entradas cuja remoção já foi tentada, não garantia de sucesso.
+message FileOperationProgress {
+  string request_id = 1;
+  string path = 2;
+  string current_path = 3;
+  uint64 entries_processed = 4;
+  uint64 entries_discovered = 5;
+  int64 timestamp_ms = 6;
+}
+
+// FileOperationCancel solicita cancelamento cooperativo de uma operação longa.
+// A exclusão recursiva verifica o cancelamento entre entradas; uma chamada de
+// sistema já em execução pode atrasar a interrupção até terminar.
+message FileOperationCancel {
+  string request_id = 1;
+  string reason = 2;
 }
 
 // FileReadRequest solicita um chunk sequencial de um arquivo regular. O agente

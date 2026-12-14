@@ -268,6 +268,10 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 			s.remoteOps.completeFileListResult(device.ID, fileListResult)
 			continue
 		}
+		if fileOperationProgress := envelope.GetFileOperationProgress(); fileOperationProgress != nil {
+			s.recordFileOperationProgress(device.ID, fileOperationProgress)
+			continue
+		}
 		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {
 			s.remoteOps.completeFileOperationResult(device.ID, fileOperationResult)
 			continue

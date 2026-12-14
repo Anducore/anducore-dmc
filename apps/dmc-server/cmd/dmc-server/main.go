@@ -130,8 +130,10 @@ func runServer(ctx context.Context, configPath string) int {
 	api.ReconcileInterruptedDeployments(ctx)
 	api.ReconcileInterruptedFileTransfers(ctx)
 	api.ReconcileInterruptedFileCopyJobs(ctx)
+	api.ReconcileInterruptedFileDeleteJobs(ctx)
 	go api.FileTransferQueueLoop(ctx)
 	go api.FileCopyJobLoop(ctx)
+	go api.FileDeleteJobLoop(ctx)
 	go api.LicenseRenewalLoop(ctx)
 	go api.ServerUpdateCheckLoop(ctx)
 	server := &http.Server{

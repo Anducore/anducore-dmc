@@ -334,6 +334,31 @@ export interface FileCopyJob {
   completed_at?: number;
 }
 
+export interface FileDeleteJob {
+  id: string;
+  device_id: string;
+  path: string;
+  state: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
+  stage: string;
+  error?: string;
+  entries_processed: number;
+  entries_discovered: number;
+  current_path?: string;
+  cancel_requested: boolean;
+  created_at: number;
+  started_at?: number;
+  completed_at?: number;
+  updated_at: number;
+}
+
+export interface FileDeleteJobResponse {
+  delete_job: FileDeleteJob;
+}
+
+export interface FileDeleteJobsResponse {
+  delete_jobs: FileDeleteJob[];
+}
+
 export interface FileCopyJobResponse {
   copy_job: FileCopyJob;
 }

@@ -1239,7 +1239,7 @@ paths:
     post:
       tags: [devices]
       summary: Cria pasta, renomeia ou exclui item em um agente Windows ou Linux
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. `mkdir` cria diretórios intermediários; `rename` move/renomeia para `new_path`; `delete` remove arquivo, link ou diretório vazio. `delete` com `recursive=true` remove a árvore completa sem seguir symlinks, exige confirmação explícita do operador, agente 0.2.4 ou superior e é rejeitada para raízes de filesystem. Todas as operações são auditadas.
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. `mkdir` cria diretórios intermediários; `rename` move/renomeia para `new_path`; `delete` remove arquivo, link ou diretório vazio. `delete` com `recursive=true` cria um trabalho persistente de exclusão recursiva, retorna 202 e passa a ser acompanhado em `/file-delete-jobs`; a árvore é removida sem seguir symlinks, com progresso por quantidade de entradas e cancelamento cooperativo entre entradas. A operação exige confirmação explícita do operador, agente 0.2.4 ou superior, é rejeitada para raízes de filesystem e não pode se sobrepor a outra exclusão recursiva ativa no mesmo dispositivo. Entradas já removidas não são recuperáveis; se o servidor for reiniciado durante a execução, ele solicita cancelamento por segurança e marca o resultado como incerto. Todas as operações são auditadas.
       security:
         - sessionCookie: []
       parameters:
@@ -1257,11 +1257,17 @@ paths:
               $ref: '#/components/schemas/DeviceFileOperationRequest'
       responses:
         '200':
-          description: Resultado da operação no agente; `state` diferente de `ok` indica erro operacional
+          description: Resultado da operação não recursiva no agente; `state` diferente de `ok` indica erro operacional
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeviceFileOperationResponse'
+        '202':
+          description: Exclusão recursiva aceita e persistida como trabalho acompanhável/cancelável
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileDeleteJobResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1566,6 +1572,115 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: Cópia recursiva não está em execução ou na fila
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /file-delete-jobs:
+    get:
+      tags: [devices]
+      summary: Lista fila, execução e histórico persistente de exclusões recursivas
+      description: Retorna trabalhos de exclusão recursiva em ordem decrescente de criação, com contadores de entradas processadas e descobertas. `entries_discovered` pode crescer durante a varredura; `entries_processed` conta entradas cuja remoção já foi tentada, inclusive em trabalhos que terminarem com falha parcial. Use `limit` para controlar o tamanho da página simples; o padrão é 100 e o máximo é 500.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Lista de trabalhos de exclusão recursiva
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delete_jobs]
+                properties:
+                  delete_jobs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FileDeleteJob'
+        '400':
+          description: Limite de histórico inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /file-delete-jobs/{id}:
+    get:
+      tags: [devices]
+      summary: Consulta estado, estágio e progresso de uma exclusão recursiva
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado do trabalho de exclusão recursiva
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileDeleteJobResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Exclusão recursiva não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Solicita cancelamento de uma exclusão recursiva enfileirada ou em execução
+      description: O cancelamento é cooperativo e verificado pelo agente entre entradas. Uma chamada de sistema já em execução pode atrasar a interrupção; entradas já removidas permanecem excluídas e o resultado final pode ser parcial. Se o trabalho ainda estiver na fila, ele é cancelado antes de iniciar.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Cancelamento solicitado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [cancelling]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Exclusão recursiva não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Exclusão recursiva não está em execução ou na fila
           content:
             application/json:
               schema:
@@ -2839,6 +2954,57 @@ components:
           type: string
         path:
           type: string
+    FileDeleteJob:
+      type: object
+      required: [id, device_id, path, state, stage, entries_processed, entries_discovered, cancel_requested, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        path:
+          type: string
+        state:
+          type: string
+          enum: [queued, running, completed, failed, cancelled]
+        stage:
+          type: string
+          enum: [queued, deleting, cancelling, interrupted, finished]
+        error:
+          type: string
+        entries_processed:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Entradas cuja remoção já foi tentada pelo agente. Em falhas parciais, não significa que todas tenham sido removidas com sucesso.
+        entries_discovered:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Entradas conhecidas até o momento; pode aumentar enquanto diretórios ainda estiverem sendo varridos.
+        current_path:
+          type: string
+          description: Entrada mais recentemente processada, quando informada pelo agente.
+        cancel_requested:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        started_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    FileDeleteJobResponse:
+      type: object
+      required: [delete_job]
+      properties:
+        delete_job:
+          $ref: '#/components/schemas/FileDeleteJob'
     CreateFileTransferRequest:
       type: object
       required: [source_device_id, source_path, target_device_id, target_path]

@@ -101,6 +101,26 @@ type FileCopyJob struct {
 	CancelRequested   int64          `json:"cancel_requested"`
 }
 
+type FileDeleteJob struct {
+	ID                 string         `json:"id"`
+	DeviceID           string         `json:"device_id"`
+	Path               string         `json:"path"`
+	OperationRequestID string         `json:"operation_request_id"`
+	State              string         `json:"state"`
+	Stage              string         `json:"stage"`
+	ErrorMessage       sql.NullString `json:"error_message"`
+	EntriesProcessed   int64          `json:"entries_processed"`
+	EntriesDiscovered  int64          `json:"entries_discovered"`
+	CurrentPath        sql.NullString `json:"current_path"`
+	CreatedBy          sql.NullString `json:"created_by"`
+	CreatedIp          sql.NullString `json:"created_ip"`
+	CreatedAt          int64          `json:"created_at"`
+	StartedAt          sql.NullInt64  `json:"started_at"`
+	CompletedAt        sql.NullInt64  `json:"completed_at"`
+	UpdatedAt          int64          `json:"updated_at"`
+	CancelRequested    int64          `json:"cancel_requested"`
+}
+
 type FileTransfer struct {
 	ID                string         `json:"id"`
 	SourceDeviceID    string         `json:"source_device_id"`

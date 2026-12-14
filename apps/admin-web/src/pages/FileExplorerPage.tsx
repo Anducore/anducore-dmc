@@ -14,6 +14,9 @@ import type {
   FileCopyJob,
   FileCopyJobResponse,
   FileCopyJobsResponse,
+  FileDeleteJob,
+  FileDeleteJobResponse,
+  FileDeleteJobsResponse,
   FileTransfer,
   FileTransferResponse,
   FileTransfersResponse,
@@ -431,11 +434,13 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   const [treeRefreshTokens, setTreeRefreshTokens] = useState<Record<PaneSide, number>>({ left: 0, right: 0 });
   const [transfers, setTransfers] = useState<FileTransfer[]>([]);
   const [copyJobs, setCopyJobs] = useState<FileCopyJob[]>([]);
+  const [deleteJobs, setDeleteJobs] = useState<FileDeleteJob[]>([]);
   const [transferError, setTransferError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [fileOperationDialog, setFileOperationDialog] = useState<FileOperationDialogState | null>(null);
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
+  const deleteJobStatesRef = useRef(new Map<string, string>());
 
   const deviceById = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
   const onlineDevices = useMemo(() => devices.filter((device) => device.status === "online"), [devices]);
@@ -596,6 +601,60 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     };
   }, [t]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const previousStates = deleteJobStatesRef.current;
+    async function pollDeleteJobs() {
+      try {
+        const response = await api<FileDeleteJobsResponse>("/file-delete-jobs");
+        if (cancelled) {
+          return;
+        }
+        const ordered = [...response.delete_jobs].sort((a, b) => b.created_at - a.created_at);
+        let shouldRefresh = false;
+        const panesToLeaveDeletedPath = new Map<PaneSide, string>();
+        for (const job of ordered) {
+          const previousState = previousStates.get(job.id);
+          if (previousState && transferActive(previousState) && !transferActive(job.state)) {
+            shouldRefresh = true;
+            const jobOS = osTypeForRemotePath(job.path);
+            for (const side of ["left", "right"] as const) {
+              const pane = panesRef.current[side];
+              if (pane.deviceId === job.device_id && pane.path && isSameOrDescendantRemotePath(pane.path, job.path, jobOS)) {
+                panesToLeaveDeletedPath.set(side, remoteParentPath(job.path, jobOS) || defaultPathForOS(jobOS));
+              }
+            }
+          }
+          previousStates.set(job.id, job.state);
+        }
+        setDeleteJobs(ordered);
+        if (shouldRefresh) {
+          setRefreshTokens((current) => ({
+            left: current.left + (panesToLeaveDeletedPath.has("left") ? 0 : 1),
+            right: current.right + (panesToLeaveDeletedPath.has("right") ? 0 : 1),
+          }));
+          setTreeRefreshTokens((current) => ({ left: current.left + 1, right: current.right + 1 }));
+          for (const [side, path] of panesToLeaveDeletedPath) {
+            const pane = panesRef.current[side];
+            if (pane.deviceId) {
+              void loadPane(side, pane.deviceId, path);
+            }
+          }
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setTransferError(cause instanceof Error ? cause.message : t("Não foi possível acompanhar as exclusões de pastas."));
+        }
+      }
+    }
+    void pollDeleteJobs();
+    const interval = window.setInterval(() => void pollDeleteJobs(), 1800);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [t, loadPane]);
+
   function selectDevice(side: PaneSide, deviceId: string) {
     if (!deviceId) {
       updatePane(side, { ...emptyPane });
@@ -682,6 +741,16 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
     updatePane(side, { operating: true, error: "" });
     try {
+      if (operation === "delete" && recursive) {
+        const result = await api<FileDeleteJobResponse>(`/devices/${encodeURIComponent(device.id)}/files/operations`, {
+          method: "POST",
+          body: { operation, path, new_path: newPath, recursive },
+        });
+        setDeleteJobs((current) => [result.delete_job, ...current.filter((job) => job.id !== result.delete_job.id)]);
+        updatePane(side, { operating: false });
+        setTransferError("");
+        return;
+      }
       const result = await api<DeviceFileOperationResponse>(`/devices/${encodeURIComponent(device.id)}/files/operations`, {
         method: "POST",
         body: { operation, path, new_path: newPath, recursive },
@@ -907,6 +976,14 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
   }
 
+  async function cancelDeleteJob(job: FileDeleteJob) {
+    try {
+      await api(`/file-delete-jobs/${encodeURIComponent(job.id)}`, { method: "DELETE" });
+    } catch (cause) {
+      setTransferError(cause instanceof Error ? cause.message : t("Não foi possível cancelar a exclusão de pasta."));
+    }
+  }
+
   function deviceOptionsForPane(pane: PaneState) {
     const current = deviceById.get(pane.deviceId);
     if (current && !onlineDevices.some((device) => device.id === current.id)) {
@@ -1124,6 +1201,57 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         {renderPane("right", t("Outro dispositivo"))}
       </div>
 
+      {deleteJobs.length > 0 ? (
+        <Card className="p-5">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Exclusões de pastas")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{t("Exclusões recursivas continuam no agente com acompanhamento persistente no servidor. O cancelamento é cooperativo: entradas já removidas não podem ser recuperadas.")}</p>
+          </div>
+          <div className="mt-5 space-y-3">
+            {deleteJobs.map((job) => {
+              const percent = job.state === "completed" ? 100 : job.entries_discovered > 0 ? Math.min(100, (job.entries_processed / job.entries_discovered) * 100) : 0;
+              const device = deviceById.get(job.device_id);
+              return (
+                <article key={job.id} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={transferTone(job.state)}>{job.state}</StatusBadge>
+                        <span className="text-xs text-slate-500">{job.stage}</span>
+                        <span className="text-xs text-slate-500">{formatTimestamp(job.created_at)}</span>
+                        {job.cancel_requested && transferActive(job.state) ? <span className="text-xs text-amber-300">{t("cancelamento solicitado")}</span> : null}
+                      </div>
+                      <div className="mt-2 break-all font-mono text-xs text-slate-300">
+                        {device?.name ?? job.device_id}: {job.path}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                        <span>{t("Entradas")}: {job.entries_processed}/{job.entries_discovered}</span>
+                      </div>
+                      {job.current_path && transferActive(job.state) ? <div className="mt-2 break-all font-mono text-[11px] text-slate-500">{t("Processando")}: {job.current_path}</div> : null}
+                      {job.error ? <div className="mt-2 text-sm text-red-300">{job.error}</div> : null}
+                    </div>
+                    <div className="w-full shrink-0 xl:w-72">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>{job.entries_processed} / {job.entries_discovered}</span>
+                        <span>{percent.toFixed(1)}%</span>
+                      </div>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
+                        <div className={`h-full rounded-full transition-all ${job.state === "failed" ? "bg-red-400" : job.state === "completed" ? "bg-emerald-400" : "bg-cyan-400"}`} style={{ width: `${percent}%` }} />
+                      </div>
+                      {transferActive(job.state) ? (
+                        <div className="mt-3 text-right">
+                          <Button type="button" size="sm" variant="secondary" disabled={job.cancel_requested} onClick={() => void cancelDeleteJob(job)}>{job.cancel_requested ? t("Cancelando...") : t("Cancelar exclusão")}</Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
+
       {copyJobs.length > 0 ? (
         <Card className="p-5">
           <div>
@@ -1282,7 +1410,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
             title={t("Excluir pasta e conteúdo")}
             description={(
               <>
-                <p>{t("Excluir permanentemente {target} {path}? Todo o conteúdo desta pasta, incluindo arquivos e subpastas, será removido. Esta operação não é cancelável depois de iniciada e não pode ser desfeita.", { target: fileOperationDialog.targetType, path: fileOperationDialog.selectedPath })}</p>
+                <p>{t("Excluir permanentemente {target} {path}? Todo o conteúdo desta pasta, incluindo arquivos e subpastas, será removido. Você poderá solicitar cancelamento durante a execução, mas entradas já removidas não poderão ser recuperadas.", { target: fileOperationDialog.targetType, path: fileOperationDialog.selectedPath })}</p>
                 <p className="mt-3 font-semibold">{t("Digite o nome exato da pasta para confirmar a exclusão recursiva.")}</p>
               </>
             )}

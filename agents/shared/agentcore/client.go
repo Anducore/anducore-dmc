@@ -303,10 +303,32 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					continue
 				}
 				go func(request *agentv1.FileOperationRequest) {
+					if request.GetOperation() == "delete" && request.GetRecursive() {
+						watchDone := make(chan struct{})
+						defer close(watchDone)
+						go func() {
+							select {
+							case <-connectionCtx.Done():
+								operations.Files.CancelOperation(request.RequestId)
+							case <-watchDone:
+							}
+						}()
+					}
+					result := operations.Files.OperationWithProgress(request, func(progress *agentv1.FileOperationProgress) {
+						_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileOperationProgress{
+							FileOperationProgress: progress,
+						}})
+					})
 					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileOperationResult{
-						FileOperationResult: operations.Files.Operation(request),
+						FileOperationResult: result,
 					}})
 				}(operationRequest)
+				continue
+			}
+			if cancelRequest := envelope.GetFileOperationCancel(); cancelRequest != nil {
+				if operations.Files != nil {
+					operations.Files.CancelOperation(cancelRequest.RequestId)
+				}
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

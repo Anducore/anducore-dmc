@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
@@ -46,19 +47,28 @@ type fileWriteState struct {
 	overwrite  bool
 }
 
+type recursiveDeleteState struct {
+	cancel     chan struct{}
+	cancelOnce sync.Once
+}
+
 // FileManager implementa operações de arquivo independentes de plataforma. O
 // servidor continua responsável pela autorização; este módulo aplica limites de
 // tamanho, escrita temporária atômica e verificação criptográfica de conteúdo.
 type FileManager struct {
-	mu      sync.Mutex
-	readers map[string]*fileReadState
-	writers map[string]*fileWriteState
+	mu                        sync.Mutex
+	readers                   map[string]*fileReadState
+	writers                   map[string]*fileWriteState
+	recursiveDeletes          map[string]*recursiveDeleteState
+	cancelledRecursiveDeletes map[string]bool
 }
 
 func NewFileManager() *FileManager {
 	return &FileManager{
-		readers: map[string]*fileReadState{},
-		writers: map[string]*fileWriteState{},
+		readers:                   map[string]*fileReadState{},
+		writers:                   map[string]*fileWriteState{},
+		recursiveDeletes:          map[string]*recursiveDeleteState{},
+		cancelledRecursiveDeletes: map[string]bool{},
 	}
 }
 
@@ -160,25 +170,235 @@ func isFilesystemRootPath(path string) bool {
 	return remainder == "" || remainder == string(filepath.Separator)
 }
 
-func validateRecursiveDeleteTarget(path string) error {
+func statRecursiveDeleteTarget(path string) (os.FileInfo, error) {
 	if isFilesystemRootPath(path) {
-		return errors.New("exclusão recursiva da raiz do filesystem não é permitida")
+		return nil, errors.New("exclusão recursiva da raiz do filesystem não é permitida")
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
-		return errors.New(fileError("não foi possível acessar o caminho", err))
+		return nil, errors.New(fileError("não foi possível acessar o caminho", err))
 	}
 	if !info.IsDir() {
-		return errors.New("exclusão recursiva é válida apenas para diretórios")
+		return nil, errors.New("exclusão recursiva é válida apenas para diretórios")
 	}
-	return nil
+	return info, nil
+}
+
+func validateRecursiveDeleteTarget(path string) error {
+	_, err := statRecursiveDeleteTarget(path)
+	return err
+}
+
+var errRecursiveDeleteCancelled = errors.New("exclusão recursiva cancelada pelo administrador")
+
+func (m *FileManager) registerRecursiveDelete(requestID string) (*recursiveDeleteState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.recursiveDeletes[requestID]; exists {
+		return nil, errors.New("já existe uma exclusão recursiva com este identificador")
+	}
+	state := &recursiveDeleteState{cancel: make(chan struct{})}
+	m.recursiveDeletes[requestID] = state
+	if m.cancelledRecursiveDeletes[requestID] {
+		delete(m.cancelledRecursiveDeletes, requestID)
+		state.cancelOnce.Do(func() { close(state.cancel) })
+	}
+	return state, nil
+}
+
+func (m *FileManager) unregisterRecursiveDelete(requestID string) {
+	m.mu.Lock()
+	delete(m.recursiveDeletes, requestID)
+	delete(m.cancelledRecursiveDeletes, requestID)
+	m.mu.Unlock()
+}
+
+// CancelOperation solicita cancelamento cooperativo de uma operação recursiva
+// ativa. Se a operação ainda não tiver sido registrada no agente, o cancelamento
+// fica pendente e impede seu início efetivo.
+func (m *FileManager) CancelOperation(requestID string) {
+	if strings.TrimSpace(requestID) == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if state := m.recursiveDeletes[requestID]; state != nil {
+		state.cancelOnce.Do(func() { close(state.cancel) })
+		return
+	}
+	m.cancelledRecursiveDeletes[requestID] = true
+}
+
+func recursiveDeleteIsCancelled(state *recursiveDeleteState) bool {
+	select {
+	case <-state.cancel:
+		return true
+	default:
+		return false
+	}
+}
+
+type recursiveDeleteProgress struct {
+	processed  uint64
+	discovered uint64
+	emit       func(currentPath string, processed uint64, discovered uint64)
+}
+
+func (progress *recursiveDeleteProgress) addDiscovered(count int) {
+	progress.discovered += uint64(count)
+	if progress.emit != nil {
+		progress.emit("", progress.processed, progress.discovered)
+	}
+}
+
+func (progress *recursiveDeleteProgress) addProcessed(currentPath string) {
+	progress.processed++
+	if progress.emit != nil {
+		progress.emit(currentPath, progress.processed, progress.discovered)
+	}
+}
+
+func deleteRecursiveRootEntry(root *os.Root, relativePath string, state *recursiveDeleteState, progress *recursiveDeleteProgress) error {
+	if recursiveDeleteIsCancelled(state) {
+		return errRecursiveDeleteCancelled
+	}
+	info, err := root.Lstat(relativePath)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		removeErr := root.Remove(relativePath)
+		progress.addProcessed(relativePath)
+		return removeErr
+	}
+
+	directory, err := root.Open(relativePath)
+	if err != nil {
+		return err
+	}
+	names, readErr := directory.Readdirnames(-1)
+	closeErr := directory.Close()
+	if readErr != nil {
+		return readErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	progress.addDiscovered(len(names))
+
+	var firstErr error
+	for _, name := range names {
+		if recursiveDeleteIsCancelled(state) {
+			return errRecursiveDeleteCancelled
+		}
+		childErr := deleteRecursiveRootEntry(root, filepath.Join(relativePath, name), state, progress)
+		if errors.Is(childErr, errRecursiveDeleteCancelled) {
+			return childErr
+		}
+		if childErr != nil && firstErr == nil {
+			firstErr = childErr
+		}
+	}
+	if recursiveDeleteIsCancelled(state) {
+		return errRecursiveDeleteCancelled
+	}
+	if relativePath == "." {
+		return firstErr
+	}
+	removeErr := root.Remove(relativePath)
+	progress.addProcessed(relativePath)
+	if firstErr != nil {
+		return firstErr
+	}
+	return removeErr
+}
+
+func (m *FileManager) recursiveDelete(path string, requestID string, emitProgress func(*agentv1.FileOperationProgress)) error {
+	targetInfo, err := statRecursiveDeleteTarget(path)
+	if err != nil {
+		return err
+	}
+	state, err := m.registerRecursiveDelete(requestID)
+	if err != nil {
+		return err
+	}
+	defer m.unregisterRecursiveDelete(requestID)
+
+	var lastProgress time.Time
+	progress := &recursiveDeleteProgress{discovered: 1}
+	progress.emit = func(currentPath string, processed uint64, discovered uint64) {
+		if emitProgress == nil {
+			return
+		}
+		now := time.Now()
+		if !lastProgress.IsZero() && now.Sub(lastProgress) < 200*time.Millisecond && processed != discovered {
+			return
+		}
+		lastProgress = now
+		displayPath := path
+		if currentPath != "" && currentPath != "." {
+			displayPath = filepath.Join(path, currentPath)
+		}
+		emitProgress(&agentv1.FileOperationProgress{
+			RequestId:         requestID,
+			Path:              path,
+			CurrentPath:       displayPath,
+			EntriesProcessed:  processed,
+			EntriesDiscovered: discovered,
+			TimestampMs:       now.UnixMilli(),
+		})
+	}
+	progress.emit("", 0, 1)
+
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	rootInfo, rootErr := root.Stat(".")
+	if rootErr != nil {
+		_ = root.Close()
+		return rootErr
+	}
+	if !os.SameFile(targetInfo, rootInfo) {
+		_ = root.Close()
+		return errors.New("o diretório da exclusão recursiva mudou durante a validação")
+	}
+
+	deleteErr := deleteRecursiveRootEntry(root, ".", state, progress)
+	closeErr := root.Close()
+	if deleteErr != nil {
+		return deleteErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if recursiveDeleteIsCancelled(state) {
+		return errRecursiveDeleteCancelled
+	}
+
+	parentRoot, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	removeErr := parentRoot.Remove(filepath.Base(path))
+	closeErr = parentRoot.Close()
+	progress.addProcessed("")
+	if removeErr != nil {
+		return removeErr
+	}
+	return closeErr
 }
 
 // Operation executa mkdir, rename ou delete. delete simples falha para
 // diretórios não vazios; delete recursivo exige flag explícita do servidor e é
-// limitado a diretórios fora da raiz do filesystem. RemoveAll não segue links
-// simbólicos encontrados dentro da árvore.
+// limitado a diretórios fora da raiz do filesystem. A varredura confinada por
+// os.Root não segue links simbólicos para fora da árvore e verifica cancelamento
+// cooperativamente entre entradas.
 func (m *FileManager) Operation(request *agentv1.FileOperationRequest) *agentv1.FileOperationResult {
+	return m.OperationWithProgress(request, nil)
+}
+
+func (m *FileManager) OperationWithProgress(request *agentv1.FileOperationRequest, emitProgress func(*agentv1.FileOperationProgress)) *agentv1.FileOperationResult {
 	result := &agentv1.FileOperationResult{RequestId: request.GetRequestId(), State: "failed"}
 	path, err := cleanFilePath(request.GetPath())
 	if err != nil {
@@ -197,10 +417,7 @@ func (m *FileManager) Operation(request *agentv1.FileOperationRequest) *agentv1.
 		}
 	case "delete":
 		if request.GetRecursive() {
-			err = validateRecursiveDeleteTarget(path)
-			if err == nil {
-				err = os.RemoveAll(path)
-			}
+			err = m.recursiveDelete(path, request.GetRequestId(), emitProgress)
 		} else {
 			err = os.Remove(path)
 		}
@@ -208,7 +425,12 @@ func (m *FileManager) Operation(request *agentv1.FileOperationRequest) *agentv1.
 		err = fmt.Errorf("operação de arquivo não suportada: %s", request.GetOperation())
 	}
 	if err != nil {
-		result.Error = fileError("operação de arquivo falhou", err)
+		if errors.Is(err, errRecursiveDeleteCancelled) {
+			result.State = "cancelled"
+			result.Error = err.Error()
+		} else {
+			result.Error = fileError("operação de arquivo falhou", err)
+		}
 		return result
 	}
 	result.State = "ok"

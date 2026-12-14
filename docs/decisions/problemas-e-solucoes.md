@@ -832,3 +832,21 @@ O arquivo temporário foi removido com privilégio administrativo logo após a i
 ### Direção registrada
 
 Nunca persistir a saída resolvida de `docker compose config` em arquivo operacional, log ou anexo. Para validar sintaxe/resolução, usar `docker compose config --quiet`; se uma inspeção for indispensável, visualizar interativamente com acesso restrito e descartar imediatamente, tratando a saída como material sensível equivalente ao `.env`.
+
+## 2026-12-14 — Refresh do explorador podia vencer a navegação para fora da pasta excluída
+
+### Problema
+
+Na validação em navegador do acompanhamento de exclusões recursivas, o painel permanecia em `C:\arvore` depois do término do trabalho, embora a implementação já tentasse navegar para o pai. O problema ficou visível porque a API simulada continuava retornando sucesso com lista vazia para o caminho removido.
+
+### Causa identificada
+
+Ao detectar o término da exclusão, a interface incrementava o refresh genérico do painel e também iniciava a navegação para o diretório pai. O efeito de refresh ainda enxergava o caminho antigo e disputava com a navegação; se a resposta do caminho antigo chegasse depois, podia sobrescrever o estado do painel. Em paralelo, o mapa de estados dos trabalhos ficava dentro do efeito de polling e podia ser perdido se o efeito fosse recriado.
+
+### Solução aplicada
+
+O refresh genérico deixou de ser incrementado para o painel que está sendo movido explicitamente para o pai, eliminando a corrida nesse fluxo. Os estados dos trabalhos passaram a ser mantidos em `useRef`, preservando a detecção de transição ativa→terminal mesmo se o efeito for recriado. No backend, o reconciliador passou a distinguir uma goroutine de exclusão ainda ativa da ausência real de executor, evitando marcar como interrompido um trabalho cujo resultado final acabou de chegar mas ainda não foi persistido.
+
+### Direção registrada
+
+Atualizações otimistas/explícitas de navegação não devem competir com refreshes genéricos baseados em estado anterior. Trabalhos assíncronos acompanhados por polling precisam preservar o estado anterior fora do ciclo de vida do efeito quando a transição terminal dispara ações de navegação, e reconciliadores devem considerar a janela entre recebimento do resultado e persistência final.
