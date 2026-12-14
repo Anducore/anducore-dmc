@@ -780,3 +780,17 @@ O gerador passou a montar uma linha única de argumentos com os caminhos do MSI/
 ### Direção registrada
 
 Scripts batch/PowerShell gerados para implantação devem ser tratados como código de fronteira entre dois parsers distintos. Além de testar o conteúdo gerado, é necessário validar quoting no contexto do CMD, sintaxe no parser PowerShell e caminhos com espaços antes de publicar artefatos.
+
+## 2026-12-14 — Recriação intencional do portal gerou alertas transitórios do monitor
+
+### Problema
+
+Durante a atualização operacional do portal para 0.2.0, a primeira rodada do novo `portal-monitor` iniciou enquanto `portal-api`, `portal-web` e `portal-backup` ainda estavam sendo recriados pelo `docker compose up -d --build`. O monitor detectou corretamente indisponibilidade momentânea de containers, health externo e TLS e enviou alertas de falha antes de o ambiente terminar de subir.
+
+### Solução aplicada
+
+Depois que todos os containers ficaram saudáveis, uma rodada manual do monitor foi executada dentro do container. Ela marcou os três estados como recuperados, enviou as notificações de recuperação correspondentes e finalizou com zero verificações falhando. Nenhuma alteração de código foi necessária.
+
+### Direção registrada
+
+Os alertas transitórios são preferíveis a silenciar uma indisponibilidade real, porque a recriação do portal realmente interrompe o serviço por alguns segundos. Em atualizações manuais, o operador deve executar uma rodada manual do monitor logo após a validação de saúde para encerrar o estado de alerta; uma janela de manutenção/supressão operacional só deve ser introduzida se esse ruído se tornar recorrente ou se houver automação de deploys frequentes.
