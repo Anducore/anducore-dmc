@@ -529,3 +529,19 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O `portal-monitor` ganhou a verificação de integridade dos segredos (SHA-256/modo/dono contra linha de base a cada 15 minutos), com detecção de divergência testada e as 9 verificações passando em produção.
 - O operador removeu a regra de port forwarding 8081 do roteador doméstico e o fechamento foi confirmado externamente a partir da VPS, concluindo integralmente a higiene do ambiente.
 - Com este marco, os cinco requisitos operacionais da seção 16.1 do portal estão atendidos ou formalmente adiados com decisão documentada: backups, monitoramento/alertas, provisionamento reproduzível, higiene do ambiente e proteção da chave de licenciamento.
+
+## 2026-12-13 — Inventário operacional consolidado e monitoramento antecipado da VPS na 0.1.44
+
+- O inventário Windows passou a corrigir builds 22000+ reportados como Windows 10 para Windows 11, com rótulos simplificados de sistema operacional e validação ponta a ponta de IPv4/IPv6 por interface.
+- A interface administrativa ganhou filtros diretos nos cartões da Visão Geral, indicadores de status com contraste reforçado e diálogos próprios no lugar de popups nativos do navegador.
+- O serviço Windows do agente passou a receber DACL explícita no MSI, preservando controle de SYSTEM/administradores e restringindo usuários comuns à consulta; a proteção equivalente no Linux por systemd/LSM foi documentada.
+- O `portal-monitor` foi ampliado com CPU média, memória efetiva, tamanho/crescimento do PostgreSQL, histórico persistente, médias móveis antecipadas e projeção linear de esgotamento de disco, mantendo alertas por transição e validação por arneses instrumentados.
+- Os quatro artefatos 0.1.44 foram gerados, conferidos por SHA-256/tamanho e publicados no catálogo operacional da VPS; o monitor atualizado foi implantado e validado em produção.
+
+## 2026-12-13 — Conta local, recuperação e implantação facilitada na 0.2.0
+
+- O servidor DMC passou a permitir edição de perfil/e-mail opcional e alteração da própria senha com verificação da senha atual, preservando somente a sessão corrente e revogando demais sessões/navegadores confiáveis.
+- A recuperação de senha local foi implementada com tokens aleatórios armazenados somente como SHA-256, expiração de 30 minutos, uso único, invalidação de tokens anteriores, resposta anti-enumeração e revogação global de sessões após a redefinição; o envio usa SMTP/log quando configurado e permanece indisponível de forma explícita quando não há entrega operacional.
+- A página de implantação passou a baixar pacotes autenticados de agentes hospedados no próprio servidor e a gerar CMD Windows pré-configurado com download local, validação SHA-256 e instalação silenciosa; a geração é auditada sem registrar o código em claro.
+- Códigos de ativação criados a partir desta versão mantêm hash para verificação e cópia reversível cifrada com XChaCha20-Poly1305; administradores podem exibi-los novamente mediante senha atual, MFA quando habilitado e auditoria, enquanto códigos criados antes da migração permanecem irrecuperáveis.
+- A interface administrativa ganhou arquitetura inicial de internacionalização com detecção de idioma antes do login, preferência persistente de idioma/tema e catálogo inglês progressivo.

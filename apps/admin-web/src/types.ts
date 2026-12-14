@@ -8,6 +8,10 @@ export interface User {
   created_at: number;
 }
 
+export interface UserResponse {
+  user: User;
+}
+
 export interface BootstrapStatus {
   needs_setup: boolean;
 }
@@ -189,6 +193,7 @@ export interface EnrollmentCodeResponse {
 
 export interface EnrollmentCode {
   id: string;
+  revealable?: boolean;
   label?: string;
   expires_at: number;
   max_uses: number;
@@ -405,4 +410,14 @@ export interface RemoteDeploymentTarget {
 export interface RemoteDeploymentDetailResponse {
   deployment: RemoteDeployment;
   targets: RemoteDeploymentTarget[];
+}
+
+export interface PasswordResetStatusResponse {
+  email_available: boolean;
+}
+
+export interface RevealedEnrollmentCodeResponse {
+  id: string;
+  code: string;
+  expires_at: number;
 }

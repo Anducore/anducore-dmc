@@ -87,6 +87,32 @@ func (q *Queries) EnableTOTP(ctx context.Context, arg EnableTOTPParams) error {
 	return err
 }
 
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, username, email, display_name, password_hash, role, totp_secret, totp_enabled, is_active, failed_login_attempts, locked_until, last_login_at, created_at, updated_at FROM users WHERE email = ?1 LIMIT 1
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.DisplayName,
+		&i.PasswordHash,
+		&i.Role,
+		&i.TotpSecret,
+		&i.TotpEnabled,
+		&i.IsActive,
+		&i.FailedLoginAttempts,
+		&i.LockedUntil,
+		&i.LastLoginAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, username, email, display_name, password_hash, role, totp_secret, totp_enabled, is_active, failed_login_attempts, locked_until, last_login_at, created_at, updated_at FROM users WHERE id = ?1 LIMIT 1
 `
@@ -180,6 +206,51 @@ func (q *Queries) UpdateLoginState(ctx context.Context, arg UpdateLoginStatePara
 		arg.FailedLoginAttempts,
 		arg.LockedUntil,
 		arg.LastLoginAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateUserPassword = `-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = ?1,
+    failed_login_attempts = 0,
+    locked_until = NULL,
+    updated_at = ?2
+WHERE id = ?3
+`
+
+type UpdateUserPasswordParams struct {
+	PasswordHash string `json:"password_hash"`
+	UpdatedAt    int64  `json:"updated_at"`
+	ID           string `json:"id"`
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserPassword, arg.PasswordHash, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const updateUserProfile = `-- name: UpdateUserProfile :exec
+UPDATE users
+SET email = ?1,
+    display_name = ?2,
+    updated_at = ?3
+WHERE id = ?4
+`
+
+type UpdateUserProfileParams struct {
+	Email       string `json:"email"`
+	DisplayName string `json:"display_name"`
+	UpdatedAt   int64  `json:"updated_at"`
+	ID          string `json:"id"`
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserProfile,
+		arg.Email,
+		arg.DisplayName,
 		arg.UpdatedAt,
 		arg.ID,
 	)

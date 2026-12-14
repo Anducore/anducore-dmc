@@ -198,11 +198,13 @@ A priorização executiva por versões-alvo, ordem de releases, dependências e 
 
 #### Consolidação da base operacional
 
+Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e recuperação de senha, downloads locais de agentes, CMD pré-configurado Windows, exibição controlada de códigos novos e arquitetura inicial de internacionalização. Eles permanecem registrados aqui como requisitos de produto; a cobertura de traduções e a evolução para inglês como fonte/fallback integral continuam progressivas.
+
 | Recurso | Planejamento de produto |
 |---|---|
 | Exibição controlada de códigos de ativação válidos | Permitir recuperar códigos ainda válidos e com usos restantes, com controle de permissão, confirmação/step-up e auditoria; códigos antigos que existam apenas como hash não poderão ser recuperados retroativamente. |
 | Download de agentes pela interface local do servidor DMC | Disponibilizar os instaladores/pacotes de agente já distribuídos ou embutidos pelo servidor, sem exigir acesso ao portal comercial para a operação diária. |
-| Script CMD pré-configurado de instalação Windows | Permitir baixar um CMD associado ao servidor, fingerprint e código de ativação escolhido, para ser colocado ao lado do MSI do agente em implantações manuais ou silenciosas; o download deve ser auditado e tratado como material sensível. |
+| Script CMD pré-configurado de instalação Windows | Permitir baixar um CMD associado ao servidor e a um novo código de ativação controlado; o arquivo baixa o MSI do próprio servidor, valida SHA-256 e executa instalação silenciosa. O download deve ser auditado e tratado como material sensível. |
 | Perfil do usuário local | Criar área para o usuário editar seus dados básicos e preferências. |
 | Alteração de senha pelo perfil | Permitir alteração da própria senha com validação da senha atual e invalidação/renovação controlada de sessões conforme política de segurança. |
 | E-mail no perfil local | Permitir cadastrar e atualizar e-mail para recuperação de conta e, futuramente, alertas do servidor. |

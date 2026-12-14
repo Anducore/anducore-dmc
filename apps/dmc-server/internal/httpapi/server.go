@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/email"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
@@ -30,6 +31,8 @@ type Server struct {
 	fileCopyJobMu        sync.Mutex
 	serverUpdateMu       sync.Mutex
 	serverUpdateInstance string
+	emailSender          email.Sender
+	enrollmentCodeKeyMu  sync.Mutex
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
@@ -41,7 +44,12 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 	if _, err := rand.Read(instanceBytes); err != nil {
 		instanceBytes = []byte(fmt.Sprintf("%016x", time.Now().UnixNano()))
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes)}
+	emailSender, err := email.NewSender(cfg, logger)
+	if err != nil {
+		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
+		emailSender = email.DisabledSender()
+	}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -81,6 +89,9 @@ func (s *Server) Handler() http.Handler {
 
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/login", s.handleLogin)
+			r.Get("/password-reset/status", s.handlePasswordResetStatus)
+			r.Post("/password-reset/request", s.handleRequestPasswordReset)
+			r.Post("/password-reset/confirm", s.handleConfirmPasswordReset)
 			r.With(s.requireSession(false)).Post("/logout", s.handleLogout)
 			r.With(s.requireSession(false)).Get("/session", s.handleSession)
 			r.With(s.requireSession(false)).Post("/mfa/setup/start", s.handleMFASetupStart)
@@ -91,6 +102,8 @@ func (s *Server) Handler() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireSession(true))
 			r.Get("/users/me", s.handleUsersMe)
+			r.Put("/users/me/profile", s.handleUpdateMyProfile)
+			r.Post("/users/me/password", s.handleChangeMyPassword)
 			r.Get("/users/me/preferences", s.handleGetUserInterfacePreferences)
 			r.Put("/users/me/preferences", s.handlePutUserInterfacePreferences)
 			r.With(s.requireRole("admin")).Get("/server-settings", s.handleGetServerSettings)
@@ -107,9 +120,12 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/enrollment-codes", s.handleListEnrollmentCodes)
 			r.With(s.requireRole("admin")).Delete("/enrollment-codes/{id}", s.handleRevokeEnrollmentCode)
 			r.With(s.requireRole("admin")).Post("/enrollment-codes/{id}/extend", s.handleExtendEnrollmentCode)
+			r.With(s.requireRole("admin")).Post("/enrollment-codes/{id}/reveal", s.handleRevealEnrollmentCode)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/approve", s.handleApproveDevice)
 			r.With(s.requireRole("admin")).Delete("/devices/{id}", s.handleDeleteDevice)
 			r.With(s.requireRole("admin")).Get("/agent-updates/current", s.handleGetCurrentAgentUpdate)
+			r.With(s.requireRole("admin")).Get("/agent-downloads/{osType}/{arch}", s.handleDownloadAgentInstaller)
+			r.With(s.requireRole("admin")).Post("/agent-downloads/windows-installer-cmd", s.handleDownloadWindowsAgentInstallerCMD)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/update-agent", s.handleRequestAgentUpdate)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/terminal", s.handleDeviceTerminal)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/commands", s.handleExecuteCommand)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { EnrollmentCode, EnrollmentCodeResponse, EnrollmentCodesResponse } from "../types";
+import type { EnrollmentCode, EnrollmentCodeResponse, EnrollmentCodesResponse, RevealedEnrollmentCodeResponse } from "../types";
 import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, PrimaryButton, PromptDialog, StatusBadge, TableHead, TableRow, Td, TextField, Th } from "../components/ui";
 import { formatTimestamp } from "../lib/format";
 
@@ -9,7 +9,9 @@ type EnrollmentCodeStatusFilter = "active" | "all" | "expired" | "revoked" | "ex
 
 type EnrollmentCodeDialogState =
   | { type: "extend"; code: EnrollmentCode }
-  | { type: "revoke"; code: EnrollmentCode };
+  | { type: "revoke"; code: EnrollmentCode }
+  | { type: "reveal"; code: EnrollmentCode }
+  | { type: "revealed"; code: EnrollmentCode; plaintext: string };
 
 function enrollmentCodeStatus(code: EnrollmentCode, t: (message: string) => string) {
   if (code.revoked_at) {
@@ -38,6 +40,9 @@ export default function CodesPage() {
   const [actionCodeID, setActionCodeID] = useState("");
   const [statusFilter, setStatusFilter] = useState<EnrollmentCodeStatusFilter>("active");
   const [dialogState, setDialogState] = useState<EnrollmentCodeDialogState | null>(null);
+  const [stepUpPassword, setStepUpPassword] = useState("");
+  const [stepUpTOTP, setStepUpTOTP] = useState("");
+  const [revealingCode, setRevealingCode] = useState(false);
 
   const filteredEnrollmentCodes = enrollmentCodes.filter((code) => {
     const statusKey = enrollmentCodeStatus(code, t).key;
@@ -84,7 +89,7 @@ export default function CodesPage() {
         body: { label, expires_in_minutes: expires, max_uses: uses },
       });
       setEnrollmentCode(response);
-      setNotice(t("Código criado para {uses} uso(s). Ele será exibido apenas nesta tela.", { uses }));
+      setNotice(t("Código criado para {uses} uso(s). Códigos novos podem ser exibidos novamente somente por administrador com senha e MFA.", { uses }));
       await loadData(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível criar o código de ativação."));
@@ -113,6 +118,31 @@ export default function CodesPage() {
       setError(cause instanceof Error ? cause.message : t("Não foi possível estender a validade do código."));
     } finally {
       setActionCodeID("");
+    }
+  }
+
+  function revealEnrollmentCode(code: EnrollmentCode) {
+    setStepUpPassword("");
+    setStepUpTOTP("");
+    setDialogState({ type: "reveal", code });
+  }
+
+  async function performRevealEnrollmentCode(code: EnrollmentCode) {
+    setRevealingCode(true);
+    setError("");
+    try {
+      const response = await api<RevealedEnrollmentCodeResponse>(`/enrollment-codes/${code.id}/reveal`, {
+        method: "POST",
+        body: { current_password: stepUpPassword, totp_code: stepUpTOTP.trim() },
+      });
+      setDialogState({ type: "revealed", code, plaintext: response.code });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível exibir o código de ativação."));
+      setDialogState(null);
+    } finally {
+      setRevealingCode(false);
+      setStepUpPassword("");
+      setStepUpTOTP("");
     }
   }
 
@@ -169,7 +199,7 @@ export default function CodesPage() {
 
       <Panel
         title={t("Códigos criados")}
-        description={t("O valor do código nunca é armazenado nem exibido novamente. Revogue códigos não utilizados ou estenda a validade dos que ainda serão distribuídos.")}
+        description={t("Códigos novos têm uma cópia cifrada para exibição controlada por administrador com senha e MFA; códigos antigos permanecem irrecuperáveis. Revogue códigos não utilizados ou estenda a validade dos que ainda serão distribuídos.")}
         flush
         actions={
           <select
@@ -216,7 +246,12 @@ export default function CodesPage() {
                     </dl>
                     {!code.revoked_at ? (
                       <div className="flex flex-wrap gap-1.5">
-                        <Button size="sm" variant="secondary" disabled={actionCodeID === code.id} onClick={() => void extendEnrollmentCode(code)}>
+                        {code.revealable && status.key === "active" ? (
+                          <Button size="sm" variant="secondary" disabled={actionCodeID === code.id || revealingCode} onClick={() => revealEnrollmentCode(code)}>
+                            {t("Exibir código")}
+                          </Button>
+                        ) : null}
+                        <Button size="sm" variant="secondary" disabled={actionCodeID === code.id || revealingCode} onClick={() => void extendEnrollmentCode(code)}>
                           {t("Estender validade")}
                         </Button>
                         <Button size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={actionCodeID === code.id} onClick={() => void revokeEnrollmentCode(code)}>
@@ -255,7 +290,12 @@ export default function CodesPage() {
                         <Td>
                           {!code.revoked_at ? (
                             <div className="flex justify-end gap-1.5">
-                              <Button size="sm" variant="secondary" disabled={actionCodeID === code.id} onClick={() => void extendEnrollmentCode(code)}>
+                              {code.revealable && status.key === "active" ? (
+                                <Button size="sm" variant="secondary" disabled={actionCodeID === code.id || revealingCode} onClick={() => revealEnrollmentCode(code)}>
+                                  {t("Exibir")}
+                                </Button>
+                              ) : null}
+                              <Button size="sm" variant="secondary" disabled={actionCodeID === code.id || revealingCode} onClick={() => void extendEnrollmentCode(code)}>
                                 {t("Estender")}
                               </Button>
                               <Button size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={actionCodeID === code.id} onClick={() => void revokeEnrollmentCode(code)}>
@@ -274,6 +314,38 @@ export default function CodesPage() {
         )}
       </Panel>
 
+      {dialogState?.type === "reveal" ? (
+        <ConfirmDialog
+          title={t("Exibir código de ativação")}
+          description={t("Confirme sua senha atual e o código MFA para exibir o código{label}. Esta ação será auditada.", { label: dialogState.code.label ? ` "${dialogState.code.label}"` : "" })}
+          confirmLabel={t("Exibir código")}
+          busy={revealingCode}
+          onConfirm={() => void performRevealEnrollmentCode(dialogState.code)}
+          onCancel={() => setDialogState(null)}
+        >
+          <div className="mt-4 space-y-3">
+            <TextField label={t("Senha atual")} type="password" value={stepUpPassword} data-autofocus="true" autoComplete="current-password" onChange={(event) => setStepUpPassword(event.target.value)} />
+            <TextField label={t("Código MFA")} value={stepUpTOTP} inputMode="numeric" autoComplete="one-time-code" onChange={(event) => setStepUpTOTP(event.target.value)} />
+          </div>
+        </ConfirmDialog>
+      ) : null}
+      {dialogState?.type === "revealed" ? (
+        <ConfirmDialog
+          title={t("Código de ativação")}
+          description={t("Este código permanece visível apenas neste diálogo. Copie-o agora e feche a tela; a exibição foi auditada.")}
+          confirmLabel={t("Fechar")}
+          cancelLabel={t("Fechar")}
+          onConfirm={() => setDialogState(null)}
+          onCancel={() => setDialogState(null)}
+        >
+          <code className="mt-4 block break-all rounded border border-cyan-500/30 bg-slate-950 px-3 py-2 font-mono text-lg tracking-wider text-cyan-200">{dialogState.plaintext}</code>
+          <div className="mt-3 flex justify-end">
+            <Button type="button" size="sm" variant="secondary" onClick={() => void navigator.clipboard?.writeText(dialogState.plaintext)}>
+              {t("Copiar código")}
+            </Button>
+          </div>
+        </ConfirmDialog>
+      ) : null}
       {dialogState?.type === "extend" ? (
         <PromptDialog
           title={t("Estender validade")}

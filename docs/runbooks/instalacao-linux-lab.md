@@ -55,6 +55,10 @@ dpkg-deb --contents dmc-agent_0.1.41_amd64.deb
 
 O servidor pode ser o servidor Windows já existente no laboratório; o agente Linux usa o mesmo canal e API de enrollment.
 
+## 3.1. Downloads locais de pacotes Linux
+
+A partir da versão 0.2.0, a página **Implantação remota** do console local lista os DEBs `amd64`/`arm64` já instalados no servidor, com versão, tamanho e SHA-256, e faz download autenticado/auditado sem depender do portal comercial. Ainda assim, confira o hash no destino antes da instalação manual. O CMD pré-configurado da mesma página é específico para Windows; para Linux continue usando o arquivo `/etc/dmc/dmc-agent.json` descrito abaixo.
+
 ## 4. Instalação silenciosa por arquivo de configuração
 
 Crie um arquivo local temporário `dmc-agent.json` com os dados de autorregistro:

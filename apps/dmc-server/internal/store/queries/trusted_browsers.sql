@@ -20,3 +20,6 @@ DELETE FROM trusted_browsers WHERE id = sqlc.arg(id);
 
 -- name: DeleteExpiredTrustedBrowsers :exec
 DELETE FROM trusted_browsers WHERE expires_at < sqlc.arg(now);
+
+-- name: DeleteTrustedBrowsersByUser :exec
+DELETE FROM trusted_browsers WHERE user_id = sqlc.arg(user_id);

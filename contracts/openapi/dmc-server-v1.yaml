@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.44
+  version: 0.2.0
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -237,6 +237,72 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+  /auth/password-reset/status:
+    get:
+      tags: [auth]
+      summary: Indica se recuperação de senha por e-mail está configurada
+      security: []
+      responses:
+        '200':
+          description: Disponibilidade da recuperação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetStatusResponse'
+  /auth/password-reset/request:
+    post:
+      tags: [auth]
+      summary: Solicita envio de link de recuperação de senha para o e-mail da conta local
+      description: Resposta é genérica para não revelar se o e-mail existe. Tokens são hash SHA-256, expiram em 30 minutos, têm uso único e resfriamento mínimo por usuário.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+      responses:
+        '200':
+          description: Solicitação aceita; se a conta existir e estiver ativa, instruções serão enviadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOKResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: Entrega de e-mail não configurada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auth/password-reset/confirm:
+    post:
+      tags: [auth]
+      summary: Redefine a senha usando token de recuperação de uso único
+      description: Ao concluir, todas as sessões e navegadores confiáveis do usuário são revogados.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmPasswordResetRequest'
+      responses:
+        '200':
+          description: Senha redefinida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOKResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /users/me:
     get:
       tags: [users]
@@ -255,6 +321,67 @@ paths:
                 properties:
                   user:
                     $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/me/profile:
+    put:
+      tags: [users]
+      summary: Atualiza nome de exibição e e-mail do usuário autenticado
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMyProfileRequest'
+      responses:
+        '200':
+          description: Perfil atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /users/me/password:
+    post:
+      tags: [users]
+      summary: Altera a senha do usuário autenticado exigindo a senha atual
+      description: A sessão atual é preservada; demais sessões e navegadores confiáveis são revogados.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeMyPasswordRequest'
+      responses:
+        '200':
+          description: Senha alterada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOKResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -581,7 +708,7 @@ paths:
   /enrollment-codes:
     get:
       tags: [devices]
-      summary: Lista códigos de ativação criados, incluindo uso, expiração e revogação. O código em claro e seu hash nunca são expostos.
+      summary: Lista códigos de ativação criados, incluindo uso, expiração e revogação. O hash nunca é exposto; o valor em claro só pode ser recuperado em códigos novos por administrador mediante step-up auditado.
       security:
         - sessionCookie: []
       responses:
@@ -697,6 +824,133 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Código não encontrado ou revogado
+  /enrollment-codes/{id}/reveal:
+    post:
+      tags: [devices]
+      summary: Exibe temporariamente um código de ativação válido após step-up com senha e MFA
+      description: |
+        Disponível somente para administradores e somente para códigos criados com a cópia reversível cifrada. O hash permanece sendo o mecanismo de verificação do enrollment.
+        Códigos criados antes desse armazenamento não são recuperáveis. Tentativas e exibições são auditadas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StepUpAuthenticationRequest'
+      responses:
+        '200':
+          description: Código decifrado para exibição operacional
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevealedEnrollmentCodeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Código não encontrado ou sem cópia reversível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Código revogado, expirado ou esgotado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /agent-downloads/{osType}/{arch}:
+    get:
+      tags: [agents]
+      summary: Baixa pacote de agente pelo console administrativo autenticado
+      description: Download operacional auditado para administradores. Difere do endpoint público /agent-updates usado por agentes após comando assinado. Retorna o mesmo artefato instalado no diretório local de atualizações do servidor.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: osType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [windows, linux]
+        - name: arch
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [x64, amd64, arm64]
+      responses:
+        '200':
+          description: Pacote MSI ou DEB
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Pacote indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /agent-downloads/windows-installer-cmd:
+    post:
+      tags: [agents]
+      summary: Gera e baixa CMD Windows pré-configurado para instalação silenciosa do agente
+      description: |
+        O CMD contém um código de ativação novo e cifrado no banco, baixa o MSI do próprio servidor, valida SHA-256 antes de executar e chama msiexec com SERVERURL/ENROLLMENTCODE.
+        A resposta usa Cache-Control private,no-store; sua geração é auditada. O arquivo deve ser tratado como segredo operacional.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WindowsInstallerCMDRequest'
+      responses:
+        '200':
+          description: Arquivo CMD de instalação
+          headers:
+            X-Enrollment-Code-Id:
+              description: Identificador interno do código criado, útil para auditoria/revogação; não é o código em claro.
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Pacote MSI Windows indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /agent-updates/current:
     get:
       tags: [agents]
@@ -1938,7 +2192,7 @@ components:
           type: string
         code:
           type: string
-          description: Código em claro exibido uma única vez.
+          description: Código em claro retornado na criação. Para códigos novos, uma cópia reversível cifrada também permite exibição posterior controlada.
         label:
           type: string
         expires_at:
@@ -1970,6 +2224,9 @@ components:
         created_at:
           type: integer
           format: int64
+        revealable:
+          type: boolean
+          description: Indica que o código possui cópia reversível cifrada e pode ser exibido novamente mediante step-up. Códigos antigos retornam falso.
     AgentEnrollRequest:
       type: object
       required: [code, hostname, os_type, os_version, agent_version, public_key]
@@ -2007,6 +2264,112 @@ components:
         group_key:
           type: string
           example: PENDING_APPROVAL
+    GenericOKResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+    PasswordResetStatusResponse:
+      type: object
+      required: [email_available]
+      properties:
+        email_available:
+          type: boolean
+          description: Verdadeiro quando a instalação possui entrega transacional por SMTP ou modo controlado de laboratório.
+    PasswordResetRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    ConfirmPasswordResetRequest:
+      type: object
+      required: [token, new_password]
+      properties:
+        token:
+          type: string
+          minLength: 20
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          format: password
+    UpdateMyProfileRequest:
+      type: object
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          maxLength: 254
+          description: Endereço de e-mail opcional usado para recuperação de senha; string vazia ou omissão remove o endereço.
+    ChangeMyPasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          format: password
+    StepUpAuthenticationRequest:
+      type: object
+      required: [current_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        totp_code:
+          type: string
+          description: Obrigatório quando MFA estiver habilitado na conta.
+    RevealedEnrollmentCodeResponse:
+      type: object
+      required: [id, code, expires_at]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          description: Valor em claro do código, retornado somente após step-up e registrado em auditoria.
+        expires_at:
+          type: integer
+          format: int64
+    WindowsInstallerCMDRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 120
+        server_url:
+          type: string
+          maxLength: 500
+          description: Endereço alcançável pelos dispositivos Windows. Quando omitido, usa public_url do servidor.
+        allow_insecure_http:
+          type: boolean
+          default: false
+        expires_in_minutes:
+          type: integer
+          format: int64
+          minimum: 5
+          maximum: 10080
+          default: 60
+        max_uses:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+          default: 1
     User:
       type: object
       required: [id, username, email, display_name, role, totp_enabled, created_at]

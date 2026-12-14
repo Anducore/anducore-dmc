@@ -53,15 +53,16 @@ type DeviceMetricsSample struct {
 }
 
 type EnrollmentCode struct {
-	ID        string         `json:"id"`
-	CodeHash  string         `json:"code_hash"`
-	Label     sql.NullString `json:"label"`
-	ExpiresAt int64          `json:"expires_at"`
-	MaxUses   int64          `json:"max_uses"`
-	UseCount  int64          `json:"use_count"`
-	RevokedAt sql.NullInt64  `json:"revoked_at"`
-	CreatedBy sql.NullString `json:"created_by"`
-	CreatedAt int64          `json:"created_at"`
+	ID             string         `json:"id"`
+	CodeHash       string         `json:"code_hash"`
+	Label          sql.NullString `json:"label"`
+	ExpiresAt      int64          `json:"expires_at"`
+	MaxUses        int64          `json:"max_uses"`
+	UseCount       int64          `json:"use_count"`
+	RevokedAt      sql.NullInt64  `json:"revoked_at"`
+	CreatedBy      sql.NullString `json:"created_by"`
+	CreatedAt      int64          `json:"created_at"`
+	CodeCiphertext sql.NullString `json:"code_ciphertext"`
 }
 
 type FileCopyItem struct {
@@ -148,6 +149,16 @@ type LicenseState struct {
 	LastError              sql.NullString `json:"last_error"`
 	CreatedAt              int64          `json:"created_at"`
 	UpdatedAt              int64          `json:"updated_at"`
+}
+
+type PasswordResetToken struct {
+	ID        string         `json:"id"`
+	UserID    string         `json:"user_id"`
+	TokenHash string         `json:"token_hash"`
+	ExpiresAt int64          `json:"expires_at"`
+	UsedAt    sql.NullInt64  `json:"used_at"`
+	CreatedIp sql.NullString `json:"created_ip"`
+	CreatedAt int64          `json:"created_at"`
 }
 
 type RemoteDeployment struct {

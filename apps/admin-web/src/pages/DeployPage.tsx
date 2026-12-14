@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import AgentDownloadsPanel from "../components/AgentDownloadsPanel";
 import { usePreferences } from "../lib/preferences";
 import { formatTimestamp } from "../lib/format";
 import type {
@@ -301,6 +302,8 @@ export default function DeployPage() {
       />
       {error && <Alert variant="error">{error}</Alert>}
       {notice && <Alert variant="success">{notice}</Alert>}
+
+      <AgentDownloadsPanel />
 
       {capabilities && (!capabilities.windows_msi_available || Object.keys(capabilities.linux_deb_available).length === 0) && (
         <Alert variant="info">

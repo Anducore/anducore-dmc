@@ -53,6 +53,12 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	codeCiphertext, err := s.encryptEnrollmentCode(r.Context(), code)
+	if err != nil {
+		s.logger.Error("cifrar cópia do código de ativação", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
 	id, err := auth.NewID("enc")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -61,13 +67,14 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 
 	now := time.Now()
 	record, err := s.queries.CreateEnrollmentCode(r.Context(), storegen.CreateEnrollmentCodeParams{
-		ID:        id,
-		CodeHash:  auth.HashToken(auth.NormalizeEnrollmentCode(code)),
-		Label:     nullString(strings.TrimSpace(request.Label)),
-		ExpiresAt: now.Add(time.Duration(request.ExpiresInMinutes) * time.Minute).UnixMilli(),
-		MaxUses:   request.MaxUses,
-		CreatedBy: nullString(current.User.ID),
-		CreatedAt: now.UnixMilli(),
+		ID:             id,
+		CodeHash:       auth.HashToken(auth.NormalizeEnrollmentCode(code)),
+		CodeCiphertext: codeCiphertext,
+		Label:          nullString(strings.TrimSpace(request.Label)),
+		ExpiresAt:      now.Add(time.Duration(request.ExpiresInMinutes) * time.Minute).UnixMilli(),
+		MaxUses:        request.MaxUses,
+		CreatedBy:      nullString(current.User.ID),
+		CreatedAt:      now.UnixMilli(),
 	})
 	if err != nil {
 		s.logger.Error("criar código de ativação", "error", err)
@@ -90,22 +97,24 @@ func (s *Server) handleCreateEnrollmentCode(w http.ResponseWriter, r *http.Reque
 }
 
 type enrollmentCodeResponse struct {
-	ID        string `json:"id"`
-	Label     string `json:"label,omitempty"`
-	ExpiresAt int64  `json:"expires_at"`
-	MaxUses   int64  `json:"max_uses"`
-	UseCount  int64  `json:"use_count"`
-	RevokedAt int64  `json:"revoked_at,omitempty"`
-	CreatedAt int64  `json:"created_at"`
+	ID         string `json:"id"`
+	Label      string `json:"label,omitempty"`
+	ExpiresAt  int64  `json:"expires_at"`
+	MaxUses    int64  `json:"max_uses"`
+	UseCount   int64  `json:"use_count"`
+	RevokedAt  int64  `json:"revoked_at,omitempty"`
+	CreatedAt  int64  `json:"created_at"`
+	Revealable bool   `json:"revealable"`
 }
 
 func newEnrollmentCodeResponse(code storegen.EnrollmentCode) enrollmentCodeResponse {
 	response := enrollmentCodeResponse{
-		ID:        code.ID,
-		ExpiresAt: code.ExpiresAt,
-		MaxUses:   code.MaxUses,
-		UseCount:  code.UseCount,
-		CreatedAt: code.CreatedAt,
+		ID:         code.ID,
+		ExpiresAt:  code.ExpiresAt,
+		MaxUses:    code.MaxUses,
+		UseCount:   code.UseCount,
+		CreatedAt:  code.CreatedAt,
+		Revealable: code.CodeCiphertext.Valid && code.CodeCiphertext.String != "",
 	}
 	if code.Label.Valid {
 		response.Label = code.Label.String
@@ -374,4 +383,70 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 	s.failCommandExecutionsForDevice(deviceID, "dispositivo removido durante a execução")
 	s.agents.close(deviceID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type revealEnrollmentCodeRequest struct {
+	CurrentPassword string `json:"current_password"`
+	TOTPCode        string `json:"totp_code"`
+}
+
+func (s *Server) validateStepUpAuthentication(w http.ResponseWriter, r *http.Request, user storegen.User, currentPassword, totpCode, auditAction, targetType, targetID string) bool {
+	if currentPassword == "" {
+		writeError(w, http.StatusBadRequest, "current_password_required", "senha atual obrigatória")
+		return false
+	}
+	passwordOK, err := auth.VerifyPassword(currentPassword, user.PasswordHash)
+	if err != nil || !passwordOK {
+		s.audit(r.Context(), nullString(user.ID), auditAction, targetType, targetID, map[string]any{"reason": "invalid_password"}, requestIP(r))
+		writeError(w, http.StatusForbidden, "step_up_failed", "senha atual inválida")
+		return false
+	}
+	if user.TotpEnabled == 1 {
+		if !user.TotpSecret.Valid || totpCode == "" || !auth.ValidateTOTP(user.TotpSecret.String, totpCode) {
+			s.audit(r.Context(), nullString(user.ID), auditAction, targetType, targetID, map[string]any{"reason": "invalid_totp"}, requestIP(r))
+			writeError(w, http.StatusForbidden, "step_up_failed", "código MFA inválido ou ausente")
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) handleRevealEnrollmentCode(w http.ResponseWriter, r *http.Request) {
+	var request revealEnrollmentCodeRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	current, _ := currentAuth(r)
+	codeID := chi.URLParam(r, "id")
+	if !s.validateStepUpAuthentication(w, r, current.User, request.CurrentPassword, request.TOTPCode, "enrollment.code_reveal_failed", "enrollment_code", codeID) {
+		return
+	}
+
+	code, err := s.queries.GetEnrollmentCodeByID(r.Context(), codeID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "enrollment_code_not_found", "código de ativação não encontrado")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar código de ativação para exibição", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	now := time.Now().UnixMilli()
+	if code.RevokedAt.Valid || code.ExpiresAt <= now || code.UseCount >= code.MaxUses {
+		writeError(w, http.StatusConflict, "enrollment_code_not_active", "somente códigos válidos e ainda utilizáveis podem ser exibidos")
+		return
+	}
+	if !code.CodeCiphertext.Valid || code.CodeCiphertext.String == "" {
+		writeError(w, http.StatusNotFound, "enrollment_code_not_revealable", "este código foi criado antes do armazenamento reversível e não pode ser recuperado")
+		return
+	}
+	plaintext, err := s.decryptEnrollmentCode(r.Context(), code.CodeCiphertext.String)
+	if err != nil {
+		s.logger.Error("decifrar código de ativação", "enrollment_code_id", codeID, "error", err)
+		writeError(w, http.StatusInternalServerError, "enrollment_code_unavailable", "não foi possível decifrar a cópia protegida do código")
+		return
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "enrollment.code_revealed", "enrollment_code", codeID, nil, requestIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"id": code.ID, "code": plaintext, "expires_at": code.ExpiresAt})
 }

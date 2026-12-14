@@ -56,12 +56,35 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, now int64) error {
 	return err
 }
 
+const deleteOtherSessionsByUser = `-- name: DeleteOtherSessionsByUser :exec
+DELETE FROM sessions WHERE user_id = ?1 AND id != ?2
+`
+
+type DeleteOtherSessionsByUserParams struct {
+	UserID           string `json:"user_id"`
+	CurrentSessionID string `json:"current_session_id"`
+}
+
+func (q *Queries) DeleteOtherSessionsByUser(ctx context.Context, arg DeleteOtherSessionsByUserParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOtherSessionsByUser, arg.UserID, arg.CurrentSessionID)
+	return err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE id = ?1
 `
 
 func (q *Queries) DeleteSession(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, deleteSession, id)
+	return err
+}
+
+const deleteSessionsByUser = `-- name: DeleteSessionsByUser :exec
+DELETE FROM sessions WHERE user_id = ?1
+`
+
+func (q *Queries) DeleteSessionsByUser(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteSessionsByUser, userID)
 	return err
 }
 

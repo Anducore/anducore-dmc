@@ -38,3 +38,21 @@ UPDATE users
 SET totp_enabled = 1,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);
+
+-- name: GetUserByEmail :one
+SELECT * FROM users WHERE email = sqlc.arg(email) LIMIT 1;
+
+-- name: UpdateUserProfile :exec
+UPDATE users
+SET email = sqlc.arg(email),
+    display_name = sqlc.arg(display_name),
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);
+
+-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = sqlc.arg(password_hash),
+    failed_login_attempts = 0,
+    locked_until = NULL,
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);

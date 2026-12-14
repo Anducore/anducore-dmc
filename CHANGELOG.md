@@ -4,6 +4,48 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.0] — 2026-12-13 — conta local, implantação e recuperação controlada
+
+### Adicionado
+
+- Área **Conta local** em Configurações para editar nome de exibição e e-mail do usuário autenticado, além de alterar a própria senha com confirmação da senha atual. A alteração preserva somente a sessão atual e revoga as demais sessões e navegadores confiáveis.
+- Recuperação de senha na tela de login quando a entrega de e-mail do servidor está configurada: token aleatório de uso único com validade de 30 minutos, armazenamento somente como SHA-256, invalidação de tokens anteriores, resposta genérica antienumeração e revogação de sessões/navegadores confiáveis após a redefinição.
+- Configuração de e-mail transacional do servidor DMC com modos `disabled`, `smtp` e `log` laboratorial, incluindo SMTP autenticado por usuário/senha ou arquivo de senha, porta e STARTTLS/TLS configuráveis.
+- Downloads autenticados e auditados dos pacotes de agente já publicados no próprio servidor, pela página **Implantação remota**, com versão, plataforma/arquitetura, tamanho e SHA-256.
+- Geração auditada de CMD Windows pré-configurado contendo um novo código de ativação controlado; o arquivo baixa o MSI do próprio servidor, valida SHA-256 e executa `msiexec` silencioso com as propriedades de autorregistro.
+- Exibição controlada de códigos de ativação novos e ainda utilizáveis: o hash continua sendo o mecanismo de verificação do enrollment, enquanto uma cópia reversível separada é cifrada com XChaCha20-Poly1305; revelação exige administrador, senha atual, TOTP quando habilitado e registra auditoria sem o valor em claro.
+- Arquitetura inicial de internacionalização da interface administrativa: textos novos passam por `t()`, catálogo inglês em `translations-en.ts`, idioma inicial detectado do navegador antes do login e preferência persistente por usuário após autenticação.
+
+### Alterado
+
+- Códigos criados pela interface, por implantação remota ou pela geração do CMD passam a receber cópia cifrada reversível; códigos criados antes da migração permanecem somente como hash e continuam irrecuperáveis.
+- O campo e-mail do perfil local passou a ser opcional; a unicidade de e-mails no SQLite usa índice parcial para permitir múltiplas contas futuras sem e-mail sem abrir mão da unicidade dos endereços preenchidos.
+- Contrato OpenAPI do servidor atualizado para 0.2.0 com endpoints de perfil, senha, recuperação, revelação de códigos, downloads administrativos de pacotes e CMD Windows.
+- Documentação técnica, de produto, roadmap e runbooks Windows/Linux/backend atualizados com SMTP, recuperação, downloads locais, CMD e limitações de códigos legados.
+
+### Segurança
+
+- Tokens de recuperação nunca são persistidos em claro, expiram em 30 minutos, têm uso único, invalidam tokens anteriores e usam resposta pública genérica para não revelar existência de contas.
+- A conclusão da recuperação revoga todas as sessões e navegadores confiáveis; a alteração voluntária de senha preserva apenas a sessão atual.
+- A revelação de código nunca coloca o segredo em URL, logs, telemetria ou metadados de auditoria. O CMD gerado é marcado como `Cache-Control: private, no-store` e deve ser tratado como material sensível por conter código de ativação em claro.
+- Downloads operacionais de pacotes pelo console exigem sessão de administrador e são auditados. O endpoint público de atualização usado pelos agentes permanece separado e continua protegido por manifesto Ed25519, hash e tamanho validados pelo agente.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo cobertura de perfil/e-mail opcional, alteração de senha com revogação seletiva, recuperação com captura de e-mail/token, indisponibilidade sem SMTP, revelação com step-up/MFA, geração de CMD e exigência de autenticação/auditoria no download administrativo de pacote. O comando PowerShell interno do CMD gerado teve sintaxe validada pelo parser do PowerShell e quoting compatível com batch verificado em teste.
+- Typecheck e build de produção do admin-web passaram; os textos introduzidos nos novos fluxos possuem entradas no catálogo inglês.
+- Contrato OpenAPI 0.2.0 parseado como YAML válido e com todas as referências locais resolvidas.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.0 gerados; manifestos Ed25519 de atualização do servidor/agentes verificados criptograficamente e exportação local `dist/portal-artifacts/` conferida por hash/tamanho dos quatro artefatos publicáveis. SHA-256 finais: servidor Windows `10b0763154675a4ba94f0d961080d92fb8e66bc251d3b79ca8f5ff20e376319a`, agente Windows `adaafdb0f5ebf3cb0ed0ac46765c028cfe2e844358a350356a00297a40bb1778`, agente Linux amd64 `77284795e6bbd589802f782a58f1e0d08f6fb152e84093d1818fd5c5714e8af0`, agente Linux arm64 `54ce29446f4b9bc58a02f8fbb3003e2214bee100329084be8bf93a7103272b37`.
+
+### Limitações conhecidas
+
+- A recuperação por e-mail depende de SMTP confiável configurado no servidor; sem essa configuração a interface não simula envio e orienta recuperação administrativa.
+- A recuperação de senha não substitui recuperação de MFA: se o segundo fator também for perdido, ainda será necessário procedimento administrativo/operacional.
+- Códigos de ativação anteriores à 0.2.0 não possuem cópia reversível e não podem ser exibidos retroativamente.
+- A chave operacional das cópias cifradas fica mantida no estado local do servidor e incluída nos backups criptografados; separação em armazenamento de segredos/HSM continua sendo endurecimento futuro e não substitui controle de acesso ao banco e aos backups.
+- A cobertura de tradução permanece progressiva. A estrutura atual usa mensagens em português como identificadores iniciais; a migração completa para fonte/fallback integralmente em inglês continua registrada como evolução de arquitetura.
+- O painel administrativo interno do portal comercial continua pendente e obrigatório antes de abertura pública ampla; o adiamento é aceito apenas para o beta fechado.
+
 ## [0.1.44] — 2026-12-13 — inventário, navegação e proteção operacional
 
 ### Adicionado
@@ -40,8 +82,8 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 - As permissões de serviço reduzem interferência de usuários comuns, mas não são proteção contra administrador local/root, que sempre pode reconfigurar ou remover o agente.
 - A correção de Windows 11 depende do padrão conhecido do registro Windows que reporta produtos de builds `22000+` como “Windows 10”; edições que já reportem outro nome são preservadas.
-- As tendências do portal entram em operação após aquecimento mínimo de 8 amostras com cobertura temporal configurada (2h para CPU, 6h para memória e 24h para disco/PostgreSQL nos padrões) e dependem da recriação da imagem/serviço `portal-monitor` na VPS; até essa implantação operacional, os novos alertas de capacidade ainda não estão ativos em produção.
-- A exportação de artefatos do portal foi validada localmente, mas esta versão ainda não foi publicada no catálogo operacional da VPS.
+- As tendências do portal passam por aquecimento mínimo de 8 amostras com cobertura temporal configurada (2h para CPU, 6h para memória e 24h para disco/PostgreSQL nos padrões); o serviço `portal-monitor` foi recriado na VPS e as primeiras rodadas/alertas controlados foram validados em produção.
+- A exportação de artefatos da 0.1.44 foi validada localmente e depois publicada no catálogo operacional da VPS, com seleção machine-to-machine, hash/tamanho e download real validados.
 
 ## [0.1.43] — 2026-12-13 — cópia recursiva persistente de pastas
 

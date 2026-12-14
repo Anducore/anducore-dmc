@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import ProfileSettingsPanel from "../components/ProfileSettingsPanel";
 import { formatTimestamp } from "../lib/format";
 import type { InterfaceLanguage, InterfaceTheme, UserInterfacePreferences } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";

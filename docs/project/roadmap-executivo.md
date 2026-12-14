@@ -6,7 +6,7 @@ Este documento transforma a fila conceitual de recursos em uma proposta de relea
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.1.44**, já com licenciamento inicial, portal comercial mínimo, agentes Windows/Linux, terminal, atualização remota, implantação assistida e transferência persistente de arquivos.
+- Linha de base atual: **0.2.0**, já com licenciamento inicial, portal comercial mínimo, agentes Windows/Linux, terminal, atualização remota, implantação assistida e transferência persistente de arquivos.
 - Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
 - Como o projeto ainda está na linha `0.1.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
 - O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.
@@ -72,6 +72,10 @@ Os itens de inventário, navegação, contraste, diálogos, proteção do servi�
 | Arquitetura de internacionalização | R0 | Strings externalizadas, fallback inglês, preferência persistente e seleção manual. |
 | Traduções iniciais progressivas da interface do servidor DMC | R1 | Cobertura pode ser incremental; não deve bloquear correções críticas. |
 
+### Situação do escopo da 0.2.0
+
+Os itens do servidor local foram implementados na versão 0.2.0: perfil/e-mail/alteração de senha, recuperação por SMTP, preferência persistente de idioma com detecção inicial do navegador, downloads autenticados de agentes, CMD Windows pré-configurado e revelação controlada de códigos novos com cópia cifrada, step-up e auditoria. A cobertura de tradução permanece progressiva e o painel administrativo interno do portal continua pendente; seu adiamento é formalmente aceito para o beta fechado, mas ele é requisito antes de qualquer abertura pública ampla.
+
 ### Portal em paralelo
 
 | Item | Prioridade | Dependências e observações |
@@ -86,7 +90,7 @@ Os itens de inventário, navegação, contraste, diálogos, proteção do servi�
 - Códigos novos podem ser revelados com controle de permissão, step-up e auditoria; nenhum segredo aparece em logs/URL.
 - Administrador baixa agente e CMD pré-configurado pelo servidor local.
 - Estrutura multi-idioma está presente e novos textos não nascem fixos diretamente no código.
-- Painel interno mínimo existe antes da abertura pública ampla; se essa abertura ainda não estiver no horizonte da 0.2.0, o adiamento deve estar formalmente documentado.
+- Painel interno mínimo permanece obrigatório antes da abertura pública ampla. Na 0.2.0 seu adiamento foi formalmente documentado por o portal ainda operar em beta fechado; ele é o próximo item R0 da trilha do portal.
 
 ## 6. Release 0.2.x — Operação diária e arquivos
 

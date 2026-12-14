@@ -89,6 +89,13 @@ function routeFromHash(hash: string): AppRoute {
   }
 }
 
+function browserDefaultInterfacePreferences(): UserInterfacePreferences {
+  return {
+    ...defaultUserInterfacePreferences,
+    language: window.navigator.language.toLowerCase().startsWith("en") ? "en" : "pt-BR",
+  };
+}
+
 function messageFrom(cause: unknown, fallback: string) {
   return cause instanceof Error ? cause.message : fallback;
 }
@@ -96,7 +103,7 @@ function messageFrom(cause: unknown, fallback: string) {
 export default function App() {
   const [view, setView] = useState<View>("loading");
   const [user, setUser] = useState<User | null>(null);
-  const [preferences, setPreferences] = useState<UserInterfacePreferences>(defaultUserInterfacePreferences);
+  const [preferences, setPreferences] = useState<UserInterfacePreferences>(browserDefaultInterfacePreferences);
   const [notice, setNotice] = useState("");
   const [startupError, setStartupError] = useState("");
   const [serverVersion, setServerVersion] = useState("");
@@ -152,7 +159,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user || view !== "dashboard") {
-      setPreferences(defaultUserInterfacePreferences);
+      setPreferences(browserDefaultInterfacePreferences());
       return;
     }
     let cancelled = false;

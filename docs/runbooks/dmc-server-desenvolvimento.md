@@ -63,7 +63,7 @@ npm run build:admin  # gera build de produção em apps/admin-web/dist
 npm run dev:admin    # executa Vite em http://127.0.0.1:5173
 ```
 
-O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de licenciamento com ativação/status/capacidade/renovação manual, lista de dispositivos ordenável com abertura de cada dispositivo em nova guia, área de trabalho dedicada por dispositivo com guias internas persistentes para monitoramento, terminal, explorador de arquivos e comandos, página separada de auditoria e página de configurações com idioma e tema por usuário.
+O Vite encaminha `/api` para `http://127.0.0.1:8080`, permitindo executar backend e frontend separadamente em desenvolvimento. A interface possui fluxo funcional de primeiro acesso, login, configuração/verificação MFA, logout, navegação responsiva, geração e gerenciamento de códigos de ativação (revogação e extensão de validade), aprovação/rejeição de dispositivos, página de licenciamento com ativação/status/capacidade/renovação manual, lista de dispositivos ordenável com abertura de cada dispositivo em nova guia, área de trabalho dedicada por dispositivo com guias internas persistentes para monitoramento, terminal, explorador de arquivos e comandos, página separada de auditoria e página de configurações com idioma e tema por usuário. Antes do login, o idioma inicial é detectado do navegador quando for inglês; após autenticação, a preferência persistida no servidor prevalece. Textos novos devem passar pelo mecanismo `t()` e receber entrada em `translations-en.ts`; a cobertura de tradução permanece progressiva nesta etapa.
 
 Para instalação Windows com MSIs, upgrade e validação em laboratório, consulte também `docs/runbooks/instalacao-windows-lab.md`.
 
@@ -94,7 +94,10 @@ Modelo em `apps/dmc-server/configs/dmc-server.example.json`:
 - `update_root`: diretório contendo os pacotes e manifestos assinados de atualização de agentes. Se omitido, o servidor usa o diretório `updates` ao lado do executável, o que preserva upgrades MSI mesmo com configurações antigas;
 - `license_portal_url`: URL base do portal comercial/serviço de licenciamento;
 - `license_public_key`: chave pública Ed25519 em base64url usada para verificar tokens de licença emitidos pelo portal;
-- `update_public_key`: chave pública Ed25519 em base64url usada para verificar os metadados assinados de autoatualização do servidor; instaladores de produção embutem a chave operacional.
+- `update_public_key`: chave pública Ed25519 em base64url usada para verificar os metadados assinados de autoatualização do servidor; instaladores de produção embutem a chave operacional;
+- `email_delivery`: `disabled` (padrão seguro), `smtp` ou `log`. O modo `log` grava o conteúdo completo, inclusive link/token de recuperação, no log e só deve ser usado em laboratório controlado;
+- `email_from`: remetente das mensagens transacionais;
+- `smtp_host`, `smtp_port`, `smtp_username`, `smtp_password`/`smtp_password_file` e `smtp_tls_mode`: configuração SMTP. `smtp_tls_mode` aceita `starttls` (padrão), `tls` ou `none`; use `none` somente em laboratório isolado. Para produção, prefira `smtp_password_file` com permissão restrita em vez de senha no JSON principal.
 
 Overrides por ambiente:
 
@@ -110,6 +113,14 @@ Overrides por ambiente:
 - `DMC_LICENSE_PORTAL_URL`
 - `DMC_LICENSE_PUBLIC_KEY`
 - `DMC_UPDATE_PUBLIC_KEY`
+- `DMC_EMAIL_DELIVERY`
+- `DMC_EMAIL_FROM`
+- `DMC_SMTP_HOST`
+- `DMC_SMTP_PORT`
+- `DMC_SMTP_USERNAME`
+- `DMC_SMTP_PASSWORD`
+- `DMC_SMTP_PASSWORD_FILE`
+- `DMC_SMTP_TLS_MODE`
 
 O caminho padrão `data/dmc-server.db` é local e está ignorado pelo Git.
 
@@ -129,6 +140,11 @@ Endpoints iniciais:
 - `POST /auth/mfa/setup/verify` — confirma TOTP e marca a sessão como verificada;
 - `POST /auth/mfa/verify` — verifica uma sessão já existente usando o TOTP habilitado;
 - `GET /users/me` — usuário autenticado;
+- `PUT /users/me/profile` — atualiza nome de exibição e e-mail do usuário autenticado;
+- `POST /users/me/password` — altera a senha mediante senha atual, preservando a sessão atual e revogando demais sessões/navegadores confiáveis;
+- `GET /auth/password-reset/status` — indica se recuperação por e-mail está configurada;
+- `POST /auth/password-reset/request` — cria token de recuperação hash SHA-256, uso único, expiração de 30 minutos e resposta genérica anti-enumeração;
+- `POST /auth/password-reset/confirm` — redefine senha e revoga todas as sessões/navegadores confiáveis do usuário;
 - `GET /users/me/preferences` — preferências de interface do usuário autenticado;
 - `PUT /users/me/preferences` — salva idioma e tema de interface do usuário autenticado;
 - `GET /license` — estado operacional, capacidade e datas da licença da instalação, restrito a administradores;
@@ -142,15 +158,18 @@ Endpoints iniciais:
 - `GET /devices` — lista dispositivos;
 - `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente e histórico curto de métricas;
 - `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
-- `GET /enrollment-codes` — lista códigos de ativação com uso, validade e revogação, sem expor código em claro nem hash, restrito a administradores;
+- `GET /enrollment-codes` — lista códigos de ativação com uso, validade, revogação e indicador `revealable`, sem expor código em claro nem hash, restrito a administradores;
 - `DELETE /enrollment-codes/{id}` — revoga um código de ativação, tornando-o inutilizável para novos autorregistros, restrito a administradores;
 - `POST /enrollment-codes/{id}/extend` — estende a validade de um código a partir do momento da solicitação (5 minutos a 7 dias), restrito a administradores;
+- `POST /enrollment-codes/{id}/reveal` — exibe um código válido criado com cópia reversível cifrada, exigindo senha atual, MFA quando habilitado e registrando tentativa/exibição em auditoria; códigos antigos continuam irrecuperáveis;
 - `POST /devices/{id}/approve` — aprova dispositivo pendente, restrito a administradores;
 - `DELETE /devices/{id}` — remove/rejeita dispositivo, restrito a administradores;
 - `POST /agents/enroll` — autorregistro público de agente por código de ativação;
 - `GET /agents/connect` — canal persistente WebSocket/Protobuf do agente;
-- `GET /agent-updates/current` — metadados do pacote de atualização distribuído pelo servidor, restrito a administradores;
-- `GET /agent-updates/windows/x64/download` — download público do pacote MSI de atualização usado por agentes após comando autorizado;
+- `GET /agent-updates/current` — metadados dos pacotes de agentes distribuídos pelo servidor por plataforma/arquitetura, restrito a administradores;
+- `GET /agent-downloads/{osType}/{arch}` — download autenticado e auditado dos pacotes MSI/DEB pela página local de implantação, restrito a administradores;
+- `POST /agent-downloads/windows-installer-cmd` — gera CMD Windows pré-configurado com novo código de ativação, download local do MSI, verificação SHA-256 e chamada silenciosa do `msiexec`; a resposta é `no-store` e a geração é auditada;
+- `GET /agent-updates/{osType}/{arch}/download` — download público dos pacotes MSI/DEB usados por agentes após comando autorizado; não é o endpoint administrativo usado pelo console;
 - `POST /devices/{id}/update-agent` — solicita atualização remota imediata de agente Windows compatível, restrito a administradores;
 - `GET /devices/{id}/files?path=...` — lista entradas de um diretório remoto em agente Windows/Linux 0.1.39 ou superior, restrito a administradores;
 - `POST /devices/{id}/files/operations` — executa `mkdir`, `rename` ou `delete` não recursivo em agente compatível, restrito a administradores;
@@ -219,10 +238,19 @@ A tela de login possui a opção **Confiar neste navegador por 30 dias**. Quando
 
 Senhas usam Argon2id com perfil inicial de 128 MiB, 4 iterações, paralelismo 2 e derivação limitada a uma operação por vez para reduzir risco de esgotamento de memória. Tentativas para usuários inexistentes também executam derivação contra um hash dummy, reduzindo diferença de tempo observável. O IP registrado em auditoria é o endereço TCP direto; cabeçalhos `X-Forwarded-For` ainda não são confiáveis porque não há configuração de proxies confiáveis neste marco.
 
+## 5.1. Conta local, recuperação e códigos reveláveis
+
+- Em **Configurações → Conta local**, o usuário autenticado edita nome de exibição/e-mail e altera a própria senha informando a senha atual. A alteração preserva somente a sessão atual e revoga as demais sessões e navegadores confiáveis.
+- A recuperação de senha aparece no login somente quando `email_delivery` está operacional. O token enviado por e-mail é aleatório, armazenado somente como SHA-256, expira em 30 minutos, tem uso único e invalida tokens anteriores do mesmo usuário. A resposta pública é genérica para não revelar contas; a conclusão revoga todas as sessões e navegadores confiáveis.
+- Se SMTP não estiver configurado, `GET /auth/password-reset/status` retorna indisponível e a API orienta recuperação administrativa/configuração segura em vez de simular envio.
+- Códigos de ativação continuam sendo verificados por hash no enrollment. Códigos novos também recebem uma cópia reversível cifrada com XChaCha20-Poly1305 para exibição operacional; a chave operacional fica nas configurações internas do servidor e é necessária para decifrar essas cópias. Códigos criados antes da migração 000012 não possuem cópia reversível e permanecem irrecuperáveis.
+- A revelação exige administrador, senha atual e MFA quando habilitado. O valor nunca é colocado em URL, logs ou metadados de auditoria; apenas a ação e o identificador interno são auditados.
+- A página **Implantação remota** lista os pacotes MSI/DEB já publicados no diretório de atualizações local e gera o CMD Windows pré-configurado. O CMD contém código de ativação em claro e, portanto, é emitido com `Cache-Control: private, no-store`; ele baixa o MSI do próprio servidor, valida SHA-256 e executa `msiexec` com `SERVERURL`, `ENROLLMENTCODE` e `ALLOWINSECUREHTTP`.
+
 ## 6. Banco de dados e migrações
 
 - O SQLite é aberto em modo WAL com `foreign_keys`, `busy_timeout` e `synchronous=NORMAL`.
-- Migrações SQL ficam em `apps/dmc-server/migrations/` e são aplicadas automaticamente na inicialização.
+- Migrações SQL ficam em `apps/dmc-server/migrations/` e são aplicadas automaticamente na inicialização. A migração 000012 adiciona tokens de recuperação/cópia cifrada de códigos; a 000013 converte a unicidade de e-mail em índice parcial de e-mail (`WHERE email <> ''`) para permitir e-mail opcional sem abrir mão da unicidade dos endereços preenchidos.
 - Consultas sqlc ficam em `apps/dmc-server/internal/store/queries/`.
 - Código gerado fica em `apps/dmc-server/internal/store/sqlcgen/` e não deve ser editado manualmente.
 
@@ -245,6 +273,10 @@ Eventos registrados neste marco inicial:
 - início, falha e conclusão da configuração MFA;
 - verificação MFA de sessões existentes;
 - criação de códigos de ativação;
+- exibição controlada e falhas de step-up de códigos de ativação;
+- downloads autenticados de pacotes de agentes pelo console administrativo;
+- geração de CMD pré-configurado de instalação do agente Windows, sem registrar o código em claro;
+- atualização de perfil local, alteração de senha, solicitações/conclusão de recuperação de senha e falhas relevantes;
 - autorregistro de dispositivos;
 - ativação, renovação manual/automática e falhas de renovação de licenças;
 - bloqueio de aprovação de dispositivos por licença ausente, inválida, vencida ou capacidade esgotada;

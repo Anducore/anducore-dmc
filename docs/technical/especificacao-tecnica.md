@@ -217,10 +217,10 @@ As fases abaixo descrevem dependências técnicas estruturais. A priorização e
 
 Incrementos planejados de consolidação da base, sem depender do desktop remoto:
 
-- área de perfil do usuário local, alteração da própria senha, e-mail opcional e recuperação de senha quando houver SMTP confiável;
-- downloads autenticados de pacotes de agente no servidor local e geração auditada de script CMD pré-configurado para instalação Windows;
-- exibição controlada de códigos de ativação válidos, exigindo evolução do armazenamento atualmente baseado apenas em hash;
-- arquitetura de internacionalização com strings externalizadas e preferência persistente de idioma.
+- área de perfil do usuário local, alteração da própria senha, e-mail e recuperação de senha quando houver SMTP confiável — implementados na versão 0.2.0;
+- downloads de pacotes de agente no servidor local e geração auditada de script CMD pré-configurado para instalação Windows — implementados na versão 0.2.0;
+- exibição controlada de códigos de ativação válidos com hash de verificação e cópia reversível cifrada — implementada na versão 0.2.0;
+- arquitetura de internacionalização com preferência persistente de idioma e catálogo inglês progressivo — implementação inicial na versão 0.2.0, com evolução pendente para fonte/fallback integralmente em inglês conforme a política definitiva.
 
 ### Fase 2 — Operações de TI
 
@@ -483,6 +483,8 @@ Requisitos dessa evolução:
 - para Windows, o servidor poderá gerar um arquivo CMD pré-configurado contendo endereço do servidor, fingerprint e código de ativação escolhido, destinado a ficar na mesma pasta do MSI do agente; esse arquivo é sensível, deve ser gerado sob confirmação explícita e nunca deve ser transmitido ou armazenado fora do controle do administrador;
 - artefatos pré-configurados não eliminam a exigência de aprovação manual de autorregistros silenciosos.
 
+Implementação inicial da recuperação controlada na versão 0.2.0: novos códigos recebem `code_ciphertext` protegido por XChaCha20-Poly1305 além do hash irreversível usado no enrollment. Somente administradores podem revelar códigos ainda utilizáveis, mediante senha atual e TOTP quando habilitado; tentativas e exibições são auditadas sem o valor em claro. Códigos anteriores à migração não possuem cópia reversível e continuam irrecuperáveis. A interface de implantação também passa a listar os pacotes locais MSI/DEB e a gerar CMD Windows com código dedicado, URL do servidor, validação SHA-256 e propriedades MSI de autorregistro; o arquivo é sensível, gerado por ação autenticada/auditada e enviado com cache proibido.
+
 #### Instalação silenciosa e autorização pendente
 
 A instalação silenciosa do agente poderá receber os dados do bundle de ativação por parâmetros do instalador ou por arquivo de configuração. Quando uma instalação silenciosa solicitar autorregistro no servidor, o dispositivo deverá ser criado com estado **aguardando autorização** e associado a um grupo temporário reservado do sistema, distinto do grupo `DEFAULT` e dos grupos operacionais definidos pelo cliente. O identificador interno desse grupo será `PENDING_APPROVAL`; o nome exibido poderá ser localizado como “Aguardando autorização”.
@@ -632,7 +634,7 @@ Decisões para a primeira versão:
 - Recuperação de conta local deve exigir controle administrativo ou fluxo seguro documentado; recuperação por e-mail dependerá de configuração confiável de SMTP.
 - O usuário deverá ter uma área de perfil para editar dados básicos, cadastrar/atualizar e-mail e gerenciar preferências. Alterações de e-mail relevantes à segurança devem exigir confirmação e ser auditadas.
 - Alteração da própria senha deve exigir senha atual, aplicar a política vigente, invalidar ou renovar sessões conforme decisão de segurança e registrar o evento sem expor dados sensíveis.
-- A recuperação de senha pela tela de login usará token aleatório opaco de uso único, curta validade, hash em repouso, invalidação de tokens anteriores e invalidação de sessões após redefinição. O fluxo só poderá ser oferecido quando o usuário tiver e-mail validado/cadastrado e o servidor tiver SMTP confiável configurado; sem SMTP, a interface deve orientar contato com administrador ou procedimento operacional documentado, sem revelar se uma conta existe.
+- A recuperação de senha pela tela de login usa token aleatório opaco de uso único, validade de 30 minutos, hash SHA-256 em repouso, invalidação de tokens anteriores e invalidação de sessões/navegadores confiáveis após redefinição. O fluxo só poderá ser oferecido quando o usuário tiver e-mail validado/cadastrado e o servidor tiver SMTP confiável configurado; sem SMTP, a interface deve orientar contato com administrador ou procedimento operacional documentado, sem revelar se uma conta existe.
 - OIDC/SAML/LDAP ficam para fase posterior.
 
 ### 7.4 Autorização

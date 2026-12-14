@@ -762,3 +762,21 @@ O script `agents/linux/packaging/build-deb.sh` passou a montar `control.tar.gz`,
 ### Direção registrada
 
 Empacotamento multiplataforma não deve confiar em bits de permissão do filesystem Windows nem exigir ferramentas específicas de Debian quando o formato do artefato é simples e pode ser validado. Mesmo assim, inspeção estática não substitui instalação em Linux real; o primeiro uso operacional do pacote deve ser validado em VM Ubuntu do laboratório.
+
+## 2026-12-13 — Revisão pré-release do CMD Windows encontrou quoting frágil do msiexec
+
+### Problema
+
+A revisão final do CMD pré-configurado da versão 0.2.0 identificou que os caminhos do MSI e do log eram passados ao `Start-Process` como elementos de array sem aspas preservadas. Em perfis cujo `%TEMP%` contivesse espaços, o `msiexec` poderia interpretar o caminho como argumentos separados e falhar antes da instalação.
+
+### Causa identificada
+
+`Start-Process -ArgumentList` recebe uma linha de argumentos, não preserva automaticamente cada elemento como um argumento independente e não adiciona quoting correto a caminhos com espaços. Além disso, usar aspas literais dentro do comando PowerShell embutido em um arquivo CMD poderia quebrar o parsing do próprio batch.
+
+### Solução aplicada
+
+O gerador passou a montar uma linha única de argumentos com os caminhos do MSI/log envolvidos por aspas produzidas por `[char]34`, evitando aspas literais aninhadas no batch. A validação de URL passou a rejeitar query/fragment, e o teste automatizado passou a exigir a construção com quoting e a ausência de aspas internas incompatíveis na linha PowerShell. O comando interno também teve sintaxe validada pelo parser do PowerShell antes da regeneração final dos artefatos.
+
+### Direção registrada
+
+Scripts batch/PowerShell gerados para implantação devem ser tratados como código de fronteira entre dois parsers distintos. Além de testar o conteúdo gerado, é necessário validar quoting no contexto do CMD, sintaxe no parser PowerShell e caminhos com espaços antes de publicar artefatos.

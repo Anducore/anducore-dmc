@@ -26,3 +26,9 @@ DELETE FROM sessions WHERE id = sqlc.arg(id);
 
 -- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE expires_at < sqlc.arg(now);
+
+-- name: DeleteSessionsByUser :exec
+DELETE FROM sessions WHERE user_id = sqlc.arg(user_id);
+
+-- name: DeleteOtherSessionsByUser :exec
+DELETE FROM sessions WHERE user_id = sqlc.arg(user_id) AND id != sqlc.arg(current_session_id);

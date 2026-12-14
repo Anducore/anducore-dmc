@@ -63,6 +63,15 @@ func (q *Queries) DeleteTrustedBrowser(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteTrustedBrowsersByUser = `-- name: DeleteTrustedBrowsersByUser :exec
+DELETE FROM trusted_browsers WHERE user_id = ?1
+`
+
+func (q *Queries) DeleteTrustedBrowsersByUser(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteTrustedBrowsersByUser, userID)
+	return err
+}
+
 const getTrustedBrowserByTokenHash = `-- name: GetTrustedBrowserByTokenHash :one
 SELECT id, user_id, token_hash, expires_at, created_at, last_used_at, ip, user_agent FROM trusted_browsers WHERE token_hash = ?1 LIMIT 1
 `

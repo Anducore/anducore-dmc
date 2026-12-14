@@ -200,6 +200,12 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	codeCiphertext, err := s.encryptEnrollmentCode(r.Context(), codePlain)
+	if err != nil {
+		s.logger.Error("cifrar cópia do código de implantação", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
 	codeID, err := auth.NewID("enc")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -212,13 +218,14 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 	}
 	codeLabel := fmt.Sprintf("Implantação remota %s", deploymentID)
 	if _, err := s.queries.CreateEnrollmentCode(r.Context(), storegen.CreateEnrollmentCodeParams{
-		ID:        codeID,
-		CodeHash:  auth.HashToken(auth.NormalizeEnrollmentCode(codePlain)),
-		Label:     nullString(codeLabel),
-		ExpiresAt: now.Add(remoteDeploymentCodeValidity).UnixMilli(),
-		MaxUses:   int64(len(request.Targets)),
-		CreatedBy: nullString(current.User.ID),
-		CreatedAt: now.UnixMilli(),
+		ID:             codeID,
+		CodeHash:       auth.HashToken(auth.NormalizeEnrollmentCode(codePlain)),
+		CodeCiphertext: codeCiphertext,
+		Label:          nullString(codeLabel),
+		ExpiresAt:      now.Add(remoteDeploymentCodeValidity).UnixMilli(),
+		MaxUses:        int64(len(request.Targets)),
+		CreatedBy:      nullString(current.User.ID),
+		CreatedAt:      now.UnixMilli(),
 	}); err != nil {
 		s.logger.Error("criar código de ativação de implantação", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")

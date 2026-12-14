@@ -131,6 +131,23 @@ Por padrão, o código expira em 60 minutos e tem uso único. Para implantação
 
 Depois que o MFA estiver habilitado, a tela de login oferece **Confiar neste navegador por 30 dias**. Para validar o recurso no laboratório, marque a opção somente em um navegador controlado, conclua o login com senha e código TOTP válidos, saia e faça login novamente: usuário e senha continuarão obrigatórios, mas o MFA não será solicitado naquele navegador enquanto o token estiver válido. Não use essa opção em dispositivos compartilhados; nesta versão ainda não há tela para listar ou revogar navegadores confiáveis.
 
+## 4.1. Downloads locais e CMD pré-configurado
+
+A partir da versão 0.2.0, a página **Implantação remota** também serve como distribuição local dos agentes:
+
+- os cartões de download exibem plataforma, arquitetura, versão, tamanho e SHA-256 dos pacotes presentes no próprio servidor (`updateswindowsd`, `updateslinuxamd64` e `updateslinuxarm64`);
+- o botão **Baixar** obtém o MSI/DEB diretamente do servidor local, sem depender do portal comercial na operação diária;
+- o formulário **CMD pré-configurado para Windows** cria um novo código de ativação com validade/uso escolhidos e baixa um `.cmd` sensível. Execute-o como administrador no Windows de destino: ele baixa o MSI do próprio servidor, confere o SHA-256 embutido e só então chama `msiexec` com `SERVERURL`, `ENROLLMENTCODE` e `ALLOWINSECUREHTTP`;
+- o CMD contém o código em claro. Transmita/armazene somente em mídia controlada, apague cópias temporárias após a implantação e revogue o código na página de códigos se houver suspeita de exposição;
+- a geração do CMD é auditada sem registrar o código em claro. O identificador interno retornado no cabeçalho da resposta pode ser correlacionado à auditoria, mas não é o segredo de enrollment.
+
+Para códigos novos criados pela interface, a página **Códigos de ativação** permite exibir novamente um código ainda válido mediante senha atual e código MFA. Códigos criados antes da versão 0.2.0 permanecem irrecuperáveis.
+
+### Configurar SMTP para recuperação de senha
+
+A recuperação por e-mail fica desabilitada por padrão. Para habilitá-la, edite `C:Program FilesAnducoreDMC Serverdmc-server.json` com `email_delivery: "smtp"`, `email_from`, `smtp_host`, `smtp_port`, `smtp_tls_mode` (`starttls` ou `tls`) e, quando necessário, `smtp_username`. Prefira `smtp_password_file` apontando para um arquivo restrito a administradores em vez de gravar `smtp_password` no JSON principal. Reinicie `DMCServer` e confirme que a tela de login passa a exibir **Esqueci minha senha**. Nunca use `email_delivery: "log"` fora de laboratório, porque esse modo grava o link/token completo no log.
+
+
 ## 5. Ativar a licença da instalação
 
 A partir desta versão, dispositivos pendentes só podem ser aprovados depois da ativação da instalação. Para laboratório com portal-api local ou para o ambiente operacional atual:

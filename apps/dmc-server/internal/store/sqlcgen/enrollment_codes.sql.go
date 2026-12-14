@@ -12,28 +12,30 @@ import (
 
 const createEnrollmentCode = `-- name: CreateEnrollmentCode :one
 INSERT INTO enrollment_codes (
-    id, code_hash, label, expires_at, max_uses, use_count, created_by, created_at
+    id, code_hash, code_ciphertext, label, expires_at, max_uses, use_count, created_by, created_at
 ) VALUES (
-    ?1, ?2, ?3, ?4,
-    ?5, 0, ?6, ?7
+    ?1, ?2, ?3, ?4, ?5,
+    ?6, 0, ?7, ?8
 )
-RETURNING id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at
+RETURNING id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at, code_ciphertext
 `
 
 type CreateEnrollmentCodeParams struct {
-	ID        string         `json:"id"`
-	CodeHash  string         `json:"code_hash"`
-	Label     sql.NullString `json:"label"`
-	ExpiresAt int64          `json:"expires_at"`
-	MaxUses   int64          `json:"max_uses"`
-	CreatedBy sql.NullString `json:"created_by"`
-	CreatedAt int64          `json:"created_at"`
+	ID             string         `json:"id"`
+	CodeHash       string         `json:"code_hash"`
+	CodeCiphertext sql.NullString `json:"code_ciphertext"`
+	Label          sql.NullString `json:"label"`
+	ExpiresAt      int64          `json:"expires_at"`
+	MaxUses        int64          `json:"max_uses"`
+	CreatedBy      sql.NullString `json:"created_by"`
+	CreatedAt      int64          `json:"created_at"`
 }
 
 func (q *Queries) CreateEnrollmentCode(ctx context.Context, arg CreateEnrollmentCodeParams) (EnrollmentCode, error) {
 	row := q.db.QueryRowContext(ctx, createEnrollmentCode,
 		arg.ID,
 		arg.CodeHash,
+		arg.CodeCiphertext,
 		arg.Label,
 		arg.ExpiresAt,
 		arg.MaxUses,
@@ -51,6 +53,7 @@ func (q *Queries) CreateEnrollmentCode(ctx context.Context, arg CreateEnrollment
 		&i.RevokedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.CodeCiphertext,
 	)
 	return i, err
 }
@@ -76,7 +79,7 @@ func (q *Queries) ExtendEnrollmentCodeExpiry(ctx context.Context, arg ExtendEnro
 }
 
 const getEnrollmentCodeByHash = `-- name: GetEnrollmentCodeByHash :one
-SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at FROM enrollment_codes
+SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at, code_ciphertext FROM enrollment_codes
 WHERE code_hash = ?1
 LIMIT 1
 `
@@ -94,6 +97,31 @@ func (q *Queries) GetEnrollmentCodeByHash(ctx context.Context, codeHash string) 
 		&i.RevokedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.CodeCiphertext,
+	)
+	return i, err
+}
+
+const getEnrollmentCodeByID = `-- name: GetEnrollmentCodeByID :one
+SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at, code_ciphertext FROM enrollment_codes
+WHERE id = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetEnrollmentCodeByID(ctx context.Context, id string) (EnrollmentCode, error) {
+	row := q.db.QueryRowContext(ctx, getEnrollmentCodeByID, id)
+	var i EnrollmentCode
+	err := row.Scan(
+		&i.ID,
+		&i.CodeHash,
+		&i.Label,
+		&i.ExpiresAt,
+		&i.MaxUses,
+		&i.UseCount,
+		&i.RevokedAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.CodeCiphertext,
 	)
 	return i, err
 }
@@ -121,7 +149,7 @@ func (q *Queries) IncrementEnrollmentCodeUse(ctx context.Context, arg IncrementE
 }
 
 const listEnrollmentCodes = `-- name: ListEnrollmentCodes :many
-SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at FROM enrollment_codes
+SELECT id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at, code_ciphertext FROM enrollment_codes
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -145,6 +173,7 @@ func (q *Queries) ListEnrollmentCodes(ctx context.Context, limit int64) ([]Enrol
 			&i.RevokedAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.CodeCiphertext,
 		); err != nil {
 			return nil, err
 		}

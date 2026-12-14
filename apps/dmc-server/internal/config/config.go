@@ -25,6 +25,14 @@ type Config struct {
 	LicensePortalURL string `json:"license_portal_url"`
 	LicensePublicKey string `json:"license_public_key"`
 	UpdatePublicKey  string `json:"update_public_key"`
+	EmailDelivery    string `json:"email_delivery"`
+	EmailFrom        string `json:"email_from"`
+	SMTPHost         string `json:"smtp_host"`
+	SMTPPort         int    `json:"smtp_port"`
+	SMTPUsername     string `json:"smtp_username"`
+	SMTPPassword     string `json:"smtp_password"`
+	SMTPPasswordFile string `json:"smtp_password_file"`
+	SMTPTLSMode      string `json:"smtp_tls_mode"`
 }
 
 // Default retorna uma configuração segura para desenvolvimento local.
@@ -41,6 +49,10 @@ func Default() Config {
 		LicensePortalURL: "https://portal.anducore.com",
 		LicensePublicKey: "",
 		UpdatePublicKey:  "",
+		EmailDelivery:    "disabled",
+		EmailFrom:        "no-reply@localhost",
+		SMTPPort:         587,
+		SMTPTLSMode:      "starttls",
 	}
 }
 
@@ -85,6 +97,18 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.LicensePortalURL, "DMC_LICENSE_PORTAL_URL")
 	setString(&cfg.LicensePublicKey, "DMC_LICENSE_PUBLIC_KEY")
 	setString(&cfg.UpdatePublicKey, "DMC_UPDATE_PUBLIC_KEY")
+	setString(&cfg.EmailDelivery, "DMC_EMAIL_DELIVERY")
+	setString(&cfg.EmailFrom, "DMC_EMAIL_FROM")
+	setString(&cfg.SMTPHost, "DMC_SMTP_HOST")
+	setString(&cfg.SMTPUsername, "DMC_SMTP_USERNAME")
+	setString(&cfg.SMTPPassword, "DMC_SMTP_PASSWORD")
+	setString(&cfg.SMTPPasswordFile, "DMC_SMTP_PASSWORD_FILE")
+	setString(&cfg.SMTPTLSMode, "DMC_SMTP_TLS_MODE")
+	if value := os.Getenv("DMC_SMTP_PORT"); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil {
+			cfg.SMTPPort = parsed
+		}
+	}
 	if value := os.Getenv("DMC_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed

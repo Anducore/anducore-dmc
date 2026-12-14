@@ -155,6 +155,14 @@ $serverConfig = [ordered]@{
     update_root    = "C:/Program Files/Anducore/DMC Server/updates"
     license_portal_url = "https://portal.anducore.com"
     license_public_key = ""
+    email_delivery   = "disabled"
+    email_from       = "no-reply@localhost"
+    smtp_host        = ""
+    smtp_port        = 587
+    smtp_username    = ""
+    smtp_password    = ""
+    smtp_password_file = ""
+    smtp_tls_mode    = "starttls"
 }
 $configJson = ($serverConfig | ConvertTo-Json) + [Environment]::NewLine
 [System.IO.File]::WriteAllText((Join-Path $serverPayload "dmc-server.json"), $configJson, [System.Text.UTF8Encoding]::new($false))
