@@ -461,6 +461,10 @@ func (s *Server) handleListDeviceFiles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, code, message)
 		return
 	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, path, "read"); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 	result, err := s.performFileListRequest(r.Context(), device, path, current.User.ID, requestIP(r))
 	if err != nil {
 		writeError(w, http.StatusGatewayTimeout, "file_request_timeout", err.Error())
@@ -547,6 +551,16 @@ func (s *Server) handleDeviceFileOperation(w http.ResponseWriter, r *http.Reques
 	if body.Recursive && (!device.AgentVersion.Valid || !agentSupportsRecursiveFileDelete(device.AgentVersion.String)) {
 		writeError(w, http.StatusConflict, "recursive_delete_unsupported", fmt.Sprintf("exclusão recursiva exige agente %s ou superior; atualize o agente", minimumRecursiveFileDeleteAgentVersion))
 		return
+	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, body.Path, "write"); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if body.Operation == "rename" {
+		if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, body.NewPath, "write"); code != "" {
+			writeError(w, status, code, message)
+			return
+		}
 	}
 	if body.Operation == "delete" && body.Recursive {
 		s.createFileDeleteJob(w, r, device, body.Path)
@@ -850,6 +864,14 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 	}
 	target, status, code, message := s.getValidatedFileTransferDevice(r.Context(), body.TargetDeviceID)
 	if code != "" {
+		writeError(w, status, code, "destino: "+message)
+		return
+	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), source, body.SourcePath, "read"); code != "" {
+		writeError(w, status, code, "origem: "+message)
+		return
+	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), target, body.TargetPath, "write"); code != "" {
 		writeError(w, status, code, "destino: "+message)
 		return
 	}

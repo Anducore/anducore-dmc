@@ -38,6 +38,17 @@ type Device struct {
 	OsArch           sql.NullString `json:"os_arch"`
 }
 
+type DeviceFilePolicy struct {
+	DeviceID       string         `json:"device_id"`
+	ReadMode       string         `json:"read_mode"`
+	ReadRootsJson  string         `json:"read_roots_json"`
+	WriteMode      string         `json:"write_mode"`
+	WriteRootsJson string         `json:"write_roots_json"`
+	UpdatedBy      sql.NullString `json:"updated_by"`
+	CreatedAt      int64          `json:"created_at"`
+	UpdatedAt      int64          `json:"updated_at"`
+}
+
 type DeviceInventory struct {
 	DeviceID   string `json:"device_id"`
 	ReportJson string `json:"report_json"`

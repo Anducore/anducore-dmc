@@ -143,6 +143,10 @@ func (s *Server) handleDownloadDeviceFile(w http.ResponseWriter, r *http.Request
 		writeError(w, status, code, message)
 		return
 	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, remotePath, "read"); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 	transfer, transferCtx, err := s.newBrowserFileTransfer(r.Context(), device, "download")
 	if err != nil {
 		writeError(w, http.StatusTooManyRequests, "transfer_limit", err.Error())
@@ -297,6 +301,10 @@ func (s *Server) handleUploadDeviceFile(w http.ResponseWriter, r *http.Request) 
 	}
 	device, status, code, message := s.getValidatedFileDevice(r.Context(), deviceID)
 	if code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, remotePath, "write"); code != "" {
 		writeError(w, status, code, message)
 		return
 	}

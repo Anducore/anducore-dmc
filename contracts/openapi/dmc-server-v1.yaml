@@ -1188,6 +1188,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/file-policy:
+    get:
+      tags: [devices]
+      summary: Consulta a política de diretórios aplicada ao explorador de arquivos do dispositivo
+      description: Disponível somente para administradores. Retorna a política persistente ou o padrão irrestrito quando nenhuma política foi configurada. A política é avaliada pelo servidor antes de listagens, operações, transferências, uploads/downloads e exclusões recursivas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Política vigente do dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFilePolicyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    put:
+      tags: [devices]
+      summary: Cria ou substitui a política de diretórios de leitura/escrita de um dispositivo
+      description: Disponível somente para administradores. Cada regra pode ser `unrestricted`, `allowlist` ou `denylist`. Em `allowlist`, somente caminhos iguais ou descendentes das raízes são permitidos; lista vazia bloqueia todo o acesso daquele tipo. Em `denylist`, caminhos iguais ou descendentes das raízes são bloqueados. Raízes precisam ser caminhos absolutos compatíveis com o sistema operacional do dispositivo, no máximo 32 por regra. Alterações e bloqueios são auditados.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDeviceFilePolicyRequest'
+      responses:
+        '200':
+          description: Política normalizada e persistida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFilePolicyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [devices]
+      summary: Remove a política persistente e restaura acesso irrestrito de arquivos
+      description: Disponível somente para administradores. Remove a configuração gravada do dispositivo e retorna a política padrão irrestrita; a alteração é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Política padrão após remoção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFilePolicyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /devices/{id}/files:
     get:
       tags: [devices]
@@ -3072,6 +3176,48 @@ components:
             $ref: '#/components/schemas/DeviceFileEntry'
         truncated:
           type: boolean
+    DeviceFileAccessRule:
+      type: object
+      required: [mode, roots]
+      properties:
+        mode:
+          type: string
+          enum: [unrestricted, allowlist, denylist]
+        roots:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            minLength: 1
+            maxLength: 4096
+          description: Raízes absolutas no formato nativo do sistema operacional do dispositivo.
+    DeviceFilePolicy:
+      type: object
+      required: [device_id, read, write]
+      properties:
+        device_id:
+          type: string
+        read:
+          $ref: '#/components/schemas/DeviceFileAccessRule'
+        write:
+          $ref: '#/components/schemas/DeviceFileAccessRule'
+        updated_at:
+          type: integer
+          format: int64
+    PutDeviceFilePolicyRequest:
+      type: object
+      required: [read, write]
+      properties:
+        read:
+          $ref: '#/components/schemas/DeviceFileAccessRule'
+        write:
+          $ref: '#/components/schemas/DeviceFileAccessRule'
+    DeviceFilePolicyResponse:
+      type: object
+      required: [policy]
+      properties:
+        policy:
+          $ref: '#/components/schemas/DeviceFilePolicy'
     DeviceFileOperationRequest:
       type: object
       required: [operation, path]

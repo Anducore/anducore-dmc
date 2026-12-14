@@ -262,6 +262,12 @@ func (s *Server) fileCopyJobDevices(ctx context.Context, row storegen.FileCopyJo
 	if code, message := validateFileTransferDevice(target); code != "" {
 		return source, target, "destino: " + message
 	}
+	if _, _, message := s.validateDeviceFilePolicyAccess(ctx, source, row.SourcePath, "read"); message != "" {
+		return source, target, "origem: " + message
+	}
+	if _, _, message := s.validateDeviceFilePolicyAccess(ctx, target, row.TargetPath, "write"); message != "" {
+		return source, target, "destino: " + message
+	}
 	return source, target, ""
 }
 
@@ -673,6 +679,14 @@ func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request)
 	}
 	target, status, code, message := s.getValidatedFileTransferDevice(r.Context(), body.TargetDeviceID)
 	if code != "" {
+		writeError(w, status, code, "destino: "+message)
+		return
+	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), source, body.SourcePath, "read"); code != "" {
+		writeError(w, status, code, "origem: "+message)
+		return
+	}
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), target, body.TargetPath, "write"); code != "" {
 		writeError(w, status, code, "destino: "+message)
 		return
 	}

@@ -142,6 +142,10 @@ func (s *Server) dispatchFileDeleteJob(ctx context.Context, job storegen.FileDel
 		s.finishFileDeleteJob(ctx, job, "failed", "finished", fmt.Sprintf("exclusão recursiva exige agente %s ou superior", minimumRecursiveFileDeleteAgentVersion))
 		return
 	}
+	if _, _, message := s.validateDeviceFilePolicyAccess(ctx, device, job.Path, "write"); message != "" {
+		s.finishFileDeleteJob(ctx, job, "failed", "finished", message)
+		return
+	}
 	running, err := s.queries.CountRunningFileDeleteJobsForDevice(ctx, job.DeviceID)
 	if err != nil {
 		s.logger.Error("contar exclusões recursivas do dispositivo", "job_id", job.ID, "error", err)
@@ -285,6 +289,10 @@ func (s *Server) recordFileOperationProgress(deviceID string, progress *agentv1.
 
 func (s *Server) createFileDeleteJob(w http.ResponseWriter, r *http.Request, device storegen.Device, path string) (storegen.FileDeleteJob, bool) {
 	current, _ := currentAuth(r)
+	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, path, "write"); code != "" {
+		writeError(w, status, code, message)
+		return storegen.FileDeleteJob{}, false
+	}
 	activeJobs, err := s.queries.ListActiveFileDeleteJobs(r.Context())
 	if err != nil {
 		s.logger.Error("verificar exclusões recursivas ativas", "device_id", device.ID, "error", err)

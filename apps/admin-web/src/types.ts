@@ -288,6 +288,24 @@ export interface DeviceFileOperationResponse {
   path: string;
 }
 
+export type DeviceFilePolicyMode = "unrestricted" | "allowlist" | "denylist";
+
+export interface DeviceFileAccessRule {
+  mode: DeviceFilePolicyMode;
+  roots: string[];
+}
+
+export interface DeviceFilePolicy {
+  device_id: string;
+  read: DeviceFileAccessRule;
+  write: DeviceFileAccessRule;
+  updated_at?: number;
+}
+
+export interface DeviceFilePolicyResponse {
+  policy: DeviceFilePolicy;
+}
+
 export interface BrowserFileUploadResponse {
   state: "ok";
   path: string;

@@ -10,6 +10,8 @@ import type {
   DeviceFileEntry,
   DeviceFileListResponse,
   DeviceFileOperationResponse,
+  DeviceFilePolicyMode,
+  DeviceFilePolicyResponse,
   DevicesResponse,
   FileCopyJob,
   FileCopyJobResponse,
@@ -447,6 +449,201 @@ function FolderTree({ side, device, currentPath, currentEntries, currentListingR
   );
 }
 
+interface FilePolicyEditorDraft {
+  readMode: DeviceFilePolicyMode;
+  readRootsText: string;
+  writeMode: DeviceFilePolicyMode;
+  writeRootsText: string;
+}
+
+function filePolicyRootsFromText(value: string) {
+  return value.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+}
+
+function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: () => void }) {
+  const { t } = usePreferences();
+  const [draft, setDraft] = useState<FilePolicyEditorDraft>({ readMode: "unrestricted", readRootsText: "", writeMode: "unrestricted", writeRootsText: "" });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPolicy() {
+      setLoading(true);
+      setError("");
+      try {
+        const response = await api<DeviceFilePolicyResponse>(`/devices/${encodeURIComponent(device.id)}/file-policy`);
+        if (cancelled) {
+          return;
+        }
+        setDraft({
+          readMode: response.policy.read.mode,
+          readRootsText: response.policy.read.roots.join("\n"),
+          writeMode: response.policy.write.mode,
+          writeRootsText: response.policy.write.roots.join("\n"),
+        });
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : t("Não foi possível carregar a política de arquivos."));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+    void loadPolicy();
+    return () => {
+      cancelled = true;
+    };
+  }, [device.id, t]);
+
+  function updateDraft(patch: Partial<FilePolicyEditorDraft>) {
+    setNotice("");
+    setError("");
+    setDraft((current) => ({ ...current, ...patch }));
+  }
+
+  function policyBody() {
+    return {
+      read: {
+        mode: draft.readMode,
+        roots: draft.readMode === "unrestricted" ? [] : filePolicyRootsFromText(draft.readRootsText),
+      },
+      write: {
+        mode: draft.writeMode,
+        roots: draft.writeMode === "unrestricted" ? [] : filePolicyRootsFromText(draft.writeRootsText),
+      },
+    };
+  }
+
+  async function savePolicy() {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<DeviceFilePolicyResponse>(`/devices/${encodeURIComponent(device.id)}/file-policy`, { method: "PUT", body: policyBody() });
+      setDraft({
+        readMode: response.policy.read.mode,
+        readRootsText: response.policy.read.roots.join("\n"),
+        writeMode: response.policy.write.mode,
+        writeRootsText: response.policy.write.roots.join("\n"),
+      });
+      setNotice(t("Política de arquivos salva."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível salvar a política de arquivos."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function resetPolicy() {
+    setConfirmingReset(false);
+    setResetting(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<DeviceFilePolicyResponse>(`/devices/${encodeURIComponent(device.id)}/file-policy`, { method: "DELETE" });
+      setDraft({
+        readMode: response.policy.read.mode,
+        readRootsText: response.policy.read.roots.join("\n"),
+        writeMode: response.policy.write.mode,
+        writeRootsText: response.policy.write.roots.join("\n"),
+      });
+      setNotice(t("Restrições removidas; o dispositivo voltou ao acesso irrestrito."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível redefinir a política de arquivos."));
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  function renderRuleEditor(kind: "read" | "write") {
+    const mode = kind === "read" ? draft.readMode : draft.writeMode;
+    const rootsText = kind === "read" ? draft.readRootsText : draft.writeRootsText;
+    const title = kind === "read" ? t("Leitura e download") : t("Escrita, upload e exclusão");
+    const hint = mode === "allowlist"
+      ? t("Somente caminhos dentro das raízes abaixo serão permitidos. Uma lista vazia bloqueia todo o acesso deste tipo.")
+      : mode === "denylist"
+        ? t("Caminhos dentro das raízes abaixo serão bloqueados; os demais permanecem permitidos.")
+        : t("Sem restrição de diretórios para este tipo de acesso.");
+    return (
+      <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_15rem]">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">{title}</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">{hint}</p>
+          </div>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Modo")}</span>
+            <select
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+              value={mode}
+              disabled={loading || saving || resetting}
+              onChange={(event) => updateDraft(kind === "read" ? { readMode: event.target.value as DeviceFilePolicyMode } : { writeMode: event.target.value as DeviceFilePolicyMode })}
+            >
+              <option value="unrestricted">{t("Irrestrito")}</option>
+              <option value="allowlist">{t("Permitir somente raízes")}</option>
+              <option value="denylist">{t("Bloquear raízes")}</option>
+            </select>
+          </label>
+        </div>
+        <label className="mt-3 block">
+          <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Raízes de diretório, uma por linha")}</span>
+          <textarea
+            className="min-h-24 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+            value={rootsText}
+            disabled={loading || saving || resetting || mode === "unrestricted"}
+            placeholder={device.os_type?.toLowerCase() === "linux" ? "/home/usuario\n/var/backups" : "C:\\Users\\Public\nD:\\Dados"}
+            spellCheck={false}
+            onChange={(event) => updateDraft(kind === "read" ? { readRootsText: event.target.value } : { writeRootsText: event.target.value })}
+          />
+        </label>
+      </div>
+    );
+  }
+
+  return (
+    <section className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-100">{t("Política de diretórios do dispositivo")}</h3>
+          <p className="mt-1 text-xs leading-5 text-slate-400">
+            {t("Restrinja listagem/download e operações de escrita por dispositivo. As regras são aplicadas pelo servidor antes de enviar qualquer operação ao agente.")}
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="secondary" onClick={onClose}>{t("Fechar")}</Button>
+      </div>
+      {loading ? <p className="mt-3 text-xs text-slate-400">{t("Carregando política...")}</p> : null}
+      {error ? <div className="mt-3"><Alert variant="error">{error}</Alert></div> : null}
+      {notice ? <div className="mt-3"><Alert variant="success">{notice}</Alert></div> : null}
+      <div className="mt-3 grid gap-3 xl:grid-cols-2">
+        {renderRuleEditor("read")}
+        {renderRuleEditor("write")}
+      </div>
+      <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmingReset(true)} disabled={loading || saving || resetting} loading={resetting}>{t("Remover restrições")}</Button>
+        <Button type="button" size="sm" onClick={() => void savePolicy()} disabled={loading || saving || resetting} loading={saving}>{t("Salvar política")}</Button>
+      </div>
+      {confirmingReset ? (
+        <ConfirmDialog
+          title={t("Remover restrições de diretórios?")}
+          description={t("O dispositivo voltará a permitir leitura e escrita irrestritas pelo módulo de arquivos. A alteração será auditada.")}
+          confirmLabel={t("Remover restrições")}
+          destructive
+          busy={resetting}
+          onConfirm={() => void resetPolicy()}
+          onCancel={() => setConfirmingReset(false)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?: string }) {
   const { t } = usePreferences();
   const [devices, setDevices] = useState<Device[]>([]);
@@ -461,6 +658,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   const [overwrite, setOverwrite] = useState(false);
   const [fileOperationDialog, setFileOperationDialog] = useState<FileOperationDialogState | null>(null);
   const [browserTransfers, setBrowserTransfers] = useState<BrowserTransferItem[]>([]);
+  const [policyEditorOpen, setPolicyEditorOpen] = useState<Record<PaneSide, boolean>>({ left: false, right: false });
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
   const deleteJobStatesRef = useRef(new Map<string, string>());
@@ -699,6 +897,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     const device = deviceById.get(deviceId);
     const path = defaultPathForOS(device?.os_type);
     updatePane(side, { deviceId, path, pathInput: path, entries: [], selectedEntry: undefined, fileSelection: emptyFileSelection, error: "", parentPath: undefined });
+    setPolicyEditorOpen((current) => ({ ...current, [side]: false }));
     void loadPane(side, deviceId, path);
   }
 
@@ -1153,6 +1352,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         description={device ? deviceLabel(device) : t("Selecione um dispositivo online para abrir este painel.")}
         actions={(
           <>
+            <Button size="sm" variant="secondary" type="button" onClick={() => setPolicyEditorOpen((current) => ({ ...current, [side]: !current[side] }))} disabled={!device}>{t("Política")}</Button>
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "mkdir")} disabled={!compatible || pane.loading || pane.operating}>{t("Nova pasta")}</Button>
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "rename")} disabled={!compatible || !selected || selectedFiles.length > 1 || pane.loading || pane.operating}>{t("Renomear")}</Button>
             <Button size="sm" variant="danger" type="button" onClick={() => requestFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>
@@ -1209,6 +1409,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         {pane.error ? <Alert variant="error">{pane.error}</Alert> : null}
         {pane.truncated ? <Alert variant="info">{t("O diretório possui muitas entradas; somente as primeiras 5000 foram exibidas.")}</Alert> : null}
         {device && !compatible ? <Alert variant="info">{t("Este agente precisa ser atualizado para a versão 0.1.39 ou superior para usar o explorador de arquivos.")}</Alert> : null}
+        {device && policyEditorOpen[side] ? <DeviceFilePolicyEditor device={device} onClose={() => setPolicyEditorOpen((current) => ({ ...current, [side]: false }))} /> : null}
         {selectedFiles.length > 1 ? <p className="text-xs text-cyan-200">{t("{count} arquivos selecionados. Use Ctrl para alternar itens e Shift para selecionar um intervalo.", { count: selectedFiles.length })}</p> : null}
 
         {!device ? (
