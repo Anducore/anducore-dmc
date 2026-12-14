@@ -1,12 +1,37 @@
 import { useMemo } from "react";
-import { formatBytes, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
+import { formatBytes, formatOperatingSystem, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
-import type { DeviceDetailResponse, DeviceMetrics } from "../types";
+import type { DeviceDetailResponse, DeviceMetrics, DeviceNetworkInterface } from "../types";
 import { Card, StatusBadge } from "./ui";
 
 function numericValue(value?: number | string) {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function inferAddressFamily(address: string): "ipv4" | "ipv6" | "other" {
+  const ip = address.split("/")[0].split("%")[0].trim();
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
+    return "ipv4";
+  }
+  if (ip.includes(":")) {
+    return "ipv6";
+  }
+  return "other";
+}
+
+function networkAddressesByFamily(networkInterface: DeviceNetworkInterface) {
+  const ipv4 = new Set(networkInterface.ipv4Addresses ?? []);
+  const ipv6 = new Set(networkInterface.ipv6Addresses ?? []);
+  for (const address of networkInterface.addresses ?? []) {
+    const family = inferAddressFamily(address);
+    if (family === "ipv4") {
+      ipv4.add(address);
+    } else if (family === "ipv6") {
+      ipv6.add(address);
+    }
+  }
+  return { ipv4: [...ipv4], ipv6: [...ipv6] };
 }
 
 function UsageBar({ value }: { value?: number }) {
@@ -90,7 +115,7 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
         <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Sistema e inventário")}</h2>
         <dl className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Field label={t("Hostname")} value={device.hostname} />
-          <Field label={t("Sistema operacional")} value={[device.os_type, device.os_version].filter(Boolean).join(" ")} />
+          <Field label={t("Sistema operacional")} value={formatOperatingSystem(device.os_type, device.os_version)} />
           <Field label={t("Arquitetura")} value={device.os_arch ?? inventory?.architecture} />
           <Field label={t("Versão do agente")} value={device.agent_version} />
           <Field label={t("Processador")} value={inventory?.cpuModel} />
@@ -175,24 +200,35 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
           <p className="mt-5 text-sm text-slate-400">{t("Nenhuma interface de rede foi reportada ainda.")}</p>
         ) : (
           <div className="mt-5 grid gap-3 xl:grid-cols-2">
-            {inventory?.networkInterfaces?.map((networkInterface, index) => (
-              <article key={`${networkInterface.name}-${index}`} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="break-words font-medium text-slate-100">{networkInterface.name ?? t("Interface")}</h3>
-                    <p className="mt-1 break-all text-xs text-slate-500">{networkInterface.macAddress || "—"}</p>
+            {inventory?.networkInterfaces?.map((networkInterface, index) => {
+              const addresses = networkAddressesByFamily(networkInterface);
+              return (
+                <article key={`${networkInterface.name}-${index}`} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-medium text-slate-100">{networkInterface.name ?? t("Interface")}</h3>
+                      <p className="mt-1 break-all text-xs text-slate-500">{networkInterface.macAddress || "—"}</p>
+                    </div>
+                    <StatusBadge tone={networkInterface.isUp ? "success" : "neutral"}>{networkInterface.isUp ? t("Ativa") : t("Inativa")}</StatusBadge>
                   </div>
-                  <StatusBadge tone={networkInterface.isUp ? "success" : "neutral"}>{networkInterface.isUp ? t("Ativa") : t("Inativa")}</StatusBadge>
-                </div>
-                <dl className="mt-4 space-y-2 text-sm">
-                  <div className="flex justify-between gap-4"><dt className="text-slate-500">MTU</dt><dd>{networkInterface.mtu ?? "—"}</dd></div>
-                  <div>
-                    <dt className="text-slate-500">{t("Endereços")}</dt>
-                    <dd className="mt-1 break-words text-slate-300">{networkInterface.addresses?.length ? networkInterface.addresses.join(", ") : "—"}</dd>
-                  </div>
-                </dl>
-              </article>
-            ))}
+                  <dl className="mt-4 space-y-3 text-sm">
+                    <div className="flex justify-between gap-4"><dt className="text-slate-500">MTU</dt><dd>{networkInterface.mtu ?? "—"}</dd></div>
+                    <div>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">IPv4</dt>
+                      <dd className="mt-1 space-y-1 break-words text-slate-300">
+                        {addresses.ipv4.length ? addresses.ipv4.map((address) => <div key={address}>{address}</div>) : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">IPv6</dt>
+                      <dd className="mt-1 space-y-1 break-words text-slate-300">
+                        {addresses.ipv6.length ? addresses.ipv6.map((address) => <div key={address}>{address}</div>) : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
           </div>
         )}
       </Card>

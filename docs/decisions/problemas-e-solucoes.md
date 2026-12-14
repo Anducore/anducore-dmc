@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-13 — ACL de controle do serviço Windows não era explícita do produto
+
+**Problema:** o agente Windows herdava a DACL padrão do Service Control Manager. Essa política já não concedia start/stop a usuários interativos comuns, mas a superfície de controle não era declarada nem preservada pelo instalador do produto; alterações futuras do sistema operacional ou do authoring do MSI poderiam passar despercebidas.
+
+**Solução:** a partir da versão 0.1.44, o MSI do agente passou a aplicar explicitamente uma DACL por `MsiLockPermissionsEx`/`PermissionEx`: `SYSTEM` mantém controle operacional, administradores mantêm controle completo e usuários interativos ficam restritos a consulta/interrogação de estado (`CCLCSWLORC`), sem iniciar, parar, pausar, alterar configuração ou alterar ACL. Em Linux, a validação foi documentada: o controle da unidade systemd de sistema exige autenticação administrativa pela política padrão do polkit, e identidade/configuração permanecem restritas a `root` (`/etc/dmc` modo `700`, configuração modo `600`, unit modo `644`).
+
+**Direção registrada:** permissões de serviço que façam parte da superfície de segurança devem ser explícitas no empacotamento ou documentadas como decisão do sistema operacional. Essas proteções reduzem interferência de usuários comuns, mas nunca devem ser apresentadas como defesa contra administrador local/root.
+
 ## 2026-12-13 — Nomes Linux podem virar separadores ao copiar para Windows
 
 **Problema:** durante a revisão final da cópia recursiva multiplataforma foi identificado que um nome válido em Linux contendo `\` — por exemplo `..\..\arquivo` — deixaria de ser apenas um nome ao ser concatenado em um destino Windows, onde passaria a significar separador de diretório. Sem validação no servidor, uma entrada descoberta na árvore de origem poderia produzir um caminho fora da pasta de destino pretendida. Segmentos `.`/`..` no caminho raiz também podiam contornar a validação contra copiar uma pasta para dentro dela mesma.

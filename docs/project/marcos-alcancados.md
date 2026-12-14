@@ -2,6 +2,16 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-13 — Inventário, navegação e proteção operacional 0.1.44
+
+- Inventário de rede passou a separar IPv4 e IPv6 por interface em um formato estruturado de protocolo, mantendo compatibilidade com a lista combinada anterior; a interface administrativa passou a exibir as famílias separadamente com fallback para inventário legado.
+- Agentes Windows passaram a corrigir a identificação de Windows 11 em builds `22000+` reportados como Windows 10 pelo registro; rótulos de sistema operacional foram simplificados sem o prefixo redundante da plataforma.
+- Cartões da Visão Geral passaram a abrir a lista de dispositivos com filtros de status aplicados, indicadores de status ganharam pills de maior contraste e os fluxos principais deixaram de usar popups nativos do navegador em favor de diálogos próprios acessíveis.
+- O MSI do agente Windows passou a aplicar DACL explícita ao serviço `DMCAgent`, restringindo usuários interativos comuns a consulta enquanto preserva controle operacional para SYSTEM/administradores; permissões e validação do serviço systemd/Linux foram documentadas.
+- O monitoramento operacional do portal foi ampliado para CPU média da VPS, memória efetivamente usada, tamanho/conexões/crescimento do PostgreSQL e tendências persistentes de capacidade, com médias móveis antecipadas para CPU/memória e projeção de esgotamento de disco usando alertas por e-mail/webhook por transição de estado.
+- Validação concluída por `go vet`, suíte Go completa, testes de Windows 11 e classificação de endereços, typecheck/build do admin-web/portal-web, parse e resolução de referências do OpenAPI, regeneração Protobuf, inspeção da SDDL no MSI final, validação POSIX do `portal-monitor`, parse do Compose e execução instrumentada do monitoramento com comandos simulados.
+- Instaladores Windows, DEBs Linux amd64/arm64, manifestos assinados de atualização e exportação local de artefatos do portal 0.1.44 foram gerados e validados por assinatura Ed25519, SHA-256, tamanho, estrutura DEB/LF e hash dos quatro artefatos publicáveis.
+
 ## 2026-12-13 — Cópia recursiva persistente de pastas 0.1.43
 
 - A expansão de cópias recursivas deixou de depender do navegador e passou a ser executada pelo servidor DMC como trabalho durável em `file_copy_jobs`/`file_copy_items`.

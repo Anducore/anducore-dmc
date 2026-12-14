@@ -99,6 +99,8 @@ message NetworkInterfaceInventory {
   uint32 mtu = 3;
   bool is_up = 4;
   repeated string addresses = 5;
+  repeated string ipv4_addresses = 6;
+  repeated string ipv6_addresses = 7;
 }
 
 message MetricsReport {

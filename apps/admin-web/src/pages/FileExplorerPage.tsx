@@ -16,7 +16,7 @@ import type {
   FileTransferResponse,
   FileTransfersResponse,
 } from "../types";
-import { Alert, Button, Card, DataTable, EmptyState, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
+import { Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, Panel, PromptDialog, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
 
 type PaneSide = "left" | "right";
 
@@ -39,6 +39,11 @@ interface DraggedEntry {
   name: string;
   isDir: boolean;
 }
+
+type FileOperationDialogState =
+  | { type: "mkdir"; side: PaneSide; initialValue: string }
+  | { type: "rename"; side: PaneSide; initialValue: string; selectedPath: string }
+  | { type: "delete"; side: PaneSide; selectedPath: string; targetType: string };
 
 const emptyPane: PaneState = {
   deviceId: "",
@@ -190,6 +195,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   const [copyJobs, setCopyJobs] = useState<FileCopyJob[]>([]);
   const [transferError, setTransferError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
+  const [fileOperationDialog, setFileOperationDialog] = useState<FileOperationDialogState | null>(null);
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
 
@@ -369,36 +375,33 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     void loadPane(side, pane.deviceId, path);
   }
 
-  async function performFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete") {
+  function requestFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete") {
     const pane = panes[side];
     const device = deviceById.get(pane.deviceId);
     const selected = pane.entries.find((entry) => entry.path === pane.selectedPath);
     if (!device || pane.operating) {
       return;
     }
-    let path = "";
-    let newPath = "";
     if (operation === "mkdir") {
-      const input = window.prompt(t("Nome ou caminho da nova pasta"), joinRemotePath(pane.path, t("Nova pasta"), device.os_type));
-      if (!input) return;
-      path = resolveRemotePath(input, pane.path, device.os_type);
-    } else {
-      if (!selected) {
-        updatePane(side, { error: t("Selecione um arquivo ou pasta primeiro.") });
-        return;
-      }
-      path = selected.path;
-      if (operation === "rename") {
-        const input = window.prompt(t("Novo nome ou caminho completo"), selected.name);
-        if (!input || input.trim() === "" || input === selected.name) return;
-        newPath = resolveRemotePath(input, pane.path, device.os_type);
-      }
-      if (operation === "delete") {
-        const targetType = selected.is_dir ? t("a pasta vazia") : t("o arquivo");
-        if (!window.confirm(t("Excluir permanentemente {target} {path}? Esta operação não é recursiva e não pode ser desfeita.", { target: targetType, path: selected.path }))) {
-          return;
-        }
-      }
+      setFileOperationDialog({ type: "mkdir", side, initialValue: joinRemotePath(pane.path, t("Nova pasta"), device.os_type) });
+      return;
+    }
+    if (!selected) {
+      updatePane(side, { error: t("Selecione um arquivo ou pasta primeiro.") });
+      return;
+    }
+    if (operation === "rename") {
+      setFileOperationDialog({ type: "rename", side, initialValue: selected.name, selectedPath: selected.path });
+      return;
+    }
+    setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, targetType: selected.is_dir ? t("a pasta vazia") : t("o arquivo") });
+  }
+
+  async function performFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete", path: string, newPath = "") {
+    const pane = panes[side];
+    const device = deviceById.get(pane.deviceId);
+    if (!device || pane.operating) {
+      return;
     }
     updatePane(side, { operating: true, error: "" });
     try {
@@ -415,6 +418,34 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     } catch (cause) {
       updatePane(side, { operating: false, error: cause instanceof Error ? cause.message : t("Não foi possível executar a operação de arquivo.") });
     }
+  }
+
+  function submitFileOperationDialog(value?: string) {
+    const dialog = fileOperationDialog;
+    if (!dialog) {
+      return;
+    }
+    const pane = panes[dialog.side];
+    const device = deviceById.get(pane.deviceId);
+    setFileOperationDialog(null);
+    if (!device) {
+      return;
+    }
+    if (dialog.type === "mkdir") {
+      const path = resolveRemotePath(value || "", pane.path, device.os_type);
+      void performFileOperation(dialog.side, "mkdir", path);
+      return;
+    }
+    if (dialog.type === "rename") {
+      const input = (value || "").trim();
+      if (!input || input === dialog.initialValue) {
+        return;
+      }
+      const newPath = resolveRemotePath(input, pane.path, device.os_type);
+      void performFileOperation(dialog.side, "rename", dialog.selectedPath, newPath);
+      return;
+    }
+    void performFileOperation(dialog.side, "delete", dialog.selectedPath);
   }
 
   async function startFileTransfer(sourceDevice: Device, sourcePath: string, targetDevice: Device, targetPath: string) {
@@ -562,9 +593,9 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         description={device ? deviceLabel(device) : t("Selecione um dispositivo online para abrir este painel.")}
         actions={(
           <>
-            <Button size="sm" variant="secondary" type="button" onClick={() => performFileOperation(side, "mkdir")} disabled={!compatible || pane.loading || pane.operating}>{t("Nova pasta")}</Button>
-            <Button size="sm" variant="secondary" type="button" onClick={() => performFileOperation(side, "rename")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Renomear")}</Button>
-            <Button size="sm" variant="danger" type="button" onClick={() => performFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "mkdir")} disabled={!compatible || pane.loading || pane.operating}>{t("Nova pasta")}</Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "rename")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Renomear")}</Button>
+            <Button size="sm" variant="danger" type="button" onClick={() => requestFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>
           </>
         )}
         className="min-w-0"
@@ -863,6 +894,39 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
           </div>
         )}
       </Card>
+
+      {fileOperationDialog?.type === "mkdir" ? (
+        <PromptDialog
+          title={t("Nova pasta")}
+          label={t("Nome ou caminho da nova pasta")}
+          initialValue={fileOperationDialog.initialValue}
+          confirmLabel={t("Criar pasta")}
+          validate={(value) => (value.trim() ? "" : t("Informe um nome ou caminho válido."))}
+          onSubmit={(value) => submitFileOperationDialog(value)}
+          onCancel={() => setFileOperationDialog(null)}
+        />
+      ) : null}
+      {fileOperationDialog?.type === "rename" ? (
+        <PromptDialog
+          title={t("Renomear")}
+          label={t("Novo nome ou caminho completo")}
+          initialValue={fileOperationDialog.initialValue}
+          confirmLabel={t("Renomear")}
+          validate={(value) => (value.trim() ? "" : t("Informe um nome ou caminho válido."))}
+          onSubmit={(value) => submitFileOperationDialog(value)}
+          onCancel={() => setFileOperationDialog(null)}
+        />
+      ) : null}
+      {fileOperationDialog?.type === "delete" ? (
+        <ConfirmDialog
+          title={t("Excluir arquivo ou pasta")}
+          description={t("Excluir permanentemente {target} {path}? Esta operação não é recursiva e não pode ser desfeita.", { target: fileOperationDialog.targetType, path: fileOperationDialog.selectedPath })}
+          confirmLabel={t("Excluir")}
+          destructive
+          onConfirm={() => submitFileOperationDialog()}
+          onCancel={() => setFileOperationDialog(null)}
+        />
+      ) : null}
     </div>
   );
 }

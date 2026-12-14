@@ -139,6 +139,8 @@ export interface DeviceNetworkInterface {
   mtu?: number;
   isUp?: boolean;
   addresses?: string[];
+  ipv4Addresses?: string[];
+  ipv6Addresses?: string[];
 }
 
 export interface DeviceInventory {

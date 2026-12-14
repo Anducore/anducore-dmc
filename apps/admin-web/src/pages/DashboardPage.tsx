@@ -119,8 +119,8 @@ export default function DashboardPage({ user }: DashboardPageProps) {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label={t("Dispositivos registrados")} value={deviceCount} hint={t("{count} administrado(s)", { count: managedCount })} href="#/dispositivos" />
-        <StatCard label={t("Online")} value={onlineCount} tone="success" hint={t("Agentes conectados agora")} href="#/dispositivos" />
-        <StatCard label={t("Aguardando autorização")} value={pendingCount} tone={pendingCount > 0 ? "warning" : undefined} hint={t("Não consomem licença")} href="#/dispositivos" />
+        <StatCard label={t("Online")} value={onlineCount} tone="success" hint={t("Agentes conectados agora")} href="#/dispositivos?status=online" />
+        <StatCard label={t("Aguardando autorização")} value={pendingCount} tone={pendingCount > 0 ? "warning" : undefined} hint={t("Não consomem licença")} href="#/dispositivos?status=pending" />
         <StatCard label={t("Códigos de ativação ativos")} value={activeCodeCount} tone="info" href="#/codigos" />
       </div>
 

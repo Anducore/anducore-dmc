@@ -4,7 +4,7 @@ import { formatTimestamp } from "../lib/format";
 import type { InterfaceLanguage, InterfaceTheme, UserInterfacePreferences } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import type { ServerSettings, ServerSettingsResponse, ServerUpdateResponse, ServerUpdateState, UserInterfacePreferencesResponse } from "../types";
-import { Alert, Button, PageHeader, Panel, SelectField, StatusBadge } from "../components/ui";
+import { Alert, Button, ConfirmDialog, PageHeader, Panel, SelectField, StatusBadge } from "../components/ui";
 
 function updateStatusTone(status: ServerUpdateState["status"]) {
   switch (status) {
@@ -33,6 +33,7 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
   const [loadingServerUpdate, setLoadingServerUpdate] = useState(isAdmin);
   const [checkingServerUpdate, setCheckingServerUpdate] = useState(false);
   const [applyingServerUpdate, setApplyingServerUpdate] = useState(false);
+  const [confirmingServerUpdate, setConfirmingServerUpdate] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -155,9 +156,6 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
       return;
     }
     const targetVersion = serverUpdate.update.version;
-    if (!window.confirm(t("Atualizar este servidor DMC da versão {current} para {target}? O serviço será reiniciado e a interface ficará indisponível por alguns instantes.", { current: serverUpdate.current_version, target: targetVersion }))) {
-      return;
-    }
     setApplyingServerUpdate(true);
     setError("");
     setNotice("");
@@ -328,7 +326,7 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
                       {t("Verificar agora")}
                     </Button>
                     {serverUpdate.status === "available" && serverUpdate.update ? (
-                      <Button type="button" size="sm" loading={applyingServerUpdate} disabled={checkingServerUpdate} onClick={() => void applyServerUpdate()}>
+                      <Button type="button" size="sm" loading={applyingServerUpdate} disabled={checkingServerUpdate} onClick={() => setConfirmingServerUpdate(true)}>
                         {t("Atualizar para {version}", { version: serverUpdate.update.version })}
                       </Button>
                     ) : null}
@@ -339,6 +337,19 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
           </div>
         )}
       </Panel>
+
+      {confirmingServerUpdate && serverUpdate?.update ? (
+        <ConfirmDialog
+          title={t("Atualizar servidor")}
+          description={t("Atualizar este servidor DMC da versão {current} para {target}? O serviço será reiniciado e a interface ficará indisponível por alguns instantes.", { current: serverUpdate.current_version, target: serverUpdate.update.version })}
+          confirmLabel={t("Atualizar servidor")}
+          onConfirm={() => {
+            setConfirmingServerUpdate(false);
+            void applyServerUpdate();
+          }}
+          onCancel={() => setConfirmingServerUpdate(false)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -2,13 +2,26 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DevicesResponse } from "../types";
-import { Alert, Button, DataTable, EmptyState, PageHeader, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
+import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
 import { Icon } from "../components/icons";
-import { formatTimestamp } from "../lib/format";
+import { formatOperatingSystem, formatTimestamp } from "../lib/format";
 
 type DeviceStatusFilter = Device["status"] | "all";
 type DeviceSortKey = "name" | "status" | "hostname" | "system" | "agent" | "last_seen";
+
+function statusFilterFromHash(): DeviceStatusFilter {
+  const queryIndex = window.location.hash.indexOf("?");
+  if (queryIndex < 0) {
+    return "all";
+  }
+  const status = new URLSearchParams(window.location.hash.slice(queryIndex + 1)).get("status");
+  return status === "pending" || status === "online" || status === "offline" || status === "disabled" ? status : "all";
+}
 type SortDirection = "asc" | "desc";
+
+type DeviceConfirmation =
+  | { type: "update"; device: Device; version: string }
+  | { type: "remove"; device: Device };
 
 function compareText(left: string, right: string) {
   return left.localeCompare(right, undefined, { sensitivity: "base", numeric: true });
@@ -98,11 +111,7 @@ function agentUpdateForDevice(device: Device, updates: AgentUpdateInfo[]) {
 }
 
 function formatDeviceSystem(device: Device) {
-  const system = [device.os_type, device.os_version].filter(Boolean).join(" ");
-  if (!system) {
-    return "";
-  }
-  return device.os_arch ? `${system} (${device.os_arch})` : system;
+  return formatOperatingSystem(device.os_type, device.os_version, device.os_arch);
 }
 
 const filterSelectClasses =
@@ -117,10 +126,11 @@ export default function DevicesPage() {
   const [notice, setNotice] = useState("");
   const [actionDeviceID, setActionDeviceID] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<DeviceStatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<DeviceStatusFilter>(() => statusFilterFromHash());
   const [osFilter, setOSFilter] = useState("all");
   const [sortKey, setSortKey] = useState<DeviceSortKey>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [confirmation, setConfirmation] = useState<DeviceConfirmation | null>(null);
 
   const osOptions = useMemo(() => {
     const options = new Map<string, string>();
@@ -253,6 +263,14 @@ export default function DevicesPage() {
     };
   }, []);
 
+  useEffect(() => {
+    function handleHashChange() {
+      setStatusFilter(statusFilterFromHash());
+    }
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, []);
+
   async function approveDevice(device: Device) {
     setActionDeviceID(device.id);
     setError("");
@@ -267,16 +285,20 @@ export default function DevicesPage() {
     }
   }
 
-  async function updateAgent(device: Device) {
+  function updateAgent(device: Device) {
     const agentUpdate = agentUpdateForDevice(device, agentUpdates);
-    if (!agentUpdate || !window.confirm(t("Atualizar o agente de {name} para a versão {version}? O dispositivo ficará offline por alguns instantes.", { name: device.name, version: agentUpdate.version }))) {
+    if (!agentUpdate) {
       return;
     }
+    setConfirmation({ type: "update", device, version: agentUpdate.version });
+  }
+
+  async function performUpdateAgent(device: Device, version: string) {
     setActionDeviceID(device.id);
     setError("");
     try {
       await api(`/devices/${device.id}/update-agent`, { method: "POST" });
-      setNotice(t("Atualização do agente de {name} solicitada para a versão {version}.", { name: device.name, version: agentUpdate.version }));
+      setNotice(t("Atualização do agente de {name} solicitada para a versão {version}.", { name: device.name, version }));
       await loadData(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível solicitar a atualização do agente."));
@@ -285,10 +307,11 @@ export default function DevicesPage() {
     }
   }
 
-  async function removeDevice(device: Device) {
-    if (!window.confirm(t("Remover/rejeitar o dispositivo {name}?", { name: device.name }))) {
-      return;
-    }
+  function removeDevice(device: Device) {
+    setConfirmation({ type: "remove", device });
+  }
+
+  async function performRemoveDevice(device: Device) {
     setActionDeviceID(device.id);
     setError("");
     try {
@@ -299,6 +322,19 @@ export default function DevicesPage() {
       setError(cause instanceof Error ? cause.message : t("Não foi possível remover o dispositivo."));
     } finally {
       setActionDeviceID("");
+    }
+  }
+
+  function confirmDeviceAction() {
+    if (!confirmation) {
+      return;
+    }
+    const action = confirmation;
+    setConfirmation(null);
+    if (action.type === "update") {
+      void performUpdateAgent(action.device, action.version);
+    } else {
+      void performRemoveDevice(action.device);
     }
   }
 
@@ -470,6 +506,26 @@ export default function DevicesPage() {
           </>
         )}
       </Panel>
+
+      {confirmation?.type === "update" ? (
+        <ConfirmDialog
+          title={t("Atualizar agente")}
+          description={t("Atualizar o agente de {name} para a versão {version}? O dispositivo ficará offline por alguns instantes.", { name: confirmation.device.name, version: confirmation.version })}
+          confirmLabel={t("Atualizar")}
+          onConfirm={confirmDeviceAction}
+          onCancel={() => setConfirmation(null)}
+        />
+      ) : null}
+      {confirmation?.type === "remove" ? (
+        <ConfirmDialog
+          title={confirmation.device.status === "pending" ? t("Rejeitar dispositivo") : t("Remover dispositivo")}
+          description={t("Remover/rejeitar o dispositivo {name}?", { name: confirmation.device.name })}
+          confirmLabel={confirmation.device.status === "pending" ? t("Rejeitar") : t("Remover")}
+          destructive
+          onConfirm={confirmDeviceAction}
+          onCancel={() => setConfirmation(null)}
+        />
+      ) : null}
     </div>
   );
 }

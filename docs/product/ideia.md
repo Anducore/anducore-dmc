@@ -200,11 +200,6 @@ A priorização executiva por versões-alvo, ordem de releases, dependências e 
 
 | Recurso | Planejamento de produto |
 |---|---|
-| Exibir IPv4 e demais endereços por interface de rede | Corrigir/completar o inventário de rede para listar IPv4 e IPv6 associados a cada interface, sem privilegiar apenas um protocolo. |
-| Detecção correta de Windows 11 e rótulo simplificado do sistema operacional | Corrigir a identificação de versões Windows e exibir somente o nome/edição/build/arquitetura do sistema, sem prefixo redundante da plataforma; o mesmo formato limpo vale para Linux e demais sistemas. |
-| Distinção visual clara entre Online e Offline | Revisar contraste e usar pills/indicadores com fundo e texto adequados aos temas claro e escuro, sem depender apenas de cor. |
-| Substituir popups nativos do navegador | Padronizar confirmações, alertas e prompts em componentes visuais próprios da interface web, acessíveis e consistentes com o tema. |
-| Cartões da Visão Geral com filtros | Ao clicar em “Online” ou “Aguardando autorização”, abrir a lista de dispositivos com o respectivo filtro já aplicado; “Dispositivos registrados” continua levando à lista completa. |
 | Exibição controlada de códigos de ativação válidos | Permitir recuperar códigos ainda válidos e com usos restantes, com controle de permissão, confirmação/step-up e auditoria; códigos antigos que existam apenas como hash não poderão ser recuperados retroativamente. |
 | Download de agentes pela interface local do servidor DMC | Disponibilizar os instaladores/pacotes de agente já distribuídos ou embutidos pelo servidor, sem exigir acesso ao portal comercial para a operação diária. |
 | Script CMD pré-configurado de instalação Windows | Permitir baixar um CMD associado ao servidor, fingerprint e código de ativação escolhido, para ser colocado ao lado do MSI do agente em implantações manuais ou silenciosas; o download deve ser auditado e tratado como material sensível. |
@@ -212,7 +207,6 @@ A priorização executiva por versões-alvo, ordem de releases, dependências e 
 | Alteração de senha pelo perfil | Permitir alteração da própria senha com validação da senha atual e invalidação/renovação controlada de sessões conforme política de segurança. |
 | E-mail no perfil local | Permitir cadastrar e atualizar e-mail para recuperação de conta e, futuramente, alertas do servidor. |
 | Recuperação de senha na tela de login do servidor DMC | Implementar fluxo seguro quando houver e-mail cadastrado e SMTP confiável configurado; sem SMTP, a interface deve orientar recuperação administrativa/operacional sem simular envio. |
-| Proteção do serviço do agente contra usuários não administradores | Validar e endurecer ACLs/permissões de serviço em Windows e systemd/Linux para impedir que usuários comuns parem, removam ou alterem o agente; administradores locais continuarão tecnicamente capazes de contornar essa proteção. |
 | Internacionalização estrutural | Introduzir cedo a arquitetura de strings externalizadas, seleção e persistência de idioma para evitar retrabalho; cobertura de traduções será ampliada progressivamente. |
 
 #### Etapa 2 — operação remota avançada

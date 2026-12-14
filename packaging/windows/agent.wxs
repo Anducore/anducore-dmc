@@ -36,7 +36,9 @@
                         Start="auto"
                         Account="LocalSystem"
                         ErrorControl="normal"
-                        Arguments="run" />
+                        Arguments="run">
+          <PermissionEx Sddl="D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLORC;;;IU)" />
+        </ServiceInstall>
         <ServiceControl Id="DMCAgentServiceControl"
                         Start="install"
                         Stop="both"

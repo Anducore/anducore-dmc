@@ -88,6 +88,20 @@ systemctl status dmc-agent.service --no-pager
 journalctl -u dmc-agent.service -n 100 --no-pager
 ```
 
+#### Permissões do serviço do agente
+
+O agente é uma unidade systemd de sistema executada como `root`. Usuários comuns não recebem controle direto sobre ela: chamadas `systemctl start/stop/restart` de uma conta não privilegiada passam por polkit e exigem autenticação administrativa (`auth_admin`/`auth_admin_keep` na política padrão do systemd), enquanto `sudo systemctl ...` continua disponível para administradores. O unit é instalado como `root:root` modo `0644`; `/etc/dmc` é criado com modo `700` e `/etc/dmc/dmc-agent.json` — que contém identidade/chave do dispositivo — é mantido com modo `600`. O diretório `/var/lib/dmc-agent/updates` também é criado pelo agente com modo `700`.
+
+Para validar uma instalação:
+
+```bash
+ls -ld /etc/dmc /var/lib/dmc-agent/updates
+ls -l /etc/dmc/dmc-agent.json /lib/systemd/system/dmc-agent.service
+pkaction --action org.freedesktop.systemd1.manage-units --verbose 2>/dev/null | grep -E 'implicit (any|inactive|active)'
+```
+
+A saída deve mostrar dono `root` e permissões restritas nos arquivos do agente; quando polkit estiver instalado, a ação de gerenciar unidades deve exigir autenticação administrativa. Regras locais personalizadas de polkit ou sudoers podem ampliar esse acesso por decisão do administrador e devem ser tratadas como configuração do sistema operacional, não do pacote. Assim como no Windows, essas restrições não são garantia contra administrador local/root.
+
 O autorregistro é assíncrono. Se o servidor estiver indisponível ou o código estiver incorreto, o serviço continuará tentando com backoff; corrija `/etc/dmc/dmc-agent.json` e reinicie o serviço se necessário:
 
 ```bash

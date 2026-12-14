@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
-import { useId } from "react";
+import type { ButtonHTMLAttributes, FormEvent, HTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { usePreferences } from "../lib/preferences";
 
 /* ------------------------------------------------------------------ */
@@ -104,6 +104,161 @@ export function Alert({ variant, children }: AlertProps) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Dialogs                                                             */
+/* ------------------------------------------------------------------ */
+
+const focusableElementsSelector = "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+interface DialogFrameProps {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  onClose: () => void;
+}
+
+function DialogFrame({ title, description, children, onClose }: DialogFrameProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = panelRef.current;
+    const focusable = panel ? Array.from(panel.querySelectorAll<HTMLElement>(focusableElementsSelector)) : [];
+    const preferredFocus = panel?.querySelector<HTMLElement>("[data-autofocus='true']");
+    (preferredFocus ?? focusable[0] ?? panel)?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panelRef.current) {
+        return;
+      }
+      const elements = Array.from(panelRef.current.querySelectorAll<HTMLElement>(focusableElementsSelector));
+      if (elements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 py-6 backdrop-blur-sm">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        tabIndex={-1}
+        className="w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl outline-none"
+      >
+        <h2 id={titleId} className="text-base font-semibold tracking-tight text-slate-50">{title}</h2>
+        {description ? <div id={descriptionId} className="mt-2 text-sm leading-6 text-slate-400">{description}</div> : null}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface ConfirmDialogProps {
+  title: string;
+  description?: ReactNode;
+  children?: ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  destructive?: boolean;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export function ConfirmDialog({ title, description, children, confirmLabel, cancelLabel, destructive = false, busy = false, onConfirm, onCancel }: ConfirmDialogProps) {
+  const { t } = usePreferences();
+  return (
+    <DialogFrame title={title} description={description} onClose={onCancel}>
+      {children}
+      <div className="mt-6 flex justify-end gap-2">
+        <Button type="button" variant="secondary" data-autofocus={destructive ? "true" : undefined} disabled={busy} onClick={onCancel}>
+          {cancelLabel ?? t("Cancelar")}
+        </Button>
+        <Button type="button" variant={destructive ? "danger" : "primary"} data-autofocus={destructive ? undefined : "true"} loading={busy} onClick={onConfirm}>
+          {confirmLabel ?? t("Confirmar")}
+        </Button>
+      </div>
+    </DialogFrame>
+  );
+}
+
+interface PromptDialogProps {
+  title: string;
+  label: string;
+  initialValue?: string;
+  hint?: string;
+  inputType?: string;
+  min?: number;
+  max?: number;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  validate?: (value: string) => string;
+  onSubmit: (value: string) => void;
+  onCancel: () => void;
+}
+
+export function PromptDialog({ title, label, initialValue = "", hint, inputType = "text", min, max, confirmLabel, cancelLabel, validate, onSubmit, onCancel }: PromptDialogProps) {
+  const { t } = usePreferences();
+  const [value, setValue] = useState(initialValue);
+  const [validationError, setValidationError] = useState("");
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    const error = validate?.(value) ?? "";
+    if (error) {
+      setValidationError(error);
+      return;
+    }
+    onSubmit(value);
+  }
+
+  return (
+    <DialogFrame title={title} onClose={onCancel}>
+      <form className="mt-4" onSubmit={handleSubmit}>
+        <TextField label={label} hint={validationError || hint} type={inputType} min={min} max={max} value={value} data-autofocus="true" autoComplete="off" onChange={(event) => { setValue(event.target.value); setValidationError(""); }} />
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onCancel}>{cancelLabel ?? t("Cancelar")}</Button>
+          <Button type="submit">{confirmLabel ?? t("Confirmar")}</Button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Surfaces                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -164,19 +319,19 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
 
 type StatusTone = "success" | "warning" | "error" | "neutral" | "info";
 
-const statusToneClasses: Record<StatusTone, { dot: string; text: string }> = {
-  success: { dot: "bg-emerald-400", text: "text-emerald-300" },
-  warning: { dot: "bg-amber-400", text: "text-amber-300" },
-  error: { dot: "bg-red-400", text: "text-red-300" },
-  neutral: { dot: "bg-slate-500", text: "text-slate-400" },
-  info: { dot: "bg-cyan-400", text: "text-cyan-300" },
+const statusToneClasses: Record<StatusTone, { dot: string; badge: string }> = {
+  success: { dot: "bg-emerald-400", badge: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300" },
+  warning: { dot: "bg-amber-400", badge: "border-amber-500/35 bg-amber-500/10 text-amber-300" },
+  error: { dot: "bg-red-400", badge: "border-red-500/35 bg-red-500/10 text-red-300" },
+  neutral: { dot: "bg-slate-500", badge: "border-slate-600 bg-slate-800/70 text-slate-300" },
+  info: { dot: "bg-cyan-400", badge: "border-cyan-500/35 bg-cyan-500/10 text-cyan-300" },
 };
 
 export function StatusBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
   const toneClass = statusToneClasses[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${toneClass.text}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${toneClass.dot}`} />
+    <span className={`inline-flex select-none items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${toneClass.badge}`}>
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${toneClass.dot}`} />
       {children}
     </span>
   );

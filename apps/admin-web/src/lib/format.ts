@@ -50,3 +50,17 @@ export function formatUptime(value?: number | string) {
 export function formatRate(value?: number | string) {
   return `${formatBytes(value)}/s`;
 }
+
+export function formatOperatingSystem(osType?: string, osVersion?: string, osArch?: string) {
+  const type = osType?.trim() ?? "";
+  const normalizedType = type.toLowerCase();
+  const canonicalType = normalizedType === "windows" ? "Windows" : normalizedType === "linux" ? "Linux" : type;
+  let system = osVersion?.trim() ?? "";
+  if (type && system.toLowerCase().startsWith(`${normalizedType} `)) {
+    system = `${canonicalType}${system.slice(type.length)}`.trim();
+  }
+  if (!system || system.toLowerCase() === normalizedType) {
+    system = canonicalType;
+  }
+  return system && osArch ? `${system} (${osArch})` : system;
+}

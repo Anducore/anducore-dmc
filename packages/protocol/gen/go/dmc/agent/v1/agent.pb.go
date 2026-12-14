@@ -1032,6 +1032,8 @@ type NetworkInterfaceInventory struct {
 	Mtu           uint32                 `protobuf:"varint,3,opt,name=mtu,proto3" json:"mtu,omitempty"`
 	IsUp          bool                   `protobuf:"varint,4,opt,name=is_up,json=isUp,proto3" json:"is_up,omitempty"`
 	Addresses     []string               `protobuf:"bytes,5,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	Ipv4Addresses []string               `protobuf:"bytes,6,rep,name=ipv4_addresses,json=ipv4Addresses,proto3" json:"ipv4_addresses,omitempty"`
+	Ipv6Addresses []string               `protobuf:"bytes,7,rep,name=ipv6_addresses,json=ipv6Addresses,proto3" json:"ipv6_addresses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1097,6 +1099,20 @@ func (x *NetworkInterfaceInventory) GetIsUp() bool {
 func (x *NetworkInterfaceInventory) GetAddresses() []string {
 	if x != nil {
 		return x.Addresses
+	}
+	return nil
+}
+
+func (x *NetworkInterfaceInventory) GetIpv4Addresses() []string {
+	if x != nil {
+		return x.Ipv4Addresses
+	}
+	return nil
+}
+
+func (x *NetworkInterfaceInventory) GetIpv6Addresses() []string {
+	if x != nil {
+		return x.Ipv6Addresses
 	}
 	return nil
 }
@@ -2983,14 +2999,16 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\vtotal_bytes\x18\x04 \x01(\x04R\n" +
 	"totalBytes\x12\x1d\n" +
 	"\n" +
-	"free_bytes\x18\x05 \x01(\x04R\tfreeBytes\"\x95\x01\n" +
+	"free_bytes\x18\x05 \x01(\x04R\tfreeBytes\"\xe3\x01\n" +
 	"\x19NetworkInterfaceInventory\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vmac_address\x18\x02 \x01(\tR\n" +
 	"macAddress\x12\x10\n" +
 	"\x03mtu\x18\x03 \x01(\rR\x03mtu\x12\x13\n" +
 	"\x05is_up\x18\x04 \x01(\bR\x04isUp\x12\x1c\n" +
-	"\taddresses\x18\x05 \x03(\tR\taddresses\"\x8e\x03\n" +
+	"\taddresses\x18\x05 \x03(\tR\taddresses\x12%\n" +
+	"\x0eipv4_addresses\x18\x06 \x03(\tR\ripv4Addresses\x12%\n" +
+	"\x0eipv6_addresses\x18\a \x03(\tR\ripv6Addresses\"\x8e\x03\n" +
 	"\rMetricsReport\x12!\n" +
 	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\x12*\n" +
 	"\x11cpu_usage_percent\x18\x02 \x01(\x01R\x0fcpuUsagePercent\x12,\n" +

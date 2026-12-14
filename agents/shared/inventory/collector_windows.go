@@ -5,7 +5,6 @@ package inventory
 import (
 	"context"
 	"fmt"
-	"net"
 	"runtime"
 	"strings"
 	"sync"
@@ -253,27 +252,6 @@ func windowsCPUModel() string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-func inventoryNetworkInterfaces() []*agentv1.NetworkInterfaceInventory {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-	result := make([]*agentv1.NetworkInterfaceInventory, 0, len(interfaces))
-	for _, item := range interfaces {
-		addresses := make([]string, 0)
-		if interfaceAddresses, err := item.Addrs(); err == nil {
-			addresses = make([]string, 0, len(interfaceAddresses))
-			for _, address := range interfaceAddresses {
-				addresses = append(addresses, address.String())
-			}
-		}
-		result = append(result, &agentv1.NetworkInterfaceInventory{
-			Name: item.Name, MacAddress: item.HardwareAddr.String(), Mtu: uint32(item.MTU), IsUp: item.Flags&net.FlagUp != 0, Addresses: addresses,
-		})
-	}
-	return result
-}
-
 func (c *windowsCollector) CollectInventory(context.Context) (*agentv1.InventoryReport, error) {
 	memory, err := readMemoryStatus()
 	if err != nil {
@@ -292,7 +270,7 @@ func (c *windowsCollector) CollectInventory(context.Context) (*agentv1.Inventory
 	return &agentv1.InventoryReport{
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: windowsCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memory.TotalPhys, UptimeSeconds: getTickCount64() / 1000,
-		Disks: inventoryDisks, NetworkInterfaces: inventoryNetworkInterfaces(),
+		Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(),
 	}, nil
 }
 

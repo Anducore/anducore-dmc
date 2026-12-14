@@ -4,6 +4,45 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.1.44] — 2026-12-13 — inventário, navegação e proteção operacional
+
+### Adicionado
+
+- Campos estruturados `ipv4_addresses` e `ipv6_addresses` no inventário Protobuf e no contrato OpenAPI de interfaces de rede, preservando `addresses` para compatibilidade com agentes e consumidores anteriores.
+- Separação visual de endereços IPv4 e IPv6 por interface no monitoramento do dispositivo, com fallback de classificação para inventários legados que tenham apenas a lista combinada.
+- Componentes próprios de confirmação e entrada simples na interface administrativa, com foco inicial, ciclo de foco por teclado, Escape, rótulos acessíveis e composição visual do tema.
+- DACL explícita do serviço Windows `DMCAgent` no MSI: `SYSTEM` mantém controle operacional, administradores mantêm controle completo e usuários interativos não administradores ficam restritos a consulta/interrogação, sem iniciar, parar, pausar, alterar configuração ou alterar a ACL do serviço.
+- Monitoramento de capacidade do portal no serviço `portal-monitor`: uso médio de CPU da VPS entre rodadas, memória efetivamente usada, tamanho/crescimento do PostgreSQL e contagem de conexões, além das verificações já existentes de containers, disco, TLS, backup, erros e integridade de segredos.
+- Histórico persistente de amostras de CPU, memória, disco e tamanho do banco no volume `monitor-status`, com médias móveis antecipadas para CPU/memória, taxa de crescimento do PostgreSQL e projeção linear de esgotamento de disco antes do limite crítico; alertas continuam usando o canal de e-mail/webhook por transição de estado.
+
+### Alterado
+
+- Inventário Windows passa a corrigir produtos reportados pelo registro como “Windows 10” em builds `22000+` para “Windows 11” antes de compor edição, versão de exibição e build.
+- Rótulos de sistema operacional na lista de dispositivos e no monitoramento foram normalizados para evitar prefixo redundante de plataforma e incluir arquitetura onde a lista já a exibia.
+- Os cartões **Online** e **Aguardando autorização** da Visão Geral passaram a abrir a lista de dispositivos com o filtro correspondente aplicado; o cartão de total continua abrindo a lista completa.
+- Indicadores de status passaram a usar pills com fundo/borda e texto mais legíveis, mantendo significado textual e não dependendo apenas de cor.
+- Fluxos de atualização/remoção de dispositivos, extensão/revogação de códigos, operações de arquivos e atualização do servidor deixaram de usar `confirm`/`prompt` nativos do navegador.
+- A validação/permissão do serviço Linux foi documentada: unidade systemd de sistema exige autenticação administrativa pelo polkit para controle por usuários não privilegiados, com unit `root:root` modo `0644`, `/etc/dmc` modo `700`, configuração modo `600` e área de atualizações modo `700`.
+- O Compose operacional do portal passou a expor limites configuráveis `MONITOR_*` para CPU, memória, tendências e conexões do PostgreSQL, com valores documentados no `.env.example`.
+- Roadmap, documentação de produto/técnica, runbooks operacionais e página pública de evolução foram atualizados para refletir os itens concluídos.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes de normalização de Windows 11 por build e classificação/separação de endereços IPv4/IPv6.
+- Typecheck e build de produção do admin-web e do portal-web passaram; a busca final na interface administrativa não encontrou usos de `window.alert`, `window.confirm` ou `window.prompt`.
+- Contrato OpenAPI 0.1.44 foi parseado como YAML válido e teve todas as referências locais resolvidas; o binding Go Protobuf foi regenerado com `protoc`.
+- O script ampliado `portal-monitor` passou por validação de sintaxe POSIX com `dash -n`, parse YAML do Compose, arnês das funções de tendência com séries artificiais de CPU/disco/PostgreSQL e execução instrumentada com comandos externos simulados, exercitando duas rodadas, persistência de amostras, transições de estado e geração de `last-run.json`.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.1.44 foram gerados. A tabela `MsiLockPermissionsEx` do MSI do agente foi inspecionada no artefato final e contém a SDDL esperada; a SDDL também foi validada pelo parser de descritores do .NET.
+- Pacotes DEB amd64/arm64 foram inspecionados e apresentaram estrutura `debian-binary`, `control.tar.gz` e `data.tar.gz` válidas, scripts/unit/exemplo em LF e binário `0755`.
+- Manifestos Ed25519 de atualização do servidor e dos agentes Windows/Linux foram verificados criptograficamente e conferem SHA-256/tamanho dos pacotes. Exportação local `dist/portal-artifacts/` validada por hash/tamanho dos quatro artefatos publicáveis. SHA-256 finais: servidor Windows `b3d51e40f222e7c404a14e0898436da3484eae8b3e6536d79f574b17459d9d80`, agente Windows `f09060a717960276d8bad4eccaf2d7db4c378c3b864d9dc1354a2f68d0ad3ff2`, agente Linux amd64 `bff625019f33d16e05794f00248185afddbfcd4396a99a355a9181919aa92e9f`, agente Linux arm64 `a272b157066d92a94f0fb89dba85048f9fe7d215db571b80ad04a589623dc32f`.
+
+### Limitações conhecidas
+
+- As permissões de serviço reduzem interferência de usuários comuns, mas não são proteção contra administrador local/root, que sempre pode reconfigurar ou remover o agente.
+- A correção de Windows 11 depende do padrão conhecido do registro Windows que reporta produtos de builds `22000+` como “Windows 10”; edições que já reportem outro nome são preservadas.
+- As tendências do portal entram em operação após aquecimento mínimo de 8 amostras com cobertura temporal configurada (2h para CPU, 6h para memória e 24h para disco/PostgreSQL nos padrões) e dependem da recriação da imagem/serviço `portal-monitor` na VPS; até essa implantação operacional, os novos alertas de capacidade ainda não estão ativos em produção.
+- A exportação de artefatos do portal foi validada localmente, mas esta versão ainda não foi publicada no catálogo operacional da VPS.
+
 ## [0.1.43] — 2026-12-13 — cópia recursiva persistente de pastas
 
 ### Adicionado

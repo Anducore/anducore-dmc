@@ -623,13 +623,20 @@ Ao repetir uma migração, não copie dumps, pacotes ou arquivos de segredos par
 1. **containers** — todos os serviços esperados rodando e saudáveis, via socket Docker montado;
 2. **api-interna** — `GET /api/v1/health` pela rede interna;
 3. **api-externa** — o mesmo health pelo caminho público HTTPS/Caddy, validando proxy e TLS ponta a ponta;
-4. **postgres** — execução real de `SELECT 1`;
+4. **postgres** — consulta real de saúde/capacidade, incluindo tamanho do banco em MB e número de conexões, com alerta antecipado ao atingir 80 conexões (`MONITOR_POSTGRES_MAX_CONNECTIONS`);
 5. **disco** — espaço livre mínimo de 2 GB e uso máximo de 85% no filesystem que hospeda os dados;
-6. **tls** — certificado de `portal.anducore.com` obtido por conexão real, com alerta quando faltam menos de 14 dias para expirar;
-7. **backup** — frescor do último backup bem-sucedido (máximo 26 horas) pelo status JSON do serviço `portal-backup`;
-8. **erros-aplicacao** — varredura dos últimos 20 minutos de logs do portal-api por entradas `"level":"ERROR"` (que incluem falhas de envio de e-mail, processamento de webhooks Paddle e billing), com as primeiras mensagens incluídas no alerta.
+6. **cpu** — uso médio de CPU da VPS entre rodadas, calculado pelos contadores acumulados de `/proc/stat`, com limite padrão de 90% e `loadavg` no detalhe;
+7. **memoria** — percentual de memória efetivamente usada da VPS a partir de `MemTotal`/`MemAvailable`, com limite padrão de 90%;
+8. **cpu-tendencia** — média móvel das últimas 6 horas de CPU, com alerta antecipado a partir de 75% antes que a saturação crítica se consolide;
+9. **memoria-tendencia** — média móvel das últimas 24 horas de memória, com alerta antecipado a partir de 80%;
+10. **postgres-tendencia** — taxa linear de crescimento do banco nas últimas 72 horas, com alerta antecipado quando a expansão média supera 100 MB/dia (`MONITOR_POSTGRES_GROWTH_WARN_MB_PER_DAY`) antes de comprometer o armazenamento;
+11. **disco-tendencia** — projeção linear do uso de disco nas últimas 72 horas, alertando quando a tendência cruza o limite de 85% dentro das próximas 48 horas ou quando a média já passa de 75%;
+12. **tls** — certificado de `portal.anducore.com` obtido por conexão real, com alerta quando faltam menos de 14 dias para expirar;
+13. **backup** — frescor do último backup bem-sucedido (máximo 26 horas) pelo status JSON do serviço `portal-backup`;
+14. **segredos** — comparação contínua de SHA-256, modo e dono dos arquivos de `secrets/` com a linha de base registrada;
+15. **erros-aplicacao** — varredura dos últimos 20 minutos de logs do portal-api por entradas `"level":"ERROR"` (que incluem falhas de envio de e-mail, processamento de webhooks Paddle e billing), com as primeiras mensagens incluídas no alerta.
 
-Cada verificação mantém estado persistente no volume `monitor-status`: o alerta por e-mail/webhook (mesmo canal SMTP dos alertas de backup) é enviado **somente na transição para falha**, uma mensagem de recuperação é enviada quando a verificação volta ao normal e lembretes são reenviados no máximo a cada 6 horas enquanto a falha persistir — evitando tanto silêncio quanto spam. O estado consolidado de cada rodada fica em `/monitor-status/last-run.json` e o healthcheck do container reflete rodadas recentes. Nota de segurança: o socket Docker é montado para inspeção de saúde e logs; o container não expõe portas e executa somente os scripts versionados, mas o socket equivale a controle do Docker — esse é um motivo adicional para manter a VPS endurecida e o acesso SSH restrito.
+Cada verificação mantém estado persistente no volume `monitor-status`: o alerta por e-mail/webhook (mesmo canal SMTP dos alertas de backup) é enviado **somente na transição para falha**, uma mensagem de recuperação é enviada quando a verificação volta ao normal e lembretes são reenviados no máximo a cada 6 horas enquanto a falha persistir — evitando tanto silêncio quanto spam. Amostras de CPU, memória, disco e tamanho do PostgreSQL ficam em `/monitor-status/*.samples` por até 7 dias; as tendências entram em operação depois de pelo menos 8 amostras e cobertura temporal mínima de 2 horas para CPU, 6 horas para memória e 24 horas para disco/PostgreSQL, evitando projeções a partir de oscilações de poucos minutos ou histórico esparso. CPU e memória usam média móvel porque oscilam naturalmente; crescimento do PostgreSQL usa taxa linear em MB/dia; disco usa projeção linear porque consumo de armazenamento é cumulativo. Os limiares podem ser ajustados pelas variáveis `MONITOR_*` documentadas em `infra/portal/docker/.env.example`. O estado consolidado de cada rodada fica em `/monitor-status/last-run.json` e o healthcheck do container reflete rodadas recentes. Nota de segurança: o socket Docker é montado para inspeção de saúde e logs; o container não expõe portas e executa somente os scripts versionados, mas o socket equivale a controle do Docker — esse é um motivo adicional para manter a VPS endurecida e o acesso SSH restrito.
 
 Operação:
 
@@ -637,9 +644,11 @@ Operação:
 sudo docker logs -f anducore-portal-monitor          # acompanhar rodadas
 sudo docker exec anducore-portal-monitor cat /monitor-status/last-run.json
 sudo docker exec anducore-portal-monitor /usr/local/bin/monitor.sh   # rodada manual
+sudo docker exec anducore-portal-monitor ls -l /monitor-status       # estados e histórico de amostras
+sudo docker exec anducore-portal-monitor cat /monitor-status/disco.samples
 ```
 
-A validação de 2026-12-13 confirmou as 8 verificações passando na VPS e a cadeia completa de alerta: falha simulada de endpoint externo gerou transição para falha e e-mail real de alerta entregue pelo Titan. Métricas históricas/dashboards e monitoramento de recursos de sistema operacional da VPS (CPU/memória) seguem como evolução posterior; o requisito de beta cobre disponibilidade e falhas operacionais, atendido por este serviço.
+A validação de 2026-12-13 confirmou as verificações originais passando na VPS e a cadeia completa de alerta: falha simulada de endpoint externo gerou transição para falha e e-mail real de alerta entregue pelo Titan. Em 0.1.44 a cobertura foi ampliada para capacidade da VPS e tendências; a validação de código conferiu sintaxe POSIX com `dash -n`, YAML do Compose e execução instrumentada com comandos simulados. A validação operacional na VPS deve acompanhar as primeiras rodadas após a implantação e, preferencialmente, um teste controlado de limiar reduzido para confirmar recebimento do e-mail antecipado. Dashboards gráficos seguem como evolução posterior; o requisito de beta cobre disponibilidade, capacidade e falhas operacionais com alertas antecipados, atendido por este serviço.
 
 
 ### 6.11.3 Provisionamento reproduzível com Ansible

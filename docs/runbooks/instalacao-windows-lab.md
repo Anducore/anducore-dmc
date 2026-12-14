@@ -186,6 +186,18 @@ Observações:
 - log do serviço: `C:\ProgramData\Anducore\DMC\Agent\logs\dmc-agent.log`;
 - o autorregistro é assíncrono: o MSI pode instalar com sucesso mesmo quando o servidor está temporariamente indisponível ou o código está incorreto; o serviço continuará tentando até conseguir ou até a configuração ser corrigida.
 
+#### Permissões do serviço do agente
+
+A partir da versão 0.1.44, o MSI define explicitamente a DACL do serviço `DMCAgent`. `SYSTEM` recebe controle operacional do serviço, o grupo de administradores recebe controle completo e usuários interativos não administradores recebem apenas consulta/interrogação de estado (`CCLCSWLORC`), sem direito de iniciar, parar, pausar, alterar configuração ou alterar a própria ACL. Isso reduz interferência acidental ou indevida de usuários comuns, mas não é uma garantia contra administrador local — um administrador sempre pode reconfigurar ou remover o serviço.
+
+Para validar uma instalação, execute em terminal elevado:
+
+```powershell
+sc.exe sdshow DMCAgent
+```
+
+O descritor esperado contém, no mínimo, ACEs equivalentes a `SY` com controle operacional, `BA` com controle completo e `IU` restrito a consulta/interrogação. Em versões anteriores à 0.1.44, o Windows aplicava a DACL padrão do Service Control Manager; ela já não concedia start/stop a usuários interativos comuns, mas não era uma superfície explícita controlada pelo produto.
+
 Se o log indicar `código de ativação inválido`, gere um novo código e atualize o registro no computador do agente:
 
 ```powershell

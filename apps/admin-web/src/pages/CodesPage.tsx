@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { EnrollmentCode, EnrollmentCodeResponse, EnrollmentCodesResponse } from "../types";
-import { Alert, Button, DataTable, EmptyState, PageHeader, Panel, PrimaryButton, StatusBadge, TableHead, TableRow, Td, TextField, Th } from "../components/ui";
+import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, PrimaryButton, PromptDialog, StatusBadge, TableHead, TableRow, Td, TextField, Th } from "../components/ui";
 import { formatTimestamp } from "../lib/format";
 
 type EnrollmentCodeStatusFilter = "active" | "all" | "expired" | "revoked" | "exhausted";
+
+type EnrollmentCodeDialogState =
+  | { type: "extend"; code: EnrollmentCode }
+  | { type: "revoke"; code: EnrollmentCode };
 
 function enrollmentCodeStatus(code: EnrollmentCode, t: (message: string) => string) {
   if (code.revoked_at) {
@@ -33,6 +37,7 @@ export default function CodesPage() {
   const [creatingCode, setCreatingCode] = useState(false);
   const [actionCodeID, setActionCodeID] = useState("");
   const [statusFilter, setStatusFilter] = useState<EnrollmentCodeStatusFilter>("active");
+  const [dialogState, setDialogState] = useState<EnrollmentCodeDialogState | null>(null);
 
   const filteredEnrollmentCodes = enrollmentCodes.filter((code) => {
     const statusKey = enrollmentCodeStatus(code, t).key;
@@ -88,16 +93,16 @@ export default function CodesPage() {
     }
   }
 
-  async function extendEnrollmentCode(code: EnrollmentCode) {
-    const input = window.prompt(t("Nova validade em minutos a partir de agora (5 a 10080):"), "60");
-    if (input === null) {
-      return;
-    }
-    const minutes = Number.parseInt(input, 10);
-    if (!Number.isFinite(minutes) || minutes < 5 || minutes > 10080) {
-      setError(t("Informe uma validade entre 5 e 10080 minutos."));
-      return;
-    }
+  function validateExtensionMinutes(value: string) {
+    const minutes = Number(value);
+    return Number.isInteger(minutes) && minutes >= 5 && minutes <= 10080 ? "" : t("Informe uma validade entre 5 e 10080 minutos.");
+  }
+
+  function extendEnrollmentCode(code: EnrollmentCode) {
+    setDialogState({ type: "extend", code });
+  }
+
+  async function performExtendEnrollmentCode(code: EnrollmentCode, minutes: number) {
     setActionCodeID(code.id);
     setError("");
     try {
@@ -111,10 +116,11 @@ export default function CodesPage() {
     }
   }
 
-  async function revokeEnrollmentCode(code: EnrollmentCode) {
-    if (!window.confirm(t("Revogar o código de ativação{label}? Ele não poderá mais ser usado em novos registros.", { label: code.label ? ` "${code.label}"` : "" }))) {
-      return;
-    }
+  function revokeEnrollmentCode(code: EnrollmentCode) {
+    setDialogState({ type: "revoke", code });
+  }
+
+  async function performRevokeEnrollmentCode(code: EnrollmentCode) {
     setActionCodeID(code.id);
     setError("");
     try {
@@ -267,6 +273,40 @@ export default function CodesPage() {
           </>
         )}
       </Panel>
+
+      {dialogState?.type === "extend" ? (
+        <PromptDialog
+          title={t("Estender validade")}
+          label={t("Nova validade em minutos a partir de agora")}
+          hint={t("Use um valor entre 5 e 10080 minutos.")}
+          initialValue="60"
+          inputType="number"
+          min={5}
+          max={10080}
+          confirmLabel={t("Estender")}
+          validate={validateExtensionMinutes}
+          onSubmit={(value) => {
+            const code = dialogState.code;
+            setDialogState(null);
+            void performExtendEnrollmentCode(code, Number(value));
+          }}
+          onCancel={() => setDialogState(null)}
+        />
+      ) : null}
+      {dialogState?.type === "revoke" ? (
+        <ConfirmDialog
+          title={t("Revogar código de ativação")}
+          description={t("Revogar o código de ativação{label}? Ele não poderá mais ser usado em novos registros.", { label: dialogState.code.label ? ` "${dialogState.code.label}"` : "" })}
+          confirmLabel={t("Revogar")}
+          destructive
+          onConfirm={() => {
+            const code = dialogState.code;
+            setDialogState(null);
+            void performRevokeEnrollmentCode(code);
+          }}
+          onCancel={() => setDialogState(null)}
+        />
+      ) : null}
     </div>
   );
 }

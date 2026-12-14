@@ -6,7 +6,7 @@ Este documento transforma a fila conceitual de recursos em uma proposta de relea
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.1.43**, já com licenciamento inicial, portal comercial mínimo, agentes Windows/Linux, terminal, atualização remota, implantação assistida e transferência persistente de arquivos.
+- Linha de base atual: **0.1.44**, já com licenciamento inicial, portal comercial mínimo, agentes Windows/Linux, terminal, atualização remota, implantação assistida e transferência persistente de arquivos.
 - Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
 - Como o projeto ainda está na linha `0.1.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
 - O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.
@@ -31,7 +31,7 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 |---|---|---:|---|
 | **0.1.x — Consolidação imediata da base beta** | Correções visuais, inventário básico e endurecimento operacional | R0 | Reduzir confusão operacional e riscos simples sem adicionar módulos grandes. |
 | **0.1.x → 0.2.0 — Conta local, implantação e idiomas** | Autosserviço do usuário, recuperação de acesso, distribuição de agentes e base multi-idioma | R0 | Tornar a operação menos dependente de intervenção manual e preparar o produto para uso recorrente. |
-| **Portal 0.1.x/0.2.x — Operação comercial segura** | Monitoramento de capacidade, painel interno mínimo e base multi-idioma do portal | R0/R1 | Operar beta e abertura comercial com visibilidade, controle de abuso e menor dependência de ações manuais. |
+| **Portal 0.1.x/0.2.x — Operação comercial segura** | Painel interno mínimo e base multi-idioma do portal, com monitoramento de capacidade já consolidado em 0.1.44 | R0/R1 | Operar beta e abertura comercial com visibilidade, controle de abuso e menor dependência de ações manuais. |
 | **0.2.x — Operação diária e arquivos** | Explorador de arquivos mais produtivo, anotações e informações de usuários | R1 | Melhorar o trabalho cotidiano de técnicos em módulos já existentes. |
 | **0.2.x — Diagnóstico e inventário avançado** | GPU/NPU, testes de rede, análise de disco e inventário ampliado | R1 | Aumentar a capacidade de diagnóstico remoto antes do desktop gráfico. |
 | **0.2.x → 0.3.0 — Administração avançada do sistema** | Programas de inicialização, eventos do sistema e bloqueio básico | R1 | Completar uma primeira camada forte de administração remota do sistema operacional. |
@@ -46,31 +46,13 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 
 **Objetivo executivo:** resolver rapidamente inconsistências e atritos percebidos por quem já está usando o laboratório/beta, sem abrir frentes grandes de engenharia.
 
-### Escopo sugerido
+### Situação do escopo
 
-| Item | Prioridade | Motivo executivo |
-|---|---:|---|
-| Exibir IPv4 e IPv6 por interface de rede | R0 | Informação básica esperada para diagnóstico de rede; a ausência de IPv4 reduz confiança no inventário. |
-| Corrigir detecção de Windows 11 e simplificar rótulos de sistema operacional | R0 | Erro visível de inventário em plataforma principal do produto. |
-| Melhorar contraste Online/Offline com pills/indicadores acessíveis | R0 | Leitura rápida de status em lista operacional. |
-| Substituir popups nativos do navegador por diálogos próprios | R0 | Consistência visual, acessibilidade e profissionalização da interface. |
-| Filtros ao clicar nos cartões da Visão Geral | R0 | Pequena melhoria com impacto direto na navegação diária. |
-| Validar/endurecer proteção do serviço do agente contra usuários não administradores | R0 | Reduz interferência acidental ou indevida de usuários comuns; não é garantia contra administrador local. |
-
-### Portal em paralelo
-
-| Item | Prioridade | Motivo executivo |
-|---|---:|---|
-| Ampliar `portal-monitor` para CPU, memória, armazenamento, banco, containers e tendências com alertas antecipados por e-mail | R0 | Permitir expansão planejada antes que a VPS comprometa ativação, compras ou licenciamento. |
+Os itens de inventário, navegação, contraste, diálogos, proteção do serviço do agente e monitoramento ampliado do portal originalmente previstos nesta consolidação foram concluídos na versão 0.1.44. O `portal-monitor` passou a cobrir CPU, memória, armazenamento, banco, containers e tendências com alertas antecipados por e-mail; a implantação/observação operacional da nova imagem na VPS continua sendo procedimento normal de atualização, não novo escopo de desenvolvimento.
 
 ### Critérios de saída
 
-- IPv4/IPv6 e sistema operacional corretos em Windows e Linux suportados.
-- Estados online/offline legíveis nos dois temas e sem depender apenas de cor.
-- Fluxos principais sem `alert`, `confirm` ou `prompt` nativos do navegador.
-- Cartões de Visão Geral navegando para a lista com filtro correto.
-- Permissões de serviço validadas/documentadas em Windows e systemd/Linux.
-- Alertas simulados/reais de capacidade do portal recebidos por e-mail antes de limite crítico.
+- Alertas simulados/reais de capacidade do portal recebidos por e-mail antes de limite crítico — implementado por limiares antecipados, médias móveis, taxa de crescimento do PostgreSQL e projeção de disco; validação operacional final ocorre na implantação da imagem 0.1.44 na VPS.
 
 ## 5. Release 0.1.x → 0.2.0 — Conta local, implantação e idiomas
 
@@ -256,7 +238,7 @@ A trilha do portal deve avançar sem esperar o desktop remoto, porque ativação
 
 | Momento sugerido | Item | Prioridade |
 |---|---|---:|
-| Imediato/0.1.x | Ampliar monitoramento de capacidade do portal com alertas antecipados de CPU, memória, armazenamento, banco, containers e sinais viáveis | R0 |
+| Imediato/0.1.x | **Concluído em 0.1.44:** monitoramento de capacidade do portal com alertas antecipados de CPU, memória, armazenamento, banco, containers e sinais viáveis | R0 |
 | Antes da abertura pública ampla | Painel administrativo interno mínimo para contas, instalações, licenças, assinaturas, eventos e revogação auditada | R0 |
 | 0.2.x | Internacionalização estrutural, seleção de idioma pública/na conta e traduções iniciais | R1 |
 | Etapa 2 do portal | Métricas comerciais, sinais avançados de abuso, notas de suporte, pesquisa avançada e automações antifraude | R1 |

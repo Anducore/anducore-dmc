@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"net"
 	"os"
 	"runtime"
 	"strconv"
@@ -316,27 +315,6 @@ func linuxCPUModel() string {
 	return ""
 }
 
-func linuxNetworkInterfaces() []*agentv1.NetworkInterfaceInventory {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil
-	}
-	result := make([]*agentv1.NetworkInterfaceInventory, 0, len(interfaces))
-	for _, item := range interfaces {
-		addresses := make([]string, 0)
-		if interfaceAddresses, err := item.Addrs(); err == nil {
-			addresses = make([]string, 0, len(interfaceAddresses))
-			for _, address := range interfaceAddresses {
-				addresses = append(addresses, address.String())
-			}
-		}
-		result = append(result, &agentv1.NetworkInterfaceInventory{
-			Name: item.Name, MacAddress: item.HardwareAddr.String(), Mtu: uint32(item.MTU), IsUp: item.Flags&net.FlagUp != 0, Addresses: addresses,
-		})
-	}
-	return result
-}
-
 func (c *linuxCollector) CollectInventory(context.Context) (*agentv1.InventoryReport, error) {
 	memoryTotal, _, err := readLinuxMemInfo()
 	if err != nil {
@@ -354,7 +332,7 @@ func (c *linuxCollector) CollectInventory(context.Context) (*agentv1.InventoryRe
 	}
 	return &agentv1.InventoryReport{
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: linuxCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
-		MemoryTotalBytes: memoryTotal, UptimeSeconds: readLinuxUptimeSeconds(), Disks: inventoryDisks, NetworkInterfaces: linuxNetworkInterfaces(),
+		MemoryTotalBytes: memoryTotal, UptimeSeconds: readLinuxUptimeSeconds(), Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(),
 	}, nil
 }
 

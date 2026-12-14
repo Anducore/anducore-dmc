@@ -217,12 +217,9 @@ As fases abaixo descrevem dependências técnicas estruturais. A priorização e
 
 Incrementos planejados de consolidação da base, sem depender do desktop remoto:
 
-- inventário de rede com IPv4 e IPv6 por interface e identificação correta de Windows 11, com rótulos de sistema operacional sem prefixo redundante de plataforma;
 - área de perfil do usuário local, alteração da própria senha, e-mail opcional e recuperação de senha quando houver SMTP confiável;
 - downloads autenticados de pacotes de agente no servidor local e geração auditada de script CMD pré-configurado para instalação Windows;
 - exibição controlada de códigos de ativação válidos, exigindo evolução do armazenamento atualmente baseado apenas em hash;
-- substituição dos diálogos nativos do navegador por componentes próprios, filtros dos cartões da Visão Geral e melhor contraste de status online/offline;
-- endurecimento das permissões do serviço do agente contra interferência de usuários não administradores;
 - arquitetura de internacionalização com strings externalizadas e preferência persistente de idioma.
 
 ### Fase 2 — Operações de TI

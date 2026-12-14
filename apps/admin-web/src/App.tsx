@@ -50,7 +50,8 @@ function decodeHashComponent(value: string) {
 }
 
 function routeFromHash(hash: string): AppRoute {
-  const normalizedHash = hash.length > 2 && hash.endsWith("/") ? hash.slice(0, -1) : hash;
+  const pathOnly = hash.split("?", 1)[0];
+  const normalizedHash = pathOnly.length > 2 && pathOnly.endsWith("/") ? pathOnly.slice(0, -1) : pathOnly;
   const terminalPrefix = "#/terminal/";
   if (normalizedHash.startsWith(terminalPrefix)) {
     const parts = normalizedHash.slice(terminalPrefix.length).split("/");

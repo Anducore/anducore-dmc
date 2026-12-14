@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.1.43
+  version: 0.1.44
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -2254,6 +2254,14 @@ components:
         isUp:
           type: boolean
         addresses:
+          type: array
+          items:
+            type: string
+        ipv4Addresses:
+          type: array
+          items:
+            type: string
+        ipv6Addresses:
           type: array
           items:
             type: string
