@@ -850,3 +850,22 @@ O refresh genérico deixou de ser incrementado para o painel que está sendo mov
 ### Direção registrada
 
 Atualizações otimistas/explícitas de navegação não devem competir com refreshes genéricos baseados em estado anterior. Trabalhos assíncronos acompanhados por polling precisam preservar o estado anterior fora do ciclo de vida do efeito quando a transição terminal dispara ações de navegação, e reconciliadores devem considerar a janela entre recebimento do resultado e persistência final.
+
+
+## 2026-12-14 — Teste de cancelamento de exclusão enfileirada tinha corrida com o disparo assíncrono
+
+### Problema
+
+Durante a validação do incremento de transferências navegador↔agente, `TestQueuedFileDeleteJobCanBeCancelledBeforeStart` passou a falhar de forma intermitente/repetida mesmo sem alteração funcional na fila de exclusões recursivas.
+
+### Causa identificada
+
+O endpoint de cancelamento já dispara `processFileDeleteJobs` em uma goroutine. O teste chamava o mesmo processamento manualmente logo em seguida; dependendo do escalonamento, a chamada manual encontrava o mutex ocupado e retornava sem processar, enquanto a goroutine assíncrona ainda não tinha concluído a marcação terminal antes da consulta única do teste.
+
+### Solução aplicada
+
+O teste passou a aguardar por até dois segundos, repetindo o processamento/consulta em intervalos curtos até observar o estado `cancelled`. A correção elimina a dependência de qual das duas execuções obtém o mutex primeiro, sem alterar o comportamento do produto.
+
+### Direção registrada
+
+Testes de fluxos assíncronos disparados pelo próprio handler não devem assumir ordenação entre a goroutine de produção e uma chamada manual de reconciliação. Quando o processamento usa `TryLock`, a asserção deve aguardar convergência de estado em vez de exigir que uma única chamada manual seja a vencedora da corrida.

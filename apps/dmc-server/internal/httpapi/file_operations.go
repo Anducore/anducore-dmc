@@ -187,46 +187,41 @@ func (ops *remoteOperations) failFileRequestsForDevice(deviceID, message string)
 	}
 }
 
-func (ops *remoteOperations) fileTransferCapacityAvailable(sourceDeviceID, targetDeviceID string) bool {
-	ops.mu.Lock()
-	defer ops.mu.Unlock()
+func (ops *remoteOperations) fileTransferCountsLocked() (int, map[string]int) {
 	total := 0
-	sourceCount := 0
-	targetCount := 0
+	deviceCounts := map[string]int{}
+	countDevice := func(deviceID string) {
+		if deviceID != "" {
+			deviceCounts[deviceID]++
+		}
+	}
 	for _, active := range ops.fileTransfers {
 		if active.state != "running" {
 			continue
 		}
 		total++
-		if active.sourceDeviceID == sourceDeviceID || active.targetDeviceID == sourceDeviceID {
-			sourceCount++
-		}
-		if active.sourceDeviceID == targetDeviceID || active.targetDeviceID == targetDeviceID {
-			targetCount++
-		}
+		countDevice(active.sourceDeviceID)
+		countDevice(active.targetDeviceID)
 	}
-	return total < maxFileTransfersTotal && sourceCount < maxFileTransfersPerDevice && targetCount < maxFileTransfersPerDevice
+	for _, active := range ops.browserFiles {
+		total++
+		countDevice(active.deviceID)
+	}
+	return total, deviceCounts
+}
+
+func (ops *remoteOperations) fileTransferCapacityAvailable(sourceDeviceID, targetDeviceID string) bool {
+	ops.mu.Lock()
+	defer ops.mu.Unlock()
+	total, deviceCounts := ops.fileTransferCountsLocked()
+	return total < maxFileTransfersTotal && deviceCounts[sourceDeviceID] < maxFileTransfersPerDevice && deviceCounts[targetDeviceID] < maxFileTransfersPerDevice
 }
 
 func (ops *remoteOperations) registerFileTransfer(transfer *fileTransfer) error {
 	ops.mu.Lock()
 	defer ops.mu.Unlock()
-	total := 0
-	sourceCount := 0
-	targetCount := 0
-	for _, active := range ops.fileTransfers {
-		if active.state != "running" {
-			continue
-		}
-		total++
-		if active.sourceDeviceID == transfer.sourceDeviceID || active.targetDeviceID == transfer.sourceDeviceID {
-			sourceCount++
-		}
-		if active.sourceDeviceID == transfer.targetDeviceID || active.targetDeviceID == transfer.targetDeviceID {
-			targetCount++
-		}
-	}
-	if total >= maxFileTransfersTotal || sourceCount >= maxFileTransfersPerDevice || targetCount >= maxFileTransfersPerDevice {
+	total, deviceCounts := ops.fileTransferCountsLocked()
+	if total >= maxFileTransfersTotal || deviceCounts[transfer.sourceDeviceID] >= maxFileTransfersPerDevice || deviceCounts[transfer.targetDeviceID] >= maxFileTransfersPerDevice {
 		return errors.New("limite de transferências simultâneas atingido para um dos dispositivos")
 	}
 	if ops.fileTransfers[transfer.id] != nil {
@@ -275,13 +270,26 @@ func (ops *remoteOperations) routeFileReadChunk(deviceID string, chunk *agentv1.
 	if transfer != nil && transfer.sourceDeviceID != deviceID {
 		transfer = nil
 	}
-	ops.mu.Unlock()
+	var browserTransfer *browserFileTransfer
 	if transfer == nil {
+		candidate := ops.browserFiles[chunk.TransferId]
+		if candidate != nil && candidate.direction == "download" && candidate.deviceID == deviceID {
+			browserTransfer = candidate
+		}
+	}
+	ops.mu.Unlock()
+	if transfer != nil {
+		select {
+		case transfer.readCh <- chunk:
+		default:
+		}
 		return
 	}
-	select {
-	case transfer.readCh <- chunk:
-	default:
+	if browserTransfer != nil {
+		select {
+		case browserTransfer.readCh <- chunk:
+		default:
+		}
 	}
 }
 
@@ -297,13 +305,26 @@ func (ops *remoteOperations) routeFileWriteAck(deviceID string, ack *agentv1.Fil
 	if transfer != nil && transfer.targetDeviceID != deviceID {
 		transfer = nil
 	}
-	ops.mu.Unlock()
+	var browserTransfer *browserFileTransfer
 	if transfer == nil {
+		candidate := ops.browserFiles[ack.TransferId]
+		if candidate != nil && candidate.direction == "upload" && candidate.deviceID == deviceID {
+			browserTransfer = candidate
+		}
+	}
+	ops.mu.Unlock()
+	if transfer != nil {
+		select {
+		case transfer.writeCh <- ack:
+		default:
+		}
 		return
 	}
-	select {
-	case transfer.writeCh <- ack:
-	default:
+	if browserTransfer != nil {
+		select {
+		case browserTransfer.writeCh <- ack:
+		default:
+		}
 	}
 }
 
@@ -866,4 +887,5 @@ func (s *Server) handleCancelFileTransfer(w http.ResponseWriter, r *http.Request
 func (s *Server) failFileOperationsForDevice(deviceID, message string) {
 	s.remoteOps.failFileRequestsForDevice(deviceID, message)
 	s.remoteOps.cancelFileTransfersForDevice(deviceID, errFileTransferRequeue)
+	s.remoteOps.cancelBrowserFileTransfersForDevice(deviceID, errors.New(message))
 }

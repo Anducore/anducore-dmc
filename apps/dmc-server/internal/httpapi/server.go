@@ -63,7 +63,9 @@ func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) h
 	return func(next http.Handler) http.Handler {
 		withTimeout := timeout(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := excluded[r.URL.Path]; ok || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			_, excludedExact := excluded[r.URL.Path]
+			browserFileTransfer := strings.HasSuffix(r.URL.Path, "/files/download") || strings.HasSuffix(r.URL.Path, "/files/upload")
+			if excludedExact || browserFileTransfer || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -133,6 +135,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Post("/devices/{id}/commands", s.handleExecuteCommand)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/commands/{commandId}", s.handleGetCommandExecution)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/files", s.handleListDeviceFiles)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/files/download", s.handleDownloadDeviceFile)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/files/upload", s.handleUploadDeviceFile)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/files/operations", s.handleDeviceFileOperation)
 			r.With(s.requireRole("admin")).Post("/file-transfers", s.handleCreateFileTransfer)
 			r.With(s.requireRole("admin")).Get("/file-transfers", s.handleListFileTransfers)

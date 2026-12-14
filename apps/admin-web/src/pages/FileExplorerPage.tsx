@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { api } from "../lib/api";
+import { ApiError, api, downloadDeviceFile, saveBlobDownload, uploadDeviceFile } from "../lib/api";
 import { applyFileSelectionClick, emptyFileSelection, type FileSelectionState } from "../lib/file-selection";
 import { formatBytes, formatTimestamp } from "../lib/format";
 import { defaultPathForOS, fileNameOfPath, isSameOrDescendantRemotePath, joinRemotePath, normalizeRemotePath, osTypeForRemotePath, remoteParentPath, remotePathChain, resolveRemotePath, sameRemotePath } from "../lib/remote-paths";
@@ -56,6 +56,21 @@ interface DraggedEntry extends DraggedEntryItem {
   entries?: DraggedEntryItem[];
 }
 
+interface BrowserTransferItem {
+  id: string;
+  direction: "download" | "upload";
+  deviceId: string;
+  deviceName: string;
+  remotePath: string;
+  fileName: string;
+  sizeBytes: number;
+  transferredBytes: number;
+  state: "running" | "completed" | "failed" | "cancelled";
+  cancelRequested: boolean;
+  error?: string;
+  createdAt: number;
+}
+
 type FileOperationDialogState =
   | { type: "mkdir"; side: PaneSide; initialValue: string }
   | { type: "rename"; side: PaneSide; initialValue: string; selectedPath: string }
@@ -88,6 +103,13 @@ function transferTone(state: string) {
 
 function transferActive(state: string) {
   return state === "queued" || state === "running";
+}
+
+function newBrowserTransferID() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `browser-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function fileOperationCompatible(device?: Device) {
@@ -438,9 +460,13 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   const [transferError, setTransferError] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [fileOperationDialog, setFileOperationDialog] = useState<FileOperationDialogState | null>(null);
+  const [browserTransfers, setBrowserTransfers] = useState<BrowserTransferItem[]>([]);
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
   const deleteJobStatesRef = useRef(new Map<string, string>());
+  const browserTransferCancelsRef = useRef(new Map<string, () => void>());
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadSideRef = useRef<PaneSide>("left");
 
   const deviceById = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
   const onlineDevices = useMemo(() => devices.filter((device) => device.status === "online"), [devices]);
@@ -519,6 +545,16 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   useEffect(() => {
     panesRef.current = panes;
   }, [panes]);
+
+  useEffect(() => {
+    const cancels = browserTransferCancelsRef.current;
+    return () => {
+      for (const cancel of cancels.values()) {
+        cancel();
+      }
+      cancels.clear();
+    };
+  }, []);
 
   useEffect(() => {
     for (const side of ["left", "right"] as const) {
@@ -984,6 +1020,116 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
   }
 
+  function updateBrowserTransfer(id: string, patch: Partial<BrowserTransferItem>) {
+    setBrowserTransfers((current) => current.map((transfer) => transfer.id === id ? { ...transfer, ...patch } : transfer));
+  }
+
+  function addBrowserTransfer(item: BrowserTransferItem) {
+    setBrowserTransfers((current) => [item, ...current].slice(0, 12));
+  }
+
+  function chooseBrowserUpload(side: PaneSide) {
+    const pane = panes[side];
+    const device = deviceById.get(pane.deviceId);
+    if (!device || !fileOperationCompatible(device) || !pane.path) {
+      updatePane(side, { error: t("Selecione um dispositivo compatível e abra a pasta de destino antes de enviar um arquivo.") });
+      return;
+    }
+    uploadSideRef.current = side;
+    if (uploadInputRef.current) {
+      uploadInputRef.current.value = "";
+      uploadInputRef.current.click();
+    }
+  }
+
+  function startBrowserUpload(side: PaneSide, file: File) {
+    const pane = panesRef.current[side];
+    const device = deviceById.get(pane.deviceId);
+    if (!device || !fileOperationCompatible(device) || !pane.path) {
+      updatePane(side, { error: t("Selecione um dispositivo compatível e abra a pasta de destino antes de enviar um arquivo.") });
+      return;
+    }
+    if (!file.name || file.name.includes("/") || file.name.includes("\\")) {
+      updatePane(side, { error: t("O nome do arquivo local não é válido para o destino remoto.") });
+      return;
+    }
+    const remotePath = joinRemotePath(pane.path, file.name, device.os_type);
+    if (remotePath.length > 4096) {
+      updatePane(side, { error: t("O caminho remoto de destino excede o limite de 4096 bytes.") });
+      return;
+    }
+    const id = newBrowserTransferID();
+    addBrowserTransfer({
+      id, direction: "upload", deviceId: device.id, deviceName: deviceLabel(device), remotePath, fileName: file.name,
+      sizeBytes: file.size, transferredBytes: 0, state: "running", cancelRequested: false, createdAt: Date.now(),
+    });
+    const request = uploadDeviceFile(device.id, remotePath, file, overwrite, ({ loaded, total }) => {
+      updateBrowserTransfer(id, { transferredBytes: loaded, sizeBytes: total || file.size });
+    });
+    browserTransferCancelsRef.current.set(id, request.cancel);
+    request.promise
+      .then((result) => {
+        updateBrowserTransfer(id, { state: "completed", transferredBytes: result.size_bytes, sizeBytes: result.size_bytes, error: undefined });
+        const currentPane = panesRef.current[side];
+        if (currentPane.deviceId === device.id && sameRemotePath(currentPane.path, pane.path, device.os_type)) {
+          void loadPane(side, device.id, currentPane.path);
+        }
+      })
+      .catch((cause) => {
+        const cancelled = cause instanceof ApiError && cause.code === "browser_transfer_cancelled";
+        updateBrowserTransfer(id, {
+          state: cancelled ? "cancelled" : "failed",
+          error: cause instanceof Error ? cause.message : t("Não foi possível enviar o arquivo."),
+        });
+      })
+      .finally(() => browserTransferCancelsRef.current.delete(id));
+  }
+
+  function handleBrowserUploadInput(files: FileList | null) {
+    const file = files?.[0];
+    if (file) {
+      startBrowserUpload(uploadSideRef.current, file);
+    }
+  }
+
+  function startBrowserDownload(side: PaneSide) {
+    const pane = panesRef.current[side];
+    const device = deviceById.get(pane.deviceId);
+    const selected = pane.selectedEntry;
+    const selectedFiles = selectedFileEntries(pane);
+    if (!device || !fileOperationCompatible(device) || !selected || selected.isDir || selectedFiles.length !== 1) {
+      updatePane(side, { error: t("Selecione exatamente um arquivo para baixar.") });
+      return;
+    }
+    const id = newBrowserTransferID();
+    addBrowserTransfer({
+      id, direction: "download", deviceId: device.id, deviceName: deviceLabel(device), remotePath: selected.path, fileName: selected.name,
+      sizeBytes: 0, transferredBytes: 0, state: "running", cancelRequested: false, createdAt: Date.now(),
+    });
+    const request = downloadDeviceFile(device.id, selected.path, ({ loaded, total }) => {
+      updateBrowserTransfer(id, { transferredBytes: loaded, sizeBytes: total });
+    });
+    browserTransferCancelsRef.current.set(id, request.cancel);
+    request.promise
+      .then((result) => {
+        saveBlobDownload(result.blob, result.filename || selected.name);
+        updateBrowserTransfer(id, { state: "completed", transferredBytes: result.blob.size, sizeBytes: result.blob.size, error: undefined });
+      })
+      .catch((cause) => {
+        const cancelled = cause instanceof ApiError && cause.code === "browser_transfer_cancelled";
+        updateBrowserTransfer(id, {
+          state: cancelled ? "cancelled" : "failed",
+          error: cause instanceof Error ? cause.message : t("Não foi possível baixar o arquivo."),
+        });
+      })
+      .finally(() => browserTransferCancelsRef.current.delete(id));
+  }
+
+  function cancelBrowserTransfer(transfer: BrowserTransferItem) {
+    updateBrowserTransfer(transfer.id, { cancelRequested: true });
+    browserTransferCancelsRef.current.get(transfer.id)?.();
+  }
+
   function deviceOptionsForPane(pane: PaneState) {
     const current = deviceById.get(pane.deviceId);
     if (current && !onlineDevices.some((device) => device.id === current.id)) {
@@ -1010,6 +1156,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "mkdir")} disabled={!compatible || pane.loading || pane.operating}>{t("Nova pasta")}</Button>
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "rename")} disabled={!compatible || !selected || selectedFiles.length > 1 || pane.loading || pane.operating}>{t("Renomear")}</Button>
             <Button size="sm" variant="danger" type="button" onClick={() => requestFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => startBrowserDownload(side)} disabled={!compatible || !selected || selected.isDir || selectedFiles.length !== 1 || pane.loading || pane.operating}>{t("Baixar")}</Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => chooseBrowserUpload(side)} disabled={!compatible || !pane.path || pane.loading || pane.operating}>{t("Enviar arquivo")}</Button>
           </>
         )}
         className="min-w-0"
@@ -1181,6 +1329,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
 
   return (
     <div className="space-y-4 p-3 sm:p-5">
+      <input ref={uploadInputRef} type="file" className="hidden" onChange={(event) => handleBrowserUploadInput(event.target.files)} aria-label={t("Arquivo para enviar ao dispositivo")} />
       {devicesError ? <Alert variant="error">{devicesError}</Alert> : null}
       {onlineDevices.length === 0 && !devicesError ? <Alert variant="info">{t("Nenhum dispositivo online está disponível para exploração de arquivos.")}</Alert> : null}
 
@@ -1200,6 +1349,52 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         </div>
         {renderPane("right", t("Outro dispositivo"))}
       </div>
+
+      {browserTransfers.length > 0 ? (
+        <Card className="p-5">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Transferências com este navegador")}</h2>
+            <p className="mt-1 text-xs text-slate-500">{t("Uploads e downloads são transmitidos pelo servidor entre o navegador e o agente. Fechar esta página ou cancelar no navegador interrompe a transferência.")}</p>
+          </div>
+          <div className="mt-5 space-y-3">
+            {browserTransfers.map((transfer) => {
+              const percent = transfer.state === "completed" ? 100 : transfer.sizeBytes > 0 ? Math.min(100, (transfer.transferredBytes / transfer.sizeBytes) * 100) : 0;
+              return (
+                <article key={transfer.id} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone={transferTone(transfer.state)}>{transfer.state}</StatusBadge>
+                        <span className="text-xs text-cyan-200">{transfer.direction === "upload" ? t("Upload para o agente") : t("Download do agente")}</span>
+                        <span className="text-xs text-slate-500">{formatTimestamp(transfer.createdAt)}</span>
+                        {transfer.cancelRequested && transfer.state === "running" ? <span className="text-xs text-amber-300">{t("cancelamento solicitado")}</span> : null}
+                      </div>
+                      <div className="mt-2 break-all font-mono text-xs text-slate-300">
+                        {transfer.deviceName}: {transfer.remotePath}
+                      </div>
+                      {transfer.error ? <div className="mt-2 text-sm text-red-300">{transfer.error}</div> : null}
+                    </div>
+                    <div className="w-full shrink-0 lg:w-64">
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>{formatBytes(transfer.transferredBytes)} / {transfer.sizeBytes > 0 ? formatBytes(transfer.sizeBytes) : "—"}</span>
+                        <span>{percent.toFixed(1)}%</span>
+                      </div>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-800">
+                        <div className={`h-full rounded-full transition-all ${transfer.state === "failed" ? "bg-red-400" : transfer.state === "completed" ? "bg-emerald-400" : "bg-cyan-400"}`} style={{ width: `${percent}%` }} />
+                      </div>
+                      {transfer.state === "running" ? (
+                        <div className="mt-3 text-right">
+                          <Button type="button" size="sm" variant="secondary" disabled={transfer.cancelRequested} onClick={() => cancelBrowserTransfer(transfer)}>{transfer.cancelRequested ? t("Cancelando...") : t("Cancelar")}</Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       {deleteJobs.length > 0 ? (
         <Card className="p-5">

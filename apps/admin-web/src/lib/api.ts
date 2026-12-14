@@ -1,4 +1,5 @@
 import { translateDocumentLanguage } from "./i18n";
+import type { BrowserFileUploadResponse } from "../types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -71,6 +72,13 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
 }
 
 function downloadFilename(contentDisposition: string | null, fallback = "anducore-dmc-backup.dmcbackup") {
+  const encoded = contentDisposition?.match(/filename\*=(?:UTF-8'')?([^;]+)/i)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+    }
+  }
   const match = contentDisposition?.match(/filename="?([^";]+)"?/i);
   return match?.[1] ?? fallback;
 }
@@ -165,6 +173,102 @@ export async function downloadWindowsInstallerCMD(options: WindowsInstallerCMDOp
     blob: await response.blob(),
     filename: downloadFilename(response.headers.get("Content-Disposition"), "anducore-dmc-agent-windows-install.cmd"),
   };
+}
+
+function errorFromResponseBody(status: number, text: string): ApiError {
+  try {
+    const data = JSON.parse(text) as { error?: { code?: string; message?: string } };
+    return new ApiError(status, data.error?.code || "request_failed", data.error?.message || translateDocumentLanguage("A requisição falhou."));
+  } catch {
+    return new ApiError(status, "request_failed", text || translateDocumentLanguage("A requisição falhou."));
+  }
+}
+
+export interface BrowserFileTransferProgress {
+  loaded: number;
+  total: number;
+}
+
+export function uploadDeviceFile(deviceId: string, remotePath: string, file: File, overwrite: boolean, onProgress?: (progress: BrowserFileTransferProgress) => void) {
+  const xhr = new XMLHttpRequest();
+  const query = new URLSearchParams({ path: remotePath, size_bytes: String(file.size), overwrite: overwrite ? "true" : "false" });
+  const promise = new Promise<BrowserFileUploadResponse>((resolve, reject) => {
+    xhr.upload.onprogress = (event) => {
+      onProgress?.({ loaded: event.loaded, total: event.total || file.size });
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new ApiError(xhr.status, "invalid_response", translateDocumentLanguage("O servidor retornou uma resposta inválida.")));
+        }
+        return;
+      }
+      reject(errorFromResponseBody(xhr.status, xhr.responseText));
+    };
+    xhr.onerror = () => reject(new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC.")));
+    xhr.onabort = () => reject(new ApiError(0, "browser_transfer_cancelled", translateDocumentLanguage("Transferência cancelada.")));
+    xhr.open("POST", `/api/v1/devices/${encodeURIComponent(deviceId)}/files/upload?${query.toString()}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("X-DMC-Requested-With", "XMLHttpRequest");
+    xhr.withCredentials = true;
+    xhr.send(file);
+  });
+  return { promise, cancel: () => xhr.abort() };
+}
+
+export function downloadDeviceFile(deviceId: string, remotePath: string, onProgress?: (progress: BrowserFileTransferProgress) => void) {
+  const controller = new AbortController();
+  const query = new URLSearchParams({ path: remotePath });
+  const promise = (async () => {
+    let response: Response;
+    try {
+      response = await fetch(`/api/v1/devices/${encodeURIComponent(deviceId)}/files/download?${query.toString()}`, {
+        credentials: "same-origin",
+        headers: { "X-DMC-Requested-With": "XMLHttpRequest" },
+        signal: controller.signal,
+      });
+    } catch (cause) {
+      if (controller.signal.aborted) {
+        throw new ApiError(0, "browser_transfer_cancelled", translateDocumentLanguage("Transferência cancelada."));
+      }
+      throw cause instanceof ApiError ? cause : new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC."));
+    }
+    if (!response.ok) {
+      throw await responseError(response);
+    }
+    const total = Number(response.headers.get("Content-Length") || 0);
+    const filename = downloadFilename(response.headers.get("Content-Disposition"), "arquivo-remoto.bin");
+    if (!response.body) {
+      const blob = await response.blob();
+      onProgress?.({ loaded: blob.size, total: total || blob.size });
+      return { blob, filename };
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        if (value) {
+          chunks.push(value);
+          loaded += value.byteLength;
+          onProgress?.({ loaded, total });
+        }
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) {
+        throw new ApiError(0, "browser_transfer_cancelled", translateDocumentLanguage("Transferência cancelada."));
+      }
+      throw cause;
+    }
+    return { blob: new Blob(chunks as BlobPart[], { type: "application/octet-stream" }), filename };
+  })();
+  return { promise, cancel: () => controller.abort() };
 }
 
 export function saveBlobDownload(blob: Blob, filename: string) {

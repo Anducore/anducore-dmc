@@ -1,14 +1,18 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +174,170 @@ func TestFileExplorerAndTransferPipeline(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente de destino não encerrou")
+	}
+}
+
+func TestBrowserTransferDeadlineRefresh(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			refreshBrowserTransferDeadlines(w)
+			time.Sleep(90 * time.Millisecond)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ok"))
+		}),
+		WriteTimeout: 30 * time.Millisecond,
+	}
+	go func() { _ = server.Serve(listener) }()
+	defer func() { _ = server.Close() }()
+
+	response, err := http.DefaultClient.Get("http://" + listener.Addr().String())
+	if err != nil {
+		t.Fatalf("resposta expirou apesar da extensão de deadline: %v", err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(body) != "ok" {
+		t.Fatalf("resposta inesperada: status=%d body=%q", response.StatusCode, string(body))
+	}
+}
+
+func TestBrowserFileUploadDownloadPipeline(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumFileOperationsAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	root := t.TempDir()
+	payload := make([]byte, 600000)
+	for index := range payload {
+		payload[index] = byte((index*31 + 7) % 251)
+	}
+	remotePath := filepath.Join(root, "upload-navegador.bin")
+	uploadQuery := url.Values{}
+	uploadQuery.Set("path", remotePath)
+	uploadQuery.Set("size_bytes", strconv.FormatUint(uint64(len(payload)), 10))
+	uploadURL := httpServer.URL + "/api/v1/devices/" + deviceID + "/files/upload?" + uploadQuery.Encode()
+	uploadRequest, err := http.NewRequest(http.MethodPost, uploadURL, bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploadRequest.Header.Set("Content-Type", "application/octet-stream")
+	uploadRequest.Header.Set("X-DMC-Requested-With", "XMLHttpRequest")
+	uploadRequest.AddCookie(cookie)
+	uploadResponse, err := httpServer.Client().Do(uploadRequest)
+	if err != nil {
+		t.Fatalf("executar upload pelo navegador: %v", err)
+	}
+	uploadBody, _ := io.ReadAll(uploadResponse.Body)
+	_ = uploadResponse.Body.Close()
+	if uploadResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("upload status=%d body=%s", uploadResponse.StatusCode, string(uploadBody))
+	}
+	written, err := os.ReadFile(remotePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(written, payload) {
+		t.Fatal("arquivo enviado pelo navegador diverge do conteúdo original")
+	}
+
+	downloadQuery := url.Values{}
+	downloadQuery.Set("path", remotePath)
+	downloadRequest, err := http.NewRequest(http.MethodGet, httpServer.URL+"/api/v1/devices/"+deviceID+"/files/download?"+downloadQuery.Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloadRequest.AddCookie(cookie)
+	downloadResponse, err := httpServer.Client().Do(downloadRequest)
+	if err != nil {
+		t.Fatalf("executar download pelo navegador: %v", err)
+	}
+	downloaded, _ := io.ReadAll(downloadResponse.Body)
+	_ = downloadResponse.Body.Close()
+	if downloadResponse.StatusCode != http.StatusOK {
+		t.Fatalf("download status=%d body=%s", downloadResponse.StatusCode, string(downloaded))
+	}
+	if !bytes.Equal(downloaded, payload) {
+		t.Fatal("arquivo baixado pelo navegador diverge do conteúdo original")
+	}
+	if got := downloadResponse.Header.Get("Content-Length"); got != strconv.Itoa(len(payload)) {
+		t.Fatalf("Content-Length inesperado: %q", got)
+	}
+	if disposition := downloadResponse.Header.Get("Content-Disposition"); !strings.Contains(disposition, "upload-navegador.bin") {
+		t.Fatalf("Content-Disposition sem nome do arquivo: %q", disposition)
+	}
+
+	zeroPath := filepath.Join(root, "vazio-navegador.bin")
+	zeroQuery := url.Values{}
+	zeroQuery.Set("path", zeroPath)
+	zeroQuery.Set("size_bytes", "0")
+	zeroRequest, err := http.NewRequest(http.MethodPost, httpServer.URL+"/api/v1/devices/"+deviceID+"/files/upload?"+zeroQuery.Encode(), bytes.NewReader(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeroRequest.Header.Set("Content-Type", "application/octet-stream")
+	zeroRequest.Header.Set("X-DMC-Requested-With", "XMLHttpRequest")
+	zeroRequest.AddCookie(cookie)
+	zeroResponse, err := httpServer.Client().Do(zeroRequest)
+	if err != nil {
+		t.Fatalf("executar upload vazio pelo navegador: %v", err)
+	}
+	zeroBody, _ := io.ReadAll(zeroResponse.Body)
+	_ = zeroResponse.Body.Close()
+	if zeroResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("upload vazio status=%d body=%s", zeroResponse.StatusCode, string(zeroBody))
+	}
+	zeroInfo, err := os.Stat(zeroPath)
+	if err != nil || zeroInfo.Size() != 0 {
+		t.Fatalf("arquivo vazio não foi criado corretamente: info=%v err=%v", zeroInfo, err)
+	}
+	zeroDownloadQuery := url.Values{}
+	zeroDownloadQuery.Set("path", zeroPath)
+	zeroDownloadRequest, err := http.NewRequest(http.MethodGet, httpServer.URL+"/api/v1/devices/"+deviceID+"/files/download?"+zeroDownloadQuery.Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeroDownloadRequest.AddCookie(cookie)
+	zeroDownloadResponse, err := httpServer.Client().Do(zeroDownloadRequest)
+	if err != nil {
+		t.Fatalf("executar download vazio pelo navegador: %v", err)
+	}
+	zeroDownloaded, _ := io.ReadAll(zeroDownloadResponse.Body)
+	_ = zeroDownloadResponse.Body.Close()
+	if zeroDownloadResponse.StatusCode != http.StatusOK || len(zeroDownloaded) != 0 {
+		t.Fatalf("download vazio status=%d bytes=%d body=%s", zeroDownloadResponse.StatusCode, len(zeroDownloaded), string(zeroDownloaded))
+	}
+
+	for _, action := range []string{
+		"device.browser_file_upload_requested", "device.browser_file_upload_finished",
+		"device.browser_file_download_requested", "device.browser_file_download_finished",
+	} {
+		var count int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action = ?`, action).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 2 {
+			t.Fatalf("auditoria %s incorreta: %d", action, count)
+		}
+	}
+
+	cancel()
+	select {
+	case err := <-agentDone:
+		if err != nil {
+			t.Fatalf("agente terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não encerrou")
 	}
 }
 

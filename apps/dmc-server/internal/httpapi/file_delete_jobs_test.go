@@ -35,12 +35,18 @@ func TestQueuedFileDeleteJobCanBeCancelledBeforeStart(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("cancelar exclusão enfileirada status=%d body=%s", response.Code, response.Body.String())
 	}
-	server.processFileDeleteJobs(t.Context())
-
 	var state, stage string
 	var completedAt sql.NullInt64
-	if err := db.QueryRow(`SELECT state, stage, completed_at FROM file_delete_jobs WHERE id = ?`, "fdj-teste-cancelado").Scan(&state, &stage, &completedAt); err != nil {
-		t.Fatal(err)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		server.processFileDeleteJobs(t.Context())
+		if err := db.QueryRow(`SELECT state, stage, completed_at FROM file_delete_jobs WHERE id = ?`, "fdj-teste-cancelado").Scan(&state, &stage, &completedAt); err != nil {
+			t.Fatal(err)
+		}
+		if state == "cancelled" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	if state != "cancelled" || stage != "finished" || !completedAt.Valid {
 		t.Fatalf("exclusão enfileirada não foi cancelada corretamente: state=%s stage=%s completed=%v", state, stage, completedAt)

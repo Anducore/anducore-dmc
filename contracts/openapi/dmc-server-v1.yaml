@@ -1235,6 +1235,154 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/files/download:
+    get:
+      tags: [devices]
+      summary: Baixa um arquivo regular de um agente para o navegador através do servidor
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. O servidor solicita chunks sequenciais de até 256 KiB ao agente e os retransmite progressivamente na resposta HTTP, sem persistir o arquivo no servidor; o último chunk é retido em memória até a validação do SHA-256 final, para que divergência criptográfica impeça a conclusão do download. O cabeçalho só é enviado após o primeiro chunk válido; `Content-Length` e `Content-Disposition` são definidos a partir do tamanho/nome informados pelo agente. O SHA-256 completo é recalculado durante o repasse e conferido com o agente no final. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica interrompem a transferência e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+      responses:
+        '200':
+          description: Conteúdo binário do arquivo remoto
+          headers:
+            Content-Length:
+              schema:
+                type: integer
+                format: int64
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          description: Limite de transferências simultâneas atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente recusou, falhou ou corrompeu a transferência antes do envio dos cabeçalhos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Agente não respondeu a uma etapa dentro do tempo limite
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/files/upload:
+    post:
+      tags: [devices]
+      summary: Envia um arquivo do navegador para um agente através do servidor
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. O corpo deve ser o conteúdo binário bruto do arquivo (`application/octet-stream`); `path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. `size_bytes` deve informar exatamente o tamanho do corpo e `overwrite=true` permite substituir arquivo existente. O servidor lê no máximo 256 KiB por vez, aguarda confirmação sequencial do agente e não persiste o conteúdo. O agente grava em arquivo temporário e só finaliza o destino depois de validar tamanho e SHA-256. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica descartam o temporário e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+        - name: size_bytes
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: overwrite
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Upload concluído, verificado e finalizado no agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserFileUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          description: Limite de transferências simultâneas atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente recusou ou falhou a gravação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Agente não confirmou uma etapa dentro do tempo limite
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/files/operations:
     post:
       tags: [devices]
@@ -1292,7 +1440,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira transferência de um arquivo regular entre dois agentes
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila para nova tentativa do início; ainda não há retomada de bytes já transmitidos. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download local do navegador ainda não faz parte deste incremento.
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila para nova tentativa do início; ainda não há retomada de bytes já transmitidos. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
       security:
         - sessionCookie: []
       parameters:
@@ -2954,6 +3102,22 @@ components:
           type: string
         path:
           type: string
+    BrowserFileUploadResponse:
+      type: object
+      required: [state, path, size_bytes, sha256]
+      properties:
+        state:
+          type: string
+          enum: [ok]
+        path:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        sha256:
+          type: string
+          pattern: '^[a-fA-F0-9]{64}$'
     FileDeleteJob:
       type: object
       required: [id, device_id, path, state, stage, entries_processed, entries_discovered, cancel_requested, created_at, updated_at]

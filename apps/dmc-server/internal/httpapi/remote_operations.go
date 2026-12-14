@@ -40,6 +40,7 @@ type remoteOperations struct {
 	commandResults map[string]*commandExecution
 	fileRequests   map[string]*fileRequest
 	fileTransfers  map[string]*fileTransfer
+	browserFiles   map[string]*browserFileTransfer
 }
 
 type serverTerminalSession struct {
@@ -75,6 +76,7 @@ func newRemoteOperations() *remoteOperations {
 		commandResults: map[string]*commandExecution{},
 		fileRequests:   map[string]*fileRequest{},
 		fileTransfers:  map[string]*fileTransfer{},
+		browserFiles:   map[string]*browserFileTransfer{},
 	}
 }
 

@@ -288,6 +288,13 @@ export interface DeviceFileOperationResponse {
   path: string;
 }
 
+export interface BrowserFileUploadResponse {
+  state: "ok";
+  path: string;
+  size_bytes: number;
+  sha256: string;
+}
+
 export interface FileTransfer {
   id: string;
   source_device_id: string;
