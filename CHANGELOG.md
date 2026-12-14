@@ -4,6 +4,45 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.4] — 2026-12-14 — explorador de arquivos produtivo e transferências retomáveis
+
+### Adicionado
+
+- Árvore hierárquica expansível de pastas no explorador de arquivos, com carregamento sob demanda, expansão automática do caminho atual e pastas da árvore como alvos de arrastar/soltar, inclusive cópia recursiva; o painel principal passa a listar somente arquivos da pasta atual.
+- Exclusão recursiva controlada de diretórios em agentes 0.2.4 ou superior, com confirmação inequívoca pelo nome exato da pasta, auditoria do pedido/resultado, rejeição de raiz do filesystem ou symlink como alvo e não seguimento de symlinks internos.
+- Trabalhos persistentes `file_delete_jobs` para exclusões recursivas, serializados por dispositivo e por sobreposição de caminho, com progresso de entradas processadas/descobertas, estágios operacionais, cancelamento cooperativo e reconciliação conservadora como falha interrompida/incerta após reinício do servidor.
+- Seleção múltipla de arquivos com Ctrl/Shift, operação por teclado, cópia em transferências independentes e exclusão em lote sequencial após confirmação, sem transação global.
+- Upload e download de arquivos regulares entre o navegador e agentes 0.1.39 ou superior por endpoints dedicados do servidor, com retransmissão sequencial de chunks sem persistência do conteúdo no servidor, limite compartilhado de concorrência, verificação de tamanho/SHA-256, progresso, cancelamento e histórico local na interface.
+- Retomada parcial de transferências agente-agente quando origem e destino são agentes 0.2.4 ou superior: interrupções recuperáveis preservam o temporário `.dmctransfer-<transfer_id>.tmp`, bytes confirmados e `resume_sha256`; a nova tentativa valida o prefixo por encadeamento SHA-256 sensível a offset, comprimento e conteúdo antes de continuar.
+- Auditoria de retomadas aceitas e rejeitadas como `device.file_transfer_resumed` e `device.file_transfer_resume_rejected`; temporários de transferências terminais recebem limpeza defensiva quando o destino reconecta.
+
+### Alterado
+
+- Transferências interrompidas por desconexão ou reinício voltam à fila preservando progresso somente quando ambos os agentes suportam retomada e os hashes persistidos são válidos; agentes antigos, hash ausente/divergente, temporário corrompido ou mudança de tamanho reiniciam do zero com descarte do temporário inválido.
+- Cancelamentos e falhas terminais continuam descartando dados parciais, inclusive para transferências enfileiradas canceladas depois de já terem gravado bytes no destino.
+- A página pública `#/evolucao` do portal registra a versão 0.2.4.
+
+### Segurança
+
+- A retomada não confia apenas em offset ou tamanho: origem e destino relêem seus prefixos locais e validam o encadeamento SHA-256 dos chunks confirmados antes de compor o hash final da transferência.
+- A escrita no destino continua usando arquivo temporário e promoção somente após verificação criptográfica; prefixos inválidos nunca são promovidos nem usados como base de continuação.
+- Downloads pelo navegador verificam o SHA-256 final informado pelo agente antes de serem considerados concluídos; uploads só promovem o destino após conferência de tamanho e hash.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes unitários do encadeamento de retomada e do agente, teste de integração com agentes reais em websocket para upload/download de arquivo não vazio e arquivo vazio, continuação a partir de prefixo validado mesmo quando o restante da origem mudou, reinício completo após temporário corrompido, limpeza de temporário terminal na reconexão e reconciliação de reinício do servidor.
+- `npm run test:admin` passou com 13/13 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck, permanecendo apenas o aviso existente de bundle grande no console administrativo.
+- A navegação, confirmação recursiva, seleção Ctrl/Shift, cópia/exclusão em lote, progresso/cancelamento de exclusão e fluxos visuais de upload/download foram exercitados em navegador com API simulada, incluindo caminhos Windows/Linux.
+- Contrato OpenAPI do servidor foi parseado como YAML válido com referências locais resolvidas.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.4 foram gerados. `dmc-server.exe -version` responde `0.2.4`; ambos os MSIs reportam `ProductVersion=0.2.4`; manifestos Ed25519 de atualização do servidor/agentes foram verificados criptograficamente e por tamanho/SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `6aa70cadba940f9ee785793628b8e4484d66449bb397edc8c7d34a247b77913e`, agente Windows `fc2b6db36dcf6b5c29c35a9ffa9a44b60cde496e5ae72ae03c20a3101d881e13`, agente Linux amd64 `4c7fa1ba4cf322b8f01de6130984c45fc0539703dffc5c7484bf3839b3007d5f`, agente Linux arm64 `f7bba7adb9980e627f7ca5533f7858ab6eb8d0a29a850d35324df4ce4aad6aa9`.
+- O catálogo local de artefatos do portal foi exportado em `dist/portal-artifacts/` com quatro entradas 0.2.4; presença, versão, tamanho e SHA-256 de todos os arquivos referenciados foram conferidos, incluindo assinatura de atualização no artefato do servidor Windows; o pacote `dist/portal-artifacts-0.2.4.tar.gz` e seu SHA-256 foram gerados para publicação operacional.
+
+### Limitações conhecidas
+
+- Transferências navegador-agente dependem da conexão do navegador: cancelar, fechar a página ou reiniciar o servidor interrompe a operação, sem fila durável nem retomada parcial.
+- A retomada parcial beneficia somente transferências agente-agente com ambos os agentes em 0.2.4 ou superior; cenários com agentes mais antigos continuam reiniciando do zero.
+- A validação operacional em instalações Windows e Linux reais continua pendente no roadmap, especialmente permissões, caminhos longos, Unicode, symlinks e comportamento sob perda real de conectividade.
+
 ## [0.2.3] — 2026-12-14 — painel administrativo interno do portal
 
 ### Adicionado
