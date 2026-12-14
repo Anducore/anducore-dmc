@@ -302,6 +302,10 @@ message FileReadRequest {
   string path = 2;
   uint64 offset = 3;
   uint32 max_bytes = 4;
+  // resume_hash é o encadeamento criptográfico dos chunks já confirmados antes
+  // de offset. Em retomada, o agente relê o prefixo localmente, valida esse
+  // encadeamento e continua o SHA-256 completo do arquivo a partir dele.
+  string resume_hash = 5;
 }
 
 // FileReadChunk transporta um chunk do arquivo de origem. size_bytes é o
@@ -330,6 +334,11 @@ message FileWriteChunk {
   uint64 size_bytes = 6;
   string sha256 = 7;
   bool overwrite = 8;
+  // resumable permite preservar o arquivo temporário em interrupções para uma
+  // tentativa posterior com o mesmo transfer_id. Na primeira escrita de uma
+  // retomada, resume_hash valida o prefixo temporário antes de anexar dados.
+  bool resumable = 9;
+  string resume_hash = 10;
 }
 
 // FileWriteAck confirma o processamento de cada chunk. Em final=true, size_bytes
@@ -350,4 +359,11 @@ message FileWriteAck {
 message FileTransferAbort {
   string transfer_id = 1;
   string reason = 2;
+  // preserve_temporary é usado somente em interrupções recuperáveis; cancelamentos,
+  // falhas terminais e limpeza explícita continuam descartando o temporário.
+  bool preserve_temporary = 3;
+  // path é o caminho final de destino quando o aborto se refere a uma escrita;
+  // ele permite descartar temporários mesmo depois que o estado em memória do
+  // agente foi perdido em uma reconexão.
+  string path = 4;
 }

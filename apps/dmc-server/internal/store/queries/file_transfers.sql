@@ -18,10 +18,7 @@ ORDER BY created_at DESC
 LIMIT sqlc.arg(limit_count);
 
 -- name: ListQueuedFileTransfers :many
-SELECT ft.id, ft.source_device_id, ft.target_device_id, ft.source_path, ft.target_path,
-       ft.overwrite_existing, ft.state, ft.stage, ft.error_message, ft.size_bytes,
-       ft.transferred_bytes, ft.sha256, ft.created_by, ft.created_ip, ft.created_at,
-       ft.started_at, ft.completed_at, ft.updated_at, ft.cancel_requested, ft.copy_job_id
+SELECT ft.*
 FROM file_transfers ft
 LEFT JOIN devices source ON source.id = ft.source_device_id
 LEFT JOIN devices target ON target.id = ft.target_device_id
@@ -48,6 +45,7 @@ SET state = sqlc.arg(state),
     size_bytes = sqlc.arg(size_bytes),
     transferred_bytes = sqlc.arg(transferred_bytes),
     sha256 = sqlc.arg(sha256),
+    resume_sha256 = sqlc.arg(resume_sha256),
     started_at = sqlc.arg(started_at),
     completed_at = sqlc.arg(completed_at),
     updated_at = sqlc.arg(updated_at)
@@ -64,9 +62,19 @@ UPDATE file_transfers
 SET state = 'queued',
     stage = 'waiting_agent',
     error_message = NULL,
-    size_bytes = 0,
-    transferred_bytes = 0,
+    size_bytes = CASE
+        WHEN transferred_bytes > 0 AND size_bytes >= transferred_bytes AND length(resume_sha256) = 64 THEN size_bytes
+        ELSE 0
+    END,
+    transferred_bytes = CASE
+        WHEN transferred_bytes > 0 AND size_bytes >= transferred_bytes AND length(resume_sha256) = 64 THEN transferred_bytes
+        ELSE 0
+    END,
     sha256 = NULL,
+    resume_sha256 = CASE
+        WHEN transferred_bytes > 0 AND size_bytes >= transferred_bytes AND length(resume_sha256) = 64 THEN resume_sha256
+        ELSE NULL
+    END,
     started_at = NULL,
     completed_at = NULL,
     updated_at = sqlc.arg(updated_at)
@@ -80,3 +88,11 @@ SET state = 'cancelled',
     completed_at = sqlc.arg(completed_at),
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND state = 'running' AND cancel_requested = 1;
+
+-- name: ListTerminalFileTransfersForTargetCleanup :many
+SELECT * FROM file_transfers
+WHERE target_device_id = sqlc.arg(target_device_id)
+  AND state IN ('failed', 'cancelled')
+  AND transferred_bytes > 0
+ORDER BY updated_at DESC
+LIMIT 100;

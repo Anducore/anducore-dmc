@@ -142,6 +142,7 @@ type FileTransfer struct {
 	UpdatedAt         int64          `json:"updated_at"`
 	CancelRequested   int64          `json:"cancel_requested"`
 	CopyJobID         sql.NullString `json:"copy_job_id"`
+	ResumeSha256      sql.NullString `json:"resume_sha256"`
 }
 
 type InstallationIdentity struct {

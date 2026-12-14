@@ -16,6 +16,7 @@ import (
 	"time"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
 )
 
 const (
@@ -45,6 +46,7 @@ type fileWriteState struct {
 	written    uint64
 	hash       hash.Hash
 	overwrite  bool
+	resumable  bool
 }
 
 type recursiveDeleteState struct {
@@ -454,6 +456,13 @@ func (m *FileManager) closeWriterLocked(transferID string, removeTemporary bool)
 	}
 }
 
+func hashFilePrefixForResume(file *os.File, offset uint64) (string, hash.Hash, error) {
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", nil, fmt.Errorf("não foi possível posicionar o arquivo para validar a retomada: %w", err)
+	}
+	return resumehash.HashPrefix(file, offset)
+}
+
 // Read lê um chunk sequencial de arquivo regular. O controle de fluxo é feito
 // pelo servidor, que envia uma nova solicitação somente após confirmar a escrita
 // do chunk anterior no destino.
@@ -498,7 +507,32 @@ func (m *FileManager) Read(request *agentv1.FileReadRequest) *agentv1.FileReadCh
 			result.Error = fileError("não foi possível abrir o arquivo de origem", err)
 			return result
 		}
-		state = &fileReadState{file: file, path: path, size: uint64(info.Size()), hash: sha256.New()}
+		contentHash := sha256.New()
+		nextOffset := uint64(0)
+		if request.GetOffset() > 0 {
+			resumeInvalid := func(message string) *agentv1.FileReadChunk {
+				_ = file.Close()
+				result.State = "resume_invalid"
+				result.Error = message
+				return result
+			}
+			if request.GetResumeHash() == "" {
+				return resumeInvalid("a retomada da leitura não informou o hash do prefixo")
+			}
+			if uint64(info.Size()) < request.GetOffset() {
+				return resumeInvalid("o arquivo de origem ficou menor que o offset de retomada")
+			}
+			computedHash, prefixContentHash, err := hashFilePrefixForResume(file, request.GetOffset())
+			if err != nil {
+				return resumeInvalid(err.Error())
+			}
+			if !strings.EqualFold(computedHash, request.GetResumeHash()) {
+				return resumeInvalid("o prefixo do arquivo de origem não confere com a transferência interrompida")
+			}
+			contentHash = prefixContentHash
+			nextOffset = request.GetOffset()
+		}
+		state = &fileReadState{file: file, path: path, nextOffset: nextOffset, size: uint64(info.Size()), hash: contentHash}
 		m.readers[request.GetTransferId()] = state
 	}
 	if state.path != path {
@@ -574,10 +608,6 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 	defer m.mu.Unlock()
 	state := m.writers[request.GetTransferId()]
 	if state == nil {
-		if request.GetOffset() != 0 {
-			result.Error = "a primeira escrita deve iniciar no offset zero"
-			return result
-		}
 		if info, err := os.Stat(path); err == nil {
 			if info.IsDir() {
 				result.Error = "o destino já existe e é um diretório"
@@ -601,13 +631,65 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 			return result
 		}
 		tempPath := temporaryWritePath(path, request.GetTransferId())
-		file, err := os.OpenFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, temporaryWriteFileMode)
-		if err != nil {
-			result.Error = fileError("não foi possível criar o arquivo temporário de transferência", err)
+		var file *os.File
+		resumeInvalid := func(message string) *agentv1.FileWriteAck {
+			if file != nil {
+				_ = file.Close()
+			}
+			_ = os.Remove(tempPath)
+			result.State = "resume_invalid"
+			result.Error = message
 			return result
 		}
+		contentHash := sha256.New()
+		writtenBytes := uint64(0)
+		if request.GetOffset() == 0 {
+			if request.GetResumable() {
+				_ = os.Remove(tempPath)
+			}
+			var err error
+			file, err = os.OpenFile(tempPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, temporaryWriteFileMode)
+			if err != nil {
+				result.Error = fileError("não foi possível criar o arquivo temporário de transferência", err)
+				return result
+			}
+		} else {
+			if !request.GetResumable() || request.GetResumeHash() == "" {
+				return resumeInvalid("a primeira escrita em offset maior que zero não é uma retomada válida")
+			}
+			var err error
+			file, err = os.OpenFile(tempPath, os.O_RDWR, 0)
+			if err != nil {
+				return resumeInvalid(fileError("não foi possível abrir o temporário para retomada", err))
+			}
+			tempInfo, err := file.Stat()
+			if err != nil {
+				return resumeInvalid(fileError("não foi possível inspecionar o temporário para retomada", err))
+			}
+			if uint64(tempInfo.Size()) < request.GetOffset() {
+				return resumeInvalid("o temporário é menor que o offset de retomada")
+			}
+			computedHash, prefixContentHash, err := hashFilePrefixForResume(file, request.GetOffset())
+			if err != nil {
+				return resumeInvalid(err.Error())
+			}
+			if !strings.EqualFold(computedHash, request.GetResumeHash()) {
+				return resumeInvalid("o prefixo do arquivo temporário não confere com a transferência interrompida")
+			}
+			if uint64(tempInfo.Size()) > request.GetOffset() {
+				if err := file.Truncate(int64(request.GetOffset())); err != nil {
+					return resumeInvalid(fileError("não foi possível truncar dados não confirmados do temporário", err))
+				}
+			}
+			if _, err := file.Seek(int64(request.GetOffset()), io.SeekStart); err != nil {
+				return resumeInvalid(fileError("não foi possível posicionar o temporário para retomada", err))
+			}
+			contentHash = prefixContentHash
+			writtenBytes = request.GetOffset()
+		}
 		state = &fileWriteState{
-			file: file, targetPath: path, tempPath: tempPath, size: request.GetSizeBytes(), hash: sha256.New(), overwrite: request.GetOverwrite(),
+			file: file, targetPath: path, tempPath: tempPath, nextOffset: writtenBytes, size: request.GetSizeBytes(), written: writtenBytes,
+			hash: contentHash, overwrite: request.GetOverwrite(), resumable: request.GetResumable(),
 		}
 		m.writers[request.GetTransferId()] = state
 	}
@@ -692,7 +774,16 @@ func (m *FileManager) Abort(request *agentv1.FileTransferAbort) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closeReaderLocked(request.GetTransferId())
-	m.closeWriterLocked(request.GetTransferId(), true)
+	removeTemporary := !request.GetPreserveTemporary()
+	if state := m.writers[request.GetTransferId()]; state != nil && !state.resumable {
+		removeTemporary = true
+	}
+	m.closeWriterLocked(request.GetTransferId(), removeTemporary)
+	if removeTemporary && request.GetPath() != "" {
+		if path, err := cleanFilePath(request.GetPath()); err == nil {
+			_ = os.Remove(temporaryWritePath(path, request.GetTransferId()))
+		}
+	}
 }
 
 // Close descarta todas as transferências ao encerrar o processo ou a conexão.
@@ -703,6 +794,10 @@ func (m *FileManager) Close() {
 		m.closeReaderLocked(transferID)
 	}
 	for transferID := range m.writers {
-		m.closeWriterLocked(transferID, true)
+		removeTemporary := true
+		if state := m.writers[transferID]; state != nil && state.resumable {
+			removeTemporary = false
+		}
+		m.closeWriterLocked(transferID, removeTemporary)
 	}
 }

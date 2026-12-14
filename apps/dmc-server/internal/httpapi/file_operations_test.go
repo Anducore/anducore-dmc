@@ -19,6 +19,7 @@ import (
 
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
 )
 
 func TestFileExplorerAndTransferPipeline(t *testing.T) {
@@ -175,6 +176,253 @@ func TestFileExplorerAndTransferPipeline(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente de destino não encerrou")
 	}
+}
+
+func TestResumableFileTransferVersionGate(t *testing.T) {
+	t.Parallel()
+	if agentSupportsResumableFileTransfer(minimumFileOperationsAgentVersion) {
+		t.Fatal("agente 0.1.39 não deveria ser considerado compatível com retomada")
+	}
+	if agentSupportsResumableFileTransfer("0.2.3") {
+		t.Fatal("agente 0.2.3 não deveria ser considerado compatível com retomada")
+	}
+	if !agentSupportsResumableFileTransfer(minimumResumableTransferAgentVersion) {
+		t.Fatal("agente 0.2.4 deveria ser considerado compatível com retomada")
+	}
+	if agentSupportsResumableFileTransfer("versao-invalida") {
+		t.Fatal("versão inválida não deveria ser considerada compatível com retomada")
+	}
+}
+
+func TestResumableFileTransferContinuesFromValidatedPrefix(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	sourceID, sourcePrivateKey, sourcePublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+	targetID, targetPrivateKey, targetPublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "origem-retomada.bin")
+	targetPath := filepath.Join(root, "destino-retomada.bin")
+	payload := make([]byte, 600000)
+	for index := range payload {
+		payload[index] = byte((index*11 + 7) % 251)
+	}
+	if err := os.WriteFile(sourcePath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chunkSize := resumehash.ChunkBytes
+	first := payload[:chunkSize]
+	resumeHash, err := resumehash.AdvanceHex("", 0, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transferID := "xfer-resume-integration"
+	tempPath := targetPath + ".dmctransfer-" + transferID + ".tmp"
+	if err := os.WriteFile(tempPath, first, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	if _, err := db.Exec(`INSERT INTO file_transfers (
+		id, source_device_id, target_device_id, source_path, target_path,
+		overwrite_existing, state, stage, size_bytes, transferred_bytes, resume_sha256,
+		created_by, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, 0, 'queued', 'waiting_agent', ?, ?, ?, NULL, ?, ?)`,
+		transferID, sourceID, targetID, sourcePath, targetPath, len(payload), len(first), resumeHash, now, now,
+	); err != nil {
+		t.Fatalf("inserir transferência interrompida: %v", err)
+	}
+
+	modified := append([]byte(nil), payload...)
+	for index := chunkSize; index < len(modified); index++ {
+		modified[index] = byte((index*3 + 19) % 251)
+	}
+	if err := os.WriteFile(sourcePath, modified, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	sourceCancel, sourceDone := connectRemoteOperationsAgent(t, httpServer.URL, sourceID, sourcePrivateKey, sourcePublicKey, minimumResumableTransferAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer sourceCancel()
+	targetCancel, targetDone := connectRemoteOperationsAgent(t, httpServer.URL, targetID, targetPrivateKey, targetPublicKey, minimumResumableTransferAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer targetCancel()
+	waitForDeviceOnline(t, handler, cookie, sourceID)
+	waitForDeviceOnline(t, handler, cookie, targetID)
+
+	deadline := time.Now().Add(8 * time.Second)
+	var lastTransfer map[string]any
+	for time.Now().Before(deadline) {
+		response := performJSONRequest(t, handler, http.MethodGet, "/api/v1/file-transfers/"+transferID, nil, cookie, false)
+		if response.Code != http.StatusOK {
+			t.Fatalf("consultar transferência retomada status=%d body=%s", response.Code, response.Body.String())
+		}
+		lastTransfer = decodeResponse(t, response)["transfer"].(map[string]any)
+		if lastTransfer["state"] != "running" && lastTransfer["state"] != "queued" {
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if lastTransfer == nil || lastTransfer["state"] != "completed" {
+		t.Fatalf("transferência retomada não concluiu: %#v", lastTransfer)
+	}
+	copied, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := append([]byte(nil), payload[:chunkSize]...)
+	expected = append(expected, modified[chunkSize:]...)
+	if !bytes.Equal(copied, expected) {
+		t.Fatal("transferência não preservou o prefixo validado da interrupção")
+	}
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("temporário retomado não foi finalizado/removido: %v", err)
+	}
+	var resumedAudits int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action = 'device.file_transfer_resumed' AND metadata_json LIKE '%` + transferID + `%'`).Scan(&resumedAudits); err != nil {
+		t.Fatal(err)
+	}
+	if resumedAudits != 1 {
+		t.Fatalf("auditoria de retomada incorreta: %d", resumedAudits)
+	}
+
+	sourceCancel()
+	targetCancel()
+	select {
+	case err := <-sourceDone:
+		if err != nil {
+			t.Fatalf("agente de origem terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente de origem não encerrou")
+	}
+	select {
+	case err := <-targetDone:
+		if err != nil {
+			t.Fatalf("agente de destino terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente de destino não encerrou")
+	}
+}
+
+func TestResumableFileTransferRestartsWhenTemporaryPrefixIsInvalid(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	sourceID, sourcePrivateKey, sourcePublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+	targetID, targetPrivateKey, targetPublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "origem-reinicio.bin")
+	targetPath := filepath.Join(root, "destino-reinicio.bin")
+	payload := make([]byte, 600000)
+	for index := range payload {
+		payload[index] = byte((index*7 + 3) % 251)
+	}
+	if err := os.WriteFile(sourcePath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chunkSize := resumehash.ChunkBytes
+	first := payload[:chunkSize]
+	resumeHash, err := resumehash.AdvanceHex("", 0, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corruptedFirst := append([]byte(nil), first...)
+	corruptedFirst[0] ^= 0xff
+	transferID := "xfer-resume-restart"
+	tempPath := targetPath + ".dmctransfer-" + transferID + ".tmp"
+	if err := os.WriteFile(tempPath, corruptedFirst, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	if _, err := db.Exec(`INSERT INTO file_transfers (
+		id, source_device_id, target_device_id, source_path, target_path,
+		overwrite_existing, state, stage, size_bytes, transferred_bytes, resume_sha256,
+		created_by, created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, 0, 'queued', 'waiting_agent', ?, ?, ?, NULL, ?, ?)`,
+		transferID, sourceID, targetID, sourcePath, targetPath, len(payload), len(first), resumeHash, now, now,
+	); err != nil {
+		t.Fatalf("inserir transferência interrompida: %v", err)
+	}
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	sourceCancel, _ := connectRemoteOperationsAgent(t, httpServer.URL, sourceID, sourcePrivateKey, sourcePublicKey, minimumResumableTransferAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer sourceCancel()
+	targetCancel, _ := connectRemoteOperationsAgent(t, httpServer.URL, targetID, targetPrivateKey, targetPublicKey, minimumResumableTransferAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer targetCancel()
+	waitForDeviceOnline(t, handler, cookie, sourceID)
+	waitForDeviceOnline(t, handler, cookie, targetID)
+
+	deadline := time.Now().Add(8 * time.Second)
+	var lastTransfer map[string]any
+	for time.Now().Before(deadline) {
+		response := performJSONRequest(t, handler, http.MethodGet, "/api/v1/file-transfers/"+transferID, nil, cookie, false)
+		if response.Code != http.StatusOK {
+			t.Fatalf("consultar reinício de retomada status=%d body=%s", response.Code, response.Body.String())
+		}
+		lastTransfer = decodeResponse(t, response)["transfer"].(map[string]any)
+		if lastTransfer["state"] != "running" && lastTransfer["state"] != "queued" {
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if lastTransfer == nil || lastTransfer["state"] != "completed" {
+		t.Fatalf("reinício após retomada inválida não concluiu: %#v", lastTransfer)
+	}
+	copied, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(copied, payload) {
+		t.Fatal("arquivo reiniciado após retomada inválida diverge da origem")
+	}
+	var rejectedAudits int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action = 'device.file_transfer_resume_rejected' AND metadata_json LIKE '%` + transferID + `%'`).Scan(&rejectedAudits); err != nil {
+		t.Fatal(err)
+	}
+	if rejectedAudits != 1 {
+		t.Fatalf("auditoria de retomada rejeitada incorreta: %d", rejectedAudits)
+	}
+}
+
+func TestTerminalFileTransferCleanupRemovesTemporaryOnTargetReconnect(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	sourceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+	targetID, targetPrivateKey, targetPublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "destino-limpo.bin")
+	transferID := "xfer-terminal-cleanup"
+	tempPath := targetPath + ".dmctransfer-" + transferID + ".tmp"
+	if err := os.WriteFile(tempPath, []byte("parcial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	if _, err := db.Exec(`INSERT INTO file_transfers (
+		id, source_device_id, target_device_id, source_path, target_path,
+		overwrite_existing, state, stage, size_bytes, transferred_bytes, created_at, updated_at, completed_at
+	) VALUES (?, ?, ?, ?, ?, 0, 'failed', 'finished', 100, 7, ?, ?, ?)`,
+		transferID, sourceID, targetID, filepath.Join(root, "origem.bin"), targetPath, now, now, now,
+	); err != nil {
+		t.Fatalf("inserir transferência terminal: %v", err)
+	}
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	targetCancel, _ := connectRemoteOperationsAgent(t, httpServer.URL, targetID, targetPrivateKey, targetPublicKey, minimumResumableTransferAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer targetCancel()
+	waitForDeviceOnline(t, handler, cookie, targetID)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(tempPath); os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("temporário de transferência terminal não foi removido na reconexão do destino")
 }
 
 func TestBrowserTransferDeadlineRefresh(t *testing.T) {
@@ -488,8 +736,8 @@ func TestInterruptedFileTransfersAreReconciledAfterRestart(t *testing.T) {
 	server, db := newTestServer(t)
 	handler := server.Handler()
 	cookie := createVerifiedAdminSession(t, handler)
-	sourceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
-	targetID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
+	sourceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
+	targetID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumResumableTransferAgentVersion)
 
 	createQueued := func(path string) string {
 		transferBody, _ := json.Marshal(map[string]any{
@@ -506,7 +754,11 @@ func TestInterruptedFileTransfersAreReconciledAfterRestart(t *testing.T) {
 	restartID := createQueued(`C:\origem\reinicio.bin`)
 	cancelledID := createQueued(`C:\origem\cancelada.bin`)
 	now := time.Now().UnixMilli()
-	if _, err := db.Exec(`UPDATE file_transfers SET state = 'running', stage = 'reading', size_bytes = 1000, transferred_bytes = 250, started_at = ? WHERE id = ?`, now, restartID); err != nil {
+	resumeHash, err := resumehash.AdvanceHex("", 0, bytes.Repeat([]byte{7}, 250))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE file_transfers SET state = 'running', stage = 'reading', size_bytes = 1000, transferred_bytes = 250, resume_sha256 = ?, started_at = ? WHERE id = ?`, resumeHash, now, restartID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE file_transfers SET state = 'running', stage = 'writing', cancel_requested = 1, started_at = ? WHERE id = ?`, now, cancelledID); err != nil {
@@ -521,8 +773,8 @@ func TestInterruptedFileTransfersAreReconciledAfterRestart(t *testing.T) {
 	if err := db.QueryRow(`SELECT state, stage, transferred_bytes, started_at FROM file_transfers WHERE id = ?`, restartID).Scan(&state, &stage, &transferred, &startedAt); err != nil {
 		t.Fatal(err)
 	}
-	if state != "queued" || stage != "waiting_agent" || transferred != 0 || startedAt.Valid {
-		t.Fatalf("transferência interrompida não foi recolocada na fila do zero: state=%s stage=%s transferred=%d started=%v", state, stage, transferred, startedAt)
+	if state != "queued" || stage != "waiting_agent" || transferred != 250 || startedAt.Valid {
+		t.Fatalf("transferência interrompida não preservou progresso elegível para retomada: state=%s stage=%s transferred=%d started=%v", state, stage, transferred, startedAt)
 	}
 	var completedAt sql.NullInt64
 	if err := db.QueryRow(`SELECT state, stage, completed_at FROM file_transfers WHERE id = ?`, cancelledID).Scan(&state, &stage, &completedAt); err != nil {

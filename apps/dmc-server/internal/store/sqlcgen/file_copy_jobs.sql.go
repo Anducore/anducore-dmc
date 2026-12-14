@@ -352,7 +352,7 @@ func (q *Queries) GetFileCopyJobStats(ctx context.Context, jobID string) (GetFil
 }
 
 const listActiveFileCopyJobTransfers = `-- name: ListActiveFileCopyJobTransfers :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
 WHERE copy_job_id = ?1
   AND state IN ('queued', 'running')
 ORDER BY created_at ASC
@@ -388,6 +388,7 @@ func (q *Queries) ListActiveFileCopyJobTransfers(ctx context.Context, jobID sql.
 			&i.UpdatedAt,
 			&i.CancelRequested,
 			&i.CopyJobID,
+			&i.ResumeSha256,
 		); err != nil {
 			return nil, err
 		}

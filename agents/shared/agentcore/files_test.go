@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
 )
 
 func TestFileManagerListOperationAndTransfer(t *testing.T) {
@@ -79,6 +80,149 @@ func TestFileManagerListOperationAndTransfer(t *testing.T) {
 	}
 	if _, err := os.Stat(targetPath + ".dmctransfer-" + transferID + ".tmp"); !os.IsNotExist(err) {
 		t.Fatalf("arquivo temporário não foi removido: %v", err)
+	}
+}
+
+func TestFileManagerResumableTransferValidatesAndContinues(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "retomada-origem.bin")
+	targetPath := filepath.Join(root, "retomada-destino.bin")
+	payload := make([]byte, 600000)
+	for index := range payload {
+		payload[index] = byte((index*13 + 5) % 251)
+	}
+	if err := os.WriteFile(sourcePath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chunkSize := resumehash.ChunkBytes
+	first := payload[:chunkSize]
+	second := payload[chunkSize : 2*chunkSize]
+	final := payload[2*chunkSize:]
+	resumeHash, err := resumehash.AdvanceHex("", 0, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullHash := sha256.Sum256(payload)
+	fullHashHex := hex.EncodeToString(fullHash[:])
+	transferID := "xfer_resume"
+	manager := NewFileManager()
+
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: transferID, Path: targetPath, Offset: 0, Data: first, SizeBytes: uint64(len(payload)), Resumable: true,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("escrita inicial da retomada falhou: %s", ack.Error)
+	}
+	manager.Abort(&agentv1.FileTransferAbort{TransferId: transferID, Reason: "interrupção recuperável", PreserveTemporary: true, Path: targetPath})
+	tempPath := targetPath + ".dmctransfer-" + transferID + ".tmp"
+	if info, err := os.Stat(tempPath); err != nil || info.Size() != int64(len(first)) {
+		t.Fatalf("temporário preservado incorreto: info=%v err=%v", info, err)
+	}
+
+	chunk := manager.Read(&agentv1.FileReadRequest{
+		TransferId: transferID, Path: sourcePath, Offset: uint64(chunkSize), MaxBytes: uint32(chunkSize), ResumeHash: resumeHash,
+	})
+	if chunk.State != "ok" || chunk.Offset != uint64(chunkSize) || len(chunk.Data) != len(second) {
+		t.Fatalf("leitura retomada inválida: state=%s offset=%d bytes=%d erro=%s", chunk.State, chunk.Offset, len(chunk.Data), chunk.Error)
+	}
+	ack = manager.Write(&agentv1.FileWriteChunk{
+		TransferId: transferID, Path: targetPath, Offset: uint64(chunkSize), Data: chunk.Data,
+		SizeBytes: uint64(len(payload)), Resumable: true, ResumeHash: resumeHash,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("escrita retomada falhou: state=%s erro=%s", ack.State, ack.Error)
+	}
+	resumeHash, err = resumehash.AdvanceHex(resumeHash, uint64(chunkSize), second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	offset := uint64(2 * chunkSize)
+	chunk = manager.Read(&agentv1.FileReadRequest{
+		TransferId: transferID, Path: sourcePath, Offset: offset, MaxBytes: uint32(chunkSize), ResumeHash: resumeHash,
+	})
+	if chunk.State != "ok" || !chunk.EndOfFile || len(chunk.Data) != len(final) || chunk.Sha256 != fullHashHex {
+		t.Fatalf("chunk final retomado inválido: state=%s eof=%t bytes=%d erro=%s", chunk.State, chunk.EndOfFile, len(chunk.Data), chunk.Error)
+	}
+	ack = manager.Write(&agentv1.FileWriteChunk{
+		TransferId: transferID, Path: targetPath, Offset: offset, Data: chunk.Data, Final: true,
+		SizeBytes: uint64(len(payload)), Sha256: chunk.Sha256, Resumable: true, ResumeHash: resumeHash,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("finalização retomada falhou: %s", ack.Error)
+	}
+	written, err := os.ReadFile(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(written) != string(payload) {
+		t.Fatal("arquivo final retomado diverge da origem")
+	}
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("temporário deveria ter sido finalizado/removido: %v", err)
+	}
+}
+
+func TestFileManagerResumeRejectsCorruptTemporaryAndCleanupUsesPath(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "retomada-corrompida.bin")
+	payload := make([]byte, resumehash.ChunkBytes+10)
+	for index := range payload {
+		payload[index] = byte(index % 239)
+	}
+	first := payload[:resumehash.ChunkBytes]
+	resumeHash, err := resumehash.AdvanceHex("", 0, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transferID := "xfer_resume_bad"
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: transferID, Path: targetPath, Offset: 0, Data: first, SizeBytes: uint64(len(payload)), Resumable: true,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("escrita inicial falhou: %s", ack.Error)
+	}
+	manager.Close()
+	tempPath := targetPath + ".dmctransfer-" + transferID + ".tmp"
+	if _, err := os.Stat(tempPath); err != nil {
+		t.Fatalf("temporário retomável deveria sobreviver ao fechamento da conexão: %v", err)
+	}
+	file, err := os.OpenFile(tempPath, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteAt([]byte{first[0] ^ 0xff}, 0); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+
+	ack = manager.Write(&agentv1.FileWriteChunk{
+		TransferId: transferID, Path: targetPath, Offset: uint64(len(first)), Data: payload[len(first):],
+		SizeBytes: uint64(len(payload)), Resumable: true, ResumeHash: resumeHash,
+	})
+	if ack.State != "resume_invalid" {
+		t.Fatalf("temporário corrompido deveria ser rejeitado: %#v", ack)
+	}
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("temporário corrompido não foi removido: %v", err)
+	}
+
+	ack = manager.Write(&agentv1.FileWriteChunk{
+		TransferId: transferID, Path: targetPath, Offset: 0, Data: first, SizeBytes: uint64(len(payload)), Resumable: true,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("reinício após retomada inválida falhou: %s", ack.Error)
+	}
+	manager.Close()
+	if _, err := os.Stat(tempPath); err != nil {
+		t.Fatalf("temporário deveria existir antes da limpeza terminal: %v", err)
+	}
+	manager.Abort(&agentv1.FileTransferAbort{TransferId: transferID, Reason: "limpeza terminal", Path: targetPath})
+	if _, err := os.Stat(tempPath); !os.IsNotExist(err) {
+		t.Fatalf("limpeza terminal por caminho não removeu temporário: %v", err)
 	}
 }
 

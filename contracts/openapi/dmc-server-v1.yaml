@@ -1440,7 +1440,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira transferência de um arquivo regular entre dois agentes
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila para nova tentativa do início; ainda não há retomada de bytes já transmitidos. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila. Quando origem e destino usam agente 0.2.4 ou superior, o temporário preservado é validado criptograficamente por encadeamento SHA-256 dos chunks já confirmados e a cópia retoma do byte persistido; agentes anteriores, progresso não comprovado ou validação inválida reiniciam do zero. Cancelamentos e falhas terminais descartam o temporário. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
       security:
         - sessionCookie: []
       parameters:
@@ -3221,6 +3221,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+          description: Bytes confirmados no destino. Em uma transferência recolocada na fila após interrupção, representam o ponto potencial de retomada, que só será usado se ambos os agentes forem compatíveis e os prefixos locais passarem na validação criptográfica.
         sha256:
           type: string
           pattern: '^[0-9a-fA-F]{64}$'

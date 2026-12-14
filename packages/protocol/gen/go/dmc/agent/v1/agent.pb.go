@@ -2674,11 +2674,15 @@ func (x *FileOperationCancel) GetReason() string {
 // mantém o arquivo aberto por transfer_id enquanto os offsets forem sequenciais;
 // se necessário pode reabrir e posicionar o arquivo no offset informado.
 type FileReadRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
-	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	Offset        uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
-	MaxBytes      uint32                 `protobuf:"varint,4,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TransferId string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Path       string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Offset     uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	MaxBytes   uint32                 `protobuf:"varint,4,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	// resume_hash é o encadeamento criptográfico dos chunks já confirmados antes
+	// de offset. Em retomada, o agente relê o prefixo localmente, valida esse
+	// encadeamento e continua o SHA-256 completo do arquivo a partir dele.
+	ResumeHash    string `protobuf:"bytes,5,opt,name=resume_hash,json=resumeHash,proto3" json:"resume_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2739,6 +2743,13 @@ func (x *FileReadRequest) GetMaxBytes() uint32 {
 		return x.MaxBytes
 	}
 	return 0
+}
+
+func (x *FileReadRequest) GetResumeHash() string {
+	if x != nil {
+		return x.ResumeHash
+	}
+	return ""
 }
 
 // FileReadChunk transporta um chunk do arquivo de origem. size_bytes é o
@@ -2848,15 +2859,20 @@ func (x *FileReadChunk) GetSha256() string {
 // pelo agente. Somente quando final=true e o hash/tamanho conferirem o arquivo é
 // movido para path, evitando exposição de arquivo parcial como se fosse completo.
 type FileWriteChunk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
-	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	Offset        uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
-	Data          []byte                 `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
-	Final         bool                   `protobuf:"varint,5,opt,name=final,proto3" json:"final,omitempty"`
-	SizeBytes     uint64                 `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Sha256        string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	Overwrite     bool                   `protobuf:"varint,8,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TransferId string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Path       string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Offset     uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data       []byte                 `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
+	Final      bool                   `protobuf:"varint,5,opt,name=final,proto3" json:"final,omitempty"`
+	SizeBytes  uint64                 `protobuf:"varint,6,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256     string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	Overwrite  bool                   `protobuf:"varint,8,opt,name=overwrite,proto3" json:"overwrite,omitempty"`
+	// resumable permite preservar o arquivo temporário em interrupções para uma
+	// tentativa posterior com o mesmo transfer_id. Na primeira escrita de uma
+	// retomada, resume_hash valida o prefixo temporário antes de anexar dados.
+	Resumable     bool   `protobuf:"varint,9,opt,name=resumable,proto3" json:"resumable,omitempty"`
+	ResumeHash    string `protobuf:"bytes,10,opt,name=resume_hash,json=resumeHash,proto3" json:"resume_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2945,6 +2961,20 @@ func (x *FileWriteChunk) GetOverwrite() bool {
 		return x.Overwrite
 	}
 	return false
+}
+
+func (x *FileWriteChunk) GetResumable() bool {
+	if x != nil {
+		return x.Resumable
+	}
+	return false
+}
+
+func (x *FileWriteChunk) GetResumeHash() string {
+	if x != nil {
+		return x.ResumeHash
+	}
+	return ""
 }
 
 // FileWriteAck confirma o processamento de cada chunk. Em final=true, size_bytes
@@ -3052,9 +3082,16 @@ func (x *FileWriteAck) GetPath() string {
 // FileTransferAbort instrui o agente a descartar estado temporário de leitura ou
 // escrita associado à transferência.
 type FileTransferAbort struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TransferId string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	Reason     string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// preserve_temporary é usado somente em interrupções recuperáveis; cancelamentos,
+	// falhas terminais e limpeza explícita continuam descartando o temporário.
+	PreserveTemporary bool `protobuf:"varint,3,opt,name=preserve_temporary,json=preserveTemporary,proto3" json:"preserve_temporary,omitempty"`
+	// path é o caminho final de destino quando o aborto se refere a uma escrita;
+	// ele permite descartar temporários mesmo depois que o estado em memória do
+	// agente foi perdido em uma reconexão.
+	Path          string `protobuf:"bytes,4,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3099,6 +3136,20 @@ func (x *FileTransferAbort) GetTransferId() string {
 func (x *FileTransferAbort) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *FileTransferAbort) GetPreserveTemporary() bool {
+	if x != nil {
+		return x.PreserveTemporary
+	}
+	return false
+}
+
+func (x *FileTransferAbort) GetPath() string {
+	if x != nil {
+		return x.Path
 	}
 	return ""
 }
@@ -3333,13 +3384,15 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x13FileOperationCancel\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"{\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x9c\x01\n" +
 	"\x0fFileReadRequest\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
 	"\x06offset\x18\x03 \x01(\x04R\x06offset\x12\x1b\n" +
-	"\tmax_bytes\x18\x04 \x01(\rR\bmaxBytes\"\xdf\x01\n" +
+	"\tmax_bytes\x18\x04 \x01(\rR\bmaxBytes\x12\x1f\n" +
+	"\vresume_hash\x18\x05 \x01(\tR\n" +
+	"resumeHash\"\xdf\x01\n" +
 	"\rFileReadChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x14\n" +
@@ -3350,7 +3403,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\vend_of_file\x18\x06 \x01(\bR\tendOfFile\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\a \x01(\x04R\tsizeBytes\x12\x16\n" +
-	"\x06sha256\x18\b \x01(\tR\x06sha256\"\xdc\x01\n" +
+	"\x06sha256\x18\b \x01(\tR\x06sha256\"\x9b\x02\n" +
 	"\x0eFileWriteChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x12\n" +
@@ -3361,7 +3414,11 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x06 \x01(\x04R\tsizeBytes\x12\x16\n" +
 	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x1c\n" +
-	"\toverwrite\x18\b \x01(\bR\toverwrite\"\xd4\x01\n" +
+	"\toverwrite\x18\b \x01(\bR\toverwrite\x12\x1c\n" +
+	"\tresumable\x18\t \x01(\bR\tresumable\x12\x1f\n" +
+	"\vresume_hash\x18\n" +
+	" \x01(\tR\n" +
+	"resumeHash\"\xd4\x01\n" +
 	"\fFileWriteAck\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x14\n" +
@@ -3372,11 +3429,13 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x06 \x01(\x04R\tsizeBytes\x12\x16\n" +
 	"\x06sha256\x18\a \x01(\tR\x06sha256\x12\x12\n" +
-	"\x04path\x18\b \x01(\tR\x04path\"L\n" +
+	"\x04path\x18\b \x01(\tR\x04path\"\x8f\x01\n" +
 	"\x11FileTransferAbort\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reasonBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12-\n" +
+	"\x12preserve_temporary\x18\x03 \x01(\bR\x11preserveTemporary\x12\x12\n" +
+	"\x04path\x18\x04 \x01(\tR\x04pathBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_dmc_agent_v1_agent_proto_rawDescOnce sync.Once

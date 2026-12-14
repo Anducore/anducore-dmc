@@ -395,12 +395,12 @@ Validação rápida em laboratório:
 10. tente copiar novamente sem marcar substituição e confirme erro de arquivo existente;
 11. marque substituição e confirme que o conteúdo é atualizado;
 12. copie um arquivo maior e teste cancelamento, confirmando que nenhum arquivo final parcial nem `.dmctransfer-*.tmp` permanece no destino;
-13. verifique `device.files_listed`, `device.file_operation`, `device.file_copy_requested`, `device.file_copy_finished`, `device.file_transfer_requested`, `device.file_transfer_requeued` quando aplicável e `device.file_transfer_finished` em **Auditoria**;
+13. verifique `device.files_listed`, `device.file_operation`, `device.file_copy_requested`, `device.file_copy_finished`, `device.file_transfer_requested`, `device.file_transfer_requeued`/`device.file_transfer_resumed`/`device.file_transfer_resume_rejected` quando aplicáveis e `device.file_transfer_finished` em **Auditoria**;
 14. opcionalmente, deixe um dos agentes offline antes de criar a transferência e confirme que ela permanece `queued`; ao reconectar o agente, a fila persistente deve iniciar a transferência automaticamente;
-15. reinicie o servidor durante uma transferência maior e confirme que, após o retorno do serviço e dos agentes, o item volta à fila e é reiniciado do zero; o histórico final permanece consultável na própria tela;
+15. reinicie o servidor durante uma transferência maior e confirme que, após o retorno do serviço e dos agentes, o item volta à fila e retoma do progresso validado em agentes 0.2.4+ — ou reinicia do zero em agentes antigos/validação inválida; o histórico final permanece consultável na própria tela;
 16. opcionalmente, reinicie o servidor durante a expansão de uma pasta grande e confirme que o trabalho recursivo volta a expandir/enfileirar diretórios pendentes após o retorno do serviço e dos agentes.
 
-Limitações atuais: links simbólicos são ignorados e contabilizados na cópia recursiva; a expansão é limitada a 32 níveis e 5000 entradas por listagem; não há retomada de bytes já transmitidos, pausa, limite de banda nem upload/download direto do navegador. Uma transferência interrompida é reiniciada do zero pela fila. Agentes em versões anteriores exibem indisponibilidade até serem atualizados.
+Limitações atuais: links simbólicos são ignorados e contabilizados na cópia recursiva; a expansão é limitada a 32 níveis e 5000 entradas por listagem; não há pausa manual nem limite de banda. Transferências agente-agente entre agentes 0.2.4 ou superior retomam bytes já confirmados após validação criptográfica do temporário; agentes anteriores ou validação inválida reiniciam do zero. Upload/download direto do navegador já existe, mas depende da conexão HTTP ativa e não possui fila durável/retomada. Agentes em versões anteriores exibem indisponibilidade até serem atualizados.
 
 ## 10. Autoatualização do servidor Windows
 

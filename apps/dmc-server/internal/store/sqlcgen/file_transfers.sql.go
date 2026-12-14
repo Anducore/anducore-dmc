@@ -49,7 +49,7 @@ INSERT INTO file_transfers (
     ?1, ?2, ?3, ?4, ?5,
     ?6, ?7, ?8, ?9, ?10, ?11, ?12,
     ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
-) RETURNING id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id
+) RETURNING id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256
 `
 
 type CreateFileTransferParams struct {
@@ -120,12 +120,13 @@ func (q *Queries) CreateFileTransfer(ctx context.Context, arg CreateFileTransfer
 		&i.UpdatedAt,
 		&i.CancelRequested,
 		&i.CopyJobID,
+		&i.ResumeSha256,
 	)
 	return i, err
 }
 
 const getFileTransferByID = `-- name: GetFileTransferByID :one
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id FROM file_transfers WHERE id = ?1
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers WHERE id = ?1
 `
 
 func (q *Queries) GetFileTransferByID(ctx context.Context, id string) (FileTransfer, error) {
@@ -152,12 +153,13 @@ func (q *Queries) GetFileTransferByID(ctx context.Context, id string) (FileTrans
 		&i.UpdatedAt,
 		&i.CancelRequested,
 		&i.CopyJobID,
+		&i.ResumeSha256,
 	)
 	return i, err
 }
 
 const listFileTransfers = `-- name: ListFileTransfers :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -192,6 +194,7 @@ func (q *Queries) ListFileTransfers(ctx context.Context, limitCount int64) ([]Fi
 			&i.UpdatedAt,
 			&i.CancelRequested,
 			&i.CopyJobID,
+			&i.ResumeSha256,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +210,7 @@ func (q *Queries) ListFileTransfers(ctx context.Context, limitCount int64) ([]Fi
 }
 
 const listInterruptedFileTransfers = `-- name: ListInterruptedFileTransfers :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
 WHERE state = 'running'
 `
 
@@ -241,6 +244,7 @@ func (q *Queries) ListInterruptedFileTransfers(ctx context.Context) ([]FileTrans
 			&i.UpdatedAt,
 			&i.CancelRequested,
 			&i.CopyJobID,
+			&i.ResumeSha256,
 		); err != nil {
 			return nil, err
 		}
@@ -256,10 +260,7 @@ func (q *Queries) ListInterruptedFileTransfers(ctx context.Context) ([]FileTrans
 }
 
 const listQueuedFileTransfers = `-- name: ListQueuedFileTransfers :many
-SELECT ft.id, ft.source_device_id, ft.target_device_id, ft.source_path, ft.target_path,
-       ft.overwrite_existing, ft.state, ft.stage, ft.error_message, ft.size_bytes,
-       ft.transferred_bytes, ft.sha256, ft.created_by, ft.created_ip, ft.created_at,
-       ft.started_at, ft.completed_at, ft.updated_at, ft.cancel_requested, ft.copy_job_id
+SELECT ft.id, ft.source_device_id, ft.target_device_id, ft.source_path, ft.target_path, ft.overwrite_existing, ft.state, ft.stage, ft.error_message, ft.size_bytes, ft.transferred_bytes, ft.sha256, ft.created_by, ft.created_ip, ft.created_at, ft.started_at, ft.completed_at, ft.updated_at, ft.cancel_requested, ft.copy_job_id, ft.resume_sha256
 FROM file_transfers ft
 LEFT JOIN devices source ON source.id = ft.source_device_id
 LEFT JOIN devices target ON target.id = ft.target_device_id
@@ -305,6 +306,61 @@ func (q *Queries) ListQueuedFileTransfers(ctx context.Context) ([]FileTransfer, 
 			&i.UpdatedAt,
 			&i.CancelRequested,
 			&i.CopyJobID,
+			&i.ResumeSha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTerminalFileTransfersForTargetCleanup = `-- name: ListTerminalFileTransfersForTargetCleanup :many
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+WHERE target_device_id = ?1
+  AND state IN ('failed', 'cancelled')
+  AND transferred_bytes > 0
+ORDER BY updated_at DESC
+LIMIT 100
+`
+
+func (q *Queries) ListTerminalFileTransfersForTargetCleanup(ctx context.Context, targetDeviceID string) ([]FileTransfer, error) {
+	rows, err := q.db.QueryContext(ctx, listTerminalFileTransfersForTargetCleanup, targetDeviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FileTransfer{}
+	for rows.Next() {
+		var i FileTransfer
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceDeviceID,
+			&i.TargetDeviceID,
+			&i.SourcePath,
+			&i.TargetPath,
+			&i.OverwriteExisting,
+			&i.State,
+			&i.Stage,
+			&i.ErrorMessage,
+			&i.SizeBytes,
+			&i.TransferredBytes,
+			&i.Sha256,
+			&i.CreatedBy,
+			&i.CreatedIp,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.CancelRequested,
+			&i.CopyJobID,
+			&i.ResumeSha256,
 		); err != nil {
 			return nil, err
 		}
@@ -344,9 +400,19 @@ UPDATE file_transfers
 SET state = 'queued',
     stage = 'waiting_agent',
     error_message = NULL,
-    size_bytes = 0,
-    transferred_bytes = 0,
+    size_bytes = CASE
+        WHEN transferred_bytes > 0 AND size_bytes >= transferred_bytes AND length(resume_sha256) = 64 THEN size_bytes
+        ELSE 0
+    END,
+    transferred_bytes = CASE
+        WHEN transferred_bytes > 0 AND size_bytes >= transferred_bytes AND length(resume_sha256) = 64 THEN transferred_bytes
+        ELSE 0
+    END,
     sha256 = NULL,
+    resume_sha256 = CASE
+        WHEN transferred_bytes > 0 AND size_bytes >= transferred_bytes AND length(resume_sha256) = 64 THEN resume_sha256
+        ELSE NULL
+    END,
     started_at = NULL,
     completed_at = NULL,
     updated_at = ?1
@@ -374,10 +440,11 @@ SET state = ?1,
     size_bytes = ?4,
     transferred_bytes = ?5,
     sha256 = ?6,
-    started_at = ?7,
-    completed_at = ?8,
-    updated_at = ?9
-WHERE id = ?10
+    resume_sha256 = ?7,
+    started_at = ?8,
+    completed_at = ?9,
+    updated_at = ?10
+WHERE id = ?11
 `
 
 type UpdateFileTransferProgressParams struct {
@@ -387,6 +454,7 @@ type UpdateFileTransferProgressParams struct {
 	SizeBytes        int64          `json:"size_bytes"`
 	TransferredBytes int64          `json:"transferred_bytes"`
 	Sha256           sql.NullString `json:"sha256"`
+	ResumeSha256     sql.NullString `json:"resume_sha256"`
 	StartedAt        sql.NullInt64  `json:"started_at"`
 	CompletedAt      sql.NullInt64  `json:"completed_at"`
 	UpdatedAt        int64          `json:"updated_at"`
@@ -401,6 +469,7 @@ func (q *Queries) UpdateFileTransferProgress(ctx context.Context, arg UpdateFile
 		arg.SizeBytes,
 		arg.TransferredBytes,
 		arg.Sha256,
+		arg.ResumeSha256,
 		arg.StartedAt,
 		arg.CompletedAt,
 		arg.UpdatedAt,

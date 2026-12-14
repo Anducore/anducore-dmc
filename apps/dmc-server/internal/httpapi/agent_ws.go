@@ -311,6 +311,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		})
 		if err == nil && updated == 1 {
 			connectedAsOnline = true
+			s.cleanupTerminalFileTransfersForDevice(device.ID)
 			s.triggerFileTransferQueue()
 			s.triggerFileCopyJobs()
 		}

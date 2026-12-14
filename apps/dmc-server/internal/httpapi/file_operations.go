@@ -14,6 +14,7 @@ import (
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
 	"github.com/superard/anducore-dmc/packages/updatemeta"
 )
 
@@ -25,6 +26,7 @@ var (
 const (
 	minimumFileOperationsAgentVersion      = "0.1.39"
 	minimumRecursiveFileDeleteAgentVersion = "0.2.4"
+	minimumResumableTransferAgentVersion   = "0.2.4"
 	maxFilePathRequestBytes                = 4096
 	maxFileRequestsPerDevice               = 8
 	maxFileTransfersPerDevice              = 2
@@ -34,7 +36,7 @@ const (
 	fileTransferStepTimeout                = 45 * time.Second
 	fileTransferHistoryDefaultLimit        = 100
 	fileTransferHistoryMaxLimit            = 500
-	fileTransferChunkBytes                 = 256 * 1024
+	fileTransferChunkBytes                 = resumehash.ChunkBytes
 )
 
 type fileRequest struct {
@@ -64,6 +66,8 @@ type fileTransfer struct {
 	sizeBytes        uint64
 	transferredBytes uint64
 	sha256           string
+	resumeSHA256     string
+	resumable        bool
 	createdAt        time.Time
 	startedAt        time.Time
 	completedAt      time.Time
@@ -365,6 +369,11 @@ func agentSupportsRecursiveFileDelete(version string) bool {
 	return err == nil && comparison >= 0
 }
 
+func agentSupportsResumableFileTransfer(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumResumableTransferAgentVersion)
+	return err == nil && comparison >= 0
+}
+
 func validRequestedFilePath(path string) bool {
 	trimmed := strings.TrimSpace(path)
 	return trimmed != "" && len(trimmed) <= maxFilePathRequestBytes && !strings.ContainsRune(trimmed, '\x00')
@@ -562,9 +571,13 @@ type createFileTransferBody struct {
 	Overwrite      bool   `json:"overwrite"`
 }
 
-func (s *Server) sendFileTransferAbort(transfer *fileTransfer, reason string) {
-	abort := &agentv1.FileTransferAbort{TransferId: transfer.attemptID, Reason: reason}
+func (s *Server) sendFileTransferAbort(transfer *fileTransfer, reason string, preserveTemporary bool) {
 	for _, deviceID := range []string{transfer.sourceDeviceID, transfer.targetDeviceID} {
+		abort := &agentv1.FileTransferAbort{TransferId: transfer.attemptID, Reason: reason}
+		if deviceID == transfer.targetDeviceID {
+			abort.Path = transfer.targetPath
+			abort.PreserveTemporary = preserveTemporary && transfer.resumable
+		}
 		_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileTransferAbort{FileTransferAbort: abort}})
 	}
 }
@@ -584,7 +597,7 @@ func (s *Server) finishFileTransfer(transferID, state string, err error, sha256 
 		s.triggerFileCopyJobs()
 	}
 	if state != "completed" {
-		s.sendFileTransferAbort(transfer, errorMessage)
+		s.sendFileTransferAbort(transfer, errorMessage, false)
 	}
 	s.audit(context.Background(), sql.NullString{String: transfer.userID, Valid: true}, "device.file_transfer_finished", "device", transfer.sourceDeviceID, map[string]any{
 		"transfer_id": transfer.id, "copy_job_id": transfer.copyJobID, "state": state, "stage": transfer.stage, "error": errorMessage,
@@ -612,9 +625,25 @@ func transferWait[T any](ctx context.Context, channel chan T, timeout time.Durat
 }
 
 func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
-	var offset uint64
-	var declaredSize uint64
-	sizeKnown := false
+	activeTransfer, ok := s.remoteOps.fileTransferByID(transferID)
+	if !ok {
+		return
+	}
+	offset := activeTransfer.transferredBytes
+	declaredSize := activeTransfer.sizeBytes
+	sizeKnown := declaredSize > 0
+	resumeHash := activeTransfer.resumeSHA256
+	resumeValidation := activeTransfer.resumable && offset > 0 && resumehash.ValidHex(resumeHash)
+	resumeStartOffset := offset
+	resumeAudited := false
+	if !resumeValidation {
+		offset = 0
+		declaredSize = 0
+		sizeKnown = false
+		resumeHash = ""
+		resumeStartOffset = 0
+	}
+
 	for {
 		s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
 			transfer.stage = "reading"
@@ -627,8 +656,28 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 		if !ok {
 			return
 		}
+		restartFromZero := func(reason string) bool {
+			s.sendFileTransferAbort(activeTransfer, "retomada inválida; transferência será reiniciada do zero", false)
+			if !s.resetActiveFileTransferProgress(transferID) {
+				return false
+			}
+			rejectedBytes := resumeStartOffset
+			offset = 0
+			declaredSize = 0
+			sizeKnown = false
+			resumeHash = ""
+			resumeValidation = false
+			resumeStartOffset = 0
+			s.audit(context.Background(), sql.NullString{String: activeTransfer.userID, Valid: activeTransfer.userID != ""}, "device.file_transfer_resume_rejected", "device", activeTransfer.sourceDeviceID, map[string]any{
+				"transfer_id": transferID, "copy_job_id": activeTransfer.copyJobID, "resumed_bytes": rejectedBytes, "error": reason,
+				"source_device_id": activeTransfer.sourceDeviceID, "target_device_id": activeTransfer.targetDeviceID,
+				"source_path": activeTransfer.sourcePath, "target_path": activeTransfer.targetPath,
+			}, activeTransfer.ip)
+			return true
+		}
+
 		attemptID := activeTransfer.attemptID
-		readRequest := &agentv1.FileReadRequest{TransferId: attemptID, Path: snapshot.SourcePath, Offset: offset, MaxBytes: fileTransferChunkBytes}
+		readRequest := &agentv1.FileReadRequest{TransferId: attemptID, Path: snapshot.SourcePath, Offset: offset, MaxBytes: fileTransferChunkBytes, ResumeHash: resumeHash}
 		if err := s.agents.send(snapshot.SourceDeviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileRead{FileRead: readRequest}}); err != nil {
 			s.requeueFileTransfer(transferID, errors.New("não foi possível solicitar leitura ao agente de origem"))
 			return
@@ -647,6 +696,12 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 			return
 		}
 		if chunk.State != "ok" {
+			if resumeValidation && chunk.State == "resume_invalid" {
+				if !restartFromZero(chunk.Error) {
+					return
+				}
+				continue
+			}
 			s.finishFileTransfer(transferID, "failed", fmt.Errorf("origem: %s", chunk.Error), "")
 			return
 		}
@@ -669,6 +724,12 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 				transfer.sizeBytes = declaredSize
 			})
 		} else if chunk.SizeBytes != declaredSize {
+			if resumeValidation {
+				if !restartFromZero("tamanho declarado pela origem mudou durante a retomada") {
+					return
+				}
+				continue
+			}
 			s.finishFileTransfer(transferID, "failed", errors.New("tamanho declarado pela origem mudou durante a transferência"), "")
 			return
 		}
@@ -683,6 +744,7 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 		writeRequest := &agentv1.FileWriteChunk{
 			TransferId: attemptID, Path: snapshot.TargetPath, Offset: offset, Data: chunk.Data,
 			Final: chunk.EndOfFile, SizeBytes: declaredSize, Sha256: chunk.Sha256, Overwrite: snapshot.Overwrite,
+			Resumable: activeTransfer.resumable, ResumeHash: resumeHash,
 		}
 		if err := s.agents.send(snapshot.TargetDeviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileWrite{FileWrite: writeRequest}}); err != nil {
 			s.requeueFileTransfer(transferID, errors.New("não foi possível enviar escrita ao agente de destino"))
@@ -702,6 +764,12 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 			return
 		}
 		if ack.State != "ok" {
+			if resumeValidation && ack.State == "resume_invalid" {
+				if !restartFromZero(ack.Error) {
+					return
+				}
+				continue
+			}
 			s.finishFileTransfer(transferID, "failed", fmt.Errorf("destino: %s", ack.Error), "")
 			return
 		}
@@ -709,10 +777,28 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 			s.finishFileTransfer(transferID, "failed", fmt.Errorf("destino confirmou offset/final inesperado: offset %d, final %t", ack.Offset, ack.Final), "")
 			return
 		}
+		nextResumeHash, err := resumehash.AdvanceHex(resumeHash, offset, chunk.Data)
+		if err != nil {
+			s.finishFileTransfer(transferID, "failed", err, "")
+			return
+		}
 		offset += uint64(len(chunk.Data))
+		resumeHash = nextResumeHash
 		s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
 			transfer.transferredBytes = offset
+			transfer.resumeSHA256 = resumeHash
 		})
+		if resumeValidation {
+			resumeValidation = false
+			if !resumeAudited {
+				resumeAudited = true
+				s.audit(context.Background(), sql.NullString{String: activeTransfer.userID, Valid: activeTransfer.userID != ""}, "device.file_transfer_resumed", "device", activeTransfer.sourceDeviceID, map[string]any{
+					"transfer_id": transferID, "copy_job_id": activeTransfer.copyJobID, "resumed_bytes": resumeStartOffset, "transferred_bytes": offset,
+					"source_device_id": activeTransfer.sourceDeviceID, "target_device_id": activeTransfer.targetDeviceID,
+					"source_path": activeTransfer.sourcePath, "target_path": activeTransfer.targetPath,
+				}, activeTransfer.ip)
+			}
+		}
 		if chunk.EndOfFile {
 			if offset != declaredSize {
 				s.finishFileTransfer(transferID, "failed", fmt.Errorf("transferência finalizada com %d de %d bytes", offset, declaredSize), "")
