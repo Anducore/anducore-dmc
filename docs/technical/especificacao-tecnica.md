@@ -231,7 +231,7 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 - Dashboards e alertas.
 - API pública inicial.
 - Grupos dinâmicos/tags.
-- Melhorias do explorador de arquivos: árvore hierárquica e painel de arquivos sem pastas possuem implementação inicial após a 0.2.3, enquanto seleção múltipla Ctrl/Shift e exclusão recursiva confirmada permanecem planejadas.
+- Melhorias do explorador de arquivos: árvore hierárquica, painel de arquivos sem pastas e exclusão recursiva confirmada possuem implementação inicial após a 0.2.3, ainda sem release; seleção múltipla Ctrl/Shift permanece planejada.
 - Análise visual sob demanda de uso de disco, métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários.
 - Programas de inicialização, eventos do sistema, inventário ampliado de hardware interno/externo e anotações do dispositivo.
 - Bloqueio/desbloqueio remoto básico do uso do dispositivo dentro dos mecanismos legítimos da plataforma.
@@ -1064,15 +1064,16 @@ Ações em múltiplos dispositivos devem exigir confirmação clara, exibindo:
 - Auditoria de origem, destino, arquivos e operador.
 - Antivírus/integração de verificação como expansão futura.
 
-### 12.4 Incrementos implementados nas versões 0.1.39 a 0.1.43
+### 12.4 Incrementos implementados do módulo de arquivos
 
-A implementação operacional atual do módulo de arquivos possui este escopo:
+A implementação operacional atual do módulo de arquivos possui este escopo; os incrementos posteriores à 0.2.3 ainda não foram empacotados em uma versão:
 
 - navegação remota de diretórios em agentes Windows e Linux 0.1.39 ou superior;
 - explorador de arquivos como recurso da área de trabalho dedicada de cada dispositivo, não como página independente da navegação principal do servidor;
 - dois painéis lado a lado: ao abrir o recurso, o painel esquerdo inicia no dispositivo administrado e o painel direito permanece em branco até o operador escolher outro dispositivo online;
-- cada painel apresenta uma navegação de pastas à esquerda e a lista detalhada de arquivos/pastas à direita, aproximando-se do modelo de gerenciadores de arquivos desktop;
-- criação de diretórios, renomeação/movimentação e exclusão não recursiva de arquivo, link ou diretório vazio;
+- cada painel apresenta uma árvore hierárquica expansível de pastas à esquerda, carregada sob demanda e com o caminho atual expandido; a lista detalhada à direita exibe somente arquivos da pasta selecionada, enquanto pastas são navegadas, selecionadas e arrastadas pela árvore;
+- criação de diretórios, renomeação/movimentação e exclusão não recursiva de arquivo, link ou diretório vazio em agentes 0.1.39 ou superior;
+- exclusão recursiva controlada de diretórios em agentes 0.2.4 ou superior, solicitada somente após confirmação inequívoca do operador com digitação do nome exato da pasta; o campo `recursive` é trafegado explicitamente no contrato, a auditoria registra pedido e resultado com o flag e o agente rejeita raízes de filesystem e links simbólicos como alvo da remoção recursiva, sem seguir symlinks encontrados dentro da árvore;
 - cópia de arquivos regulares entre dois dispositivos aprovados, com o servidor DMC mediando o fluxo; os dispositivos podem estar offline no momento do pedido, pois a transferência fica enfileirada até que ambos estejam online e houver capacidade de concorrência;
 - cópia recursiva persistente de pastas iniciada por arrastar/soltar ou pelas setas centrais: o servidor DMC registra um trabalho durável, expande progressivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais conforme os arquivos são descobertos, sem depender da permanência da guia do navegador;
 - chunks sequenciais de até 256 KiB com controle de fluxo requisição/resposta sobre o canal WSS/Protobuf já autenticado dos agentes;
@@ -1089,8 +1090,8 @@ Limitações conscientes deste incremento:
 - não há compactação/expansão automática de pastas nem preservação completa de timestamps/permissões;
 - não há upload/download entre o computador local do navegador e um agente; para usar uma estação como origem/destino, ela precisa ter agente aprovado;
 - não há retomada de bytes já transmitidos após falha, pausa ou limite de banda; uma transferência interrompida é reiniciada do zero pela fila;
-- a navegação ainda não possui a árvore hierárquica completa com indentação esperada nem painel direito restrito somente a arquivos;
-- seleção múltipla Ctrl/Shift e exclusão recursiva confirmada de pastas não vazias continuam pendentes;
+- seleção múltipla Ctrl/Shift para copiar ou excluir arquivos continua pendente;
+- a exclusão recursiva atual é síncrona no canal de operação do agente, com tempo limite ampliado no servidor; não há cancelamento nem acompanhamento de progresso de remoções longas neste incremento, e um tempo limite pode deixar a remoção em andamento no dispositivo;
 - restrições de diretórios por política, RBAC granular por caminho/dispositivo e consentimento local continuam pendentes;
 - a escrita final usa arquivo temporário no mesmo diretório de destino e renomeação local; ela não equivale a uma transação distribuída entre os dois agentes.
 

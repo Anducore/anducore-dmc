@@ -2345,15 +2345,18 @@ func (x *FileListResult) GetTruncated() bool {
 	return false
 }
 
-// FileOperationRequest executa operações não recursivas de estrutura de
-// diretório. Operations iniciais: mkdir, rename e delete. delete usa remoção
-// simples e falha para diretórios não vazios.
+// FileOperationRequest executa operações de estrutura de diretório. Operations
+// iniciais: mkdir, rename e delete. Por padrão delete usa remoção simples e
+// falha para diretórios não vazios. recursive só é válido com delete e deve ser
+// enviado somente após confirmação explícita do operador; agentes que suportam
+// o campo removem a árvore sem seguir symlinks.
 type FileOperationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Operation     string                 `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
 	Path          string                 `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	NewPath       string                 `protobuf:"bytes,4,opt,name=new_path,json=newPath,proto3" json:"new_path,omitempty"`
+	Recursive     bool                   `protobuf:"varint,5,opt,name=recursive,proto3" json:"recursive,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2414,6 +2417,13 @@ func (x *FileOperationRequest) GetNewPath() string {
 		return x.NewPath
 	}
 	return ""
+}
+
+func (x *FileOperationRequest) GetRecursive() bool {
+	if x != nil {
+		return x.Recursive
+	}
+	return false
 }
 
 // FileOperationResult é correlacionado pelo request_id. States: ok, failed e
@@ -3122,13 +3132,14 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\vparent_path\x18\x05 \x01(\tR\n" +
 	"parentPath\x121\n" +
 	"\aentries\x18\x06 \x03(\v2\x17.dmc.agent.v1.FileEntryR\aentries\x12\x1c\n" +
-	"\ttruncated\x18\a \x01(\bR\ttruncated\"\x82\x01\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncated\"\xa0\x01\n" +
 	"\x14FileOperationRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1c\n" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x19\n" +
-	"\bnew_path\x18\x04 \x01(\tR\anewPath\"t\n" +
+	"\bnew_path\x18\x04 \x01(\tR\anewPath\x12\x1c\n" +
+	"\trecursive\x18\x05 \x01(\bR\trecursive\"t\n" +
 	"\x13FileOperationResult\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +

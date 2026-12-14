@@ -173,7 +173,7 @@ Endpoints iniciais:
 - `GET /agent-updates/{osType}/{arch}/download` — download público dos pacotes MSI/DEB usados por agentes após comando autorizado; não é o endpoint administrativo usado pelo console;
 - `POST /devices/{id}/update-agent` — solicita atualização remota imediata de agente Windows compatível, restrito a administradores;
 - `GET /devices/{id}/files?path=...` — lista entradas de um diretório remoto em agente Windows/Linux 0.1.39 ou superior, restrito a administradores;
-- `POST /devices/{id}/files/operations` — executa `mkdir`, `rename` ou `delete` não recursivo em agente compatível, restrito a administradores;
+- `POST /devices/{id}/files/operations` — executa `mkdir`, `rename` ou `delete` em agente compatível, restrito a administradores; `delete` simples remove arquivo/link/diretório vazio, enquanto `delete` com `recursive=true` exige agente 0.2.4 ou superior, confirmação explícita na interface e auditoria do flag para remover árvores de diretório sem seguir symlinks;
 - `POST /file-transfers` — enfileira persistentemente a cópia de um arquivo regular entre dois dispositivos aprovados com agentes 0.1.39 ou superior, mesmo que estejam offline no momento do pedido, restrito a administradores;
 - `GET /file-transfers` — lista fila, execução e histórico durável de transferências persistidas no banco, com `limit` padrão 100 e máximo 500, restrito a administradores;
 - `GET /file-transfers/{id}` — consulta estado, etapa, progresso em bytes, erro e SHA-256 de uma transferência, restrito a administradores;

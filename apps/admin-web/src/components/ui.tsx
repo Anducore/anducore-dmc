@@ -219,6 +219,7 @@ export function ConfirmDialog({ title, description, children, confirmLabel, canc
 
 interface PromptDialogProps {
   title: string;
+  description?: ReactNode;
   label: string;
   initialValue?: string;
   hint?: string;
@@ -227,12 +228,13 @@ interface PromptDialogProps {
   max?: number;
   confirmLabel?: string;
   cancelLabel?: string;
+  destructive?: boolean;
   validate?: (value: string) => string;
   onSubmit: (value: string) => void;
   onCancel: () => void;
 }
 
-export function PromptDialog({ title, label, initialValue = "", hint, inputType = "text", min, max, confirmLabel, cancelLabel, validate, onSubmit, onCancel }: PromptDialogProps) {
+export function PromptDialog({ title, description, label, initialValue = "", hint, inputType = "text", min, max, confirmLabel, cancelLabel, destructive = false, validate, onSubmit, onCancel }: PromptDialogProps) {
   const { t } = usePreferences();
   const [value, setValue] = useState(initialValue);
   const [validationError, setValidationError] = useState("");
@@ -248,12 +250,12 @@ export function PromptDialog({ title, label, initialValue = "", hint, inputType 
   }
 
   return (
-    <DialogFrame title={title} onClose={onCancel}>
+    <DialogFrame title={title} description={description} onClose={onCancel}>
       <form className="mt-4" onSubmit={handleSubmit}>
         <TextField label={label} hint={validationError || hint} type={inputType} min={min} max={max} value={value} data-autofocus="true" autoComplete="off" onChange={(event) => { setValue(event.target.value); setValidationError(""); }} />
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={onCancel}>{cancelLabel ?? t("Cancelar")}</Button>
-          <Button type="submit" className="w-full sm:w-auto">{confirmLabel ?? t("Confirmar")}</Button>
+          <Button type="submit" variant={destructive ? "danger" : "primary"} className="w-full sm:w-auto">{confirmLabel ?? t("Confirmar")}</Button>
         </div>
       </form>
     </DialogFrame>

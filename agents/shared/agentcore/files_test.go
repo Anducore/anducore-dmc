@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
@@ -131,6 +132,68 @@ func TestFileManagerRejectsOverwriteAndNonEmptyDirectoryDelete(t *testing.T) {
 	result := manager.Operation(&agentv1.FileOperationRequest{RequestId: "file_delete", Operation: "delete", Path: directory})
 	if result.State != "failed" {
 		t.Fatalf("exclusão de diretório não vazio deveria falhar")
+	}
+}
+
+func TestFileManagerRecursiveDeleteRemovesDirectoryTree(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	directory := filepath.Join(root, "arvore")
+	nested := filepath.Join(directory, "subpasta", "profunda")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "item.txt"), []byte("conteudo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewFileManager()
+	result := manager.Operation(&agentv1.FileOperationRequest{RequestId: "file_delete_recursive", Operation: "delete", Path: directory, Recursive: true})
+	if result.State != "ok" {
+		t.Fatalf("exclusão recursiva falhou: %#v", result)
+	}
+	if _, err := os.Stat(directory); !os.IsNotExist(err) {
+		t.Fatalf("árvore de diretório não foi removida: %v", err)
+	}
+}
+
+func TestFilesystemRootPathDetection(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		for _, path := range []string{`C:\`, `C:/`} {
+			if !isFilesystemRootPath(path) {
+				t.Fatalf("raiz Windows não detectada: %s", path)
+			}
+		}
+		if isFilesystemRootPath(`C:\Users`) {
+			t.Fatal("diretório Windows comum foi tratado como raiz")
+		}
+		return
+	}
+	if !isFilesystemRootPath("/") {
+		t.Fatal("raiz Unix não detectada")
+	}
+	if isFilesystemRootPath("/tmp") {
+		t.Fatal("diretório Unix comum foi tratado como raiz")
+	}
+}
+
+func TestFileManagerRecursiveDeleteRejectsFileAndFilesystemRoot(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	filePath := filepath.Join(root, "arquivo.txt")
+	if err := os.WriteFile(filePath, []byte("conteudo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewFileManager()
+	result := manager.Operation(&agentv1.FileOperationRequest{RequestId: "file_recursive_invalid", Operation: "delete", Path: filePath, Recursive: true})
+	if result.State != "failed" {
+		t.Fatalf("exclusão recursiva de arquivo deveria falhar: %#v", result)
+	}
+	if _, err := os.Stat(filePath); err != nil {
+		t.Fatalf("arquivo não deveria ter sido removido: %v", err)
+	}
+	if err := validateRecursiveDeleteTarget(string(filepath.Separator)); err == nil {
+		t.Fatal("raiz do filesystem deveria ser rejeitada")
 	}
 }
 

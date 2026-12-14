@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,16 +18,16 @@ import (
 )
 
 func TestFileExplorerAndTransferPipeline(t *testing.T) {
-	handler, _ := newTestHandler(t)
+	handler, db := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
 	sourceID, sourcePrivateKey, sourcePublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
-	targetID, targetPrivateKey, targetPublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
+	targetID, targetPrivateKey, targetPublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumRecursiveFileDeleteAgentVersion)
 
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
 	sourceCancel, sourceDone := connectRemoteOperationsAgent(t, httpServer.URL, sourceID, sourcePrivateKey, sourcePublicKey, minimumFileOperationsAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
 	defer sourceCancel()
-	targetCancel, targetDone := connectRemoteOperationsAgent(t, httpServer.URL, targetID, targetPrivateKey, targetPublicKey, minimumFileOperationsAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	targetCancel, targetDone := connectRemoteOperationsAgent(t, httpServer.URL, targetID, targetPrivateKey, targetPublicKey, minimumRecursiveFileDeleteAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
 	defer targetCancel()
 	waitForDeviceOnline(t, handler, cookie, sourceID)
 	waitForDeviceOnline(t, handler, cookie, targetID)
@@ -102,6 +103,36 @@ func TestFileExplorerAndTransferPipeline(t *testing.T) {
 		t.Fatalf("pasta não foi criada: info=%v err=%v", info, err)
 	}
 
+	recursiveRoot := filepath.Join(root, "arvore-remocao")
+	if err := os.MkdirAll(filepath.Join(recursiveRoot, "subpasta", "profunda"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(recursiveRoot, "subpasta", "profunda", "item.txt"), []byte("conteudo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deleteBody, _ := json.Marshal(map[string]any{"operation": "delete", "path": recursiveRoot, "recursive": true})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+targetID+"/files/operations", deleteBody, cookie, true)
+	if response.Code != http.StatusOK || decodeResponse(t, response)["state"] != "ok" {
+		t.Fatalf("exclusão recursiva status=%d body=%s", response.Code, response.Body.String())
+	}
+	if _, err := os.Stat(recursiveRoot); !os.IsNotExist(err) {
+		t.Fatalf("árvore não foi removida recursivamente: %v", err)
+	}
+	var recursiveAuditCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action = 'device.file_operation' AND metadata_json LIKE '%"recursive":true%'`).Scan(&recursiveAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if recursiveAuditCount != 1 {
+		t.Fatalf("auditoria da exclusão recursiva incorreta: %d", recursiveAuditCount)
+	}
+	var requestedAuditCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action = 'device.file_operation_requested' AND metadata_json LIKE '%"recursive":true%'`).Scan(&requestedAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if requestedAuditCount != 1 {
+		t.Fatalf("auditoria do pedido de exclusão recursiva incorreta: %d", requestedAuditCount)
+	}
+
 	sourceCancel()
 	targetCancel()
 	select {
@@ -143,6 +174,27 @@ func TestFileOperationsRejectUnsupportedAgent(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente não encerrou")
+	}
+}
+
+func TestRecursiveFileDeleteCompatibilityAndValidation(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	oldDeviceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, "0.2.3")
+	if _, err := db.Exec(`UPDATE devices SET status = 'online' WHERE id = ?`, oldDeviceID); err != nil {
+		t.Fatal(err)
+	}
+	deleteBody, _ := json.Marshal(map[string]any{"operation": "delete", "path": filepath.Join(t.TempDir(), "arvore"), "recursive": true})
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+oldDeviceID+"/files/operations", deleteBody, cookie, true)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), minimumRecursiveFileDeleteAgentVersion) {
+		t.Fatalf("agente sem suporte recursivo deveria ser recusado: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	capableDeviceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumRecursiveFileDeleteAgentVersion)
+	mkdirBody, _ := json.Marshal(map[string]any{"operation": "mkdir", "path": filepath.Join(t.TempDir(), "pasta"), "recursive": true})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+capableDeviceID+"/files/operations", mkdirBody, cookie, true)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_recursive_operation") {
+		t.Fatalf("recursive=true fora de delete deveria ser recusado: status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 

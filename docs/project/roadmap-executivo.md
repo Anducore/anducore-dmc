@@ -110,7 +110,7 @@ Os itens do servidor local foram implementados na versão 0.2.0: perfil/e-mail/a
 
 ### Situação parcial do escopo
 
-Após a 0.2.3, a interface recebeu implementação inicial da árvore hierárquica expansível de pastas e do painel de conteúdo somente com arquivos, com validação estática/typecheck/build, testes unitários de utilidades e validação em navegador com API simulada para Windows/Linux, navegação profunda e arrastar/soltar; a validação operacional em Windows e Linux e o empacotamento/release desse incremento continuam pendentes. Exclusão recursiva confirmada e seleção múltipla seguem não implementadas.
+Após a 0.2.3, a interface recebeu implementação inicial da árvore hierárquica expansível de pastas e do painel de conteúdo somente com arquivos, com validação estática/typecheck/build, testes unitários de utilidades e validação em navegador com API simulada para Windows/Linux, navegação profunda e arrastar/soltar. Em seguida, a exclusão recursiva controlada foi implementada ponta a ponta em desenvolvimento: contrato Protobuf/OpenAPI com `recursive`, gate de agente 0.2.4+, remoção recursiva no agente com rejeição de raiz/symlink como alvo, auditoria com o flag e confirmação inequívoca na interface exigindo digitar o nome exato da pasta. A validação operacional em Windows e Linux reais, o empacotamento/release desses incrementos, o cancelamento acompanhado de exclusões longas e a seleção múltipla seguem pendentes.
 
 ### Critérios de saída
 

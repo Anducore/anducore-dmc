@@ -250,14 +250,17 @@ message FileListResult {
   bool truncated = 7;
 }
 
-// FileOperationRequest executa operações não recursivas de estrutura de
-// diretório. Operations iniciais: mkdir, rename e delete. delete usa remoção
-// simples e falha para diretórios não vazios.
+// FileOperationRequest executa operações de estrutura de diretório. Operations
+// iniciais: mkdir, rename e delete. Por padrão delete usa remoção simples e
+// falha para diretórios não vazios. recursive só é válido com delete e deve ser
+// enviado somente após confirmação explícita do operador; agentes que suportam
+// o campo removem a árvore sem seguir symlinks.
 message FileOperationRequest {
   string request_id = 1;
   string operation = 2;
   string path = 3;
   string new_path = 4;
+  bool recursive = 5;
 }
 
 // FileOperationResult é correlacionado pelo request_id. States: ok, failed e

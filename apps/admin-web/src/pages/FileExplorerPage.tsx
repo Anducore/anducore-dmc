@@ -50,7 +50,7 @@ interface DraggedEntry {
 type FileOperationDialogState =
   | { type: "mkdir"; side: PaneSide; initialValue: string }
   | { type: "rename"; side: PaneSide; initialValue: string; selectedPath: string }
-  | { type: "delete"; side: PaneSide; selectedPath: string; targetType: string };
+  | { type: "delete"; side: PaneSide; selectedPath: string; selectedName: string; targetType: string; recursive: boolean };
 
 const emptyPane: PaneState = {
   deviceId: "",
@@ -81,6 +81,10 @@ function transferActive(state: string) {
 
 function fileOperationCompatible(device?: Device) {
   return Boolean(device && versionAtLeast(device.agent_version, 0, 1, 39));
+}
+
+function recursiveFileDeleteCompatible(device?: Device) {
+  return Boolean(device && versionAtLeast(device.agent_version, 0, 2, 4));
 }
 
 function draggedEntryFromEvent(event: DragEvent): DraggedEntry | null {
@@ -608,10 +612,18 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       setFileOperationDialog({ type: "rename", side, initialValue: selected.name, selectedPath: selected.path });
       return;
     }
-    setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, targetType: selected.isDir ? t("a pasta vazia") : t("o arquivo") });
+    if (selected.isDir && recursiveFileDeleteCompatible(device)) {
+      setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, selectedName: selected.name, targetType: t("a pasta"), recursive: true });
+      return;
+    }
+    if (selected.isDir) {
+      setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, selectedName: selected.name, targetType: t("a pasta vazia"), recursive: false });
+      return;
+    }
+    setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, selectedName: selected.name, targetType: t("o arquivo"), recursive: false });
   }
 
-  async function performFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete", path: string, newPath = "") {
+  async function performFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete", path: string, newPath = "", recursive = false) {
     const pane = panes[side];
     const device = deviceById.get(pane.deviceId);
     if (!device || pane.operating) {
@@ -621,7 +633,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     try {
       const result = await api<DeviceFileOperationResponse>(`/devices/${encodeURIComponent(device.id)}/files/operations`, {
         method: "POST",
-        body: { operation, path, new_path: newPath },
+        body: { operation, path, new_path: newPath, recursive },
       });
       if (result.state !== "ok") {
         updatePane(side, { operating: false, error: result.error || t("A operação de arquivo falhou.") });
@@ -631,8 +643,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       let refreshPath = pane.path;
       if (operation === "rename" && sameRemotePath(path, pane.path, device.os_type)) {
         refreshPath = newPath;
-      } else if (operation === "delete" && sameRemotePath(path, pane.path, device.os_type)) {
-        refreshPath = pane.parentPath || defaultPathForOS(device.os_type);
+      } else if (operation === "delete" && isSameOrDescendantRemotePath(pane.path, path, device.os_type)) {
+        refreshPath = remoteParentPath(path, device.os_type) || pane.parentPath || defaultPathForOS(device.os_type);
       }
       setTreeRefreshTokens((current) => ({ ...current, [side]: current[side] + 1 }));
       void loadPane(side, device.id, refreshPath);
@@ -667,7 +679,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       void performFileOperation(dialog.side, "rename", dialog.selectedPath, newPath);
       return;
     }
-    void performFileOperation(dialog.side, "delete", dialog.selectedPath);
+    void performFileOperation(dialog.side, "delete", dialog.selectedPath, "", dialog.recursive);
   }
 
   async function startFileTransfer(sourceDevice: Device, sourcePath: string, targetDevice: Device, targetPath: string) {
@@ -1121,14 +1133,32 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         />
       ) : null}
       {fileOperationDialog?.type === "delete" ? (
-        <ConfirmDialog
-          title={t("Excluir arquivo ou pasta")}
-          description={t("Excluir permanentemente {target} {path}? Esta operação não é recursiva e não pode ser desfeita.", { target: fileOperationDialog.targetType, path: fileOperationDialog.selectedPath })}
-          confirmLabel={t("Excluir")}
-          destructive
-          onConfirm={() => submitFileOperationDialog()}
-          onCancel={() => setFileOperationDialog(null)}
-        />
+        fileOperationDialog.recursive ? (
+          <PromptDialog
+            title={t("Excluir pasta e conteúdo")}
+            description={(
+              <>
+                <p>{t("Excluir permanentemente {target} {path}? Todo o conteúdo desta pasta, incluindo arquivos e subpastas, será removido. Esta operação não é cancelável depois de iniciada e não pode ser desfeita.", { target: fileOperationDialog.targetType, path: fileOperationDialog.selectedPath })}</p>
+                <p className="mt-3 font-semibold">{t("Digite o nome exato da pasta para confirmar a exclusão recursiva.")}</p>
+              </>
+            )}
+            label={t("Nome da pasta")}
+            confirmLabel={t("Excluir permanentemente")}
+            destructive
+            validate={(value) => (value === fileOperationDialog.selectedName ? "" : t("O nome digitado não corresponde ao nome da pasta."))}
+            onSubmit={() => submitFileOperationDialog()}
+            onCancel={() => setFileOperationDialog(null)}
+          />
+        ) : (
+          <ConfirmDialog
+            title={t("Excluir arquivo ou pasta")}
+            description={t("Excluir permanentemente {target} {path}? Esta operação não é recursiva e não pode ser desfeita.", { target: fileOperationDialog.targetType, path: fileOperationDialog.selectedPath })}
+            confirmLabel={t("Excluir")}
+            destructive
+            onConfirm={() => submitFileOperationDialog()}
+            onCancel={() => setFileOperationDialog(null)}
+          />
+        )
       ) : null}
     </div>
   );

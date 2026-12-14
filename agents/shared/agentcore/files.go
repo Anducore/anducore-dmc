@@ -147,8 +147,37 @@ func (m *FileManager) List(request *agentv1.FileListRequest) *agentv1.FileListRe
 	return result
 }
 
-// Operation executa mkdir, rename ou delete simples. Não há exclusão recursiva
-// neste incremento, evitando destruição acidental ampla de árvores de diretório.
+func isFilesystemRootPath(path string) bool {
+	cleaned := filepath.Clean(path)
+	if cleaned == string(filepath.Separator) {
+		return true
+	}
+	volume := filepath.VolumeName(cleaned)
+	if volume == "" {
+		return false
+	}
+	remainder := strings.TrimPrefix(cleaned, volume)
+	return remainder == "" || remainder == string(filepath.Separator)
+}
+
+func validateRecursiveDeleteTarget(path string) error {
+	if isFilesystemRootPath(path) {
+		return errors.New("exclusão recursiva da raiz do filesystem não é permitida")
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return errors.New(fileError("não foi possível acessar o caminho", err))
+	}
+	if !info.IsDir() {
+		return errors.New("exclusão recursiva é válida apenas para diretórios")
+	}
+	return nil
+}
+
+// Operation executa mkdir, rename ou delete. delete simples falha para
+// diretórios não vazios; delete recursivo exige flag explícita do servidor e é
+// limitado a diretórios fora da raiz do filesystem. RemoveAll não segue links
+// simbólicos encontrados dentro da árvore.
 func (m *FileManager) Operation(request *agentv1.FileOperationRequest) *agentv1.FileOperationResult {
 	result := &agentv1.FileOperationResult{RequestId: request.GetRequestId(), State: "failed"}
 	path, err := cleanFilePath(request.GetPath())
@@ -167,7 +196,14 @@ func (m *FileManager) Operation(request *agentv1.FileOperationRequest) *agentv1.
 			err = os.Rename(path, newPath)
 		}
 	case "delete":
-		err = os.Remove(path)
+		if request.GetRecursive() {
+			err = validateRecursiveDeleteTarget(path)
+			if err == nil {
+				err = os.RemoveAll(path)
+			}
+		} else {
+			err = os.Remove(path)
+		}
 	default:
 		err = fmt.Errorf("operação de arquivo não suportada: %s", request.GetOperation())
 	}

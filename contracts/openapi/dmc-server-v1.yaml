@@ -1238,8 +1238,8 @@ paths:
   /devices/{id}/files/operations:
     post:
       tags: [devices]
-      summary: Cria pasta, renomeia ou exclui item não recursivamente em um agente Windows ou Linux
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. `mkdir` cria diretórios intermediários; `rename` move/renomeia para `new_path`; `delete` remove somente arquivo, link ou diretório vazio e não executa exclusão recursiva. Todas as operações são auditadas.
+      summary: Cria pasta, renomeia ou exclui item em um agente Windows ou Linux
+      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. `mkdir` cria diretórios intermediários; `rename` move/renomeia para `new_path`; `delete` remove arquivo, link ou diretório vazio. `delete` com `recursive=true` remove a árvore completa sem seguir symlinks, exige confirmação explícita do operador, agente 0.2.4 ou superior e é rejeitada para raízes de filesystem. Todas as operações são auditadas.
       security:
         - sessionCookie: []
       parameters:
@@ -2824,6 +2824,10 @@ components:
           type: string
           maxLength: 4096
           description: Obrigatório quando operation=rename.
+        recursive:
+          type: boolean
+          default: false
+          description: Somente válido com operation=delete. Quando verdadeiro, remove recursivamente o diretório após confirmação explícita do operador; exige agente 0.2.4 ou superior.
     DeviceFileOperationResponse:
       type: object
       required: [state, path]

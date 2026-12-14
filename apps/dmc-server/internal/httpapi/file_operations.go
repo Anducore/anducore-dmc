@@ -23,16 +23,18 @@ var (
 )
 
 const (
-	minimumFileOperationsAgentVersion = "0.1.39"
-	maxFilePathRequestBytes           = 4096
-	maxFileRequestsPerDevice          = 8
-	maxFileTransfersPerDevice         = 2
-	maxFileTransfersTotal             = 16
-	fileRequestTimeout                = 15 * time.Second
-	fileTransferStepTimeout           = 45 * time.Second
-	fileTransferHistoryDefaultLimit   = 100
-	fileTransferHistoryMaxLimit       = 500
-	fileTransferChunkBytes            = 256 * 1024
+	minimumFileOperationsAgentVersion      = "0.1.39"
+	minimumRecursiveFileDeleteAgentVersion = "0.2.4"
+	maxFilePathRequestBytes                = 4096
+	maxFileRequestsPerDevice               = 8
+	maxFileTransfersPerDevice              = 2
+	maxFileTransfersTotal                  = 16
+	fileRequestTimeout                     = 15 * time.Second
+	recursiveFileDeleteRequestTimeout      = 2 * time.Minute
+	fileTransferStepTimeout                = 45 * time.Second
+	fileTransferHistoryDefaultLimit        = 100
+	fileTransferHistoryMaxLimit            = 500
+	fileTransferChunkBytes                 = 256 * 1024
 )
 
 type fileRequest struct {
@@ -330,6 +332,11 @@ func agentSupportsFileOperations(version string) bool {
 	return err == nil && comparison >= 0
 }
 
+func agentSupportsRecursiveFileDelete(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumRecursiveFileDeleteAgentVersion)
+	return err == nil && comparison >= 0
+}
+
 func validRequestedFilePath(path string) bool {
 	trimmed := strings.TrimSpace(path)
 	return trimmed != "" && len(trimmed) <= maxFilePathRequestBytes && !strings.ContainsRune(trimmed, '\x00')
@@ -435,6 +442,7 @@ type fileOperationRequestBody struct {
 	Operation string `json:"operation"`
 	Path      string `json:"path"`
 	NewPath   string `json:"new_path"`
+	Recursive bool   `json:"recursive"`
 }
 
 func (s *Server) performFileOperationRequest(ctx context.Context, device storegen.Device, body fileOperationRequestBody, userID, ip string) (*agentv1.FileOperationResult, error) {
@@ -451,14 +459,21 @@ func (s *Server) performFileOperationRequest(ctx context.Context, device storege
 	}
 	defer s.remoteOps.removeFileRequest(requestID)
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileOperation{
-		FileOperation: &agentv1.FileOperationRequest{RequestId: requestID, Operation: body.Operation, Path: body.Path, NewPath: body.NewPath},
+		FileOperation: &agentv1.FileOperationRequest{RequestId: requestID, Operation: body.Operation, Path: body.Path, NewPath: body.NewPath, Recursive: body.Recursive},
 	}}); err != nil {
 		return nil, errors.New("não foi possível entregar a operação ao agente conectado")
+	}
+	timeout := fileRequestTimeout
+	if body.Operation == "delete" && body.Recursive {
+		timeout = recursiveFileDeleteRequestTimeout
 	}
 	select {
 	case result := <-request.operationResult:
 		return result, nil
-	case <-time.After(fileRequestTimeout):
+	case <-time.After(timeout):
+		if body.Operation == "delete" && body.Recursive {
+			return nil, errors.New("o agente não respondeu à exclusão recursiva dentro do tempo limite; a remoção pode continuar em execução no dispositivo")
+		}
 		return nil, errors.New("o agente não respondeu à operação dentro do tempo limite")
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -479,6 +494,10 @@ func (s *Server) handleDeviceFileOperation(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid_operation", "operação deve ser mkdir, rename ou delete")
 		return
 	}
+	if body.Recursive && body.Operation != "delete" {
+		writeError(w, http.StatusBadRequest, "invalid_recursive_operation", "recursive só é válido para delete")
+		return
+	}
 	if !validRequestedFilePath(body.Path) || (body.Operation == "rename" && !validRequestedFilePath(body.NewPath)) {
 		writeError(w, http.StatusBadRequest, "invalid_path", "informe caminhos válidos de até 4096 bytes")
 		return
@@ -488,13 +507,22 @@ func (s *Server) handleDeviceFileOperation(w http.ResponseWriter, r *http.Reques
 		writeError(w, status, code, message)
 		return
 	}
+	if body.Recursive && (!device.AgentVersion.Valid || !agentSupportsRecursiveFileDelete(device.AgentVersion.String)) {
+		writeError(w, http.StatusConflict, "recursive_delete_unsupported", fmt.Sprintf("exclusão recursiva exige agente %s ou superior; atualize o agente", minimumRecursiveFileDeleteAgentVersion))
+		return
+	}
+	if body.Operation == "delete" && body.Recursive {
+		s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_operation_requested", "device", device.ID, map[string]any{
+			"operation": body.Operation, "path": body.Path, "recursive": true,
+		}, requestIP(r))
+	}
 	result, err := s.performFileOperationRequest(r.Context(), device, body, current.User.ID, requestIP(r))
 	if err != nil {
 		writeError(w, http.StatusGatewayTimeout, "file_request_timeout", err.Error())
 		return
 	}
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_operation", "device", device.ID, map[string]any{
-		"operation": body.Operation, "path": body.Path, "new_path": body.NewPath, "state": result.State, "error": result.Error,
+		"operation": body.Operation, "path": body.Path, "new_path": body.NewPath, "recursive": body.Recursive, "state": result.State, "error": result.Error,
 	}, requestIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{"state": result.State, "error": result.Error, "path": result.Path})
 }
