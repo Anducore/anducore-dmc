@@ -8,6 +8,7 @@
   "scripts": {
     "dev:admin": "npm run dev --workspace @dmc/admin-web",
     "build:admin": "npm run build --workspace @dmc/admin-web",
+    "test:admin": "npm test --workspace @dmc/admin-web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:portal": "npm run dev --workspace @dmc/portal-web",
     "build:portal": "npm run build --workspace @dmc/portal-web"

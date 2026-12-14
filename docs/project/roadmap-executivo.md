@@ -108,6 +108,10 @@ Os itens do servidor local foram implementados na versão 0.2.0: perfil/e-mail/a
 | Último usuário logado como coluna na lista de dispositivos | R1 | Ajuda a localizar responsáveis/estações antes da conexão. |
 | Usuários logados e sessões desconectadas no Monitor de recursos | R1 | Importante para suporte, reinicialização e administração de sessões. |
 
+### Situação parcial do escopo
+
+Após a 0.2.3, a interface recebeu implementação inicial da árvore hierárquica expansível de pastas e do painel de conteúdo somente com arquivos, com validação estática/typecheck/build, testes unitários de utilidades e validação em navegador com API simulada para Windows/Linux, navegação profunda e arrastar/soltar; a validação operacional em Windows e Linux e o empacotamento/release desse incremento continuam pendentes. Exclusão recursiva confirmada e seleção múltipla seguem não implementadas.
+
 ### Critérios de saída
 
 - Navegação de arquivos validada em Windows e Linux, inclusive permissões e pastas profundas.

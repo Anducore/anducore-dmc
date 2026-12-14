@@ -231,7 +231,7 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 - Dashboards e alertas.
 - API pública inicial.
 - Grupos dinâmicos/tags.
-- Melhorias planejadas do explorador de arquivos: árvore hierárquica, painel de arquivos sem pastas, seleção múltipla Ctrl/Shift e exclusão recursiva confirmada.
+- Melhorias do explorador de arquivos: árvore hierárquica e painel de arquivos sem pastas possuem implementação inicial após a 0.2.3, enquanto seleção múltipla Ctrl/Shift e exclusão recursiva confirmada permanecem planejadas.
 - Análise visual sob demanda de uso de disco, métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários.
 - Programas de inicialização, eventos do sistema, inventário ampliado de hardware interno/externo e anotações do dispositivo.
 - Bloqueio/desbloqueio remoto básico do uso do dispositivo dentro dos mecanismos legítimos da plataforma.

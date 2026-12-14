@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { api } from "../lib/api";
 import { formatBytes, formatTimestamp } from "../lib/format";
+import { defaultPathForOS, fileNameOfPath, isSameOrDescendantRemotePath, joinRemotePath, normalizeRemotePath, osTypeForRemotePath, remoteParentPath, remotePathChain, resolveRemotePath, sameRemotePath } from "../lib/remote-paths";
 import { usePreferences } from "../lib/preferences";
 import { versionAtLeast } from "../components/RemoteOperations";
 import type {
@@ -20,13 +21,19 @@ import { Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, Panel, Promp
 
 type PaneSide = "left" | "right";
 
+interface SelectedPaneEntry {
+  path: string;
+  name: string;
+  isDir: boolean;
+}
+
 interface PaneState {
   deviceId: string;
   path: string;
   pathInput: string;
   parentPath?: string;
   entries: DeviceFileEntry[];
-  selectedPath?: string;
+  selectedEntry?: SelectedPaneEntry;
   loading: boolean;
   operating: boolean;
   error: string;
@@ -57,95 +64,6 @@ const emptyPane: PaneState = {
 };
 
 const dmcFileDragType = "application/x-dmc-file-entry";
-
-function defaultPathForOS(osType?: string) {
-  return osType?.toLowerCase() === "linux" ? "/" : "C:\\";
-}
-
-function pathSeparatorForOS(osType?: string) {
-  return osType?.toLowerCase() === "linux" ? "/" : "\\";
-}
-
-function joinRemotePath(directory: string, name: string, osType?: string) {
-  const separator = pathSeparatorForOS(osType);
-  const trimmedDirectory = directory.trim();
-  if (trimmedDirectory === "") {
-    return name;
-  }
-  if (trimmedDirectory.endsWith("/") || trimmedDirectory.endsWith("\\")) {
-    return trimmedDirectory + name;
-  }
-  return trimmedDirectory + separator + name;
-}
-
-function isAbsoluteRemotePath(path: string, osType?: string) {
-  if (osType?.toLowerCase() === "linux") {
-    return path.startsWith("/");
-  }
-  return /^[a-zA-Z]:[\\/]/.test(path) || path.startsWith("\\\\");
-}
-
-function resolveRemotePath(input: string, currentDirectory: string, osType?: string) {
-  const trimmed = input.trim();
-  if (isAbsoluteRemotePath(trimmed, osType)) {
-    return trimmed;
-  }
-  return joinRemotePath(currentDirectory, trimmed, osType);
-}
-
-function cleanRemotePathSegments(input: string) {
-  const absolute = input.startsWith("/");
-  const parts: string[] = [];
-  for (const part of input.split("/")) {
-    if (!part || part === ".") {
-      continue;
-    }
-    if (part === "..") {
-      if (parts.length > 0 && parts[parts.length - 1] !== "..") {
-        parts.pop();
-      } else if (!absolute) {
-        parts.push(part);
-      }
-      continue;
-    }
-    parts.push(part);
-  }
-  const joined = parts.join("/");
-  if (absolute) {
-    return joined ? `/${joined}` : "/";
-  }
-  return joined || ".";
-}
-
-function normalizeRemotePath(path: string, osType?: string) {
-  const windows = osType?.toLowerCase() !== "linux";
-  let normalized = path.trim().replace(/[\\/]+/g, "/");
-  if (windows) {
-    normalized = normalized.toLowerCase();
-  }
-  normalized = cleanRemotePathSegments(normalized);
-  return windows ? normalized.split("/").join("\\") : normalized;
-}
-
-function sameRemotePath(left: string, right: string, osType?: string) {
-  return normalizeRemotePath(left, osType) === normalizeRemotePath(right, osType);
-}
-
-function isSameOrDescendantRemotePath(path: string, ancestor: string, osType?: string) {
-  const normalizedPath = normalizeRemotePath(path, osType);
-  const normalizedAncestor = normalizeRemotePath(ancestor, osType);
-  if (normalizedPath === normalizedAncestor) {
-    return true;
-  }
-  const separator = pathSeparatorForOS(osType);
-  const prefix = normalizedAncestor.endsWith(separator) ? normalizedAncestor : normalizedAncestor + separator;
-  return normalizedPath.startsWith(prefix);
-}
-
-function fileNameOfPath(path: string) {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
-}
 
 function deviceLabel(device: Device) {
   return `${device.name}${device.hostname ? ` (${device.hostname})` : ""}`;
@@ -185,12 +103,305 @@ function hasInternalFileDrag(event: DragEvent) {
   return event.dataTransfer.types.includes(dmcFileDragType);
 }
 
+function allowInternalDrop(event: DragEvent) {
+  if (hasInternalFileDrag(event)) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }
+}
+
+interface FolderTreeNodeState {
+  path: string;
+  children: DeviceFileEntry[];
+  expanded: boolean;
+  loaded: boolean;
+  loading: boolean;
+  error: string;
+}
+
+interface FolderTreeProps {
+  side: PaneSide;
+  device: Device;
+  currentPath: string;
+  currentEntries: DeviceFileEntry[];
+  currentListingReady: boolean;
+  refreshToken: number;
+  onNavigate: (path: string, selection?: SelectedPaneEntry) => void;
+  onSelectDirectory: (selection: SelectedPaneEntry) => void;
+  onDropToDirectory: (targetPath: string, event: DragEvent) => void;
+}
+
+function FolderTree({ side, device, currentPath, currentEntries, currentListingReady, refreshToken, onNavigate, onSelectDirectory, onDropToDirectory }: FolderTreeProps) {
+  const { t } = usePreferences();
+  const rootPath = defaultPathForOS(device.os_type);
+  const [nodes, setNodes] = useState<Record<string, FolderTreeNodeState>>({});
+  const nodesRef = useRef(nodes);
+  const loadingKeysRef = useRef(new Set<string>());
+  const currentPathRef = useRef(currentPath);
+  currentPathRef.current = currentPath;
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+
+  useEffect(() => {
+    if (!currentListingReady || !currentPath) {
+      return;
+    }
+    const key = normalizeRemotePath(currentPath, device.os_type);
+    const directories = currentEntries.filter((entry) => entry.is_dir);
+    setNodes((current) => {
+      const previous = current[key];
+      return {
+        ...current,
+        [key]: {
+          path: currentPath,
+          children: directories,
+          expanded: previous?.expanded ?? true,
+          loaded: true,
+          loading: false,
+          error: "",
+        },
+      };
+    });
+  }, [currentEntries, currentListingReady, currentPath, device.os_type]);
+
+  const loadFolder = useCallback(async (path: string, force = false) => {
+    const key = normalizeRemotePath(path, device.os_type);
+    if (loadingKeysRef.current.has(key)) {
+      return;
+    }
+    if (!force && nodesRef.current[key]?.loaded) {
+      return;
+    }
+    loadingKeysRef.current.add(key);
+    setNodes((current) => {
+      const previous = current[key];
+      return {
+        ...current,
+        [key]: {
+          path,
+          children: previous?.children ?? [],
+          expanded: previous?.expanded ?? false,
+          loaded: false,
+          loading: true,
+          error: "",
+        },
+      };
+    });
+    try {
+      const result = await api<DeviceFileListResponse>(`/devices/${encodeURIComponent(device.id)}/files?path=${encodeURIComponent(path)}`);
+      if (result.state !== "ok") {
+        throw new Error(result.error || t("O agente não conseguiu listar o diretório."));
+      }
+      const directories = result.entries.filter((entry) => entry.is_dir);
+      setNodes((current) => {
+        const previous = current[key];
+        return {
+          ...current,
+          [key]: {
+            path: result.path || path,
+            children: directories,
+            expanded: previous?.expanded ?? false,
+            loaded: true,
+            loading: false,
+            error: "",
+          },
+        };
+      });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : t("Não foi possível carregar as subpastas.");
+      setNodes((current) => {
+        const previous = current[key];
+        return {
+          ...current,
+          [key]: {
+            path,
+            children: previous?.children ?? [],
+            expanded: previous?.expanded ?? false,
+            loaded: false,
+            loading: false,
+            error: message,
+          },
+        };
+      });
+    } finally {
+      loadingKeysRef.current.delete(key);
+    }
+  }, [device.id, device.os_type, t]);
+
+  useEffect(() => {
+    if (refreshToken === 0) {
+      return;
+    }
+    let cancelled = false;
+    const refreshCurrentPath = currentPathRef.current;
+    const paths = Object.values(nodesRef.current)
+      .filter((node) => node.loaded && !sameRemotePath(node.path, refreshCurrentPath, device.os_type))
+      .map((node) => node.path);
+    if (!paths.some((path) => sameRemotePath(path, rootPath, device.os_type)) && !sameRemotePath(refreshCurrentPath, rootPath, device.os_type)) {
+      paths.push(rootPath);
+    }
+    async function refreshLoadedFolders() {
+      for (const path of Array.from(new Set(paths))) {
+        if (cancelled) {
+          return;
+        }
+        await loadFolder(path, true);
+      }
+    }
+    void refreshLoadedFolders();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshToken, rootPath, device.os_type, loadFolder]);
+
+  useEffect(() => {
+    const chain = remotePathChain(currentPath || rootPath, device.os_type);
+    if (chain.length === 0) {
+      return;
+    }
+    setNodes((current) => {
+      const next = { ...current };
+      for (const path of chain) {
+        const key = normalizeRemotePath(path, device.os_type);
+        const previous = next[key];
+        next[key] = {
+          path,
+          children: previous?.children ?? [],
+          expanded: true,
+          loaded: previous?.loaded ?? false,
+          loading: previous?.loading ?? false,
+          error: previous?.error ?? "",
+        };
+      }
+      return next;
+    });
+    let cancelled = false;
+    async function loadChain() {
+      for (const path of chain) {
+        if (cancelled) {
+          return;
+        }
+        if (!sameRemotePath(path, currentPath, device.os_type)) {
+          await loadFolder(path);
+        }
+      }
+    }
+    void loadChain();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPath, rootPath, device.os_type, loadFolder]);
+
+  function toggleFolder(path: string) {
+    const key = normalizeRemotePath(path, device.os_type);
+    const expanded = !(nodesRef.current[key]?.expanded ?? false);
+    setNodes((current) => {
+      const previous = current[key];
+      return {
+        ...current,
+        [key]: {
+          path,
+          children: previous?.children ?? [],
+          expanded,
+          loaded: previous?.loaded ?? false,
+          loading: previous?.loading ?? false,
+          error: previous?.error ?? "",
+        },
+      };
+    });
+    if (expanded) {
+      void loadFolder(path);
+    }
+  }
+
+  function renderFolder(path: string, depth: number, ancestors: Set<string>, rootPaths: string[]) {
+    const key = normalizeRemotePath(path, device.os_type);
+    if (ancestors.has(key)) {
+      return (
+        <div key={`${key}-cycle`} className="px-2 py-1 text-[11px] text-slate-500" style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}>
+          {t("Referência circular ignorada.")}
+        </div>
+      );
+    }
+    const node = nodes[key];
+    const children = node?.children ?? [];
+    const expanded = node?.expanded ?? false;
+    const loading = node?.loading ?? false;
+    const isRoot = rootPaths.some((treeRoot) => sameRemotePath(path, treeRoot, device.os_type));
+    const isCurrent = currentPath ? sameRemotePath(currentPath, path, device.os_type) : false;
+    const canExpand = loading || !node?.loaded || children.length > 0;
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(key);
+    const displayName = isRoot ? path : fileNameOfPath(path);
+    const selection: SelectedPaneEntry = { path, name: displayName, isDir: true };
+    return (
+      <div key={key} className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1" style={{ paddingLeft: `${depth * 0.75}rem` }}>
+          {canExpand ? (
+            <button
+              type="button"
+              className="flex h-6 w-5 shrink-0 items-center justify-center rounded text-slate-500 transition hover:bg-slate-800 hover:text-slate-200"
+              aria-label={expanded ? t("Recolher pasta {path}", { path: path }) : t("Expandir pasta {path}", { path: path })}
+              aria-expanded={expanded}
+              onClick={() => toggleFolder(path)}
+            >
+              {loading ? "…" : expanded ? "▾" : "▸"}
+            </button>
+          ) : <span className="h-6 w-5 shrink-0" aria-hidden="true" />}
+          <button
+            type="button"
+            title={path}
+            draggable={!isRoot}
+            className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition ${isCurrent ? "bg-cyan-500/10 text-cyan-200" : "text-cyan-100/90 hover:bg-slate-800/70"}`}
+            onClick={() => {
+              if (!isRoot) {
+                onSelectDirectory(selection);
+              }
+              onNavigate(path, isRoot ? undefined : selection);
+            }}
+            onDragStart={isRoot ? undefined : (event) => {
+              onSelectDirectory(selection);
+              event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path, name: displayName, isDir: true }));
+              event.dataTransfer.effectAllowed = "copy";
+            }}
+            onDragOver={allowInternalDrop}
+            onDrop={(event) => onDropToDirectory(path, event)}
+          >
+            <span aria-hidden="true" className="shrink-0 text-cyan-300">▣</span>
+            <span className="truncate">{isRoot ? t("Raiz ({path})", { path: displayName }) : displayName}</span>
+          </button>
+        </div>
+        {expanded && node?.error ? <div className="px-2 py-1 text-[11px] text-red-300" style={{ paddingLeft: `${1.75 + depth * 0.75}rem` }}>{node.error}</div> : null}
+        {expanded && depth < 32 ? children.map((child) => renderFolder(child.path, depth + 1, nextAncestors, rootPaths)) : null}
+        {expanded && depth >= 32 ? <div className="px-2 py-1 text-[11px] text-slate-500">{t("Profundidade máxima da árvore atingida.")}</div> : null}
+      </div>
+    );
+  }
+
+  const currentChain = remotePathChain(currentPath || rootPath, device.os_type);
+  const currentRoot = currentChain[0] ?? rootPath;
+  const treeRoots = sameRemotePath(currentRoot, rootPath, device.os_type) ? [rootPath] : [rootPath, currentRoot];
+  const rootNode = nodes[normalizeRemotePath(rootPath, device.os_type)];
+
+  return (
+    <div className="min-w-0">
+      {treeRoots.map((treeRoot) => renderFolder(treeRoot, 0, new Set(), treeRoots))}
+      {rootNode?.loaded && rootNode.children.length === 0 ? (
+        <p className="px-2 py-3 text-xs text-slate-500">{t("Sem subpastas neste diretório.")}</p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?: string }) {
   const { t } = usePreferences();
   const [devices, setDevices] = useState<Device[]>([]);
   const [devicesError, setDevicesError] = useState("");
   const [panes, setPanes] = useState<Record<PaneSide, PaneState>>({ left: emptyPane, right: emptyPane });
   const [refreshTokens, setRefreshTokens] = useState<Record<PaneSide, number>>({ left: 0, right: 0 });
+  const [treeRefreshTokens, setTreeRefreshTokens] = useState<Record<PaneSide, number>>({ left: 0, right: 0 });
   const [transfers, setTransfers] = useState<FileTransfer[]>([]);
   const [copyJobs, setCopyJobs] = useState<FileCopyJob[]>([]);
   const [transferError, setTransferError] = useState("");
@@ -206,7 +417,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     setPanes((current) => ({ ...current, [side]: { ...current[side], ...patch } }));
   }, []);
 
-  const loadPane = useCallback(async (side: PaneSide, deviceId: string, path: string) => {
+  const loadPane = useCallback(async (side: PaneSide, deviceId: string, path: string, selection?: SelectedPaneEntry) => {
     if (!deviceId || !path) {
       return;
     }
@@ -214,7 +425,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     try {
       const result = await api<DeviceFileListResponse>(`/devices/${encodeURIComponent(deviceId)}/files?path=${encodeURIComponent(path)}`);
       if (result.state !== "ok") {
-        updatePane(side, { loading: false, error: result.error || t("O agente não conseguiu listar o diretório."), entries: [], selectedPath: undefined });
+        updatePane(side, { loading: false, error: result.error || t("O agente não conseguiu listar o diretório."), entries: [], selectedEntry: undefined });
         return;
       }
       updatePane(side, {
@@ -225,14 +436,14 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         parentPath: result.parent_path || undefined,
         entries: result.entries,
         truncated: Boolean(result.truncated),
-        selectedPath: undefined,
+        selectedEntry: selection && sameRemotePath(selection.path, result.path, osTypeForRemotePath(result.path)) ? selection : undefined,
       });
     } catch (cause) {
       updatePane(side, {
         loading: false,
         error: cause instanceof Error ? cause.message : t("Não foi possível listar os arquivos."),
         entries: [],
-        selectedPath: undefined,
+        selectedEntry: undefined,
       });
     }
   }, [t, updatePane]);
@@ -363,22 +574,25 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
     const device = deviceById.get(deviceId);
     const path = defaultPathForOS(device?.os_type);
-    updatePane(side, { deviceId, path, pathInput: path, entries: [], selectedPath: undefined, error: "", parentPath: undefined });
+    updatePane(side, { deviceId, path, pathInput: path, entries: [], selectedEntry: undefined, error: "", parentPath: undefined });
     void loadPane(side, deviceId, path);
   }
 
-  function navigateTo(side: PaneSide, path: string) {
+  function navigateTo(side: PaneSide, path: string, selection?: SelectedPaneEntry) {
     const pane = panes[side];
     if (!pane.deviceId || pane.loading) {
       return;
     }
-    void loadPane(side, pane.deviceId, path);
+    if (selection) {
+      updatePane(side, { selectedEntry: selection });
+    }
+    void loadPane(side, pane.deviceId, path, selection);
   }
 
   function requestFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete") {
     const pane = panes[side];
     const device = deviceById.get(pane.deviceId);
-    const selected = pane.entries.find((entry) => entry.path === pane.selectedPath);
+    const selected = pane.selectedEntry;
     if (!device || pane.operating) {
       return;
     }
@@ -394,7 +608,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       setFileOperationDialog({ type: "rename", side, initialValue: selected.name, selectedPath: selected.path });
       return;
     }
-    setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, targetType: selected.is_dir ? t("a pasta vazia") : t("o arquivo") });
+    setFileOperationDialog({ type: "delete", side, selectedPath: selected.path, targetType: selected.isDir ? t("a pasta vazia") : t("o arquivo") });
   }
 
   async function performFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete", path: string, newPath = "") {
@@ -414,7 +628,14 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         return;
       }
       updatePane(side, { operating: false });
-      void loadPane(side, device.id, pane.path);
+      let refreshPath = pane.path;
+      if (operation === "rename" && sameRemotePath(path, pane.path, device.os_type)) {
+        refreshPath = newPath;
+      } else if (operation === "delete" && sameRemotePath(path, pane.path, device.os_type)) {
+        refreshPath = pane.parentPath || defaultPathForOS(device.os_type);
+      }
+      setTreeRefreshTokens((current) => ({ ...current, [side]: current[side] + 1 }));
+      void loadPane(side, device.id, refreshPath);
     } catch (cause) {
       updatePane(side, { operating: false, error: cause instanceof Error ? cause.message : t("Não foi possível executar a operação de arquivo.") });
     }
@@ -441,7 +662,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       if (!input || input === dialog.initialValue) {
         return;
       }
-      const newPath = resolveRemotePath(input, pane.path, device.os_type);
+      const parentPath = remoteParentPath(dialog.selectedPath, device.os_type) ?? pane.path;
+      const newPath = resolveRemotePath(input, parentPath, device.os_type);
       void performFileOperation(dialog.side, "rename", dialog.selectedPath, newPath);
       return;
     }
@@ -521,12 +743,12 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     const targetSide: PaneSide = sourceSide === "left" ? "right" : "left";
     const source = panes[sourceSide];
     const target = panes[targetSide];
-    const selected = source.entries.find((entry) => entry.path === source.selectedPath);
+    const selected = source.selectedEntry;
     if (!selected) {
       setTransferError(t("Selecione um arquivo ou pasta no painel de origem."));
       return;
     }
-    copyEntryToDirectory({ sourceSide, path: selected.path, name: selected.name, isDir: selected.is_dir }, targetSide, target.path);
+    copyEntryToDirectory({ sourceSide, path: selected.path, name: selected.name, isDir: selected.isDir }, targetSide, target.path);
   }
 
   function handlePaneDrop(targetSide: PaneSide, event: DragEvent) {
@@ -538,21 +760,14 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     copyEntryToDirectory(dragged, targetSide, panes[targetSide].path);
   }
 
-  function handleDirectoryDrop(targetSide: PaneSide, targetEntry: DeviceFileEntry, event: DragEvent) {
+  function handleTreeDirectoryDrop(targetSide: PaneSide, targetPath: string, event: DragEvent) {
     event.preventDefault();
     event.stopPropagation();
     const dragged = draggedEntryFromEvent(event);
-    if (!dragged || !targetEntry.is_dir) {
+    if (!dragged) {
       return;
     }
-    copyEntryToDirectory(dragged, targetSide, targetEntry.path);
-  }
-
-  function allowInternalDrop(event: DragEvent) {
-    if (hasInternalFileDrag(event)) {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-    }
+    copyEntryToDirectory(dragged, targetSide, targetPath);
   }
 
   async function cancelTransfer(transfer: FileTransfer) {
@@ -583,8 +798,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     const pane = panes[side];
     const device = deviceById.get(pane.deviceId);
     const compatible = fileOperationCompatible(device);
-    const selected = pane.entries.find((entry) => entry.path === pane.selectedPath);
-    const directories = pane.entries.filter((entry) => entry.is_dir);
+    const selected = pane.selectedEntry;
+    const files = pane.entries.filter((entry) => !entry.is_dir);
     const rootPath = defaultPathForOS(device?.os_type);
     const paneDeviceOptions = deviceOptionsForPane(pane);
     return (
@@ -651,144 +866,92 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         {!device ? (
           <EmptyState title={t("Painel aguardando seleção")} description={t("Escolha outro dispositivo online para comparar, arrastar e copiar arquivos ou pastas.")} />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]" onDragOver={allowInternalDrop} onDrop={(event) => handlePaneDrop(side, event)}>
+          <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]" onDragOver={allowInternalDrop} onDrop={(event) => handlePaneDrop(side, event)}>
             <aside className="overflow-hidden rounded-md border border-slate-800 bg-slate-950/50 lg:min-h-40">
               <div className="border-b border-slate-800 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{t("Pastas")}</div>
-              <div className="flex gap-1 overflow-x-auto p-1.5 lg:block lg:max-h-[31rem] lg:gap-0 lg:overflow-y-auto">
-                <button
-                  type="button"
-                  className={`flex shrink-0 items-center gap-2 rounded px-2.5 py-2 text-left text-xs transition lg:w-full lg:py-1.5 ${sameRemotePath(pane.path || rootPath, rootPath, device.os_type) ? "bg-cyan-500/10 text-cyan-200" : "text-slate-300 hover:bg-slate-800/70"}`}
-                  onClick={() => navigateTo(side, rootPath)}
-                >
-                  <span aria-hidden="true">▣</span>
-                  <span className="truncate">{t("Raiz ({path})", { path: rootPath })}</span>
-                </button>
-                {pane.parentPath && !sameRemotePath(pane.parentPath, rootPath, device.os_type) ? (
-                  <button
-                    type="button"
-                    className="flex shrink-0 items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-slate-300 transition hover:bg-slate-800/70 lg:mt-1 lg:w-full lg:py-1.5"
-                    onClick={() => navigateTo(side, pane.parentPath!)}
-                  >
-                    <span aria-hidden="true">↰</span>
-                    <span className="truncate">{t("Pasta superior")}</span>
-                  </button>
-                ) : null}
-                {directories.length === 0 ? (
-                  <p className="px-2 py-3 text-xs text-slate-500">{t("Sem subpastas neste diretório.")}</p>
-                ) : directories.map((entry) => (
-                  <button
-                    key={entry.path}
-                    type="button"
-                    title={entry.path}
-                    className="flex shrink-0 items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-cyan-100/90 transition hover:bg-slate-800/70 lg:mt-1 lg:w-full lg:py-1.5"
-                    onClick={() => navigateTo(side, entry.path)}
-                  >
-                    <span aria-hidden="true">▣</span>
-                    <span className="truncate">{entry.name}</span>
-                  </button>
-                ))}
+              <div className="max-h-52 overflow-auto p-1.5 lg:max-h-[31rem]">
+                <FolderTree
+                  key={`${side}-${device.id}-${device.os_type ?? "unknown"}`}
+                  side={side}
+                  device={device}
+                  currentPath={pane.path || rootPath}
+                  currentEntries={pane.entries}
+                  currentListingReady={!pane.loading && !pane.error && Boolean(pane.path)}
+                  refreshToken={refreshTokens[side] + treeRefreshTokens[side]}
+                  onNavigate={(path, selection) => navigateTo(side, path, selection)}
+                  onSelectDirectory={(selection) => updatePane(side, { selectedEntry: selection })}
+                  onDropToDirectory={(targetPath, event) => handleTreeDirectoryDrop(side, targetPath, event)}
+                />
               </div>
             </aside>
 
             <div className="max-h-[31rem] overflow-auto rounded-md border border-slate-800">
               <div className="divide-y divide-slate-800/70 md:hidden">
-                {pane.parentPath ? (
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-cyan-300 transition hover:bg-slate-800/50"
-                    onClick={() => navigateTo(side, pane.parentPath!)}
-                  >
-                    <span aria-hidden="true">↰</span> ..
-                  </button>
-                ) : null}
-                {pane.entries.map((entry) => {
-                  const isSelected = pane.selectedPath === entry.path;
+                {files.map((entry) => {
+                  const isSelected = pane.selectedEntry?.path === entry.path;
+                  const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: false };
                   return (
                     <div key={entry.path} className={`flex items-center gap-2 px-3 py-2 ${isSelected ? "bg-cyan-500/10" : ""}`}>
                       <button
                         type="button"
                         title={entry.path}
                         className="flex min-w-0 flex-1 items-center gap-2.5 rounded py-1 text-left"
-                        onClick={() => updatePane(side, { selectedPath: entry.path })}
+                        onClick={() => updatePane(side, { selectedEntry: selection })}
                       >
-                        <span className={`shrink-0 ${entry.is_dir ? "text-cyan-300" : "text-slate-500"}`} aria-hidden="true">{entry.is_dir ? "▣" : "□"}</span>
+                        <span className="shrink-0 text-slate-500" aria-hidden="true">□</span>
                         <span className="min-w-0 flex-1">
-                          <span className={`block truncate text-sm ${entry.is_dir ? "font-medium text-cyan-200" : "text-slate-200"}`}>{entry.name}</span>
+                          <span className="block truncate text-sm text-slate-200">{entry.name}</span>
                           <span className="mt-0.5 block text-[11px] text-slate-500">
-                            {entry.is_dir ? formatTimestamp(entry.modified_at_ms) : `${formatBytes(entry.size_bytes)} • ${formatTimestamp(entry.modified_at_ms)}`}
+                            {formatBytes(entry.size_bytes)} • {formatTimestamp(entry.modified_at_ms)}
                           </span>
                         </span>
                         {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
                       </button>
-                      {entry.is_dir ? (
-                        <Button type="button" size="sm" variant="ghost" onClick={() => navigateTo(side, entry.path)}>
-                          {t("Abrir")}
-                        </Button>
-                      ) : null}
                     </div>
                   );
                 })}
               </div>
               <div className="hidden md:block">
-              <DataTable minWidth="38rem">
+              <DataTable minWidth="34rem">
                 <TableHead>
                   <tr>
                     <Th>{t("Nome")}</Th>
                     <Th className="w-32">{t("Tamanho")}</Th>
                     <Th className="w-44">{t("Modificado")}</Th>
-                    <Th className="w-20">{t("Ação")}</Th>
                   </tr>
                 </TableHead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {pane.parentPath ? (
-                    <TableRow className="cursor-pointer">
-                      <Td colSpan={4} className="py-2">
-                        <button className="flex items-center gap-2 text-cyan-300 hover:text-cyan-200" type="button" onClick={() => navigateTo(side, pane.parentPath!)}>
-                          <span aria-hidden="true">↰</span> ..
-                        </button>
-                      </Td>
-                    </TableRow>
-                  ) : null}
-                  {pane.entries.map((entry) => {
-                    const isSelected = pane.selectedPath === entry.path;
+                  {files.map((entry) => {
+                    const isSelected = pane.selectedEntry?.path === entry.path;
+                    const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: false };
                     return (
                       <TableRow
                         key={entry.path}
                         className={`cursor-pointer ${isSelected ? "bg-cyan-500/10 hover:bg-cyan-500/15" : ""}`}
                         draggable
                         onDragStart={(event) => {
-                          updatePane(side, { selectedPath: entry.path });
-                          event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path: entry.path, name: entry.name, isDir: entry.is_dir }));
+                          updatePane(side, { selectedEntry: selection });
+                          event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path: entry.path, name: entry.name, isDir: false }));
                           event.dataTransfer.effectAllowed = "copy";
                         }}
-                        onDoubleClick={() => entry.is_dir ? navigateTo(side, entry.path) : undefined}
-                        onDragOver={entry.is_dir ? allowInternalDrop : undefined}
-                        onDrop={entry.is_dir ? (event) => handleDirectoryDrop(side, entry, event) : undefined}
                       >
-                        <Td onClick={() => updatePane(side, { selectedPath: entry.path })}>
+                        <Td onClick={() => updatePane(side, { selectedEntry: selection })}>
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span className={`shrink-0 ${entry.is_dir ? "text-cyan-300" : "text-slate-500"}`} aria-hidden="true">{entry.is_dir ? "▣" : "□"}</span>
-                            <span className={`min-w-0 truncate ${entry.is_dir ? "font-medium text-cyan-200" : "text-slate-200"}`} title={entry.path}>{entry.name}</span>
+                            <span className="shrink-0 text-slate-500" aria-hidden="true">□</span>
+                            <span className="min-w-0 truncate text-slate-200" title={entry.path}>{entry.name}</span>
                             {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
                           </div>
                         </Td>
-                        <Td className="text-slate-400" onClick={() => updatePane(side, { selectedPath: entry.path })}>{entry.is_dir ? "—" : formatBytes(entry.size_bytes)}</Td>
-                        <Td className="text-xs text-slate-500" onClick={() => updatePane(side, { selectedPath: entry.path })}>{formatTimestamp(entry.modified_at_ms)}</Td>
-                        <Td className="py-2 text-right">
-                          {entry.is_dir ? (
-                            <Button type="button" size="sm" variant="ghost" onClick={() => navigateTo(side, entry.path)}>
-                              {t("Abrir")}
-                            </Button>
-                          ) : null}
-                        </Td>
+                        <Td className="text-slate-400" onClick={() => updatePane(side, { selectedEntry: selection })}>{formatBytes(entry.size_bytes)}</Td>
+                        <Td className="text-xs text-slate-500" onClick={() => updatePane(side, { selectedEntry: selection })}>{formatTimestamp(entry.modified_at_ms)}</Td>
                       </TableRow>
                     );
                   })}
                 </tbody>
               </DataTable>
               </div>
-              {!pane.loading && pane.entries.length === 0 && pane.deviceId && compatible && !pane.error ? (
-                <EmptyState title={t("Nenhum arquivo encontrado")} description={t("O diretório está vazio ou não possui itens visíveis para o serviço do agente.")} />
+              {!pane.loading && files.length === 0 && pane.deviceId && compatible && !pane.error ? (
+                <EmptyState title={t("Nenhum arquivo nesta pasta")} description={t("A pasta selecionada não contém arquivos visíveis; as subpastas aparecem na árvore à esquerda.")} />
               ) : null}
               {pane.loading ? <div className="px-4 py-8 text-center text-sm text-slate-400">{t("Carregando diretório...")}</div> : null}
             </div>
@@ -798,8 +961,8 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     );
   }
 
-  const leftSelected = panes.left.entries.find((entry) => entry.path === panes.left.selectedPath);
-  const rightSelected = panes.right.entries.find((entry) => entry.path === panes.right.selectedPath);
+  const leftSelected = panes.left.selectedEntry;
+  const rightSelected = panes.right.selectedEntry;
 
   return (
     <div className="space-y-4 p-3 sm:p-5">

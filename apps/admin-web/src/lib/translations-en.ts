@@ -678,4 +678,11 @@ export const englishTranslations: Record<string, string> = {
   "Escolha uma nova senha para a conta local. O link é de uso único e todas as sessões serão encerradas.": "Choose a new password for the local account. The link is single-use and all sessions will be ended.",
   "O link de recuperação está incompleto. Solicite um novo link.": "The recovery link is incomplete. Request a new link.",
   "Esqueci minha senha": "Forgot my password",
+  "Não foi possível carregar as subpastas.": "Could not load subfolders.",
+  "Recolher pasta {path}": "Collapse folder {path}",
+  "Expandir pasta {path}": "Expand folder {path}",
+  "Referência circular ignorada.": "Circular reference ignored.",
+  "Profundidade máxima da árvore atingida.": "Maximum tree depth reached.",
+  "Nenhum arquivo nesta pasta": "No files in this folder",
+  "A pasta selecionada não contém arquivos visíveis; as subpastas aparecem na árvore à esquerda.": "The selected folder does not contain visible files; subfolders appear in the tree on the left.",
 };
