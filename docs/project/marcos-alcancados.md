@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-14 — Responsividade 0.2.2 publicada operacionalmente
+
+- Os quatro artefatos 0.2.2 foram publicados no catálogo operacional da VPS por cópia no lugar com validação de presença/tamanho/hash antes do rename atômico do manifesto; o pacote transferido teve SHA-256 `96f43f37eb575447bb71528def0eeebef90805146f8869f9575001db9e9759a9` e o catálogo anterior ficou preservado em `/opt/anducore-portal/artifacts-backup-pre-0.2.2-20261214T141356Z`.
+- A seleção machine-to-machine retornou `server-windows-x64-0-2-2` com credencial temporária controlada; um download integral pelo HTTPS público produziu exatamente o SHA-256 publicado `9af615e27852050cb332516234da4ca3a8523a4148ab924aff4ca45eb2c3d198` com `33071104` bytes. Após o deploy do portal, seleção e download parcial protegido foram revalidados, acesso anônimo continuou retornando HTTP 401 e todas as contas/credenciais temporárias foram removidas.
+- A cópia operacional do repositório na VPS foi sincronizada para o commit `8727f31c7a726b745cdb70830cdba136c7edf7bf` com backup em `/opt/anducore-dmc-backup-pre-0.2.2-20261214T141733Z`; as imagens ARM64 `0.2.2` foram construídas nativamente e os containers `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` ficaram ativos, com healthchecks íntegros onde aplicável.
+- O health interno/externo passou a responder `{"status":"ok","version":"0.2.2"}`, o bundle público passou a incluir a 0.2.2 na página de evolução, o backup imediato `portal-20261214T141904Z.pgdump.age` foi concluído com sucesso e a rodada manual final do monitoramento marcou todas as 15 verificações como `ok`.
+
 ## 2026-12-14 — Interface administrativa responsiva em telas estreitas 0.2.2
 
 - O console administrativo foi adaptado para smartphones com barra superior compacta, gaveta de navegação limitada à viewport, alvos de toque maiores, campos com fonte adequada para evitar zoom automático e diálogos em folha inferior com ações empilhadas.
