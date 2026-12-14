@@ -794,3 +794,17 @@ Depois que todos os containers ficaram saudáveis, uma rodada manual do monitor 
 ### Direção registrada
 
 Os alertas transitórios são preferíveis a silenciar uma indisponibilidade real, porque a recriação do portal realmente interrompe o serviço por alguns segundos. Em atualizações manuais, o operador deve executar uma rodada manual do monitor logo após a validação de saúde para encerrar o estado de alerta; uma janela de manutenção/supressão operacional só deve ser introduzida se esse ruído se tornar recorrente ou se houver automação de deploys frequentes.
+
+## 2026-12-14 — Saída resolvida do Compose não deve ser persistida em `/tmp`
+
+### Problema
+
+Durante a atualização operacional do portal para 0.2.0, a validação `docker compose config` foi inicialmente redirecionada para um arquivo temporário em `/tmp`. Essa saída é a configuração totalmente interpolada do Compose e pode conter valores sensíveis carregados do `.env`; portanto, mesmo em um sistema de acesso restrito, ela não deve ser gravada em disco fora da área protegida de segredos.
+
+### Solução aplicada
+
+O arquivo temporário foi removido com privilégio administrativo logo após a identificação, junto com os demais artefatos de transferência/validação. A validação seguinte passou a usar `docker compose config --quiet`, que verifica a configuração sem produzir uma cópia persistente dos valores interpolados.
+
+### Direção registrada
+
+Nunca persistir a saída resolvida de `docker compose config` em arquivo operacional, log ou anexo. Para validar sintaxe/resolução, usar `docker compose config --quiet`; se uma inspeção for indispensável, visualizar interativamente com acesso restrito e descartar imediatamente, tratando a saída como material sensível equivalente ao `.env`.
