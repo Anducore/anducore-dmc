@@ -9,7 +9,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 ### Corrigido
 
 - O build operacional do servidor Windows passa a embutir a chave pública Ed25519 do portal de licenciamento no executável, eliminando a exigência de configurar manualmente `license_public_key` antes da primeira ativação em instalações beta/produção. A âncora pública versionada fica em `tools/signing/license-portal-production-public-key.txt`; `DMC_BUILD_LICENSE_PUBLIC_KEY` permite build contra outro portal controlado, enquanto `license_public_key`/`DMC_LICENSE_PUBLIC_KEY` em runtime continuam tendo precedência para laboratório e desenvolvimento.
-- O runbook Windows passa a documentar o desbloqueio das instalações 0.2.0 já afetadas: edição manual pontual do `dmc-server.json` com a chave pública operacional ou upgrade manual para um MSI corrigido quando publicado.
+- O runbook Windows passa a documentar o desbloqueio das instalações 0.2.0 já afetadas: edição manual pontual do `dmc-server.json` com a chave pública operacional ou upgrade manual para o MSI 0.2.1.
 - A página pública de evolução do portal registra a 0.2.1 como correção de ativação inicial.
 
 ### Validação
@@ -17,10 +17,19 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - `go vet ./apps/dmc-server/... ./packages/licensing` e `go test ./apps/dmc-server/... ./packages/licensing` passaram.
 - O servidor foi compilado com `ldflags` contendo `main.licensePublicKey` e a presença da chave embutida foi conferida no binário resultante.
 - O script `tools/build-windows-installers.ps1` passou por parse do PowerShell e a validação base64url/32 bytes da chave operacional foi exercitada.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.1 foram gerados. Os MSIs reportam `ProductVersion=0.2.1`; `dmc-server.exe -version` responde `0.2.1`; a chave pública operacional aparece uma única vez no executável do servidor. Os pacotes DEB apresentam contêiner `ar`/`2.0`, arquitetura correta, scripts maintainer/unit systemd sem CRLF e binário do agente com modo `0755`.
+- Manifestos Ed25519 de atualização do servidor/agentes foram verificados criptograficamente com a chave pública de release e por tamanho/SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `1dd80cc1ae42bf91ec1d7ea7201ee1f5b0aba81d9b4a2e8a7204f363ba133ca6`, agente Windows `e085ca69485fba108997a0e02e16a3aa45a6e078a5b349d915abf40fb848d097`, agente Linux amd64 `88cf24a3df84cb5e2bce157ed3fc3d9656bd616f5d3bdf86ceff848285ef3734`, agente Linux arm64 `d2c73e24b16e843ab6141070fc1f1b49bd79aa2a792f10714c9f591e27ebaa0c`.
+
+### Implantação operacional — 2026-12-14
+
+- Os quatro artefatos 0.2.1 foram publicados no catálogo operacional da VPS Oracle por atualização no lugar: pacote transferido com SHA-256 `df28a35b7489e3f8d6f5af19aa208193513522c10e0111a89050be74f05b0233`, arquivos instalados como `root:10001` modo `0640`, presença/tamanho/hash conferidos antes da ativação e manifesto ativado por rename atômico. Backup anterior preservado em `/opt/anducore-portal/artifacts-backup-pre-0.2.1-20261214T120807Z`.
+- A seleção machine-to-machine foi validada com credencial temporária controlada, retornando `server-windows-x64-0-2-1` na versão 0.2.1 com tamanho e SHA-256 corretos. Um download integral do MSI do servidor pelo endpoint protegido/HTTPS público produziu SHA-256 `1dd80cc1ae42bf91ec1d7ea7201ee1f5b0aba81d9b4a2e8a7204f363ba133ca6` e tamanho `33079296` bytes; a credencial/instalação temporária e os arquivos baixados foram removidos. Após a atualização do portal, a seleção foi revalidada e um download protegido parcial retornou HTTP 206; acesso sem credencial continuou retornando HTTP 401.
+- O portal de produção foi atualizado de 0.2.0 para 0.2.1 com a cópia `/opt/anducore-dmc` sincronizada para o commit `cd926b2822cc7272fb2209f9385be46e51039f71` (pacote fonte SHA-256 `75732d481b453cb713f9dd3dfc4f01eea82c1d27e781f494dd4f55f297cc0de3`, backup em `/opt/anducore-dmc-backup-pre-0.2.1-20261214T121713Z`), Compose/Caddyfile/unidade systemd reinstalados e imagens ARM64 construídas nativamente na VPS. Containers `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` ficaram ativos/saudáveis em `0.2.1`; as migrações até `000004_billing.sql` permanecem aplicadas e o backup imediato `portal-20261214T121849Z.pgdump.age` foi concluído com sucesso (47105 bytes).
+- HTTPS público respondeu HTTP 200 com verificação TLS válida, health interno/externo passou a responder `{"status":"ok","version":"0.2.1"}`, a página `#/evolucao` passou a conter a versão 0.2.1 e logs recentes de `portal-api`/Caddy não apresentaram erros. A rodada manual posterior do monitoramento marcou todas as 14 verificações como `ok`; as mensagens de recuperação de containers/API externa/TLS foram enviadas porque a recriação intencional dos containers gerou os alertas transitórios já documentados.
 
 ### Limitações conhecidas
 
-- Instaladores 0.2.0 já publicados continuam sem a chave embutida; instalações afetadas precisam do workaround documentado ou de upgrade manual por MSI corrigido, porque a autoatualização assistida depende de licenciamento ativo.
+- Instaladores 0.2.0 já publicados continuam sem a chave embutida; instalações afetadas precisam do workaround documentado ou de upgrade manual pelo MSI 0.2.1, porque a autoatualização assistida depende de licenciamento ativo.
 - A verificação continua usando uma única chave configurada/embutida por vez. Rotação por `kid` permanece como evolução arquitetural e precisa ser planejada antes de substituir a chave operacional de assinatura.
 
 ## [0.2.0] — 2026-12-13 — conta local, implantação e recuperação controlada
