@@ -231,7 +231,7 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 - Dashboards e alertas.
 - API pública inicial.
 - Grupos dinâmicos/tags.
-- Melhorias do explorador de arquivos: árvore hierárquica, painel de arquivos sem pastas e exclusão recursiva confirmada possuem implementação inicial após a 0.2.3, ainda sem release; seleção múltipla Ctrl/Shift permanece planejada.
+- Melhorias do explorador de arquivos: árvore hierárquica, painel de arquivos sem pastas, exclusão recursiva confirmada e seleção múltipla Ctrl/Shift para copiar/excluir arquivos possuem implementação inicial após a 0.2.3, ainda sem release.
 - Análise visual sob demanda de uso de disco, métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários.
 - Programas de inicialização, eventos do sistema, inventário ampliado de hardware interno/externo e anotações do dispositivo.
 - Bloqueio/desbloqueio remoto básico do uso do dispositivo dentro dos mecanismos legítimos da plataforma.
@@ -1090,7 +1090,7 @@ Limitações conscientes deste incremento:
 - não há compactação/expansão automática de pastas nem preservação completa de timestamps/permissões;
 - não há upload/download entre o computador local do navegador e um agente; para usar uma estação como origem/destino, ela precisa ter agente aprovado;
 - não há retomada de bytes já transmitidos após falha, pausa ou limite de banda; uma transferência interrompida é reiniciada do zero pela fila;
-- seleção múltipla Ctrl/Shift para copiar ou excluir arquivos continua pendente;
+- a seleção múltipla Ctrl/Shift já permite copiar ou excluir arquivos em lote, mas não forma uma transação global: cada cópia é uma transferência independente e cada exclusão é executada sequencialmente, com relatório de falha parcial;
 - a exclusão recursiva atual é síncrona no canal de operação do agente, com tempo limite ampliado no servidor; não há cancelamento nem acompanhamento de progresso de remoções longas neste incremento, e um tempo limite pode deixar a remoção em andamento no dispositivo;
 - restrições de diretórios por política, RBAC granular por caminho/dispositivo e consentimento local continuam pendentes;
 - a escrita final usa arquivo temporário no mesmo diretório de destino e renomeação local; ela não equivale a uma transação distribuída entre os dois agentes.

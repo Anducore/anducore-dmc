@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { api } from "../lib/api";
+import { applyFileSelectionClick, emptyFileSelection, type FileSelectionState } from "../lib/file-selection";
 import { formatBytes, formatTimestamp } from "../lib/format";
 import { defaultPathForOS, fileNameOfPath, isSameOrDescendantRemotePath, joinRemotePath, normalizeRemotePath, osTypeForRemotePath, remoteParentPath, remotePathChain, resolveRemotePath, sameRemotePath } from "../lib/remote-paths";
 import { usePreferences } from "../lib/preferences";
@@ -34,29 +35,36 @@ interface PaneState {
   parentPath?: string;
   entries: DeviceFileEntry[];
   selectedEntry?: SelectedPaneEntry;
+  fileSelection: FileSelectionState;
   loading: boolean;
   operating: boolean;
   error: string;
   truncated: boolean;
 }
 
-interface DraggedEntry {
-  sourceSide: PaneSide;
+interface DraggedEntryItem {
   path: string;
   name: string;
   isDir: boolean;
 }
 
+interface DraggedEntry extends DraggedEntryItem {
+  sourceSide: PaneSide;
+  entries?: DraggedEntryItem[];
+}
+
 type FileOperationDialogState =
   | { type: "mkdir"; side: PaneSide; initialValue: string }
   | { type: "rename"; side: PaneSide; initialValue: string; selectedPath: string }
-  | { type: "delete"; side: PaneSide; selectedPath: string; selectedName: string; targetType: string; recursive: boolean };
+  | { type: "delete"; side: PaneSide; selectedPath: string; selectedName: string; targetType: string; recursive: boolean }
+  | { type: "delete-batch"; side: PaneSide; selectedPaths: string[]; selectedNames: string[] };
 
 const emptyPane: PaneState = {
   deviceId: "",
   path: "",
   pathInput: "",
   entries: [],
+  fileSelection: emptyFileSelection,
   loading: false,
   operating: false,
   error: "",
@@ -87,6 +95,18 @@ function recursiveFileDeleteCompatible(device?: Device) {
   return Boolean(device && versionAtLeast(device.agent_version, 0, 2, 4));
 }
 
+function selectedFileEntries(pane: PaneState): SelectedPaneEntry[] {
+  const entriesByPath = new Map<string, SelectedPaneEntry>(
+    pane.entries
+      .filter((entry) => !entry.is_dir)
+      .map((entry) => [entry.path, { path: entry.path, name: entry.name, isDir: false }]),
+  );
+  return pane.fileSelection.paths.flatMap((path) => {
+    const entry = entriesByPath.get(path);
+    return entry ? [entry] : [];
+  });
+}
+
 function draggedEntryFromEvent(event: DragEvent): DraggedEntry | null {
   const raw = event.dataTransfer.getData(dmcFileDragType);
   if (!raw) {
@@ -95,7 +115,10 @@ function draggedEntryFromEvent(event: DragEvent): DraggedEntry | null {
   try {
     const parsed = JSON.parse(raw) as DraggedEntry;
     if ((parsed.sourceSide === "left" || parsed.sourceSide === "right") && parsed.path && parsed.name) {
-      return parsed;
+      const entries = Array.isArray(parsed.entries)
+        ? parsed.entries.filter((entry) => entry && entry.path && entry.name).map((entry) => ({ path: entry.path, name: entry.name, isDir: Boolean(entry.isDir) }))
+        : undefined;
+      return { ...parsed, isDir: Boolean(parsed.isDir), entries };
     }
   } catch {
     return null;
@@ -429,7 +452,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     try {
       const result = await api<DeviceFileListResponse>(`/devices/${encodeURIComponent(deviceId)}/files?path=${encodeURIComponent(path)}`);
       if (result.state !== "ok") {
-        updatePane(side, { loading: false, error: result.error || t("O agente não conseguiu listar o diretório."), entries: [], selectedEntry: undefined });
+        updatePane(side, { loading: false, error: result.error || t("O agente não conseguiu listar o diretório."), entries: [], selectedEntry: undefined, fileSelection: emptyFileSelection });
         return;
       }
       updatePane(side, {
@@ -441,6 +464,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         entries: result.entries,
         truncated: Boolean(result.truncated),
         selectedEntry: selection && sameRemotePath(selection.path, result.path, osTypeForRemotePath(result.path)) ? selection : undefined,
+        fileSelection: emptyFileSelection,
       });
     } catch (cause) {
       updatePane(side, {
@@ -448,6 +472,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         error: cause instanceof Error ? cause.message : t("Não foi possível listar os arquivos."),
         entries: [],
         selectedEntry: undefined,
+        fileSelection: emptyFileSelection,
       });
     }
   }, [t, updatePane]);
@@ -578,7 +603,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
     const device = deviceById.get(deviceId);
     const path = defaultPathForOS(device?.os_type);
-    updatePane(side, { deviceId, path, pathInput: path, entries: [], selectedEntry: undefined, error: "", parentPath: undefined });
+    updatePane(side, { deviceId, path, pathInput: path, entries: [], selectedEntry: undefined, fileSelection: emptyFileSelection, error: "", parentPath: undefined });
     void loadPane(side, deviceId, path);
   }
 
@@ -588,9 +613,26 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       return;
     }
     if (selection) {
-      updatePane(side, { selectedEntry: selection });
+      updatePane(side, { selectedEntry: selection, fileSelection: emptyFileSelection });
     }
     void loadPane(side, pane.deviceId, path, selection);
+  }
+
+  function selectDirectory(side: PaneSide, selection: SelectedPaneEntry) {
+    updatePane(side, { selectedEntry: selection, fileSelection: emptyFileSelection, error: "" });
+  }
+
+  function selectFile(side: PaneSide, selection: SelectedPaneEntry, modifiers: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } = {}) {
+    const pane = panesRef.current[side];
+    const orderedPaths = pane.entries.filter((entry) => !entry.is_dir).map((entry) => entry.path);
+    const fileSelection = applyFileSelectionClick(orderedPaths, pane.fileSelection, selection.path, modifiers);
+    const entriesByPath = new Map(pane.entries.map((entry) => [entry.path, entry]));
+    const activeEntry = fileSelection.activePath ? entriesByPath.get(fileSelection.activePath) : undefined;
+    updatePane(side, {
+      fileSelection,
+      selectedEntry: activeEntry ? { path: activeEntry.path, name: activeEntry.name, isDir: false } : undefined,
+      error: "",
+    });
   }
 
   function requestFileOperation(side: PaneSide, operation: "mkdir" | "rename" | "delete") {
@@ -604,12 +646,21 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       setFileOperationDialog({ type: "mkdir", side, initialValue: joinRemotePath(pane.path, t("Nova pasta"), device.os_type) });
       return;
     }
+    const selectedFiles = selectedFileEntries(pane);
     if (!selected) {
       updatePane(side, { error: t("Selecione um arquivo ou pasta primeiro.") });
       return;
     }
     if (operation === "rename") {
+      if (selectedFiles.length > 1) {
+        updatePane(side, { error: t("A renomeação em lote ainda não está disponível; selecione apenas um item.") });
+        return;
+      }
       setFileOperationDialog({ type: "rename", side, initialValue: selected.name, selectedPath: selected.path });
+      return;
+    }
+    if (selectedFiles.length > 1) {
+      setFileOperationDialog({ type: "delete-batch", side, selectedPaths: selectedFiles.map((entry) => entry.path), selectedNames: selectedFiles.map((entry) => entry.name) });
       return;
     }
     if (selected.isDir && recursiveFileDeleteCompatible(device)) {
@@ -653,6 +704,42 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     }
   }
 
+  async function performBatchFileDelete(side: PaneSide, paths: string[]) {
+    const pane = panes[side];
+    const device = deviceById.get(pane.deviceId);
+    if (!device || pane.operating || paths.length === 0) {
+      return;
+    }
+    updatePane(side, { operating: true, error: "" });
+    const failures: string[] = [];
+    let succeeded = 0;
+    for (const path of paths) {
+      try {
+        const result = await api<DeviceFileOperationResponse>(`/devices/${encodeURIComponent(device.id)}/files/operations`, {
+          method: "POST",
+          body: { operation: "delete", path, new_path: "", recursive: false },
+        });
+        if (result.state === "ok") {
+          succeeded += 1;
+        } else {
+          failures.push(`${path}: ${result.error || t("A operação de arquivo falhou.")}`);
+        }
+      } catch (cause) {
+        failures.push(`${path}: ${cause instanceof Error ? cause.message : t("Não foi possível executar a operação de arquivo.")}`);
+      }
+    }
+    updatePane(side, {
+      operating: false,
+      error: failures.length > 0
+        ? t("{failed} de {total} arquivos não puderam ser excluídos. Primeiro erro: {error}", { failed: failures.length, total: paths.length, error: failures[0] })
+        : "",
+    });
+    if (succeeded > 0) {
+      setTreeRefreshTokens((current) => ({ ...current, [side]: current[side] + 1 }));
+      void loadPane(side, device.id, pane.path);
+    }
+  }
+
   function submitFileOperationDialog(value?: string) {
     const dialog = fileOperationDialog;
     if (!dialog) {
@@ -677,6 +764,10 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       const parentPath = remoteParentPath(dialog.selectedPath, device.os_type) ?? pane.path;
       const newPath = resolveRemotePath(input, parentPath, device.os_type);
       void performFileOperation(dialog.side, "rename", dialog.selectedPath, newPath);
+      return;
+    }
+    if (dialog.type === "delete-batch") {
+      void performBatchFileDelete(dialog.side, dialog.selectedPaths);
       return;
     }
     void performFileOperation(dialog.side, "delete", dialog.selectedPath, "", dialog.recursive);
@@ -716,6 +807,9 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     const target = panes[targetSide];
     const sourceDevice = deviceById.get(source.deviceId);
     const targetDevice = deviceById.get(target.deviceId);
+    const draggedEntries = dragged.entries && dragged.entries.length > 0
+      ? dragged.entries
+      : [{ path: dragged.path, name: dragged.name, isDir: dragged.isDir }];
     setTransferError("");
     if (!sourceDevice || !targetDevice) {
       setTransferError(t("Selecione um dispositivo de destino antes de arrastar arquivos ou pastas."));
@@ -729,25 +823,38 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       setTransferError(t("Abra um diretório de destino antes de copiar."));
       return;
     }
-    const targetPath = joinRemotePath(targetDirectory, dragged.name, targetDevice.os_type);
-    if (sourceDevice.id === targetDevice.id && sameRemotePath(dragged.path, targetPath, sourceDevice.os_type)) {
-      setTransferError(t("Origem e destino são o mesmo item."));
-      return;
-    }
-    if (dragged.isDir && sourceDevice.id === targetDevice.id && isSameOrDescendantRemotePath(targetPath, dragged.path, sourceDevice.os_type)) {
-      setTransferError(t("Não é possível copiar uma pasta para dentro dela mesma."));
-      return;
+
+    const failures: string[] = [];
+    const requests: Array<{ entry: DraggedEntryItem; targetPath: string }> = [];
+    for (const entry of draggedEntries) {
+      const targetPath = joinRemotePath(targetDirectory, entry.name, targetDevice.os_type);
+      if (sourceDevice.id === targetDevice.id && sameRemotePath(entry.path, targetPath, sourceDevice.os_type)) {
+        failures.push(`${entry.path}: ${t("Origem e destino são o mesmo item.")}`);
+        continue;
+      }
+      if (entry.isDir && sourceDevice.id === targetDevice.id && isSameOrDescendantRemotePath(targetPath, entry.path, sourceDevice.os_type)) {
+        failures.push(`${entry.path}: ${t("Não é possível copiar uma pasta para dentro dela mesma.")}`);
+        continue;
+      }
+      requests.push({ entry, targetPath });
     }
 
-    if (!dragged.isDir) {
-      void startFileTransfer(sourceDevice, dragged.path, targetDevice, targetPath).catch((cause) => {
-        setTransferError(cause instanceof Error ? cause.message : t("Não foi possível iniciar a transferência."));
-      });
-      return;
-    }
-
-    void startFileCopyJob(sourceDevice, dragged.path, targetDevice, targetPath).catch((cause) => {
-      setTransferError(cause instanceof Error ? cause.message : t("Não foi possível iniciar a cópia recursiva persistente."));
+    void Promise.all(requests.map(async ({ entry, targetPath }) => {
+      try {
+        if (entry.isDir) {
+          await startFileCopyJob(sourceDevice, entry.path, targetDevice, targetPath);
+        } else {
+          await startFileTransfer(sourceDevice, entry.path, targetDevice, targetPath);
+        }
+        return "";
+      } catch (cause) {
+        return `${entry.path}: ${cause instanceof Error ? cause.message : entry.isDir ? t("Não foi possível iniciar a cópia recursiva persistente.") : t("Não foi possível iniciar a transferência.")}`;
+      }
+    })).then((requestFailures) => {
+      const allFailures = [...failures, ...requestFailures.filter(Boolean)];
+      if (allFailures.length > 0) {
+        setTransferError(t("{failed} de {total} itens não puderam ser copiados. Primeiro erro: {error}", { failed: allFailures.length, total: draggedEntries.length, error: allFailures[0] }));
+      }
     });
   }
 
@@ -760,7 +867,9 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
       setTransferError(t("Selecione um arquivo ou pasta no painel de origem."));
       return;
     }
-    copyEntryToDirectory({ sourceSide, path: selected.path, name: selected.name, isDir: selected.isDir }, targetSide, target.path);
+    const selectedFiles = selectedFileEntries(source);
+    const entries = selectedFiles.length > 0 ? selectedFiles : [{ path: selected.path, name: selected.name, isDir: selected.isDir }];
+    copyEntryToDirectory({ sourceSide, path: selected.path, name: selected.name, isDir: selected.isDir, entries }, targetSide, target.path);
   }
 
   function handlePaneDrop(targetSide: PaneSide, event: DragEvent) {
@@ -811,6 +920,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
     const device = deviceById.get(pane.deviceId);
     const compatible = fileOperationCompatible(device);
     const selected = pane.selectedEntry;
+    const selectedFiles = selectedFileEntries(pane);
     const files = pane.entries.filter((entry) => !entry.is_dir);
     const rootPath = defaultPathForOS(device?.os_type);
     const paneDeviceOptions = deviceOptionsForPane(pane);
@@ -821,7 +931,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         actions={(
           <>
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "mkdir")} disabled={!compatible || pane.loading || pane.operating}>{t("Nova pasta")}</Button>
-            <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "rename")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Renomear")}</Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "rename")} disabled={!compatible || !selected || selectedFiles.length > 1 || pane.loading || pane.operating}>{t("Renomear")}</Button>
             <Button size="sm" variant="danger" type="button" onClick={() => requestFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>
           </>
         )}
@@ -874,6 +984,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         {pane.error ? <Alert variant="error">{pane.error}</Alert> : null}
         {pane.truncated ? <Alert variant="info">{t("O diretório possui muitas entradas; somente as primeiras 5000 foram exibidas.")}</Alert> : null}
         {device && !compatible ? <Alert variant="info">{t("Este agente precisa ser atualizado para a versão 0.1.39 ou superior para usar o explorador de arquivos.")}</Alert> : null}
+        {selectedFiles.length > 1 ? <p className="text-xs text-cyan-200">{t("{count} arquivos selecionados. Use Ctrl para alternar itens e Shift para selecionar um intervalo.", { count: selectedFiles.length })}</p> : null}
 
         {!device ? (
           <EmptyState title={t("Painel aguardando seleção")} description={t("Escolha outro dispositivo online para comparar, arrastar e copiar arquivos ou pastas.")} />
@@ -891,7 +1002,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
                   currentListingReady={!pane.loading && !pane.error && Boolean(pane.path)}
                   refreshToken={refreshTokens[side] + treeRefreshTokens[side]}
                   onNavigate={(path, selection) => navigateTo(side, path, selection)}
-                  onSelectDirectory={(selection) => updatePane(side, { selectedEntry: selection })}
+                  onSelectDirectory={(selection) => selectDirectory(side, selection)}
                   onDropToDirectory={(targetPath, event) => handleTreeDirectoryDrop(side, targetPath, event)}
                 />
               </div>
@@ -900,15 +1011,15 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
             <div className="max-h-[31rem] overflow-auto rounded-md border border-slate-800">
               <div className="divide-y divide-slate-800/70 md:hidden">
                 {files.map((entry) => {
-                  const isSelected = pane.selectedEntry?.path === entry.path;
+                  const isSelected = pane.fileSelection.paths.includes(entry.path);
                   const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: false };
                   return (
                     <div key={entry.path} className={`flex items-center gap-2 px-3 py-2 ${isSelected ? "bg-cyan-500/10" : ""}`}>
                       <button
                         type="button"
                         title={entry.path}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded py-1 text-left"
-                        onClick={() => updatePane(side, { selectedEntry: selection })}
+                        className="flex min-w-0 flex-1 select-none items-center gap-2.5 rounded py-1 text-left"
+                        onClick={(event) => selectFile(side, selection, event)}
                       >
                         <span className="shrink-0 text-slate-500" aria-hidden="true">□</span>
                         <span className="min-w-0 flex-1">
@@ -934,28 +1045,43 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
                 </TableHead>
                 <tbody className="divide-y divide-slate-800/70">
                   {files.map((entry) => {
-                    const isSelected = pane.selectedEntry?.path === entry.path;
+                    const isSelected = pane.fileSelection.paths.includes(entry.path);
                     const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: false };
                     return (
                       <TableRow
                         key={entry.path}
-                        className={`cursor-pointer ${isSelected ? "bg-cyan-500/10 hover:bg-cyan-500/15" : ""}`}
+                        className={`cursor-pointer select-none focus:outline-none focus-visible:bg-slate-800/60 ${isSelected ? "bg-cyan-500/10 hover:bg-cyan-500/15" : ""}`}
                         draggable
+                        tabIndex={0}
+                        aria-selected={isSelected}
+                        onClick={(event) => selectFile(side, selection, event)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            selectFile(side, selection, event);
+                          }
+                        }}
                         onDragStart={(event) => {
-                          updatePane(side, { selectedEntry: selection });
-                          event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path: entry.path, name: entry.name, isDir: false }));
+                          const currentPane = panesRef.current[side];
+                          const currentSelection = selectedFileEntries(currentPane);
+                          const isPartOfSelection = currentSelection.some((item) => item.path === entry.path);
+                          const entries = isPartOfSelection && currentSelection.length > 1 ? currentSelection : [selection];
+                          if (!isPartOfSelection) {
+                            selectFile(side, selection);
+                          }
+                          event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path: entry.path, name: entry.name, isDir: false, entries }));
                           event.dataTransfer.effectAllowed = "copy";
                         }}
                       >
-                        <Td onClick={() => updatePane(side, { selectedEntry: selection })}>
+                        <Td>
                           <div className="flex min-w-0 items-center gap-2.5">
                             <span className="shrink-0 text-slate-500" aria-hidden="true">□</span>
                             <span className="min-w-0 truncate text-slate-200" title={entry.path}>{entry.name}</span>
                             {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
                           </div>
                         </Td>
-                        <Td className="text-slate-400" onClick={() => updatePane(side, { selectedEntry: selection })}>{formatBytes(entry.size_bytes)}</Td>
-                        <Td className="text-xs text-slate-500" onClick={() => updatePane(side, { selectedEntry: selection })}>{formatTimestamp(entry.modified_at_ms)}</Td>
+                        <Td className="text-slate-400">{formatBytes(entry.size_bytes)}</Td>
+                        <Td className="text-xs text-slate-500">{formatTimestamp(entry.modified_at_ms)}</Td>
                       </TableRow>
                     );
                   })}
@@ -1129,6 +1255,24 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
           confirmLabel={t("Renomear")}
           validate={(value) => (value.trim() ? "" : t("Informe um nome ou caminho válido."))}
           onSubmit={(value) => submitFileOperationDialog(value)}
+          onCancel={() => setFileOperationDialog(null)}
+        />
+      ) : null}
+      {fileOperationDialog?.type === "delete-batch" ? (
+        <ConfirmDialog
+          title={t("Excluir arquivos selecionados")}
+          description={(
+            <>
+              <p>{t("Excluir permanentemente {count} arquivos selecionados? Esta operação não é recursiva e não pode ser desfeita.", { count: fileOperationDialog.selectedPaths.length })}</p>
+              <ul className="mt-3 max-h-32 list-disc space-y-1 overflow-auto pl-5 text-xs text-slate-400">
+                {fileOperationDialog.selectedNames.slice(0, 6).map((name, index) => <li key={`${index}-${name}`} className="break-all">{name}</li>)}
+              </ul>
+              {fileOperationDialog.selectedNames.length > 6 ? <p className="mt-2 text-xs text-slate-500">{t("e mais {count} arquivos", { count: fileOperationDialog.selectedNames.length - 6 })}</p> : null}
+            </>
+          )}
+          confirmLabel={t("Excluir arquivos")}
+          destructive
+          onConfirm={() => submitFileOperationDialog()}
           onCancel={() => setFileOperationDialog(null)}
         />
       ) : null}
