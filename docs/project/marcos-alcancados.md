@@ -2,14 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
-## 2026-12-14 — Painel administrativo interno mínimo implementado na 0.2.3
+## 2026-12-14 — Painel administrativo interno mínimo implementado e implantado na 0.2.3
 
 - O portal ganhou uma área interna `#/admin` separada da conta do cliente, com usuários/sessões próprios em PostgreSQL, cookie `portal_internal_session`, expiração de oito horas, MFA TOTP obrigatório e papéis `viewer`/`operator` para menor privilégio.
 - A operação interna passou a pesquisar contas e instalações e a detalhar capacidade, licenças, assinaturas, pedidos e eventos/auditoria relacionados, distinguindo ações de clientes de ações executadas por usuários internos.
 - A revogação administrativa de instalação passou a exigir papel `operator`, step-up TOTP, confirmação `REVOGAR` e motivo obrigatório; ações negadas e concluídas são auditadas, renovações futuras ficam bloqueadas e o cliente recebe notificação com o motivo.
 - O primeiro usuário interno pode ser provisionado por bootstrap controlado apenas com `internal_users` vazio; usuários adicionais podem ser criados e usuários existentes desativados com revogação de sessões pelos modos operacionais do próprio binário `portal-api`, sem senha em linha de comando.
 - Contrato OpenAPI do portal foi atualizado para 0.1.32 com os endpoints administrativos; Compose, `.env.example`, Ansible, especificação do portal, roadmap e runbook foram alinhados ao provisionamento e às limitações do painel.
-- Validação concluída por testes Go do portal cobrindo MFA interno, isolamento do cookie de cliente, permissões viewer/operator, revogação com step-up, bloqueio de renovação e auditoria interna, além de typecheck/build do portal-web e parse/resolução de referências do OpenAPI. A implantação operacional da 0.2.3 na VPS e o bootstrap do primeiro usuário ainda são a etapa seguinte antes de considerar o painel ativo em produção.
+- Validação concluída por testes Go do portal cobrindo MFA interno, isolamento do cookie de cliente, permissões viewer/operator, revogação com step-up, bloqueio de renovação e auditoria interna, além de typecheck/build do portal-web e parse/resolução de referências do OpenAPI.
+- A 0.2.3 foi implantada na VPS Oracle em 2026-12-14 com backup pré-deploy `portal-20261214T153044Z.pgdump.age`, migração `000005_internal_admin.sql` aplicada, health interno/externo `0.2.3`, bootstrap `admin@anducore.com` como `operator`, login HTTPS e início de configuração MFA validados, bootstrap temporário removido e monitoramento final com 15/15 verificações `ok`; a conclusão do MFA no autenticador é a ação manual do operador no primeiro acesso.
 
 ## 2026-12-14 — Responsividade 0.2.2 publicada operacionalmente
 

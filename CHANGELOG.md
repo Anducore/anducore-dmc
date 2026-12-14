@@ -35,11 +35,11 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - `go vet ./...` e `go test ./...` passaram, incluindo cobertura de exigência de MFA interno, isolamento do cookie de cliente, consulta por `viewer`, bloqueio de revogação para `viewer`, revogação por `operator` com step-up, bloqueio da renovação posterior e atribuição da auditoria ao usuário interno.
 - `npm run typecheck` e `npm run build:portal` passaram.
 - Contrato `contracts/openapi/portal-api-v1.yaml` parseado como YAML válido, com todas as referências locais resolvidas e os métodos administrativos esperados presentes.
+- Implantação operacional na VPS Oracle concluída em 2026-12-14: backup pré-deploy `portal-20261214T153044Z.pgdump.age`, migração `000005_internal_admin.sql` aplicada, health interno/externo `0.2.3`, bundle público com a área interna, bootstrap `admin@anducore.com` como `operator`, login HTTPS e início de configuração MFA validados, segredo/configuração temporária de bootstrap removidos e rodada final do monitoramento com 15/15 verificações `ok`.
 
 ### Limitações conhecidas
 
 - Esta versão altera portal-api/portal-web e a implantação do portal; servidor DMC e agentes não foram alterados, portanto não há novos instaladores nem manifestos de atualização de agentes/servidor.
-- A implantação operacional da 0.2.3 na VPS ainda precisa ser executada em janela controlada: a migração `000005_internal_admin.sql` será aplicada na inicialização do novo portal-api e o primeiro usuário interno precisa ser provisionado pelo bootstrap documentado antes do uso.
 - O painel ainda não possui gestão completa de usuários internos pela interface, reset self-service controlado de senha/MFA, pesquisa paginada, notas de suporte, reenvio de e-mails, reprocessamento de webhooks, ajustes comerciais ou métricas/antifraude agregados. Provisionamento adicional e desativação são feitos pelos modos operacionais documentados do binário.
 - A restrição adicional por VPN/rede ou lista de origem permanece recomendada, mas não está implementada como controle próprio do portal nesta versão.
 - Tokens JWS já emitidos continuam criptograficamente válidos até expirarem; a revogação bloqueia renovações e marca licenças ativas como revogadas no portal, com validade técnica máxima de sete dias para tokens já distribuídos.

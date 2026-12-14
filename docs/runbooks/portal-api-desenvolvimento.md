@@ -211,7 +211,7 @@ $env:PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_FILE="C:\caminho\protegido\interna
 go run ./apps/portal-api/cmd/portal-api -config apps/portal-api/configs/portal-api.example.json
 ```
 
-No Docker Compose, os equivalentes são `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_DISPLAY_NAME`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_HOST_FILE` no host e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=/run/secrets/portal_internal_admin_bootstrap_password`. O `.env.example` documenta esses campos. Depois que o usuário for criado, abra `#/admin`, entre com a senha inicial e conclua imediatamente a configuração do TOTP. Em seguida remova o e-mail bootstrap e o caminho da senha da configuração, retorne os valores do `.env` para vazio/`/dev/null` e recrie o serviço; o bootstrap não redefine senha nem cria outro usuário quando já existe registro em `internal_users`.
+No Docker Compose, os equivalentes são `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_DISPLAY_NAME`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_HOST_FILE` no host e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=/run/secrets/portal_internal_admin_bootstrap_password`. O `.env.example` documenta esses campos. Depois que o usuário for criado, valide a persistência do registro, o login inicial e o início da configuração de MFA; então remova o e-mail bootstrap e o caminho da senha da configuração, retorne os valores do `.env` para vazio/`/dev/null`, exclua o arquivo temporário da senha no host e recrie o serviço. Não é necessário manter o bootstrap até a conclusão do TOTP: ele não redefine senha nem cria outro usuário quando já existe registro em `internal_users`, e mantê-lo só aumenta a exposição do segredo. O operador deve abrir `#/admin`, entrar com a senha inicial e concluir imediatamente a configuração do TOTP; os endpoints operacionais continuam bloqueados até essa verificação.
 
 #### Provisionar usuários internos adicionais
 
@@ -431,7 +431,7 @@ Esse modo é apenas legado/desenvolvimento isolado. Como todo o tráfego é HTTP
 
 Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `smtp` com uma caixa/provedor autenticado no próprio domínio ou `postmark`/serviço transacional dedicado; tokens e senhas devem ficar em arquivos protegidos `root:10001` modo `640`, assim como a chave de licenciamento.
 
-Se `internal_users` ainda estiver vazio nesta implantação, configure também o bootstrap do primeiro usuário interno somente para a subida inicial, conforme a seção 5.1: e-mail/nome no `.env`, senha em arquivo protegido e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=/run/secrets/portal_internal_admin_bootstrap_password`. Após o primeiro acesso com MFA, remova essa configuração temporária antes da próxima atualização.
+Se `internal_users` ainda estiver vazio nesta implantação, configure também o bootstrap do primeiro usuário interno somente para a subida inicial, conforme a seção 5.1: e-mail/nome no `.env`, senha em arquivo protegido e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=/run/secrets/portal_internal_admin_bootstrap_password`. Após validar criação do usuário, login inicial e início da configuração de MFA, remova essa configuração temporária imediatamente e oriente o operador a concluir o TOTP no primeiro acesso.
 
 ### 6.5 Configurar entrega real de e-mails
 
@@ -768,6 +768,19 @@ Por decisão do responsável registrada em 2026-12-13 (item 16.1.1 de `docs/port
 7. **Redução de blast radius:** a chave assina apenas tokens de licença de validade técnica curta (7 dias, renovação periódica); comprometimento detectado pode ser contido por revogação/rotação sem impacto permanente, e o monitoramento de erros/integridade reduz o tempo de detecção.
 
 **Compromisso de saída:** antes da versão oficial final em produção, a assinatura migrará para solução robusta — HSM/token hardware com suporte nativo a Ed25519 (ex.: YubiHSM 2), mudança de esquema para curva NIST compatível com KMS cloud ou serviço gerenciado equivalente — decisão registrada no item 16.1.1 da especificação do portal. Na avaliação dessa migração, considerar que o AWS KMS não suporta Ed25519.
+
+### 6.11.5 Implantação operacional do painel interno 0.2.3
+
+A implantação da versão 0.2.3 na VPS Oracle foi concluída em 2026-12-14 com este registro operacional:
+
+- backup manual pré-deploy concluído com sucesso em `portal-20261214T153044Z.pgdump.age` (47.313 bytes) antes de qualquer alteração; backup pós-migração/bootstrap também concluído em `portal-20261214T154037Z.pgdump.age` (53.144 bytes);
+- pacote fonte do commit `816a964384575875be682d3652418d7cd01c5171` transferido com SHA-256 `ff1f6e5ddb90a52128c7b8b25131227846af155a2165ab8bf7ac8091934420f3`; a cópia anterior do repositório ficou em `/opt/anducore-dmc-backup-pre-0.2.3-20261214T153116Z` e a configuração operacional anterior em `/opt/anducore-portal/config-backup-pre-0.2.3-20261214T153139Z`;
+- imagens ARM64 `anducore/portal-api:0.2.3`, `anducore/portal-web:0.2.3`, `anducore/portal-backup:0.2.3` e `anducore/portal-monitor:0.2.3` construídas nativamente na VPS; todos os containers ficaram ativos após a recriação e os serviços com healthcheck ficaram saudáveis;
+- migração `000005_internal_admin.sql` aplicada na inicialização; health interno e externo passaram a responder `{"status":"ok","version":"0.2.3"}` e o bundle público foi verificado contendo a rota/código da área `#/admin`;
+- bootstrap criou `admin@anducore.com` como `operator`, com auditoria `admin.user.bootstrapped`; login HTTPS, cookie `portal_internal_session`, início da configuração de MFA, consulta de sessão e logout com invalidação posterior (HTTP 401) foram validados sem expor segredos nos logs;
+- depois da validação, o `.env` voltou para `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL=`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_HOST_FILE=/dev/null` e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=`; o arquivo temporário da senha bootstrap foi removido do host e o `portal-api` recriado. A senha inicial em texto claro existe somente na custódia da estação do operador, fora do repositório, e deve ser movida para um cofre de senhas;
+- a conclusão do MFA no aplicativo autenticador é ação manual imediata do operador no primeiro acesso a `https://portal.anducore.com/#/admin`; até essa conclusão, os endpoints operacionais do painel permanecem bloqueados pela aplicação;
+- o monitoramento registrou falhas transitórias esperadas de containers/API externa/TLS durante a recriação e divergência intencional de segredos pela adição/remoção do bootstrap; após renovação da linha de base de integridade, a rodada manual final reportou 15/15 verificações `ok` (`containers`, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação), com e-mails de recuperação enviados pelo canal operacional.
 
 ### 6.12 Configurar o servidor DMC para usar o portal
 
