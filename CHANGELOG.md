@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.1] — 2026-12-14 — correção de ativação inicial do beta
+
+### Corrigido
+
+- O build operacional do servidor Windows passa a embutir a chave pública Ed25519 do portal de licenciamento no executável, eliminando a exigência de configurar manualmente `license_public_key` antes da primeira ativação em instalações beta/produção. A âncora pública versionada fica em `tools/signing/license-portal-production-public-key.txt`; `DMC_BUILD_LICENSE_PUBLIC_KEY` permite build contra outro portal controlado, enquanto `license_public_key`/`DMC_LICENSE_PUBLIC_KEY` em runtime continuam tendo precedência para laboratório e desenvolvimento.
+- O runbook Windows passa a documentar o desbloqueio das instalações 0.2.0 já afetadas: edição manual pontual do `dmc-server.json` com a chave pública operacional ou upgrade manual para um MSI corrigido quando publicado.
+- A página pública de evolução do portal registra a 0.2.1 como correção de ativação inicial.
+
+### Validação
+
+- `go vet ./apps/dmc-server/... ./packages/licensing` e `go test ./apps/dmc-server/... ./packages/licensing` passaram.
+- O servidor foi compilado com `ldflags` contendo `main.licensePublicKey` e a presença da chave embutida foi conferida no binário resultante.
+- O script `tools/build-windows-installers.ps1` passou por parse do PowerShell e a validação base64url/32 bytes da chave operacional foi exercitada.
+
+### Limitações conhecidas
+
+- Instaladores 0.2.0 já publicados continuam sem a chave embutida; instalações afetadas precisam do workaround documentado ou de upgrade manual por MSI corrigido, porque a autoatualização assistida depende de licenciamento ativo.
+- A verificação continua usando uma única chave configurada/embutida por vez. Rotação por `kid` permanece como evolução arquitetural e precisa ser planejada antes de substituir a chave operacional de assinatura.
+
 ## [0.2.0] — 2026-12-13 — conta local, implantação e recuperação controlada
 
 ### Adicionado

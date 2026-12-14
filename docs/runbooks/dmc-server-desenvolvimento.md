@@ -93,7 +93,7 @@ Modelo em `apps/dmc-server/configs/dmc-server.example.json`:
 - `web_root`: diretório da interface web compilada;
 - `update_root`: diretório contendo os pacotes e manifestos assinados de atualização de agentes. Se omitido, o servidor usa o diretório `updates` ao lado do executável, o que preserva upgrades MSI mesmo com configurações antigas;
 - `license_portal_url`: URL base do portal comercial/serviço de licenciamento;
-- `license_public_key`: chave pública Ed25519 em base64url usada para verificar tokens de licença emitidos pelo portal;
+- `license_public_key`: chave pública Ed25519 em base64url usada para verificar tokens de licença emitidos pelo portal. Instaladores operacionais embutem a chave do portal de produção como fallback quando o campo está vazio; configure-o explicitamente em desenvolvimento/laboratório ou quando precisar substituir o fallback;
 - `update_public_key`: chave pública Ed25519 em base64url usada para verificar os metadados assinados de autoatualização do servidor; instaladores de produção embutem a chave operacional;
 - `email_delivery`: `disabled` (padrão seguro), `smtp` ou `log`. O modo `log` grava o conteúdo completo, inclusive link/token de recuperação, no log e só deve ser usado em laboratório controlado;
 - `email_from`: remetente das mensagens transacionais;

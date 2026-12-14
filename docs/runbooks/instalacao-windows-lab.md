@@ -10,7 +10,7 @@ Esta versão é funcional para validar arquitetura e fluxo operacional, mas aind
 - use `ALLOWINSECUREHTTP=1` somente em laboratório isolado;
 - os MSIs ainda não são assinados digitalmente;
 - o servidor executa inicialmente como `LocalSystem`; o endurecimento de conta de serviço será tratado antes da produção;
-- o licenciamento inicial exige portal-api/chave pública configurados e ainda não possui portal-web, fluxo device-authorization definitivo, pagamentos, reconciliação comercial completa ou proteção adicional em repouso da chave privada/credencial de licenciamento da instalação;
+- o licenciamento inicial depende do portal-api operacional ou de um portal de laboratório configurado; ainda não possui fluxo device-authorization definitivo, reconciliação comercial completa ou proteção adicional em repouso da chave privada/credencial de licenciamento da instalação;
 - não há backup agendado externo nem rollout faseado/agendado de atualizações; a autoatualização do servidor cria apenas um backup local de contingência antes da instalação confirmada.
 
 Não exponha esta versão diretamente à internet.
@@ -63,6 +63,8 @@ Desde a versão 0.1.4, o build também gera um pacote de atualização do agente
 ```
 
 Na primeira execução, o script cria automaticamente uma chave local de desenvolvimento. Preserve esse arquivo se quiser que agentes e servidores já instalados continuem aceitando atualizações geradas por builds futuros: a chave pública correspondente é embutida no agente e no servidor no momento da compilação. Em produção, essa chave deve ser substituída por um processo de assinatura protegido e controlado. Nunca copie a chave privada para o repositório.
+
+O build também embute no executável do servidor a chave pública operacional de verificação de licenças registrada em `tools/signing/license-portal-production-public-key.txt`. Esse arquivo contém apenas chave pública e pode ser commitado. Para gerar um instalador contra outro portal controlado, defina `DMC_BUILD_LICENSE_PUBLIC_KEY` no ambiente de build com a chave pública base64url desse portal; `license_public_key`/`DMC_LICENSE_PUBLIC_KEY` em runtime continuam tendo precedência para laboratórios e correções operacionais.
 
 ## 3. Instalar o servidor Windows
 
@@ -150,19 +152,35 @@ A recuperação por e-mail fica desabilitada por padrão. Para habilitá-la, edi
 
 ## 5. Ativar a licença da instalação
 
-A partir desta versão, dispositivos pendentes só podem ser aprovados depois da ativação da instalação. Para laboratório com portal-api local ou para o ambiente operacional atual:
+A partir desta versão, dispositivos pendentes só podem ser aprovados depois da ativação da instalação.
 
-1. Execute o portal-api conforme `docs/runbooks/portal-api-desenvolvimento.md` e gere/obtenha a chave pública Ed25519 de verificação.
-2. Edite `C:\Program Files\Anducore\DMC Server\dmc-server.json` e preencha `license_portal_url` com a URL base do portal e `license_public_key` com a chave pública em base64url. No ambiente operacional atual, a URL é `https://portal.anducore.com`; em laboratório isolado, use a URL HTTP local correspondente.
-3. Reinicie o serviço:
+### Instalações operacionais/beta
+
+Instaladores operacionais do servidor a partir da 0.2.1 embutem a chave pública Ed25519 do portal `https://portal.anducore.com`; nenhuma configuração manual de chave é necessária nesse fluxo. Basta entrar no console administrativo como administrador com MFA, abrir **Licenciamento**, gerar um código de ativação na conta comercial e colá-lo na tela. Confirme estado `valid`, plano/capacidade e datas de validade/renovação.
+
+**Exceção — servidores instalados pela 0.2.0:** o MSI publicado dessa versão ainda não embutia a chave e pode exibir `license_public_key` não configurada. Para desbloquear uma instalação 0.2.0 existente sem reinstalar, edite `C:\Program Files\Anducore\DMC Server\dmc-server.json` em terminal elevado e use:
+
+```json
+"license_portal_url": "https://portal.anducore.com",
+"license_public_key": "nMY_MNngIYM_POX6rfBedsZEJr69G1ScUPa0-wkX1gU"
+```
+
+A chave acima é pública e pode ser conferida em `https://portal.anducore.com/api/v1/licensing/public-key`; se o endpoint operacional divergir, o valor publicado pelo endpoint prevalece. Reinicie o serviço depois de salvar:
 
 ```powershell
 Restart-Service DMCServer
 ```
 
-4. Entre no console administrativo como administrador com MFA e abra **Licenciamento**.
-5. Crie uma conta comercial no portal, conclua MFA, gere um código de ativação e cole-o na tela de licenciamento do servidor.
-6. Confirme estado `valid`, plano `free`, capacidade `5` e datas de validade/renovação.
+Como alternativa, quando um MSI corrigido estiver disponível, o administrador pode aplicar manualmente o upgrade por MSI mesmo sem ativação prévia; o fallback embutido no novo executável passa a valer porque o campo permanece vazio no config preservado.
+
+### Laboratório com portal-api local
+
+Para laboratório isolado ou desenvolvimento com portal-api local, a chave operacional embutida não corresponde à chave de teste. Continue configurando explicitamente:
+
+1. Execute o portal-api conforme `docs/runbooks/portal-api-desenvolvimento.md` e gere/obtenha a chave pública Ed25519 de verificação.
+2. Edite `C:\Program Files\Anducore\DMC Server\dmc-server.json` e preencha `license_portal_url` com a URL base do portal local e `license_public_key` com a chave pública em base64url desse portal. Um valor explícito tem precedência sobre a chave operacional embutida.
+3. Reinicie o serviço `DMCServer`.
+4. Entre no console administrativo como administrador com MFA, abra **Licenciamento** e ative com um código gerado nessa conta/portal de laboratório.
 
 Sem essa ativação, a aprovação de dispositivos retorna `license_activation_required`. Quando a capacidade estiver esgotada, novas aprovações retornam `license_capacity_exceeded`; remova dispositivos administrados para liberar posições ou use uma licença maior quando planos comerciais estiverem implementados.
 

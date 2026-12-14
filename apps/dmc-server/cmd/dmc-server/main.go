@@ -22,6 +22,7 @@ import (
 
 var version = "0.1.0-dev"
 var updatePublicKey = ""
+var licensePublicKey = ""
 
 func main() {
 	os.Exit(run())
@@ -107,6 +108,9 @@ func runServer(ctx context.Context, configPath string) int {
 	}
 	if cfg.UpdatePublicKey == "" {
 		cfg.UpdatePublicKey = updatePublicKey
+	}
+	if cfg.LicensePublicKey == "" {
+		cfg.LicensePublicKey = licensePublicKey
 	}
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: parseLogLevel(cfg.LogLevel)}))

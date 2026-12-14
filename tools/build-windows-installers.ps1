@@ -34,6 +34,18 @@ function Invoke-Checked {
     }
 }
 
+function ConvertFrom-Base64Url {
+    param([string]$Value)
+    $base64 = $Value.Replace('-', '+').Replace('_', '/')
+    switch ($base64.Length % 4) {
+        0 { break }
+        2 { $base64 += '=='; break }
+        3 { $base64 += '='; break }
+        default { throw "Valor base64url inválido." }
+    }
+    return [Convert]::FromBase64String($base64)
+}
+
 function Resolve-Wix {
     $cacheRoot = Join-Path $RepoRoot "tools\cache\wix-6.0.2"
     $wixDll = Join-Path $cacheRoot "tools\net6.0\any\wix.dll"
@@ -104,6 +116,26 @@ if ($UpdatePublicKey -eq "") {
     throw "Não foi possível obter a chave pública de assinatura de atualizações."
 }
 
+if ($env:DMC_BUILD_LICENSE_PUBLIC_KEY) {
+    $LicensePublicKey = $env:DMC_BUILD_LICENSE_PUBLIC_KEY.Trim()
+}
+else {
+    $LicensePublicKeyPath = Join-Path $RepoRoot "tools\signing\license-portal-production-public-key.txt"
+    if (-not (Test-Path $LicensePublicKeyPath)) {
+        throw "Arquivo da chave pública operacional de licenciamento não encontrado: $LicensePublicKeyPath"
+    }
+    $LicensePublicKey = (Get-Content $LicensePublicKeyPath -Raw).Trim()
+}
+try {
+    $licensePublicKeyBytes = ConvertFrom-Base64Url $LicensePublicKey
+}
+catch {
+    throw "Chave pública de licenciamento do build não é base64url válido."
+}
+if ($licensePublicKeyBytes.Length -ne 32) {
+    throw "Chave pública de licenciamento do build deve ter 32 bytes Ed25519."
+}
+
 Write-Host "Compilando pacotes DEB Linux amd64/arm64 versão $Version..."
 $BashExe = Resolve-Executable "bash"
 $hadDmcUpdatePublicKey = Test-Path Env:DMC_UPDATE_PUBLIC_KEY
@@ -127,7 +159,7 @@ Invoke-Checked $NpmExe @("run", "build:admin")
 
 Write-Host "Compilando servidor e agente Windows versão $Version..."
 New-Item -ItemType Directory -Force -Path dist | Out-Null
-Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
+Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey -X main.licensePublicKey=$LicensePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
 Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
 
 $packagingRoot = Join-Path $RepoRoot "dist\packaging"

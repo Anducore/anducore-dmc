@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-14 — Beta externo instalado pela 0.2.0 não conseguia ativar sem configurar chave pública
+
+**Problema:** um usuário beta instalou o servidor Windows 0.2.0 e a tela de licenciamento bloqueou a ativação com a orientação para definir `license_public_key`/`DMC_LICENSE_PUBLIC_KEY`. A especificação técnica já definia a chave pública como incorporada ao servidor, mas o build do MSI continuava gerando `license_public_key` vazio e não havia fallback compilado no executável. O procedimento manual era adequado ao laboratório inicial, porém inaceitável como onboarding do beta fechado: exigia que cada usuário editasse JSON em `Program Files` antes mesmo da primeira ativação.
+
+**Solução:** o build operacional passou a embutir a chave pública Ed25519 do portal no executável do servidor por `ldflags`, usando `tools/signing/license-portal-production-public-key.txt` como âncora pública versionada e permitindo override de build por `DMC_BUILD_LICENSE_PUBLIC_KEY`. Em runtime, `license_public_key`/`DMC_LICENSE_PUBLIC_KEY` continuam tendo precedência para laboratório, desenvolvimento e correção operacional. Instalações 0.2.0 já afetadas podem ser desbloqueadas manualmente conforme o runbook Windows ou atualizadas por um MSI corrigido aplicado manualmente.
+
+**Direção registrada:** material público de confiança necessário ao fluxo inicial de um instalador operacional não pode depender de preenchimento manual pelo cliente. Chaves privadas continuam fora do repositório; chaves públicas de produção podem ser versionadas quando forem âncoras de release, mas rotações precisam ser planejadas antes da troca da chave privada de assinatura.
+
 ## 2026-12-13 — ACL de controle do serviço Windows não era explícita do produto
 
 **Problema:** o agente Windows herdava a DACL padrão do Service Control Manager. Essa política já não concedia start/stop a usuários interativos comuns, mas a superfície de controle não era declarada nem preservada pelo instalador do produto; alterações futuras do sistema operacional ou do authoring do MSI poderiam passar despercebidas.

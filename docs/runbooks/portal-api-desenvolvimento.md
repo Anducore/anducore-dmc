@@ -77,9 +77,9 @@ go run ./tools/signing/cmd/dmc-license-keygen -kid dev-key-1 -private-out tmp/li
 Os arquivos de saída não são sobrescritos por segurança; remova-os conscientemente antes de gerar outro par. Na saída padrão ou nos arquivos gerados:
 
 - a chave privada em base64url deve ser configurada somente no portal, preferencialmente por gerenciador de segredos ou arquivo com permissão restrita;
-- a chave pública em base64url deve ser configurada no servidor DMC para verificação dos tokens.
+- a chave pública em base64url deve ser configurada no servidor DMC para verificação dos tokens em desenvolvimento/laboratório.
 
-Nunca commite chaves privadas reais no repositório.
+Nunca commite chaves privadas reais no repositório. Nos builds operacionais Windows do servidor, a chave pública do portal de produção é embutida a partir de `tools/signing/license-portal-production-public-key.txt`; esse arquivo não é secreto, mas passa a ser uma âncora de confiança de release. Se a chave operacional for rotacionada, a distribuição da nova chave pública aos servidores precisa ser planejada antes da troca da chave privada de assinatura.
 
 ## 4. Configuração
 
@@ -298,7 +298,7 @@ O arquivo não é sobrescrito em uma segunda execução. Para gerar outro par, r
 
 Em Compose fora de modo Swarm, o secret é montado como arquivo do host preservando dono/permissões. Por isso a imagem usa UID/GID fixo `10001` para o usuário `portal`: a chave privada fica `root:10001` com modo `640`, legível apenas pelo processo correto dentro do container e inacessível a usuários comuns do host, inclusive porque o diretório `secrets` permanece `700`.
 
-Leia somente a chave pública para configurar o servidor DMC:
+Leia somente a chave pública para configurar servidores de laboratório ou para revisar a âncora pública usada em builds de servidores operacionais:
 
 ```bash
 sudo cat /opt/anducore-portal/secrets/license-signing-public-key
