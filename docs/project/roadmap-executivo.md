@@ -74,14 +74,14 @@ Os itens de inventário, navegação, contraste, diálogos, proteção do servi�
 
 ### Situação do escopo da 0.2.0
 
-Os itens do servidor local foram implementados na versão 0.2.0: perfil/e-mail/alteração de senha, recuperação por SMTP, preferência persistente de idioma com detecção inicial do navegador, downloads autenticados de agentes, CMD Windows pré-configurado e revelação controlada de códigos novos com cópia cifrada, step-up e auditoria. A cobertura de tradução permanece progressiva e o painel administrativo interno do portal continua pendente; seu adiamento é formalmente aceito para o beta fechado, mas ele é requisito antes de qualquer abertura pública ampla.
+Os itens do servidor local foram implementados na versão 0.2.0: perfil/e-mail/alteração de senha, recuperação por SMTP, preferência persistente de idioma com detecção inicial do navegador, downloads autenticados de agentes, CMD Windows pré-configurado e revelação controlada de códigos novos com cópia cifrada, step-up e auditoria. A cobertura de tradução permanece progressiva. O painel administrativo interno do portal estava pendente na 0.2.0 e seu adiamento foi formalmente aceito para o beta fechado; ele foi implementado posteriormente na trilha 0.2.3, restando a implantação/provisionamento operacional antes de ser considerado ativo na VPS.
 
 ### Portal em paralelo
 
 | Item | Prioridade | Dependências e observações |
 |---|---:|---|
 | Seleção de idioma na interface pública e preferência na conta autenticada | R1 | A detecção automática usa o navegador, não o idioma real do sistema operacional. |
-| Painel administrativo interno mínimo da Anducore | R0 | Deve existir antes da abertura pública ampla; consulta contas/instalações/licenças, eventos essenciais e revogação com MFA/step-up/motivo/auditoria. |
+| **Concluído em código na 0.2.3:** painel administrativo interno mínimo da Anducore | R0 | Implementado com autenticação separada, MFA, papéis viewer/operator, consulta de contas/instalações/licenças/billing/eventos e revogação com step-up/motivo/auditoria. A disponibilidade operacional depende da implantação da 0.2.3 e do bootstrap do primeiro usuário interno na VPS. |
 
 ### Critérios de saída da versão 0.2.0
 
@@ -90,7 +90,7 @@ Os itens do servidor local foram implementados na versão 0.2.0: perfil/e-mail/a
 - Códigos novos podem ser revelados com controle de permissão, step-up e auditoria; nenhum segredo aparece em logs/URL.
 - Administrador baixa agente e CMD pré-configurado pelo servidor local.
 - Estrutura multi-idioma está presente e novos textos não nascem fixos diretamente no código.
-- Painel interno mínimo permanece obrigatório antes da abertura pública ampla. Na 0.2.0 seu adiamento foi formalmente documentado por o portal ainda operar em beta fechado; ele é o próximo item R0 da trilha do portal.
+- Painel interno mínimo permanece obrigatório antes da abertura pública ampla. Na 0.2.0 seu adiamento foi formalmente documentado por o portal ainda operar em beta fechado; a implementação de código foi concluída posteriormente na 0.2.3 e precisa estar implantada/provisionada na operação antes dessa abertura.
 
 ## 6. Release 0.2.x — Operação diária e arquivos
 
@@ -243,7 +243,7 @@ A trilha do portal deve avançar sem esperar o desktop remoto, porque ativação
 | Momento sugerido | Item | Prioridade |
 |---|---|---:|
 | Imediato/0.1.x | **Concluído em 0.1.44:** monitoramento de capacidade do portal com alertas antecipados de CPU, memória, armazenamento, banco, containers e sinais viáveis | R0 |
-| Antes da abertura pública ampla | Painel administrativo interno mínimo para contas, instalações, licenças, assinaturas, eventos e revogação auditada | R0 |
+| Antes da abertura pública ampla | **Implementado em código na 0.2.3:** painel administrativo interno mínimo para contas, instalações, licenças, assinaturas, eventos e revogação auditada; falta implantar/provisionar na VPS para considerá-lo operacional | R0 |
 | 0.2.x | Internacionalização estrutural, seleção de idioma pública/na conta e traduções iniciais | R1 |
 | Etapa 2 do portal | Métricas comerciais, sinais avançados de abuso, notas de suporte, pesquisa avançada e automações antifraude | R1 |
 | Antes de 1.0.0 | KMS/HSM ou esquema criptográfico equivalente, backups em object storage, revisão jurídica/comercial e critérios de produção formal | R0 |

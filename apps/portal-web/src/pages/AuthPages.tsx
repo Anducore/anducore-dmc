@@ -5,7 +5,7 @@ import type { MFASetupResponse, PortalSessionResponse } from "../types";
 import { BrandMark } from "../components/Brand";
 import { Alert, Button, Card, TextField } from "../components/ui";
 
-export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+export function AuthShell({ title, subtitle, areaLabel = "Portal do cliente", children }: { title: string; subtitle: string; areaLabel?: string; children: ReactNode }) {
   return (
     <main className="auth-stage">
       <div className="auth-stage-inner">
@@ -13,7 +13,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           <div className="mb-8 text-center">
             <div className="mx-auto mb-4 w-fit"><BrandMark size="lg" /></div>
             <div className="text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">Anducore</div>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50">Portal do cliente</h1>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-50">{areaLabel}</h1>
           </div>
           <Card className="p-6 sm:p-7">
             <div className="mb-6">
@@ -154,8 +154,10 @@ export function SignupPage({ onRegistered, onShowLogin }: {
   );
 }
 
-export function MFASetupPage({ accountEmail, onComplete, onLogout }: {
+export function MFASetupPage({ accountEmail, endpointPrefix = "", areaLabel, onComplete, onLogout }: {
   accountEmail: string;
+  endpointPrefix?: string;
+  areaLabel?: string;
   onComplete: () => void;
   onLogout: () => void;
 }) {
@@ -167,7 +169,7 @@ export function MFASetupPage({ accountEmail, onComplete, onLogout }: {
 
   useEffect(() => {
     let cancelled = false;
-    api<MFASetupResponse>("/auth/mfa/setup/start", { method: "POST" })
+    api<MFASetupResponse>(`${endpointPrefix}/auth/mfa/setup/start`, { method: "POST" })
       .then((response) => {
         if (!cancelled) {
           setSetup(response);
@@ -186,14 +188,14 @@ export function MFASetupPage({ accountEmail, onComplete, onLogout }: {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [endpointPrefix]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
     setLoading(true);
     try {
-      await api("/auth/mfa/setup/verify", { method: "POST", body: { code: code.trim() } });
+      await api(`${endpointPrefix}/auth/mfa/setup/verify`, { method: "POST", body: { code: code.trim() } });
       onComplete();
     } catch (cause) {
       setError(errorMessage(cause, "Não foi possível verificar o código."));
@@ -209,7 +211,7 @@ export function MFASetupPage({ accountEmail, onComplete, onLogout }: {
   const otpauthURL = setup?.otpauth_url || fallbackURL;
 
   return (
-    <AuthShell title="Configurar MFA" subtitle="A autenticação multifator é obrigatória antes de operações sensíveis no portal.">
+    <AuthShell title="Configurar MFA" subtitle="A autenticação multifator é obrigatória antes de operações sensíveis no portal." areaLabel={areaLabel}>
       {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
       {starting ? (
         <div className="py-8 text-center text-sm text-slate-400">Gerando segredo MFA...</div>
@@ -235,7 +237,7 @@ export function MFASetupPage({ accountEmail, onComplete, onLogout }: {
   );
 }
 
-export function MFAVerifyPage({ onComplete, onLogout }: { onComplete: () => void; onLogout: () => void }) {
+export function MFAVerifyPage({ endpointPrefix = "", areaLabel, onComplete, onLogout }: { endpointPrefix?: string; areaLabel?: string; onComplete: () => void; onLogout: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -245,7 +247,7 @@ export function MFAVerifyPage({ onComplete, onLogout }: { onComplete: () => void
     setError("");
     setLoading(true);
     try {
-      await api("/auth/mfa/verify", { method: "POST", body: { code: code.trim() } });
+      await api(`${endpointPrefix}/auth/mfa/verify`, { method: "POST", body: { code: code.trim() } });
       onComplete();
     } catch (cause) {
       setError(errorMessage(cause, "Não foi possível verificar o código."));
@@ -255,7 +257,7 @@ export function MFAVerifyPage({ onComplete, onLogout }: { onComplete: () => void
   }
 
   return (
-    <AuthShell title="Verificação MFA" subtitle="Confirme o código do aplicativo autenticador para continuar.">
+    <AuthShell title="Verificação MFA" subtitle="Confirme o código do aplicativo autenticador para continuar." areaLabel={areaLabel}>
       {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
       <form className="space-y-4" onSubmit={handleSubmit}>
         <TextField label="Código MFA" inputMode="numeric" autoComplete="one-time-code" placeholder="000000" required value={code} onChange={(event) => setCode(event.target.value)} />

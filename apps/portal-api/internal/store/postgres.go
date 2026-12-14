@@ -560,6 +560,6 @@ func (p *Postgres) GetLatestLicense(ctx context.Context, installationID string) 
 }
 
 func (p *Postgres) CreateAuditEvent(ctx context.Context, event AuditEvent) error {
-	_, err := p.db.ExecContext(ctx, `INSERT INTO audit_events (id, actor_account_id, action, target_type, target_id, metadata_json, ip, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, event.ID, event.ActorAccountID, event.Action, event.TargetType, event.TargetID, event.MetadataJSON, event.IP, event.CreatedAt)
+	_, err := p.db.ExecContext(ctx, `INSERT INTO audit_events (id, actor_account_id, actor_internal_user_id, action, target_type, target_id, metadata_json, ip, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, event.ID, event.ActorAccountID, event.ActorInternalUserID, event.Action, event.TargetType, event.TargetID, event.MetadataJSON, event.IP, event.CreatedAt)
 	return err
 }

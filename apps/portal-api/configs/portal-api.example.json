@@ -35,5 +35,9 @@
   "paddle_price_pack50_monthly": "",
   "paddle_price_pack50_annual": "",
   "paddle_price_pack100_monthly": "",
-  "paddle_price_pack100_annual": ""
+  "paddle_price_pack100_annual": "",
+  "internal_admin_bootstrap_email": "",
+  "internal_admin_bootstrap_display_name": "",
+  "internal_admin_bootstrap_password": "",
+  "internal_admin_bootstrap_password_file": ""
 }

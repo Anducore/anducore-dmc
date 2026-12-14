@@ -5,13 +5,16 @@ export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-pass
 export type PortalRoute =
   | { kind: "marketing"; page: MarketingPageKey }
   | { kind: "auth"; view: AuthRouteView; token: string }
-  | { kind: "account"; page: AccountPage };
+  | { kind: "account"; page: AccountPage }
+  | { kind: "admin" };
 
 export function parsePortalRoute(hash: string): PortalRoute {
   const [path, query = ""] = hash.split("?");
   const token = new URLSearchParams(query).get("token") ?? "";
 
   switch (path) {
+    case "#/admin":
+      return { kind: "admin" };
     case "#/seguranca":
       return { kind: "marketing", page: "security" };
     case "#/evolucao":
@@ -88,6 +91,9 @@ export function canonicalHashForRoute(route: PortalRoute): string {
       case "confirm-email": return "#/confirmar-email" + tokenSuffix;
       default: return "#/entrar" + tokenSuffix;
     }
+  }
+  if (route.kind === "admin") {
+    return "#/admin";
   }
   return accountPageHash(route.page);
 }

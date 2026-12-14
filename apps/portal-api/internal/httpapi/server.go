@@ -87,6 +87,22 @@ func (s *Server) Handler() http.Handler {
 				r.With(s.requireSession(false)).Post("/mfa/verify", s.handleMFAVerifySession)
 				r.With(s.requireSession(false)).Post("/email-verifications", s.handleRequestEmailVerification)
 			})
+			r.Route("/admin", func(r chi.Router) {
+				r.Post("/auth/login", s.handleInternalLogin)
+				r.With(s.requireInternalSession(false)).Post("/auth/logout", s.handleInternalLogout)
+				r.With(s.requireInternalSession(false)).Get("/auth/session", s.handleInternalSession)
+				r.With(s.requireInternalSession(false)).Post("/auth/mfa/setup/start", s.handleInternalMFASetupStart)
+				r.With(s.requireInternalSession(false)).Post("/auth/mfa/setup/verify", s.handleInternalMFASetupVerify)
+				r.With(s.requireInternalSession(false)).Post("/auth/mfa/verify", s.handleInternalMFAVerifySession)
+				r.Group(func(r chi.Router) {
+					r.Use(s.requireInternalSession(true))
+					r.Get("/accounts", s.handleAdminSearchAccounts)
+					r.Get("/accounts/{accountID}", s.handleAdminGetAccount)
+					r.Get("/installations", s.handleAdminSearchInstallations)
+					r.Get("/installations/{installationID}", s.handleAdminGetInstallation)
+					r.Post("/installations/{installationID}/revoke", s.handleAdminRevokeInstallation)
+				})
+			})
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireSession(true))
 				r.Get("/accounts/me", s.handleAccountMe)
@@ -169,6 +185,14 @@ func nullString(value string) sql.NullString {
 }
 
 func (s *Server) audit(ctx context.Context, actorAccountID sql.NullString, action, targetType, targetID string, metadata map[string]any, ip string) {
+	s.writeAuditEvent(ctx, actorAccountID, sql.NullString{}, action, targetType, targetID, metadata, ip)
+}
+
+func (s *Server) auditInternal(ctx context.Context, actorInternalUserID sql.NullString, action, targetType, targetID string, metadata map[string]any, ip string) {
+	s.writeAuditEvent(ctx, sql.NullString{}, actorInternalUserID, action, targetType, targetID, metadata, ip)
+}
+
+func (s *Server) writeAuditEvent(ctx context.Context, actorAccountID, actorInternalUserID sql.NullString, action, targetType, targetID string, metadata map[string]any, ip string) {
 	if metadata == nil {
 		metadata = map[string]any{}
 	}
@@ -182,14 +206,15 @@ func (s *Server) audit(ctx context.Context, actorAccountID sql.NullString, actio
 		return
 	}
 	err = s.store.CreateAuditEvent(ctx, store.AuditEvent{
-		ID:             id,
-		ActorAccountID: actorAccountID,
-		Action:         action,
-		TargetType:     nullString(targetType),
-		TargetID:       nullString(targetID),
-		MetadataJSON:   string(encoded),
-		IP:             nullString(ip),
-		CreatedAt:      time.Now().UnixMilli(),
+		ID:                  id,
+		ActorAccountID:      actorAccountID,
+		ActorInternalUserID: actorInternalUserID,
+		Action:              action,
+		TargetType:          nullString(targetType),
+		TargetID:            nullString(targetID),
+		MetadataJSON:        string(encoded),
+		IP:                  nullString(ip),
+		CreatedAt:           time.Now().UnixMilli(),
 	})
 	if err != nil {
 		s.logger.Error("registrar auditoria do portal", "action", action, "error", err)

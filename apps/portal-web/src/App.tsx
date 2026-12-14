@@ -6,6 +6,7 @@ import { api, ApiError } from "./lib/api";
 import { canonicalHashForRoute, parsePortalRoute } from "./lib/routes";
 import { EmailConfirmationPage, PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/AccountSecurityPages";
 import ActivationCodesPage from "./pages/ActivationCodesPage";
+import AdminPage from "./pages/AdminPage";
 import { LoginPage, MFASetupPage, MFAVerifyPage, SignupPage } from "./pages/AuthPages";
 import BillingPage from "./pages/BillingPage";
 import CheckoutPage from "./pages/CheckoutPage";
@@ -174,6 +175,10 @@ export default function App() {
         onForgotPassword={() => navigate("#/solicitar-recuperacao")}
       />
     );
+  }
+
+  if (route.kind === "admin") {
+    return <AdminPage />;
   }
 
   if (checkoutPath) {

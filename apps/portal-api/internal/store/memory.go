@@ -15,6 +15,8 @@ type Memory struct {
 
 	accounts             map[string]Account
 	sessions             map[string]Session
+	internalUsers        map[string]InternalUser
+	internalSessions     map[string]InternalSession
 	activation           map[string]ActivationCode
 	installations        map[string]Installation
 	licenses             map[string]License
@@ -29,6 +31,8 @@ func NewMemory() *Memory {
 	return &Memory{
 		accounts:             map[string]Account{},
 		sessions:             map[string]Session{},
+		internalUsers:        map[string]InternalUser{},
+		internalSessions:     map[string]InternalSession{},
 		activation:           map[string]ActivationCode{},
 		installations:        map[string]Installation{},
 		licenses:             map[string]License{},

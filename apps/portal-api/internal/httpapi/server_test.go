@@ -38,7 +38,7 @@ func (s *captureEmailSender) Send(_ context.Context, to, subject, body string) e
 	return nil
 }
 
-func newPortalTestHandler(t *testing.T) (http.Handler, ed25519.PublicKey, *captureEmailSender) {
+func newPortalTestHandlerWithStore(t *testing.T) (http.Handler, ed25519.PublicKey, *captureEmailSender, *store.Memory) {
 	t.Helper()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -48,8 +48,15 @@ func newPortalTestHandler(t *testing.T) (http.Handler, ed25519.PublicKey, *captu
 	cfg.Environment = "test"
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	sender := &captureEmailSender{}
-	server := NewServer(cfg, logger, store.NewMemory(), privateKey, publicKey, "test-version", sender)
-	return server.Handler(), publicKey, sender
+	memoryStore := store.NewMemory()
+	server := NewServer(cfg, logger, memoryStore, privateKey, publicKey, "test-version", sender)
+	return server.Handler(), publicKey, sender, memoryStore
+}
+
+func newPortalTestHandler(t *testing.T) (http.Handler, ed25519.PublicKey, *captureEmailSender) {
+	t.Helper()
+	handler, publicKey, sender, _ := newPortalTestHandlerWithStore(t)
+	return handler, publicKey, sender
 }
 
 func portalJSONRequest(t *testing.T, handler http.Handler, method, path string, body []byte, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {

@@ -504,32 +504,53 @@ Registrar:
 
 ## 13. Painel administrativo interno
 
-A empresa desenvolvedora precisará de interface interna separada para operação e suporte.
+A empresa desenvolvedora precisa de interface interna separada para operação e suporte. O painel mínimo está implementado na rota `#/admin` do portal-web, sem link público na vitrine nem na área do cliente. Ele usa autenticação, credenciais, sessões e cookie próprios (`portal_internal_session`), independentes da conta comercial do cliente; a sessão administrativa expira em oito horas e continua protegida pelo cabeçalho CSRF do portal.
 
-Funcionalidades iniciais:
+### 13.1 Escopo implementado no painel mínimo
 
-- consultar conta por e-mail/ID;
-- consultar instalações e licenças;
-- visualizar capacidade contratada, capacidade consumida informada/renovada, validade dos tokens e histórico de eventos de licenciamento;
-- ver estado de pagamentos/assinaturas;
+1. pesquisa operacional combinada de contas e instalações por e-mail, nome, IDs, fingerprint, URL pública ou versão informada do servidor, limitada inicialmente a 25 resultados por tipo;
+2. visão detalhada da conta comercial com estado de e-mail/atividade, instalações vinculadas, capacidade efetiva, assinaturas, pedidos e eventos de auditoria relacionados;
+3. visão detalhada da instalação com conta proprietária, fingerprint, URL pública, capacidade gratuita/comercial/total, histórico de licenças, assinaturas, pedidos e eventos de auditoria relacionados;
+4. revogação auditada de instalação em caso de abuso, fraude, utilização ilegal ou segurança, com bloqueio imediato de renovações futuras e revogação do estado das licenças ativas no banco;
+5. visualização da auditoria comercial relacionada, distinguindo ator de conta comercial de ator interno;
+6. bloqueio de ações por usuários internos sem permissão.
+
+Papéis internos implementados:
+
+- `viewer`: consulta contas, instalações, licenças, billing e auditoria, sem ação destrutiva;
+- `operator`: possui as permissões de `viewer` e pode revogar instalações.
+
+O primeiro usuário interno é provisionado como `operator` por bootstrap controlado de configuração somente quando `internal_users` está vazio. Usuários adicionais são provisionados por comando operacional do binário `portal-api`, com papel explícito, senha inicial lida de arquivo e auditoria `admin.user.provisioned`. O mesmo binário desativa usuários em offboarding/comprometimento, revoga suas sessões internas e registra `admin.user.disabled`. Não há cadastro público nem autosserviço de usuários internos.
+
+### 13.2 MFA, step-up e revogação interna
+
+MFA TOTP é obrigatório para todo usuário interno. No primeiro acesso, o usuário configura o segredo antes de consultar dados operacionais; depois de habilitado, o login exige senha e código TOTP. Operações de leitura exigem sessão interna já verificada por MFA.
+
+A revogação interna é ação destrutiva do ponto de vista operacional do cliente e fica restrita a `operator`. Ela exige:
+
+- sessão interna verificada por MFA;
+- novo código TOTP no momento da ação, como step-up authentication;
+- confirmação textual exata `REVOGAR`;
+- motivo obrigatório de 3 a 300 caracteres;
+- registro `admin.installation.revoked` em auditoria com `actor_internal_user_id`, motivo, conta afetada, alvo e IP;
+- notificação transacional ao cliente informando revogação administrativa e motivo.
+
+A revogação é feita no nível da instalação porque os tokens de licença são JWS autocontidos com validade técnica de sete dias: revogar isoladamente uma linha de licença não invalidaria criptograficamente um token já entregue nem impediria a próxima renovação. Ao revogar a instalação, as licenças ativas são marcadas como revogadas no banco e futuras renovações são bloqueadas; tokens já emitidos expiram naturalmente em até sete dias. Negações por falta de papel ou step-up inválido também são auditadas.
+
+### 13.3 Evoluções ainda fora do painel mínimo
+
+Funcionalidades administrativas mais amplas permanecem planejadas para a Etapa 2 do portal:
+
 - identificar sinais operacionais de abuso, como ativações repetidas, migrações frequentes, excesso de instalações, divergências de capacidade ou padrões anômalos de renovação;
 - reenviar e-mails ou instruções;
 - reprocessar webhook;
-- revogar licença ou instalação em caso de abuso, fraude, utilização ilegal ou segurança, sempre com motivo registrado;
 - registrar notas de suporte;
-- aplicar ajustes comerciais com trilha de auditoria.
+- aplicar ajustes comerciais com trilha de auditoria;
+- métricas comerciais agregadas, relatórios gerenciais, pesquisa avançada/paginada e regras automáticas antifraude;
+- administração completa de usuários internos pela interface, recuperação/reset de MFA, rotação de senha, desativação self-service controlada e gestão de sessões;
+- restrição adicional por rede/VPN ou lista de origem.
 
-O painel deve ser separado da área do cliente, usar autenticação e autorização próprias da equipe interna, exigir MFA e aplicar menor privilégio. Revogação de licença/instalação é ação destrutiva do ponto de vista operacional do cliente e deve exigir step-up authentication, motivo obrigatório, confirmação explícita e auditoria imutável. Sempre que viável, acesso administrativo deve ser adicionalmente restrito por rede/VPN ou lista de origem.
-
-Escopo mínimo antes da abertura pública ampla:
-
-1. pesquisa de contas e instalações;
-2. visão detalhada de licenças, assinaturas e eventos relevantes;
-3. revogação auditada de licença/instalação;
-4. visualização de logs/auditoria comercial relacionados;
-5. bloqueio de ações por usuários internos sem permissão.
-
-Relatórios gerenciais, métricas agregadas, regras automáticas antifraude e fluxos de suporte mais sofisticados podem evoluir na Etapa 2 do portal.
+Até essa evolução, provisionamento de usuários internos adicionais e desativação/offboarding são operações controladas de infraestrutura/documentadas no runbook. Sempre que viável, o acesso administrativo deve ser adicionalmente restrito por rede/VPN ou lista de origem; essa restrição não substitui MFA, menor privilégio nem auditoria.
 
 ## 14. Requisitos técnicos do portal
 

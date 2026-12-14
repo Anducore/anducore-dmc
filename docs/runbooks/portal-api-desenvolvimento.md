@@ -30,17 +30,20 @@ O `apps/portal-api/` já possui:
 - persistência PostgreSQL com migrações embutidas;
 - catálogo autenticado de artefatos de produto com validação de manifesto, tamanho e SHA-256 antes da disponibilização;
 - download autenticado de instaladores publicados operacionalmente, com auditoria da solicitação;
-- auditoria comercial inicial;
+- auditoria comercial inicial, incluindo ator interno em ações administrativas;
+- painel administrativo interno em `/api/v1/admin/*` com usuários/sessões próprios, papéis `viewer`/`operator`, MFA TOTP obrigatório, pesquisa/detalhe operacional e revogação interna com step-up;
+- bootstrap controlado do primeiro usuário interno e comando operacional do próprio binário para provisionar usuários adicionais;
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial e área do cliente. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração, downloads autenticados de artefatos publicados e a página **Assinaturas** para compra/cancelamento de capacidade adicional. Ela possui seleção de aparência claro/escuro/sistema. Upgrade/downgrade de assinatura com proration, alteração de método de pagamento pela área do cliente, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e administração comercial continuam fora deste marco.
+A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial, área do cliente e painel administrativo interno. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração, downloads autenticados de artefatos publicados e a página **Assinaturas** para compra/cancelamento de capacidade adicional. Ela possui seleção de aparência claro/escuro/sistema. O painel interno `#/admin` usa autenticação separada e oferece pesquisa/detalhe de contas e instalações, billing/licenças/auditoria relacionados e revogação operacional por usuário `operator` com step-up TOTP. Upgrade/downgrade de assinatura com proration, alteração de método de pagamento pela área do cliente, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte, gestão completa de usuários internos pela interface, notas de suporte e ações corretivas comerciais continuam fora deste marco.
 
 Estrutura de rotas implementada:
 
 - públicas: `#/`, `#/seguranca`, `#/evolucao`, `#/suporte`, `#/sobre`, `#/ajuda` e `#/planos`; adicionalmente `/checkout` é rota real da SPA usada como payment link do Paddle e lê `_ptxn` da query string;
 - autenticação: `#/entrar`, `#/criar-conta`, `#/solicitar-recuperacao`, `#/recuperar-senha` e `#/confirmar-email`;
 - conta autenticada: `#/conta`, `#/conta/codigos`, `#/conta/instalacoes`, `#/conta/downloads` e `#/conta/assinaturas`;
+- administração interna: `#/admin`, sem link público e com cookie/sessão independentes da conta do cliente;
 - compatibilidade: `#/codigos` e `#/instalacoes` são canonicalizados para as rotas equivalentes sob `#/conta`.
 
 ## 2. Pré-requisitos
@@ -111,7 +114,10 @@ Modelo em `apps/portal-api/configs/portal-api.example.json`:
 - `paddle_checkout_url`: override opcional da URL aprovada de checkout; por padrão, `public_url` + `/checkout`;
 - `paddle_api_key`/`paddle_api_key_file`: API key secreta do Paddle;
 - `paddle_webhook_secret`/`paddle_webhook_secret_file`: segredo do destino de notificação Paddle;
-- `paddle_price_device_monthly`, `paddle_price_device_annual`, `paddle_price_pack10_monthly`, `paddle_price_pack10_annual`, `paddle_price_pack50_monthly`, `paddle_price_pack50_annual`, `paddle_price_pack100_monthly` e `paddle_price_pack100_annual`: price IDs recorrentes correspondentes ao catálogo interno.
+- `paddle_price_device_monthly`, `paddle_price_device_annual`, `paddle_price_pack10_monthly`, `paddle_price_pack10_annual`, `paddle_price_pack50_monthly`, `paddle_price_pack50_annual`, `paddle_price_pack100_monthly`, `paddle_price_pack100_annual`, `paddle_price_unlimited_monthly` e `paddle_price_unlimited_annual`: price IDs recorrentes correspondentes ao catálogo interno;
+- `internal_admin_bootstrap_email`: e-mail do primeiro usuário interno, usado somente quando `internal_users` está vazio;
+- `internal_admin_bootstrap_display_name`: nome exibido do usuário bootstrap; padrão operacional “Administração Anducore” quando vazio;
+- `internal_admin_bootstrap_password`/`internal_admin_bootstrap_password_file`: senha inicial do bootstrap interno, preferencialmente por arquivo protegido; ambos são ignorados quando já existe qualquer usuário interno.
 
 Overrides por ambiente:
 
@@ -155,6 +161,10 @@ Overrides por ambiente:
 - `PORTAL_PADDLE_PRICE_PACK100_ANNUAL`
 - `PORTAL_PADDLE_PRICE_UNLIMITED_MONTHLY`
 - `PORTAL_PADDLE_PRICE_UNLIMITED_ANNUAL`
+- `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL`
+- `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_DISPLAY_NAME`
+- `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD`
+- `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_FILE`
 
 ## 5. Execução e testes
 
@@ -185,6 +195,75 @@ O Vite usa `http://127.0.0.1:5174` e encaminha `/api` para `http://127.0.0.1:809
 npm run build:portal
 npm run typecheck
 ```
+
+### 5.1 Painel administrativo interno
+
+A área interna fica em `#/admin` e não aceita sessão/credencial de cliente comercial. Ela usa o cookie `portal_internal_session`, sessões de oito horas, MFA TOTP obrigatório e dois papéis: `viewer` para consulta e `operator` para consulta mais revogação de instalações.
+
+#### Bootstrap do primeiro usuário interno
+
+O bootstrap é propositalmente limitado ao cenário em que `internal_users` está vazio. Configure e-mail e senha inicial somente para essa primeira subida; a senha deve ter de 12 a 128 caracteres e ficar em arquivo protegido, nunca em linha de comando ou histórico de shell:
+
+```powershell
+$env:PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL="admin@anducore.com"
+$env:PORTAL_INTERNAL_ADMIN_BOOTSTRAP_DISPLAY_NAME="Administração Anducore"
+$env:PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_FILE="C:\caminho\protegido\internal-admin-password"
+go run ./apps/portal-api/cmd/portal-api -config apps/portal-api/configs/portal-api.example.json
+```
+
+No Docker Compose, os equivalentes são `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_DISPLAY_NAME`, `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_HOST_FILE` no host e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=/run/secrets/portal_internal_admin_bootstrap_password`. O `.env.example` documenta esses campos. Depois que o usuário for criado, abra `#/admin`, entre com a senha inicial e conclua imediatamente a configuração do TOTP. Em seguida remova o e-mail bootstrap e o caminho da senha da configuração, retorne os valores do `.env` para vazio/`/dev/null` e recrie o serviço; o bootstrap não redefine senha nem cria outro usuário quando já existe registro em `internal_users`.
+
+#### Provisionar usuários internos adicionais
+
+Use o modo operacional do próprio binário. Ele aplica/valida as migrações, cria o usuário com papel explícito, grava auditoria `admin.user.provisioned` e termina sem iniciar o servidor HTTP:
+
+```powershell
+go run ./apps/portal-api/cmd/portal-api `
+  -config apps/portal-api/configs/portal-api.example.json `
+  -create-internal-user `
+  -internal-user-email "suporte@anducore.com" `
+  -internal-user-display-name "Suporte Anducore" `
+  -internal-user-role viewer `
+  -internal-user-password-file "C:\caminho\protegido\senha-inicial"
+```
+
+Em produção Docker, não passe a senha como argumento. Um fluxo seguro é copiar o arquivo para o container pela entrada padrão, executar o comando e remover a cópia temporária:
+
+```bash
+docker compose exec -T portal-api sh -c 'umask 077; cat > /tmp/internal-user-password' < ./senha-inicial-protegida
+docker compose exec portal-api /usr/local/bin/portal-api \
+  -create-internal-user \
+  -internal-user-email "suporte@anducore.com" \
+  -internal-user-display-name "Suporte Anducore" \
+  -internal-user-role viewer \
+  -internal-user-password-file /tmp/internal-user-password
+docker compose exec portal-api rm -f /tmp/internal-user-password
+```
+
+Execute os comandos no diretório `infra/portal/docker/` ou informe `-f`/`--env-file` equivalentes. O usuário criado precisa configurar TOTP no primeiro acesso antes de consultar dados. Use `viewer` como padrão de menor privilégio e reserve `operator` apenas a quem precisa executar revogações.
+
+#### Desativar usuário interno e revogar sessões
+
+Para offboarding ou comprometimento de credencial, o modo operacional também desativa o usuário, impede novos acessos, revoga todas as sessões internas dele e grava auditoria `admin.user.disabled`:
+
+```powershell
+go run ./apps/portal-api/cmd/portal-api `
+  -config apps/portal-api/configs/portal-api.example.json `
+  -disable-internal-user `
+  -internal-user-email "suporte@anducore.com"
+```
+
+```bash
+docker compose exec portal-api /usr/local/bin/portal-api \
+  -disable-internal-user \
+  -internal-user-email "suporte@anducore.com"
+```
+
+Não há reativação/reset de senha/reset de MFA pela interface neste marco; essas operações devem ser tratadas como procedimento controlado de infraestrutura até a gestão completa de usuários internos. Eventos de criação/desativação por CLI registram `provisioned_by`/`disabled_by` como `cli` porque o operador de infraestrutura ainda não possui identidade administrativa representada no próprio portal.
+
+#### Revogação interna de instalação
+
+Somente `operator` vê a ação de revogação habilitada. O fluxo exige confirmação `REVOGAR`, motivo obrigatório e um novo código TOTP, mesmo com a sessão já verificada. A instalação passa a `revoked`, licenças ativas são marcadas como revogadas e futuras renovações retornam bloqueio; o motivo fica em `admin.installation.revoked` com `actor_internal_user_id` e é enviado ao cliente por e-mail. Tokens JWS já emitidos não são retroativamente invalidáveis por serem autocontidos e expiram em até sete dias. Tentativas negadas por papel insuficiente ou TOTP inválido também geram auditoria.
 
 ## 6. Implantação mínima em VM Ubuntu/Docker
 
@@ -351,6 +430,8 @@ PORTAL_SECURE_COOKIES=false
 Esse modo é apenas legado/desenvolvimento isolado. Como todo o tráfego é HTTP, restrinja qualquer uso eventual a contas/dados de teste e não o utilize como substituto da VPS HTTPS.
 
 Em laboratório controlado, `PORTAL_EMAIL_DELIVERY=log` faz o portal escrever o conteúdo completo dos e-mails — inclusive links com tokens de confirmação/recuperação — nos logs do container; não use esse modo fora de ambiente controlado. Para operação real, use `smtp` com uma caixa/provedor autenticado no próprio domínio ou `postmark`/serviço transacional dedicado; tokens e senhas devem ficar em arquivos protegidos `root:10001` modo `640`, assim como a chave de licenciamento.
+
+Se `internal_users` ainda estiver vazio nesta implantação, configure também o bootstrap do primeiro usuário interno somente para a subida inicial, conforme a seção 5.1: e-mail/nome no `.env`, senha em arquivo protegido e `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_CONTAINER_FILE=/run/secrets/portal_internal_admin_bootstrap_password`. Após o primeiro acesso com MFA, remova essa configuração temporária antes da próxima atualização.
 
 ### 6.5 Configurar entrega real de e-mails
 
@@ -727,6 +808,20 @@ Conta e sessão:
 - `POST /auth/email-verifications` — reenvia a confirmação da conta autenticada, invalidando tokens anteriores;
 - `GET /accounts/me` — dados da conta autenticada.
 
+Administração interna, com cookie `portal_internal_session` independente:
+
+- `POST /admin/auth/login` — autentica usuário interno por e-mail/senha e exige TOTP quando já habilitado;
+- `POST /admin/auth/logout` — encerra a sessão administrativa;
+- `GET /admin/auth/session` — consulta usuário, papel, estado MFA e expiração da sessão administrativa;
+- `POST /admin/auth/mfa/setup/start` — inicia ou recupera a configuração pendente de TOTP interno;
+- `POST /admin/auth/mfa/setup/verify` — confirma o segredo e marca a sessão inicial como verificada;
+- `POST /admin/auth/mfa/verify` — marca uma sessão administrativa existente como verificada por MFA;
+- `GET /admin/accounts?query=` — pesquisa até 25 contas por e-mail, nome ou ID, incluindo contagem de instalações;
+- `GET /admin/accounts/{accountID}` — detalha conta, instalações, assinaturas, pedidos e auditoria relacionada;
+- `GET /admin/installations?query=` — pesquisa até 25 instalações por nome, fingerprint, URL, IDs ou dados da conta proprietária;
+- `GET /admin/installations/{installationID}` — detalha instalação, conta proprietária, licenças, billing e auditoria relacionada;
+- `POST /admin/installations/{installationID}/revoke` — revoga instalação/licenças ativas somente para `operator`, exigindo confirmação `REVOGAR`, motivo e novo TOTP de step-up.
+
 Licenciamento autenticado:
 
 - `POST /activation-codes` — cria código de ativação de instalação, somente depois da confirmação de e-mail;
@@ -785,12 +880,12 @@ Com interface web:
 
 O fluxo equivalente por API continua disponível para automação: `POST /accounts/signup`, login/MFA, `POST /activation-codes`, ativação no servidor e `GET /installations`.
 
-Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura, bloqueio de capacidade e envio SMTP autenticado com envelope/mensagem MIME corretos. Em billing, cobrem catálogo autenticado, criação de checkout, verificação HMAC do webhook, idempotência, rejeição de evento fora de ordem, capacidade somada no token renovado, tolerância `past_due`, fim da capacidade após período cancelado e cancelamento com TOTP. O build TypeScript/Vite do portal-web também é obrigatório.
+Os testes automatizados cobrem o fluxo do portal com MFA e e-mail confirmado, confirmação de e-mail, recuperação de senha com invalidação de sessões e consumo único do token, rejeição de segunda instalação gratuita, código inválido, recuperação/idempotência da ativação da mesma instalação, revogação bloqueando renovação, migração reativando identidade restaurada com rotação de credencial, listagem autenticada de instalações/licenças, ativação/renovação no cliente do servidor DMC, tolerância de clock skew de dois minutos, verificação de assinatura, bloqueio de capacidade e envio SMTP autenticado com envelope/mensagem MIME corretos. Em billing, cobrem catálogo autenticado, criação de checkout, verificação HMAC do webhook, idempotência, rejeição de evento fora de ordem, capacidade somada no token renovado, tolerância `past_due`, fim da capacidade após período cancelado e cancelamento com TOTP. No painel interno, cobrem exigência de MFA, isolamento do cookie de cliente, pesquisa/detalhes, consulta permitida a `viewer`, bloqueio de revogação para `viewer`, revogação por `operator` com step-up, bloqueio da renovação posterior e atribuição da auditoria ao usuário interno. O build TypeScript/Vite do portal-web também é obrigatório.
 
 ## 9. Limitações conscientes deste marco
 
 - A publicação de artefatos ainda é operacional/manual por manifesto e diretório montado, sem upload, revisão editorial ou administração de canal pela interface web. O fluxo atual copia um código gerado na conta comercial para o servidor. O fluxo primário definitivo de device authorization, no qual o servidor inicia a ativação e exibe código curto/URL de verificação, ainda será implementado em evolução do portal-web.
-- O portal-web é operacionalmente mínimo e somente em português nesta etapa. A compra inicial, renovação automática pelo Paddle e cancelamento ao fim do ciclo já existem; não há upgrade/downgrade com proration, alteração de método de pagamento pela área do cliente, histórico completo de faturas, tratamento automatizado de reembolsos/chargebacks, alteração de e-mail, recuperação de MFA por suporte, painel administrativo interno ou reconciliação de eventos de dispositivos. Revogar uma instalação não cancela assinaturas automaticamente. A migração que preserva a identidade criptográfica mantém o vínculo; migração para identidade/instalação nova ainda não transfere assinaturas automaticamente.
+- O portal-web é operacionalmente mínimo e somente em português nesta etapa. A compra inicial, renovação automática pelo Paddle e cancelamento ao fim do ciclo já existem; não há upgrade/downgrade com proration, alteração de método de pagamento pela área do cliente, histórico completo de faturas, tratamento automatizado de reembolsos/chargebacks, alteração de e-mail, recuperação de MFA por suporte ou reconciliação de eventos de dispositivos. O painel administrativo interno mínimo já existe, mas ainda não possui gestão completa de usuários pela interface, reset self-service controlado de senha/MFA, pesquisa paginada, notas de suporte, reenvio de e-mails, reprocessamento de webhooks, ajustes comerciais ou métricas/antifraude agregados. Revogar uma instalação não cancela assinaturas automaticamente. A migração que preserva a identidade criptográfica mantém o vínculo; migração para identidade/instalação nova ainda não transfere assinaturas automaticamente.
 - Não há KMS/HSM integrado neste esqueleto; arquivo/variável de ambiente são aceitos para desenvolvimento interno e no ambiente operacional controlado atual, mas KMS/HSM continua obrigatório antes de beta pública ou produção formal. No servidor DMC, a chave privada da instalação e a credencial de renovação também ainda aguardam proteção adicional em repouso.
 - Rotação operacional de múltiplas chaves está prevista no núcleo de licenciamento, mas ainda não há administração de chaves no portal.
 - Backups automatizados criptografados e monitoramento operacional com alertas estão implementados e validados (seções 6.11.1 e 6.11.2), com cópia externa diária por e-mail para a fase beta; a cópia definitiva por object storage (bucket/configuração rclone) será contratada quando o projeto entrar em produção formal ou quando o banco superar o limite de e-mail, o que ocorrer primeiro. Testes periódicos agendados de restauração e KMS/HSM ainda são etapas posteriores e requisitos antes de beta pública ou produção formal. O provisionamento reproduzível por Ansible está implementado e validado por convergência/idempotência na VPS real (seção 6.11.3), restando apenas o exercício opcional de reconstrução bare-metal em VPS descartável.

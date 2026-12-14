@@ -25,6 +25,31 @@ type Account struct {
 	UpdatedAt       int64
 }
 
+type InternalUser struct {
+	ID           string
+	Email        string
+	DisplayName  string
+	PasswordHash string
+	TotpSecret   sql.NullString
+	TotpEnabled  int64
+	Role         string
+	IsActive     int64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
+type InternalSession struct {
+	ID             string
+	InternalUserID string
+	TokenHash      string
+	MfaVerified    int64
+	ExpiresAt      int64
+	CreatedAt      int64
+	LastUsedAt     int64
+	IP             sql.NullString
+	UserAgent      sql.NullString
+}
+
 type AccountSecurityToken struct {
 	ID        string
 	AccountID string
@@ -148,14 +173,21 @@ type BillingWebhookEvent struct {
 }
 
 type AuditEvent struct {
-	ID             string
-	ActorAccountID sql.NullString
-	Action         string
-	TargetType     sql.NullString
-	TargetID       sql.NullString
-	MetadataJSON   string
-	IP             sql.NullString
-	CreatedAt      int64
+	ID                  string
+	ActorAccountID      sql.NullString
+	ActorInternalUserID sql.NullString
+	Action              string
+	TargetType          sql.NullString
+	TargetID            sql.NullString
+	MetadataJSON        string
+	IP                  sql.NullString
+	CreatedAt           int64
+}
+
+type AuditEventFilter struct {
+	AccountID      string
+	InstallationID string
+	Limit          int64
 }
 
 type ActivateFreeInstallationParams struct {
@@ -179,6 +211,22 @@ type Store interface {
 	GetAccountByID(ctx context.Context, id string) (Account, error)
 	SetTOTPSecret(ctx context.Context, accountID, secret string, updatedAt int64) error
 	EnableTOTP(ctx context.Context, accountID string, updatedAt int64) error
+	SearchAccounts(ctx context.Context, query string, limit int64) ([]Account, error)
+
+	CountInternalUsers(ctx context.Context) (int64, error)
+	CreateInternalUser(ctx context.Context, user InternalUser) error
+	GetInternalUserByEmail(ctx context.Context, email string) (InternalUser, error)
+	GetInternalUserByID(ctx context.Context, id string) (InternalUser, error)
+	SetInternalTOTPSecret(ctx context.Context, userID, secret string, updatedAt int64) error
+	EnableInternalTOTP(ctx context.Context, userID string, updatedAt int64) error
+	SetInternalUserActive(ctx context.Context, userID string, active int64, updatedAt int64) error
+
+	CreateInternalSession(ctx context.Context, session InternalSession) error
+	GetInternalSessionByTokenHash(ctx context.Context, tokenHash string) (InternalSession, error)
+	TouchInternalSession(ctx context.Context, sessionID string, lastUsedAt int64) error
+	MarkInternalSessionMFAVerified(ctx context.Context, sessionID string, lastUsedAt int64) error
+	DeleteInternalSession(ctx context.Context, sessionID string) error
+	DeleteInternalSessionsForUser(ctx context.Context, userID string) error
 
 	CreateAccountSecurityToken(ctx context.Context, token AccountSecurityToken) error
 	ConsumeEmailVerificationToken(ctx context.Context, tokenHash string, now int64) (AccountSecurityToken, error)
@@ -203,6 +251,7 @@ type Store interface {
 	ListInstallations(ctx context.Context, accountID string, limit int64) ([]Installation, error)
 
 	GetInstallationByID(ctx context.Context, id string) (Installation, error)
+	SearchInstallations(ctx context.Context, query string, limit int64) ([]Installation, error)
 	RevokeInstallation(ctx context.Context, installationID, accountID string, now int64) error
 	MigrateInstallation(ctx context.Context, installationID, accountID string, now int64, code ActivationCode) error
 	CreateInstallation(ctx context.Context, installation Installation) error
@@ -211,6 +260,7 @@ type Store interface {
 
 	CreateLicense(ctx context.Context, license License) error
 	GetLatestLicense(ctx context.Context, installationID string) (License, error)
+	ListLicenses(ctx context.Context, installationID string, limit int64) ([]License, error)
 
 	CreateBillingOrder(ctx context.Context, order BillingOrder) error
 	SaveBillingOrder(ctx context.Context, order BillingOrder) error
@@ -229,5 +279,6 @@ type Store interface {
 	MarkBillingWebhookEventProcessed(ctx context.Context, eventID string, processingError string, processedAt int64) error
 
 	CreateAuditEvent(ctx context.Context, event AuditEvent) error
+	ListAuditEvents(ctx context.Context, filter AuditEventFilter) ([]AuditEvent, error)
 	Close() error
 }

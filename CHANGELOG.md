@@ -4,6 +4,46 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.3] — 2026-12-14 — painel administrativo interno do portal
+
+### Adicionado
+
+- Painel administrativo interno mínimo em `#/admin`, separado da área do cliente e sem link público na vitrine, com autenticação própria da equipe Anducore, cookie `portal_internal_session`, sessões de oito horas, proteção CSRF existente e MFA TOTP obrigatório.
+- Persistência PostgreSQL de usuários e sessões internas na migração `000005_internal_admin.sql`, com papéis `viewer` e `operator`; `viewer` consulta dados operacionais e somente `operator` pode revogar instalações.
+- Pesquisa interna de contas e instalações por e-mail, nome, IDs, fingerprint, URL pública e versão informada do servidor, com detalhes de capacidade, licenças, assinaturas, pedidos e eventos/auditoria relacionados.
+- Revogação administrativa interna de instalação com confirmação textual `REVOGAR`, motivo obrigatório, novo código TOTP de step-up mesmo em sessão já verificada, bloqueio de renovações futuras, marcação das licenças ativas como revogadas, notificação ao cliente e auditoria `admin.installation.revoked` com `actor_internal_user_id`.
+- Bootstrap controlado do primeiro usuário interno somente quando `internal_users` está vazio, configurado por e-mail/nome e senha em arquivo protegido; o primeiro acesso exige configuração de MFA.
+- Modos operacionais do binário `portal-api` para provisionar usuários internos adicionais com senha lida de arquivo e para desativar usuário revogando todas as sessões internas, com auditoria `admin.user.provisioned`/`admin.user.disabled`.
+- Endpoints `/api/v1/admin/auth/*` e `/api/v1/admin/accounts|installations*` documentados no contrato OpenAPI do portal, atualizado para `0.1.32`.
+
+### Alterado
+
+- A auditoria comercial passa a distinguir ator de conta comercial de ator interno por `actor_internal_user_id`, permitindo atribuir ações administrativas sem confundir com ações do cliente.
+- Docker Compose, `.env.example` e modelo Ansible passam a suportar o bootstrap temporário do primeiro usuário interno por Docker secret/arquivo protegido; exemplos operacionais foram alinhados à versão 0.2.3.
+- Telas de autenticação do portal-web foram parametrizadas para reutilizar o fluxo de MFA na área interna sem compartilhar credenciais ou sessão da conta comercial.
+- A página pública `#/evolucao` registra a versão 0.2.3.
+
+### Segurança
+
+- Cookies de cliente e de administração interna são independentes; uma sessão comercial autenticada não autoriza nenhum endpoint `/admin/*`.
+- Usuários internos com MFA já habilitado precisam informar TOTP no login; sessões não verificadas não acessam dados operacionais.
+- A revogação exige papel `operator`, step-up TOTP, motivo e confirmação explícita. Tentativas negadas por papel insuficiente ou step-up inválido também são auditadas.
+- Senhas iniciais internas não são aceitas como argumento de linha de comando pelos fluxos documentados; criação usa Argon2id e arquivo protegido. A desativação por CLI revoga as sessões existentes do usuário.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo cobertura de exigência de MFA interno, isolamento do cookie de cliente, consulta por `viewer`, bloqueio de revogação para `viewer`, revogação por `operator` com step-up, bloqueio da renovação posterior e atribuição da auditoria ao usuário interno.
+- `npm run typecheck` e `npm run build:portal` passaram.
+- Contrato `contracts/openapi/portal-api-v1.yaml` parseado como YAML válido, com todas as referências locais resolvidas e os métodos administrativos esperados presentes.
+
+### Limitações conhecidas
+
+- Esta versão altera portal-api/portal-web e a implantação do portal; servidor DMC e agentes não foram alterados, portanto não há novos instaladores nem manifestos de atualização de agentes/servidor.
+- A implantação operacional da 0.2.3 na VPS ainda precisa ser executada em janela controlada: a migração `000005_internal_admin.sql` será aplicada na inicialização do novo portal-api e o primeiro usuário interno precisa ser provisionado pelo bootstrap documentado antes do uso.
+- O painel ainda não possui gestão completa de usuários internos pela interface, reset self-service controlado de senha/MFA, pesquisa paginada, notas de suporte, reenvio de e-mails, reprocessamento de webhooks, ajustes comerciais ou métricas/antifraude agregados. Provisionamento adicional e desativação são feitos pelos modos operacionais documentados do binário.
+- A restrição adicional por VPN/rede ou lista de origem permanece recomendada, mas não está implementada como controle próprio do portal nesta versão.
+- Tokens JWS já emitidos continuam criptograficamente válidos até expirarem; a revogação bloqueia renovações e marca licenças ativas como revogadas no portal, com validade técnica máxima de sete dias para tokens já distribuídos.
+
 ## [0.2.2] — 2026-12-14 — responsividade móvel do console administrativo
 
 ### Alterado

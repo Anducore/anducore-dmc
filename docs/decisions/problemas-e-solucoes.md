@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-14 — Bootstrap do painel interno não era reproduzível na implantação
+
+**Problema:** a implementação inicial do painel administrativo interno já tinha autenticação, MFA e bootstrap do primeiro usuário no backend, mas a implantação Docker/Ansible não expunha o e-mail/nome do bootstrap nem montava a senha como secret. Na prática, o primeiro usuário interno só poderia ser criado por alteração manual de ambiente ou SQL, e a criação/desativação de usuários posteriores ainda dependeria de acesso direto ao banco — inaceitável para uma área administrativa protegida por menor privilégio.
+
+**Solução:** antes de fechar a versão 0.2.3, o Compose, `.env.example`, exemplo de configuração e template Ansible passaram a receber `PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL`/`DISPLAY_NAME` e o secret `portal_internal_admin_bootstrap_password`. O binário `portal-api` também ganhou modos operacionais documentados para provisionar usuários adicionais `viewer`/`operator` com senha inicial lida de arquivo e para desativar usuários revogando sessões internas, ambos com auditoria. O bootstrap continua deliberadamente restrito ao estado com `internal_users` vazio.
+
+**Direção registrada:** recursos administrativos que exigem provisionamento privilegiado não estão completos apenas porque o código de bootstrap existe; o caminho de implantação, secret, auditoria e ciclo de vida/offboarding dos usuários precisa estar reproduzível e documentado antes do marco ser considerado pronto.
+
 ## 2026-12-14 — Pré-visualização mobile mascarava overflow real em 360 px
 
 **Problema:** a primeira validação visual da responsividade usava uma janela/redimensionamento aparentemente estreito, mas a viewport CSS real ficou próxima de 498 px por causa do chrome da janela/escala da pré-visualização. Nessa largura intermediária os filtros da lista de dispositivos pareciam corretos; somente uma captura com emulação real de 360 px revelou que os seletores e selos longos de status ainda ultrapassavam a largura útil.

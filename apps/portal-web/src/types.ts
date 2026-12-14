@@ -200,3 +200,99 @@ export interface BillingCheckoutConfigResponse {
   checkout_unavailable_reason?: string;
   paddle_client_token: string;
 }
+
+export interface InternalAdminUser {
+  id: string;
+  email: string;
+  display_name: string;
+  role: "viewer" | "operator";
+  totp_enabled: boolean;
+  can_revoke: boolean;
+  created_at: number;
+}
+
+export interface InternalAdminSessionResponse {
+  internal_user: InternalAdminUser;
+  mfa_verified: boolean;
+  mfa_setup_required: boolean;
+  session_expires_at: number;
+  authenticated: boolean;
+  admin_area: boolean;
+  can_revoke: boolean;
+}
+
+export interface AdminAccountSummary {
+  id: string;
+  email: string;
+  display_name: string;
+  totp_enabled: boolean;
+  email_verified: boolean;
+  email_verified_at?: number;
+  is_active: boolean;
+  created_at: number;
+  updated_at: number;
+  installation_count?: number;
+  active_installation_count?: number;
+}
+
+export interface AdminInstallationInfo extends InstallationInfo {
+  account_id: string;
+  base_plan: string;
+  base_device_limit: number;
+  free_capacity: number;
+  commercial_capacity: number;
+  unlimited: boolean;
+  account_email?: string;
+  account_display_name?: string;
+}
+
+export interface AdminLicenseInfo {
+  id: string;
+  account_id: string;
+  installation_id: string;
+  plan: string;
+  device_limit: number;
+  license_version: number;
+  status: string;
+  issued_at: number;
+  expires_at: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AdminAuditEvent {
+  id: string;
+  action: string;
+  actor_account_id?: string;
+  actor_internal_user_id?: string;
+  target_type?: string;
+  target_id?: string;
+  metadata: unknown;
+  ip?: string;
+  created_at: number;
+}
+
+export interface AdminAccountSearchResponse {
+  accounts: AdminAccountSummary[];
+}
+
+export interface AdminInstallationSearchResponse {
+  installations: AdminInstallationInfo[];
+}
+
+export interface AdminAccountDetailResponse {
+  account: AdminAccountSummary;
+  installations: AdminInstallationInfo[];
+  subscriptions: BillingSubscription[];
+  orders: BillingOrder[];
+  audit_events: AdminAuditEvent[];
+}
+
+export interface AdminInstallationDetailResponse {
+  installation: AdminInstallationInfo;
+  account: AdminAccountSummary;
+  licenses: AdminLicenseInfo[];
+  subscriptions: BillingSubscription[];
+  orders: BillingOrder[];
+  audit_events: AdminAuditEvent[];
+}

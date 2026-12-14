@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anducore Portal API
-  version: 0.1.31
+  version: 0.1.32
   description: API inicial do portal comercial e serviço de licenciamento do Anducore DMC. Todas as datas e horários são inteiros Unix em milissegundos, exceto os timestamps internos assinados no token de licença, que seguem JWT em segundos.
 servers:
   - url: /api/v1
@@ -12,6 +12,7 @@ tags:
   - name: licensing
   - name: downloads
   - name: billing
+  - name: admin-internal
 paths:
   /health:
     get:
@@ -379,6 +380,326 @@ paths:
                 $ref: '#/components/schemas/GenericOK'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /admin/auth/login:
+    post:
+      tags: [admin-internal]
+      summary: Autentica usuário interno da Anducore e cria sessão administrativa separada
+      description: Credenciais e cookie são independentes da conta comercial do cliente. Usuários com MFA já habilitado precisam informar o TOTP atual no login; sessões administrativas expiram em 8 horas.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Login interno realizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalAdminSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/auth/logout:
+    post:
+      tags: [admin-internal]
+      summary: Encerra a sessão administrativa interna atual
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Sessão encerrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/auth/session:
+    get:
+      tags: [admin-internal]
+      summary: Retorna a sessão administrativa interna atual
+      security:
+        - internalSessionCookie: []
+      responses:
+        '200':
+          description: Sessão interna válida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalAdminSessionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/auth/mfa/setup/start:
+    post:
+      tags: [admin-internal]
+      summary: Inicia configuração obrigatória de TOTP do usuário interno
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Configuração iniciada ou segredo pendente reutilizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret:
+                    type: string
+                  otpauth_url:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/auth/mfa/setup/verify:
+    post:
+      tags: [admin-internal]
+      summary: Confirma o segredo TOTP e habilita MFA interno
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MFAVerifyRequest'
+      responses:
+        '200':
+          description: MFA interno habilitado e sessão marcada como verificada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  totp_enabled:
+                    type: boolean
+                  mfa_verified:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/auth/mfa/verify:
+    post:
+      tags: [admin-internal]
+      summary: Marca a sessão administrativa atual como verificada por MFA
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MFAVerifyRequest'
+      responses:
+        '200':
+          description: MFA interno verificado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  mfa_verified:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/accounts:
+    get:
+      tags: [admin-internal]
+      summary: Pesquisa contas comerciais para operação interna
+      description: Requer sessão administrativa interna com MFA verificado. Retorna no máximo 25 contas; sem termo, retorna registros recentes. Papéis viewer e operator podem consultar.
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Termo pesquisado em e-mail, nome ou ID da conta. O alias q também é aceito.
+      responses:
+        '200':
+          description: Resultado da pesquisa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminAccountSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/accounts/{accountID}:
+    get:
+      tags: [admin-internal]
+      summary: Detalha conta comercial, instalações, billing e auditoria relacionada
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: accountID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detalhe operacional da conta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/installations:
+    get:
+      tags: [admin-internal]
+      summary: Pesquisa instalações self-hosted para operação interna
+      description: Requer sessão administrativa interna com MFA verificado. Retorna no máximo 25 instalações; sem termo, retorna registros recentes. Papéis viewer e operator podem consultar.
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Termo pesquisado em nome, fingerprint, URL pública, IDs ou e-mail/nome da conta proprietária. O alias q também é aceito.
+      responses:
+        '200':
+          description: Resultado da pesquisa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [installations]
+                properties:
+                  installations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminInstallationInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/installations/{installationID}:
+    get:
+      tags: [admin-internal]
+      summary: Detalha instalação, licenças, billing e auditoria relacionada
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: installationID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detalhe operacional da instalação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminInstallationDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/installations/{installationID}/revoke:
+    post:
+      tags: [admin-internal]
+      summary: Revoga administrativamente uma instalação e bloqueia renovações futuras
+      description: Ação restrita ao papel interno operator. Exige MFA verificado na sessão, novo TOTP como step-up authentication, confirmação textual REVOGAR e motivo obrigatório de 3 a 300 caracteres. A revogação é registrada em auditoria com o usuário interno responsável.
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: installationID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRevokeInstallationRequest'
+      responses:
+        '200':
+          description: Instalação revogada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstallationActionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /accounts/me:
     get:
       tags: [accounts]
@@ -982,6 +1303,10 @@ components:
       type: apiKey
       in: cookie
       name: portal_session
+    internalSessionCookie:
+      type: apiKey
+      in: cookie
+      name: portal_internal_session
     installationCredential:
       type: http
       scheme: bearer
@@ -1135,6 +1460,254 @@ components:
       properties:
         code:
           type: string
+    InternalUser:
+      type: object
+      required: [id, email, display_name, role, totp_enabled, can_revoke, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        role:
+          type: string
+          enum: [viewer, operator]
+          description: viewer consulta dados operacionais; operator também pode revogar instalações.
+        totp_enabled:
+          type: boolean
+        can_revoke:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+    InternalAdminSessionResponse:
+      type: object
+      required: [internal_user, mfa_verified, mfa_setup_required, session_expires_at, authenticated, admin_area, can_revoke]
+      properties:
+        internal_user:
+          $ref: '#/components/schemas/InternalUser'
+        mfa_verified:
+          type: boolean
+        mfa_setup_required:
+          type: boolean
+        session_expires_at:
+          type: integer
+          format: int64
+        authenticated:
+          type: boolean
+        admin_area:
+          type: boolean
+        can_revoke:
+          type: boolean
+    AdminAccountSummary:
+      type: object
+      required: [id, email, display_name, totp_enabled, email_verified, is_active, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        totp_enabled:
+          type: boolean
+        email_verified:
+          type: boolean
+        email_verified_at:
+          type: integer
+          format: int64
+        is_active:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+        installation_count:
+          type: integer
+          format: int64
+        active_installation_count:
+          type: integer
+          format: int64
+    AdminLicense:
+      type: object
+      required: [id, account_id, installation_id, plan, device_limit, license_version, status, issued_at, expires_at, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        account_id:
+          type: string
+        installation_id:
+          type: string
+        plan:
+          type: string
+        device_limit:
+          type: integer
+          format: int64
+        license_version:
+          type: integer
+          format: int64
+        status:
+          type: string
+        issued_at:
+          type: integer
+          format: int64
+        expires_at:
+          type: integer
+          format: int64
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    AdminInstallationInfo:
+      type: object
+      required: [id, account_id, name, fingerprint, plan, base_plan, device_limit, base_device_limit, free_capacity, commercial_capacity, unlimited, status, activated_at, last_seen_at, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        account_id:
+          type: string
+        account_email:
+          type: string
+          format: email
+        account_display_name:
+          type: string
+        name:
+          type: string
+        public_url:
+          type: string
+        server_version:
+          type: string
+        fingerprint:
+          type: string
+        plan:
+          type: string
+          description: Plano efetivo calculado da capacidade atual.
+        base_plan:
+          type: string
+        device_limit:
+          type: integer
+          format: int64
+        base_device_limit:
+          type: integer
+          format: int64
+        free_capacity:
+          type: integer
+          format: int64
+        commercial_capacity:
+          type: integer
+          format: int64
+        unlimited:
+          type: boolean
+        status:
+          type: string
+        activated_at:
+          type: integer
+          format: int64
+        last_seen_at:
+          type: integer
+          format: int64
+        revoked_at:
+          type: integer
+          format: int64
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+        latest_license:
+          $ref: '#/components/schemas/AdminLicense'
+    AdminAuditEvent:
+      type: object
+      required: [id, action, metadata, created_at]
+      properties:
+        id:
+          type: string
+        actor_account_id:
+          type: string
+        actor_internal_user_id:
+          type: string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        metadata:
+          description: Objeto JSON de metadados; pode ser string somente se um registro legado contiver JSON inválido.
+        ip:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+    AdminAccountDetailResponse:
+      type: object
+      required: [account, installations, subscriptions, orders, audit_events]
+      properties:
+        account:
+          $ref: '#/components/schemas/AdminAccountSummary'
+        installations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminInstallationInfo'
+        subscriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingSubscription'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingOrder'
+        audit_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEvent'
+    AdminInstallationDetailResponse:
+      type: object
+      required: [installation, account, licenses, subscriptions, orders, audit_events]
+      properties:
+        installation:
+          $ref: '#/components/schemas/AdminInstallationInfo'
+        account:
+          $ref: '#/components/schemas/AdminAccountSummary'
+        licenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminLicense'
+        subscriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingSubscription'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillingOrder'
+        audit_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEvent'
+    AdminRevokeInstallationRequest:
+      type: object
+      required: [confirmation, totp_code, reason]
+      properties:
+        confirmation:
+          type: string
+          enum: [REVOGAR]
+        totp_code:
+          type: string
+          description: Código TOTP atual do usuário interno operator, exigido como step-up authentication mesmo quando a sessão já está verificada.
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 300
+          description: Motivo operacional obrigatório, persistido em auditoria e enviado na notificação ao cliente.
     ActivationCodeInfo:
       type: object
       required: [id, expires_at, max_uses, use_count, created_at]

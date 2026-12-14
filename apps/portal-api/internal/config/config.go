@@ -16,45 +16,49 @@ import (
 )
 
 type Config struct {
-	HTTPAddress                 string `json:"http_address"`
-	DatabaseURL                 string `json:"database_url"`
-	Environment                 string `json:"environment"`
-	PublicURL                   string `json:"public_url"`
-	LogLevel                    string `json:"log_level"`
-	SecureCookies               bool   `json:"secure_cookies"`
-	Issuer                      string `json:"issuer"`
-	LicenseKeyID                string `json:"license_key_id"`
-	LicenseSigningPrivateKey    string `json:"license_signing_private_key"`
-	LicenseSigningPrivateFile   string `json:"license_signing_private_key_file"`
-	EmailDelivery               string `json:"email_delivery"`
-	EmailFrom                   string `json:"email_from"`
-	PostmarkServerToken         string `json:"postmark_server_token"`
-	PostmarkServerTokenFile     string `json:"postmark_server_token_file"`
-	SMTPHost                    string `json:"smtp_host"`
-	SMTPPort                    int    `json:"smtp_port"`
-	SMTPUsername                string `json:"smtp_username"`
-	SMTPPassword                string `json:"smtp_password"`
-	SMTPPasswordFile            string `json:"smtp_password_file"`
-	SMTPTLSMode                 string `json:"smtp_tls_mode"`
-	ArtifactsDir                string `json:"artifacts_dir"`
-	PaddleEnvironment           string `json:"paddle_environment"`
-	PaddleAPIBaseURL            string `json:"paddle_api_base_url"`
-	PaddleClientToken           string `json:"paddle_client_token"`
-	PaddleCheckoutURL           string `json:"paddle_checkout_url"`
-	PaddleAPIKey                string `json:"paddle_api_key"`
-	PaddleAPIKeyFile            string `json:"paddle_api_key_file"`
-	PaddleWebhookSecret         string `json:"paddle_webhook_secret"`
-	PaddleWebhookSecretFile     string `json:"paddle_webhook_secret_file"`
-	PaddlePriceDeviceMonthly    string `json:"paddle_price_device_monthly"`
-	PaddlePriceDeviceAnnual     string `json:"paddle_price_device_annual"`
-	PaddlePricePack10Monthly    string `json:"paddle_price_pack10_monthly"`
-	PaddlePricePack10Annual     string `json:"paddle_price_pack10_annual"`
-	PaddlePricePack50Monthly    string `json:"paddle_price_pack50_monthly"`
-	PaddlePricePack50Annual     string `json:"paddle_price_pack50_annual"`
-	PaddlePricePack100Monthly   string `json:"paddle_price_pack100_monthly"`
-	PaddlePricePack100Annual    string `json:"paddle_price_pack100_annual"`
-	PaddlePriceUnlimitedMonthly string `json:"paddle_price_unlimited_monthly"`
-	PaddlePriceUnlimitedAnnual  string `json:"paddle_price_unlimited_annual"`
+	HTTPAddress                        string `json:"http_address"`
+	DatabaseURL                        string `json:"database_url"`
+	Environment                        string `json:"environment"`
+	PublicURL                          string `json:"public_url"`
+	LogLevel                           string `json:"log_level"`
+	SecureCookies                      bool   `json:"secure_cookies"`
+	Issuer                             string `json:"issuer"`
+	LicenseKeyID                       string `json:"license_key_id"`
+	LicenseSigningPrivateKey           string `json:"license_signing_private_key"`
+	LicenseSigningPrivateFile          string `json:"license_signing_private_key_file"`
+	EmailDelivery                      string `json:"email_delivery"`
+	EmailFrom                          string `json:"email_from"`
+	PostmarkServerToken                string `json:"postmark_server_token"`
+	PostmarkServerTokenFile            string `json:"postmark_server_token_file"`
+	SMTPHost                           string `json:"smtp_host"`
+	SMTPPort                           int    `json:"smtp_port"`
+	SMTPUsername                       string `json:"smtp_username"`
+	SMTPPassword                       string `json:"smtp_password"`
+	SMTPPasswordFile                   string `json:"smtp_password_file"`
+	SMTPTLSMode                        string `json:"smtp_tls_mode"`
+	ArtifactsDir                       string `json:"artifacts_dir"`
+	PaddleEnvironment                  string `json:"paddle_environment"`
+	PaddleAPIBaseURL                   string `json:"paddle_api_base_url"`
+	PaddleClientToken                  string `json:"paddle_client_token"`
+	PaddleCheckoutURL                  string `json:"paddle_checkout_url"`
+	PaddleAPIKey                       string `json:"paddle_api_key"`
+	PaddleAPIKeyFile                   string `json:"paddle_api_key_file"`
+	PaddleWebhookSecret                string `json:"paddle_webhook_secret"`
+	PaddleWebhookSecretFile            string `json:"paddle_webhook_secret_file"`
+	PaddlePriceDeviceMonthly           string `json:"paddle_price_device_monthly"`
+	PaddlePriceDeviceAnnual            string `json:"paddle_price_device_annual"`
+	PaddlePricePack10Monthly           string `json:"paddle_price_pack10_monthly"`
+	PaddlePricePack10Annual            string `json:"paddle_price_pack10_annual"`
+	PaddlePricePack50Monthly           string `json:"paddle_price_pack50_monthly"`
+	PaddlePricePack50Annual            string `json:"paddle_price_pack50_annual"`
+	PaddlePricePack100Monthly          string `json:"paddle_price_pack100_monthly"`
+	PaddlePricePack100Annual           string `json:"paddle_price_pack100_annual"`
+	PaddlePriceUnlimitedMonthly        string `json:"paddle_price_unlimited_monthly"`
+	PaddlePriceUnlimitedAnnual         string `json:"paddle_price_unlimited_annual"`
+	InternalAdminBootstrapEmail        string `json:"internal_admin_bootstrap_email"`
+	InternalAdminBootstrapDisplayName  string `json:"internal_admin_bootstrap_display_name"`
+	InternalAdminBootstrapPassword     string `json:"internal_admin_bootstrap_password"`
+	InternalAdminBootstrapPasswordFile string `json:"internal_admin_bootstrap_password_file"`
 }
 
 func Default() Config {
@@ -136,6 +140,10 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 	setString(&cfg.PaddlePricePack100Annual, "PORTAL_PADDLE_PRICE_PACK100_ANNUAL")
 	setString(&cfg.PaddlePriceUnlimitedMonthly, "PORTAL_PADDLE_PRICE_UNLIMITED_MONTHLY")
 	setString(&cfg.PaddlePriceUnlimitedAnnual, "PORTAL_PADDLE_PRICE_UNLIMITED_ANNUAL")
+	setString(&cfg.InternalAdminBootstrapEmail, "PORTAL_INTERNAL_ADMIN_BOOTSTRAP_EMAIL")
+	setString(&cfg.InternalAdminBootstrapDisplayName, "PORTAL_INTERNAL_ADMIN_BOOTSTRAP_DISPLAY_NAME")
+	setString(&cfg.InternalAdminBootstrapPassword, "PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD")
+	setString(&cfg.InternalAdminBootstrapPasswordFile, "PORTAL_INTERNAL_ADMIN_BOOTSTRAP_PASSWORD_FILE")
 	if value := os.Getenv("PORTAL_SECURE_COOKIES"); value != "" {
 		if parsed, err := strconv.ParseBool(value); err == nil {
 			cfg.SecureCookies = parsed
@@ -195,6 +203,16 @@ func (c Config) Validate() error {
 	case "disabled", "sandbox", "production":
 	default:
 		return errors.New("paddle_environment deve ser disabled, sandbox ou production")
+	}
+	bootstrapPasswordConfigured := c.InternalAdminBootstrapPassword != "" || c.InternalAdminBootstrapPasswordFile != ""
+	if c.InternalAdminBootstrapEmail == "" && bootstrapPasswordConfigured {
+		return errors.New("internal_admin_bootstrap_email é obrigatório quando uma senha bootstrap interna é configurada")
+	}
+	if c.InternalAdminBootstrapEmail != "" && !bootstrapPasswordConfigured {
+		return errors.New("internal_admin_bootstrap_password ou internal_admin_bootstrap_password_file é obrigatório quando o e-mail bootstrap interno é configurado")
+	}
+	if c.InternalAdminBootstrapEmail != "" && !strings.Contains(c.InternalAdminBootstrapEmail, "@") {
+		return errors.New("internal_admin_bootstrap_email inválido")
 	}
 	return nil
 }
@@ -285,4 +303,8 @@ func (c Config) PaddleAPIKeyValue() (string, error) {
 
 func (c Config) PaddleWebhookSecretValue() (string, error) {
 	return readSecretInlineOrFile(c.PaddleWebhookSecret, c.PaddleWebhookSecretFile)
+}
+
+func (c Config) InternalAdminBootstrapPasswordValue() (string, error) {
+	return readSecretInlineOrFile(c.InternalAdminBootstrapPassword, c.InternalAdminBootstrapPasswordFile)
 }
