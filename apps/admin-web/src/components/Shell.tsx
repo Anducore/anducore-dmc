@@ -101,18 +101,23 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
     if (!drawerOpen) {
       return;
     }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     function handleKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setDrawerOpen(false);
       }
     }
     window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKey);
+    };
   }, [drawerOpen]);
 
   if (!hasNavigation) {
     return (
-      <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
+      <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-100">
         <div className="flex flex-1 flex-col items-center justify-center px-4 py-10">
           <div className="mb-6">
             <BrandMark />
@@ -128,7 +133,7 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
   const activeItem = activeGroup?.items.find((item) => item.active);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-dvh bg-slate-950 text-slate-100">
       {/* Sidebar fixa — desktop */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-slate-800 bg-slate-900/40 lg:block">
         <SidebarContent navigation={navigation} serverVersion={serverVersion} />
@@ -136,13 +141,13 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
 
       {/* Drawer — mobile */}
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t("Navegação principal")}>
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-64 border-r border-slate-800 bg-slate-950 shadow-2xl">
+          <aside className="absolute inset-y-0 left-0 w-[min(20rem,88vw)] border-r border-slate-800 bg-slate-950 shadow-2xl">
             <button
               type="button"
               aria-label={t("Fechar menu")}
-              className="absolute right-2.5 top-3.5 rounded-md p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
+              className="absolute right-2.5 top-3 flex h-10 w-10 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-slate-100"
               onClick={() => setDrawerOpen(false)}
             >
               <Icon name="x" size={16} />
@@ -152,28 +157,38 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
         </div>
       ) : null}
 
-      <div className="flex min-h-screen flex-col lg:pl-60">
+      <div className="flex min-h-dvh flex-col lg:pl-60">
         {/* Topbar */}
         <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/85 backdrop-blur">
-          <div className="flex h-13 items-center gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-h-13 items-center gap-2.5 px-3 py-1.5 sm:gap-3 sm:px-6 sm:py-2.5">
             {hasNavigation ? (
               <button
                 type="button"
                 aria-label={t("Abrir menu")}
-                className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100 lg:hidden"
+                className="-ml-1 flex h-10 w-10 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-800 hover:text-slate-100 lg:hidden"
                 onClick={() => setDrawerOpen(true)}
               >
-                <Icon name="menu" size={18} />
+                <Icon name="menu" size={19} />
               </button>
             ) : null}
             <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-              <span className="lg:hidden"><BrandMark /></span>
               {activeGroup && activeItem ? (
-                <nav aria-label="breadcrumb" className="hidden min-w-0 items-center gap-1.5 lg:flex">
-                  <span className="shrink-0 text-slate-500">{activeGroup.label}</span>
-                  <Icon name="chevron-right" size={13} className="shrink-0 text-slate-600" />
-                  <span className="truncate font-medium text-slate-200">{activeItem.label}</span>
-                </nav>
+                <>
+                  <div className="flex min-w-0 items-center gap-2 lg:hidden">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-cyan-400/30 bg-cyan-400/10 text-cyan-300">
+                      <Icon name={activeItem.icon} size={16} />
+                    </span>
+                    <div className="min-w-0 leading-tight">
+                      <div className="truncate text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">{activeGroup.label}</div>
+                      <div className="truncate text-sm font-semibold text-slate-100">{activeItem.label}</div>
+                    </div>
+                  </div>
+                  <nav aria-label="breadcrumb" className="hidden min-w-0 items-center gap-1.5 lg:flex">
+                    <span className="shrink-0 text-slate-500">{activeGroup.label}</span>
+                    <Icon name="chevron-right" size={13} className="shrink-0 text-slate-600" />
+                    <span className="truncate font-medium text-slate-200">{activeItem.label}</span>
+                  </nav>
+                </>
               ) : null}
             </div>
             {user ? (
@@ -189,12 +204,13 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
                 </div>
                 {onLogout ? (
                   <button
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 hover:text-slate-100"
+                    aria-label={t("Sair")}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:bg-slate-800 hover:text-slate-100 sm:min-h-8 sm:py-1.5"
                     onClick={onLogout}
                     type="button"
                   >
-                    <Icon name="logout" size={13} />
-                    {t("Sair")}
+                    <Icon name="logout" size={14} />
+                    <span className="hidden sm:inline">{t("Sair")}</span>
                   </button>
                 ) : null}
               </div>
@@ -202,7 +218,7 @@ export default function Shell({ children, user, onLogout, serverVersion, navigat
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</main>
       </div>
     </div>
   );

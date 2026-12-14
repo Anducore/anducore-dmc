@@ -623,7 +623,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         </div>
 
         <form
-          className="grid gap-2 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+          className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
           onSubmit={(event) => {
             event.preventDefault();
             navigateTo(side, pane.pathInput);
@@ -641,7 +641,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
             aria-label={t("Caminho")}
           />
           <Button type="submit" size="sm" disabled={!pane.deviceId || pane.loading || pane.pathInput.trim() === ""}>{t("Ir")}</Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => navigateTo(side, pane.path)} disabled={!pane.deviceId || pane.loading}>{t("Atualizar")}</Button>
+          <Button type="button" variant="secondary" size="sm" className="col-span-3 md:col-span-1" onClick={() => navigateTo(side, pane.path)} disabled={!pane.deviceId || pane.loading}>{t("Atualizar")}</Button>
         </form>
 
         {pane.error ? <Alert variant="error">{pane.error}</Alert> : null}
@@ -652,12 +652,12 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
           <EmptyState title={t("Painel aguardando seleção")} description={t("Escolha outro dispositivo online para comparar, arrastar e copiar arquivos ou pastas.")} />
         ) : (
           <div className="grid gap-3 lg:grid-cols-[13rem_minmax(0,1fr)]" onDragOver={allowInternalDrop} onDrop={(event) => handlePaneDrop(side, event)}>
-            <aside className="min-h-40 overflow-hidden rounded-md border border-slate-800 bg-slate-950/50">
+            <aside className="overflow-hidden rounded-md border border-slate-800 bg-slate-950/50 lg:min-h-40">
               <div className="border-b border-slate-800 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{t("Pastas")}</div>
-              <div className="max-h-[31rem] overflow-y-auto p-1.5">
+              <div className="flex gap-1 overflow-x-auto p-1.5 lg:block lg:max-h-[31rem] lg:gap-0 lg:overflow-y-auto">
                 <button
                   type="button"
-                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition ${sameRemotePath(pane.path || rootPath, rootPath, device.os_type) ? "bg-cyan-500/10 text-cyan-200" : "text-slate-300 hover:bg-slate-800/70"}`}
+                  className={`flex shrink-0 items-center gap-2 rounded px-2.5 py-2 text-left text-xs transition lg:w-full lg:py-1.5 ${sameRemotePath(pane.path || rootPath, rootPath, device.os_type) ? "bg-cyan-500/10 text-cyan-200" : "text-slate-300 hover:bg-slate-800/70"}`}
                   onClick={() => navigateTo(side, rootPath)}
                 >
                   <span aria-hidden="true">▣</span>
@@ -666,7 +666,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
                 {pane.parentPath && !sameRemotePath(pane.parentPath, rootPath, device.os_type) ? (
                   <button
                     type="button"
-                    className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-slate-300 transition hover:bg-slate-800/70"
+                    className="flex shrink-0 items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-slate-300 transition hover:bg-slate-800/70 lg:mt-1 lg:w-full lg:py-1.5"
                     onClick={() => navigateTo(side, pane.parentPath!)}
                   >
                     <span aria-hidden="true">↰</span>
@@ -680,7 +680,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
                     key={entry.path}
                     type="button"
                     title={entry.path}
-                    className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-cyan-100/90 transition hover:bg-slate-800/70"
+                    className="flex shrink-0 items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-cyan-100/90 transition hover:bg-slate-800/70 lg:mt-1 lg:w-full lg:py-1.5"
                     onClick={() => navigateTo(side, entry.path)}
                   >
                     <span aria-hidden="true">▣</span>
@@ -691,6 +691,45 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
             </aside>
 
             <div className="max-h-[31rem] overflow-auto rounded-md border border-slate-800">
+              <div className="divide-y divide-slate-800/70 md:hidden">
+                {pane.parentPath ? (
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-cyan-300 transition hover:bg-slate-800/50"
+                    onClick={() => navigateTo(side, pane.parentPath!)}
+                  >
+                    <span aria-hidden="true">↰</span> ..
+                  </button>
+                ) : null}
+                {pane.entries.map((entry) => {
+                  const isSelected = pane.selectedPath === entry.path;
+                  return (
+                    <div key={entry.path} className={`flex items-center gap-2 px-3 py-2 ${isSelected ? "bg-cyan-500/10" : ""}`}>
+                      <button
+                        type="button"
+                        title={entry.path}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded py-1 text-left"
+                        onClick={() => updatePane(side, { selectedPath: entry.path })}
+                      >
+                        <span className={`shrink-0 ${entry.is_dir ? "text-cyan-300" : "text-slate-500"}`} aria-hidden="true">{entry.is_dir ? "▣" : "□"}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-sm ${entry.is_dir ? "font-medium text-cyan-200" : "text-slate-200"}`}>{entry.name}</span>
+                          <span className="mt-0.5 block text-[11px] text-slate-500">
+                            {entry.is_dir ? formatTimestamp(entry.modified_at_ms) : `${formatBytes(entry.size_bytes)} • ${formatTimestamp(entry.modified_at_ms)}`}
+                          </span>
+                        </span>
+                        {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
+                      </button>
+                      {entry.is_dir ? (
+                        <Button type="button" size="sm" variant="ghost" onClick={() => navigateTo(side, entry.path)}>
+                          {t("Abrir")}
+                        </Button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden md:block">
               <DataTable minWidth="38rem">
                 <TableHead>
                   <tr>
@@ -747,6 +786,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
                   })}
                 </tbody>
               </DataTable>
+              </div>
               {!pane.loading && pane.entries.length === 0 && pane.deviceId && compatible && !pane.error ? (
                 <EmptyState title={t("Nenhum arquivo encontrado")} description={t("O diretório está vazio ou não possui itens visíveis para o serviço do agente.")} />
               ) : null}
@@ -762,7 +802,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
   const rightSelected = panes.right.entries.find((entry) => entry.path === panes.right.selectedPath);
 
   return (
-    <div className="space-y-4 p-4 sm:p-5">
+    <div className="space-y-4 p-3 sm:p-5">
       {devicesError ? <Alert variant="error">{devicesError}</Alert> : null}
       {onlineDevices.length === 0 && !devicesError ? <Alert variant="info">{t("Nenhum dispositivo online está disponível para exploração de arquivos.")}</Alert> : null}
 

@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-14 — Pré-visualização mobile mascarava overflow real em 360 px
+
+**Problema:** a primeira validação visual da responsividade usava uma janela/redimensionamento aparentemente estreito, mas a viewport CSS real ficou próxima de 498 px por causa do chrome da janela/escala da pré-visualização. Nessa largura intermediária os filtros da lista de dispositivos pareciam corretos; somente uma captura com emulação real de 360 px revelou que os seletores e selos longos de status ainda ultrapassavam a largura útil.
+
+**Solução:** a validação passou a usar Chrome headless controlado por DevTools Protocol com `Emulation.setDeviceMetricsOverride`, medindo `document.documentElement.clientWidth`/`scrollWidth` além de capturar screenshots. As rotas autenticadas foram auditadas em 360×740 px, as páginas mais densas também em 320×700 px e o desktop foi conferido em 1280×800 px. Os filtros foram reorganizados em grade/linhas próprias e os cartões passaram a permitir quebra dos selos em vez de overflow.
+
+**Direção registrada:** validação de layout mobile neste projeto não deve confiar no tamanho externo da janela ou em uma captura escalada; deve registrar a viewport CSS real e comparar `scrollWidth` com `clientWidth`, usando emulação explícita de 320/360 px sempre que o alvo for smartphone.
+
 ## 2026-12-14 — Beta externo instalado pela 0.2.0 não conseguia ativar sem configurar chave pública
 
 **Problema:** um usuário beta instalou o servidor Windows 0.2.0 e a tela de licenciamento bloqueou a ativação com a orientação para definir `license_public_key`/`DMC_LICENSE_PUBLIC_KEY`. A especificação técnica já definia a chave pública como incorporada ao servidor, mas o build do MSI continuava gerando `license_public_key` vazio e não havia fallback compilado no executável. O procedimento manual era adequado ao laboratório inicial, porém inaceitável como onboarding do beta fechado: exigia que cada usuário editasse JSON em `Program Files` antes mesmo da primeira ativação.

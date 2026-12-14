@@ -7,7 +7,7 @@ import { usePreferences } from "../lib/preferences";
 /* ------------------------------------------------------------------ */
 
 const inputClasses =
-  "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2.5 text-base text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60 sm:py-2 sm:text-sm";
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -65,7 +65,9 @@ const buttonVariants = {
 
 export function Button({ loading, variant = "primary", size = "md", children, disabled, className = "", ...props }: ButtonProps) {
   const { t } = usePreferences();
-  const sizeClasses = size === "sm" ? "px-2.5 py-1.5 text-xs" : "px-4 py-2 text-sm";
+  const sizeClasses = size === "sm"
+    ? "min-h-10 px-3 py-2 text-xs sm:min-h-8 sm:px-2.5 sm:py-1.5"
+    : "min-h-11 px-4 py-2.5 text-sm sm:min-h-9 sm:py-2";
   return (
     <button
       className={`inline-flex items-center justify-center gap-1.5 rounded-md transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-55 ${sizeClasses} ${buttonVariants[variant]} ${className}`}
@@ -168,7 +170,7 @@ function DialogFrame({ title, description, children, onClose }: DialogFrameProps
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 py-6 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 backdrop-blur-sm sm:items-center sm:px-4 sm:py-6">
       <div
         ref={panelRef}
         role="dialog"
@@ -176,7 +178,7 @@ function DialogFrame({ title, description, children, onClose }: DialogFrameProps
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className="w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 p-5 text-slate-100 shadow-2xl outline-none"
+        className="max-h-[88dvh] w-full overflow-y-auto rounded-t-2xl border border-b-0 border-slate-700 bg-slate-900 p-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] text-slate-100 shadow-2xl outline-none sm:max-h-[90vh] sm:max-w-md sm:rounded-lg sm:border-b sm:p-5"
       >
         <h2 id={titleId} className="text-base font-semibold tracking-tight text-slate-50">{title}</h2>
         {description ? <div id={descriptionId} className="mt-2 text-sm leading-6 text-slate-400">{description}</div> : null}
@@ -203,11 +205,11 @@ export function ConfirmDialog({ title, description, children, confirmLabel, canc
   return (
     <DialogFrame title={title} description={description} onClose={onCancel}>
       {children}
-      <div className="mt-6 flex justify-end gap-2">
-        <Button type="button" variant="secondary" data-autofocus={destructive ? "true" : undefined} disabled={busy} onClick={onCancel}>
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="secondary" className="w-full sm:w-auto" data-autofocus={destructive ? "true" : undefined} disabled={busy} onClick={onCancel}>
           {cancelLabel ?? t("Cancelar")}
         </Button>
-        <Button type="button" variant={destructive ? "danger" : "primary"} data-autofocus={destructive ? undefined : "true"} loading={busy} onClick={onConfirm}>
+        <Button type="button" variant={destructive ? "danger" : "primary"} className="w-full sm:w-auto" data-autofocus={destructive ? undefined : "true"} loading={busy} onClick={onConfirm}>
           {confirmLabel ?? t("Confirmar")}
         </Button>
       </div>
@@ -249,9 +251,9 @@ export function PromptDialog({ title, label, initialValue = "", hint, inputType 
     <DialogFrame title={title} onClose={onCancel}>
       <form className="mt-4" onSubmit={handleSubmit}>
         <TextField label={label} hint={validationError || hint} type={inputType} min={min} max={max} value={value} data-autofocus="true" autoComplete="off" onChange={(event) => { setValue(event.target.value); setValidationError(""); }} />
-        <div className="mt-6 flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onCancel}>{cancelLabel ?? t("Cancelar")}</Button>
-          <Button type="submit">{confirmLabel ?? t("Confirmar")}</Button>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={onCancel}>{cancelLabel ?? t("Cancelar")}</Button>
+          <Button type="submit" className="w-full sm:w-auto">{confirmLabel ?? t("Confirmar")}</Button>
         </div>
       </form>
     </DialogFrame>
@@ -305,7 +307,7 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-slate-50">{title}</h1>
+        <h1 className="text-lg font-semibold tracking-tight text-slate-50 sm:text-xl">{title}</h1>
         {description ? <p className="mt-1 max-w-3xl text-sm text-slate-400">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}

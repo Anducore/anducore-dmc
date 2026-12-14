@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
 import { RemoteCommandPanel, supportsRemoteOperations, versionAtLeast } from "../components/RemoteOperations";
+import { Icon } from "../components/icons";
 import { Alert, Card, StatusBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
@@ -82,11 +83,11 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col p-3 sm:p-4">
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
-        <label className="flex items-center gap-2 text-xs text-slate-400">
+      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-2 sm:px-3">
+        <label className="flex min-w-36 flex-1 items-center gap-2 text-xs text-slate-400 sm:flex-none">
           <span>{t("Shell")}</span>
           <select
-            className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60 sm:py-1.5"
             value={shell}
             onChange={(event) => setShell(event.target.value as ShellName)}
             disabled={connectedOrConnecting || !supported || device.status !== "online"}
@@ -98,10 +99,10 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
           {terminalContext.mode === "user" ? `${t("usuário")}: ${terminalContext.username || "—"}` : device.os_type?.toLowerCase() === "linux" ? t("serviço") : "SYSTEM"}
         </span>
         <span className="text-xs text-slate-400">{terminalStateLabel(connectionState, t)}</span>
-        <div className="ms-auto flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:ms-auto sm:w-auto">
           {supported && device.status === "online" ? (
             <a
-              className="rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/40 hover:bg-slate-900"
+              className="flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-center text-xs font-medium text-slate-200 transition hover:border-cyan-500/40 hover:bg-slate-900 sm:flex-none sm:py-1.5"
               target="_blank"
               rel="noopener noreferrer"
               href={`#/terminal/${encodeURIComponent(device.id)}/${encodeURIComponent(shell)}`}
@@ -110,7 +111,7 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
             </a>
           ) : null}
           <button
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 ${connectedOrConnecting ? "border border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20" : "bg-cyan-500 text-slate-950 hover:bg-cyan-400"}`}
+            className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 sm:flex-none sm:py-1.5 ${connectedOrConnecting ? "border border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20" : "bg-cyan-500 text-slate-950 hover:bg-cyan-400"}`}
             type="button"
             onClick={() => connectedOrConnecting ? handlersRef.current?.close() : handlersRef.current?.connect()}
             disabled={!supported || device.status !== "online"}
@@ -255,17 +256,27 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
   const visibleTabs = openTabs;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-slate-100">
       <header className="flex shrink-0 flex-col border-b border-slate-800 bg-slate-900/80 lg:flex-row">
-        <div className="flex min-w-0 items-center justify-between gap-3 border-b border-slate-800 px-4 py-3 lg:w-80 lg:border-b-0 lg:border-e">
-          <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500">Anducore DMC</div>
-            <h1 className="mt-1 truncate text-lg font-semibold text-slate-50" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
-            {device?.hostname ? <p className="truncate font-mono text-xs text-slate-500">{device.hostname}</p> : null}
+        <div className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 sm:px-4 sm:py-3 lg:w-80 lg:border-b-0 lg:border-e">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <a
+              href="#/dispositivos"
+              aria-label={t("Dispositivos")}
+              title={t("Dispositivos")}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950/70 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+            >
+              <Icon name="chevron-left" size={17} />
+            </a>
+            <div className="min-w-0">
+              <div className="hidden text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500 sm:block">Anducore DMC</div>
+              <h1 className="truncate text-base font-semibold text-slate-50 sm:mt-1 sm:text-lg" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
+              {device?.hostname ? <p className="truncate font-mono text-xs text-slate-500">{device.hostname}</p> : null}
+            </div>
           </div>
           {device ? <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge> : null}
         </div>
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-3 py-2.5" aria-label={t("Recursos remotos")}>
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-2 py-2 sm:px-3 sm:py-2.5" aria-label={t("Recursos remotos")}>
           {resources.map((resource) => {
             const isOpen = resource.id !== "remote-control" && openTabs.includes(resource.id as OpenableDeviceResource);
             return (
@@ -275,7 +286,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
                 title={resource.disabled ? resource.disabledReason : resource.description}
                 disabled={resource.disabled}
                 onClick={() => openResource(resource)}
-                className={`flex min-w-max items-center gap-2 rounded-md border px-3 py-2 text-left text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`flex min-h-10 min-w-max items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 ${
                   isOpen
                     ? "border-cyan-400/60 bg-cyan-400/10 text-cyan-100"
                     : "border-slate-700 bg-slate-950/70 text-slate-200 hover:border-cyan-500/40 hover:bg-slate-900"
@@ -315,7 +326,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
               </button>
               <button
                 type="button"
-                className="me-1 rounded px-1.5 py-0.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-100"
+                className="me-1 flex h-8 w-8 items-center justify-center rounded text-slate-500 transition hover:bg-slate-800 hover:text-slate-100"
                 aria-label={t("Fechar {resource}", { resource: resource?.label ?? tab })}
                 onClick={() => closeResource(tab)}
               >

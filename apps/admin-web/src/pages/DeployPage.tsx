@@ -131,6 +131,21 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
           })}
         </span>
       </div>
+      <div className="space-y-2 md:hidden">
+        {detail.targets.map((target) => (
+          <article key={target.id} className="rounded-md border border-slate-800 bg-slate-950/50 p-3">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <div className="min-w-0 flex-1 basis-44">
+                <h3 className="break-all text-sm font-medium text-slate-100">{target.host}:{target.port}</h3>
+                <p className="mt-0.5 text-xs text-slate-500">{target.os_type === "windows" ? "Windows" : "Linux"} • {target.username}</p>
+              </div>
+              {targetStatusBadge(target, t)}
+            </div>
+            {target.detail ? <p className="mt-2 break-words text-xs leading-5 text-slate-400">{target.detail}</p> : null}
+          </article>
+        ))}
+      </div>
+      <div className="hidden md:block">
       <DataTable>
         <TableHead>
           <tr>
@@ -153,6 +168,7 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
           ))}
         </tbody>
       </DataTable>
+      </div>
       {(detail.deployment.status === "succeeded" || detail.deployment.status === "partial") && (
         <Alert variant="info">
           {t("Os agentes instalados executam o autorregistro em segundo plano. Aprove os novos dispositivos na página Dispositivos para que passem a ser administrados.")}
@@ -343,9 +359,9 @@ export default function DeployPage() {
             </div>
             <div className="space-y-2">
               {rows.map((row) => (
-                <div key={row.key} className="flex flex-wrap items-center gap-2">
+                <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-slate-800 p-2 sm:flex sm:flex-wrap sm:items-center sm:rounded-none sm:border-0 sm:p-0">
                   <input
-                    className="w-64 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                    className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 sm:w-64"
                     placeholder={t("nome ou IP do dispositivo")}
                     value={row.host}
                     onChange={(event) => updateRow(row.key, { host: event.target.value })}
@@ -359,13 +375,13 @@ export default function DeployPage() {
                     <option value="linux">Linux</option>
                   </select>
                   <input
-                    className="w-24 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 sm:w-24"
                     placeholder={row.os_type === "windows" ? "5985" : "22"}
                     value={row.port}
                     onChange={(event) => updateRow(row.key, { port: event.target.value.replace(/[^0-9]/g, "") })}
                     title={t("Porta (vazio = padrão)")}
                   />
-                  <button type="button" className="text-xs text-slate-500 hover:text-slate-300" onClick={() => removeRow(row.key)}>
+                  <button type="button" className="min-h-10 justify-self-end rounded px-2 text-xs text-slate-500 hover:text-slate-300 sm:min-h-0" onClick={() => removeRow(row.key)}>
                     {t("remover")}
                   </button>
                 </div>
@@ -443,11 +459,11 @@ export default function DeployPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-3">
-            <PrimaryButton type="submit" loading={submitting} disabled={submitting}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <PrimaryButton type="submit" className="sm:w-auto" loading={submitting} disabled={submitting}>
               {t("Iniciar implantação remota")}
             </PrimaryButton>
-            <span className="text-xs text-slate-500">{t("Dispositivos instalados continuam exigindo aprovação manual antes de serem administrados.")}</span>
+            <span className="text-xs leading-5 text-slate-500">{t("Dispositivos instalados continuam exigindo aprovação manual antes de serem administrados.")}</span>
           </div>
         </form>
       </Panel>
@@ -464,6 +480,34 @@ export default function DeployPage() {
         ) : deployments.length === 0 ? (
           <EmptyState title={t("Nenhuma implantação remota executada")} description={t("Os lotes de instalação remota aparecerão aqui.")} />
         ) : (
+          <>
+            <div className="divide-y divide-slate-800 md:hidden">
+              {deployments.map((deployment) => (
+                <article key={deployment.id} className="space-y-3 px-4 py-3.5">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0 flex-1 basis-40">
+                      <h3 className="truncate text-sm font-medium text-slate-100">{deployment.label || "—"}</h3>
+                      <p className="mt-0.5 text-[11px] text-slate-500">{formatTimestamp(deployment.created_at)}</p>
+                    </div>
+                    {deploymentStatusBadge(deployment, t)}
+                  </div>
+                  <dl className="grid gap-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">{t("Resultado")}</dt>
+                      <dd className="text-right text-slate-300">{t("{succeeded}/{total} concluídos", { succeeded: deployment.succeeded_targets, total: deployment.total_targets })}</dd>
+                    </div>
+                    <div className="grid gap-0.5">
+                      <dt className="text-slate-500">{t("Servidor informado")}</dt>
+                      <dd className="break-all text-slate-300">{deployment.server_url}</dd>
+                    </div>
+                  </dl>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setSelectedDeploymentId(deployment.id)}>
+                    {t("detalhes")}
+                  </Button>
+                </article>
+              ))}
+            </div>
+            <div className="hidden md:block">
           <DataTable>
             <TableHead>
               <tr>
@@ -492,6 +536,8 @@ export default function DeployPage() {
               ))}
             </tbody>
           </DataTable>
+            </div>
+          </>
         )}
       </Panel>
     </div>

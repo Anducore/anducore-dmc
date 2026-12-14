@@ -166,7 +166,7 @@ export default function LicensePage() {
               <Button type="submit" loading={activating} disabled={!license.public_key_configured || activationCode.trim() === ""}>
                 {t("Ativar instalação")}
               </Button>
-              <span className="text-xs text-slate-500">{t("Portal: {url}").replace("{url}", license.portal_url)}</span>
+              <span className="break-all text-xs leading-5 text-slate-500">{t("Portal: {url}").replace("{url}", license.portal_url)}</span>
             </div>
           </form>
         </Panel>

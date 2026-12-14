@@ -91,7 +91,7 @@ function terminalStatusClasses(state: TerminalConnectionState) {
   }[state];
 }
 
-const terminalInputClass = "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60";
+const terminalInputClass = "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2.5 text-base text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60 sm:py-2 sm:text-sm";
 
 export function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChange, onContextChange }: TerminalWorkspaceProps) {
   const { t } = usePreferences();
@@ -130,7 +130,7 @@ export function TerminalWorkspace({ device, shell, supported, handlersRef, onSta
       cursorBlink: true,
       cursorStyle: "block",
       fontFamily: 'Cascadia Mono, Consolas, "Courier New", monospace',
-      fontSize: 14,
+      fontSize: window.innerWidth < 640 ? 12 : 14,
       lineHeight: 1.15,
       scrollback: 10000,
       convertEol: false,
@@ -394,7 +394,7 @@ export function TerminalWorkspace({ device, shell, supported, handlersRef, onSta
               </div>
             )}
             <button
-              className="rounded-md bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-md bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 sm:py-2"
               type="submit"
               disabled={!canConnect}
             >
@@ -470,8 +470,8 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
   const connectedOrConnecting = connectionState !== "disconnected";
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-      <header className="flex shrink-0 flex-col gap-3 border-b border-slate-800 bg-slate-950/95 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+    <div className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-slate-100">
+      <header className="flex shrink-0 flex-col gap-2.5 border-b border-slate-800 bg-slate-950/95 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-sm font-semibold tracking-wide">Anducore DMC</span>
@@ -481,14 +481,14 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
             {device?.name ?? (loading ? t("Carregando dispositivo...") : t("Dispositivo remoto"))}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">{effectiveShell}</span>
           <span className="max-w-64 truncate rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
             {terminalContext.mode === "user" ? `${t("usuário")}: ${terminalContext.username || "—"}` : device?.os_type?.toLowerCase() === "linux" ? t("serviço") : "SYSTEM"}
           </span>
           <span className={`inline-flex rounded-full border px-3 py-1 text-xs ${terminalStatusClasses(connectionState)}`}>{terminalStatusLabel(connectionState, t)}</span>
           <button
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${connectedOrConnecting ? "border border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20" : "bg-cyan-500 text-[#020617] hover:bg-cyan-400"}`}
+            className={`min-h-10 flex-1 basis-full rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none sm:basis-auto ${connectedOrConnecting ? "border border-red-500/40 bg-red-500/10 text-red-200 hover:bg-red-500/20" : "bg-cyan-500 text-[#020617] hover:bg-cyan-400"}`}
             type="button"
             onClick={() => connectedOrConnecting ? handlersRef.current?.close() : handlersRef.current?.connect()}
             disabled={!device || !supported || device.status !== "online"}

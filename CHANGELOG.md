@@ -4,6 +4,30 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.2] — 2026-12-14 — responsividade móvel do console administrativo
+
+### Alterado
+
+- O shell administrativo foi adaptado para telas estreitas: a barra superior passa a identificar a seção atual de forma compacta, o menu móvel usa largura limitada à viewport, bloqueia a rolagem do fundo enquanto está aberto e recebe alvos de toque maiores.
+- Campos, botões e ações operacionais passaram a usar altura mínima mais confortável ao toque; entradas de texto em telas estreitas usam fonte de 16 px para evitar zoom automático indesejado no iOS.
+- Confirmações e prompts passaram a abrir como folha inferior em smartphones, com rolagem própria, respiro para a área segura inferior e botões empilhados em largura total.
+- A lista de dispositivos reorganiza busca, ordenação e filtros sem overflow horizontal e permite que selos longos de status quebrem para uma linha própria nos cartões móveis.
+- O histórico e os detalhes de implantação remota ganharam cartões móveis no lugar de tabelas estreitas; o formulário de alvos foi reorganizado em grade para host, sistema, porta e remoção.
+- O explorador de arquivos ganhou listagem em cartões/linhas compactas em telas estreitas, navegação de pastas horizontalmente rolável e controles de caminho que não comprimem o campo principal.
+- A área de trabalho do dispositivo e o terminal dedicado passaram a usar `dvh`, cabeçalhos mais compactos, retorno explícito à lista de dispositivos, recursos/guias roláveis horizontalmente e botões de conexão adequados ao toque.
+- Endereços e textos longos sem espaço passaram a quebrar corretamente em licenciamento, implantação e outros fluxos operacionais.
+
+### Validação
+
+- `go vet ./...`, `go test ./...`, `npm run typecheck`, `npm run build:admin` e `npm run build:portal` passaram.
+- Auditoria visual/automatizada em Chrome headless com emulação de viewport móvel de 360×740 px percorreu visão geral, dispositivos, área do dispositivo, terminal, códigos, implantação, licenciamento, auditoria, backup e configurações sem overflow horizontal do documento. O drawer de navegação e um prompt operacional foram capturados como folha inferior/menu móvel sem overflow; auditoria equivalente em 1280×800 px não apontou regressão de overflow no desktop; as páginas mais densas também foram verificadas em 320×700 px sem overflow horizontal do documento.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.2 foram gerados. `dmc-server.exe -version` responde `0.2.2`; os manifestos Ed25519 de atualização do servidor/agentes foram verificados criptograficamente e por tamanho/SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `9af615e27852050cb332516234da4ca3a8523a4148ab924aff4ca45eb2c3d198`, agente Windows `a381e25b69975628729924b750930120b531f7cc2543fa76e0eb03448a8d96e0`, agente Linux amd64 `c4e80de5f629b38a1ea5a7699fe3d6c925bfce18999c08e79ee79351b2ea8e53`, agente Linux arm64 `d10223ac9b6eb935ef86cd46ebe206e9a11f28ff36307a574e3745c1c71c449b`.
+
+### Limitações conhecidas
+
+- Em recursos intencionalmente densos, como a barra de recursos da área do dispositivo e a navegação de pastas do explorador, a rolagem horizontal interna permanece por design; ela não gera rolagem horizontal da página inteira.
+- O console continua otimizado para operação administrativa em desktop, mas os fluxos principais agora são utilizáveis para triagem e ações pontuais em smartphones.
+
 ## [0.2.1] — 2026-12-14 — correção de ativação inicial do beta
 
 ### Corrigido

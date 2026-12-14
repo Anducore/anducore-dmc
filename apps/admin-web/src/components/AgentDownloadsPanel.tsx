@@ -113,7 +113,7 @@ export default function AgentDownloadsPanel() {
           <TextField label={t("Endereço do servidor para os agentes")} value={serverUrl} onChange={(event) => setServerUrl(event.target.value)} required />
           <TextField label={t("Validade (minutos)")} type="number" min={5} max={10080} value={expiresInMinutes} onChange={(event) => setExpiresInMinutes(event.target.value)} />
           <TextField label={t("Número de usos")} type="number" min={1} max={10000} value={maxUses} onChange={(event) => setMaxUses(event.target.value)} />
-          <Button type="submit" loading={generating} disabled={!windowsUpdate}>{t("Gerar CMD")}</Button>
+          <Button type="submit" className="w-full md:w-auto" loading={generating} disabled={!windowsUpdate}>{t("Gerar CMD")}</Button>
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm text-slate-300">
           <input type="checkbox" checked={allowInsecure} onChange={(event) => setAllowInsecure(event.target.checked)} className="h-4 w-4 rounded border-slate-600" />

@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-14 — Interface administrativa responsiva em telas estreitas 0.2.2
+
+- O console administrativo foi adaptado para smartphones com barra superior compacta, gaveta de navegação limitada à viewport, alvos de toque maiores, campos com fonte adequada para evitar zoom automático e diálogos em folha inferior com ações empilhadas.
+- Listas operacionais densas passaram a usar layouts móveis apropriados: filtros de dispositivos reorganizados sem overflow, selos longos quebrados para linha própria, cartões para implantações/alvos e listagem móvel no explorador de arquivos.
+- A área de trabalho do dispositivo e o terminal passaram a usar altura dinâmica da viewport, cabeçalhos compactos, retorno explícito à lista de dispositivos e rolagem horizontal interna somente em recursos intencionalmente densos.
+- Validação concluída por `go vet`, suíte Go completa, typecheck/build do admin-web/portal-web e auditoria visual/automatizada em Chrome headless a 360×740 px nas principais rotas autenticadas, incluindo drawer e diálogo operacional, sem overflow horizontal do documento; auditoria em 1280×800 px não apontou regressão no desktop e as páginas densas também passaram em 320×700 px.
+- Instaladores Windows, DEBs Linux amd64/arm64 e manifestos assinados de atualização 0.2.2 foram gerados e validados criptograficamente por assinatura Ed25519, tamanho e SHA-256.
+
 ## 2026-12-13 — Inventário, navegação e proteção operacional 0.1.44
 
 - Inventário de rede passou a separar IPv4 e IPv6 por interface em um formato estruturado de protocolo, mantendo compatibilidade com a lista combinada anterior; a interface administrativa passou a exibir as famílias separadamente com fallback para inventário legado.

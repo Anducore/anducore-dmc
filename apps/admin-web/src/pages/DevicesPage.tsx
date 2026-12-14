@@ -115,7 +115,7 @@ function formatDeviceSystem(device: Device) {
 }
 
 const filterSelectClasses =
-  "min-w-36 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20";
+  "w-full min-w-0 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 sm:w-36 sm:py-1.5";
 
 export default function DevicesPage() {
   const { t } = usePreferences();
@@ -391,33 +391,37 @@ export default function DevicesPage() {
               onChange={(event) => setSearchTerm(event.target.value)}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select aria-label={t("Ordenar por")} className={filterSelectClasses} value={sortKey} onChange={(event) => { setSortKey(event.target.value as DeviceSortKey); setSortDirection("asc"); }}>
-              <option value="name">{t("Ordenar: nome")}</option>
-              <option value="status">{t("Ordenar: status")}</option>
-              <option value="hostname">{t("Ordenar: hostname")}</option>
-              <option value="system">{t("Ordenar: sistema")}</option>
-              <option value="agent">{t("Ordenar: agente")}</option>
-              <option value="last_seen">{t("Ordenar: último contato")}</option>
-            </select>
-            <Button size="sm" variant="secondary" type="button" onClick={() => setSortDirection((current) => current === "asc" ? "desc" : "asc")} title={t("Alternar direção da ordenação")}>
-              {sortDirection === "asc" ? "↑" : "↓"}
-            </Button>
-            <select aria-label={t("Status")} className={filterSelectClasses} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as DeviceStatusFilter)}>
-              <option value="all">{t("Status: todos")}</option>
-              <option value="pending">{t("Aguardando autorização")}</option>
-              <option value="online">{t("Online")}</option>
-              <option value="offline">{t("Offline")}</option>
-              <option value="disabled">{t("Desabilitado")}</option>
-            </select>
-            <select aria-label={t("Sistema")} className={filterSelectClasses} value={osFilter} onChange={(event) => setOSFilter(event.target.value)}>
-              <option value="all">{t("Sistema: todos")}</option>
-              {osOptions.map((osType) => (
-                <option key={osType} value={osType}>{osType}</option>
-              ))}
-            </select>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:contents">
+              <select aria-label={t("Ordenar por")} className={filterSelectClasses} value={sortKey} onChange={(event) => { setSortKey(event.target.value as DeviceSortKey); setSortDirection("asc"); }}>
+                <option value="name">{t("Ordenar: nome")}</option>
+                <option value="status">{t("Ordenar: status")}</option>
+                <option value="hostname">{t("Ordenar: hostname")}</option>
+                <option value="system">{t("Ordenar: sistema")}</option>
+                <option value="agent">{t("Ordenar: agente")}</option>
+                <option value="last_seen">{t("Ordenar: último contato")}</option>
+              </select>
+              <Button size="sm" variant="secondary" type="button" className="w-10 sm:w-auto" onClick={() => setSortDirection((current) => current === "asc" ? "desc" : "asc")} title={t("Alternar direção da ordenação")}>
+                {sortDirection === "asc" ? "↑" : "↓"}
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:contents">
+              <select aria-label={t("Status")} className={filterSelectClasses} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as DeviceStatusFilter)}>
+                <option value="all">{t("Status: todos")}</option>
+                <option value="pending">{t("Aguardando autorização")}</option>
+                <option value="online">{t("Online")}</option>
+                <option value="offline">{t("Offline")}</option>
+                <option value="disabled">{t("Desabilitado")}</option>
+              </select>
+              <select aria-label={t("Sistema")} className={filterSelectClasses} value={osFilter} onChange={(event) => setOSFilter(event.target.value)}>
+                <option value="all">{t("Sistema: todos")}</option>
+                {osOptions.map((osType) => (
+                  <option key={osType} value={osType}>{osType}</option>
+                ))}
+              </select>
+            </div>
             {hasActiveFilters ? (
-              <Button size="sm" variant="ghost" type="button" onClick={clearFilters}>
+              <Button size="sm" variant="ghost" type="button" className="self-start sm:self-auto" onClick={clearFilters}>
                 {t("Limpar filtros")}
               </Button>
             ) : null}
@@ -442,8 +446,8 @@ export default function DevicesPage() {
             <div className="divide-y divide-slate-800 md:hidden">
               {filteredDevices.map((device) => (
                 <article key={device.id} className="space-y-3 px-4 py-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0 flex-1 basis-40">
                       <h3 className="truncate text-sm font-medium text-slate-100">
                         <a className="transition hover:text-cyan-300" target="_blank" rel="noopener noreferrer" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
                       </h3>
