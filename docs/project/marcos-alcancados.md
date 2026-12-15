@@ -678,4 +678,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A versão 0.2.6 consolidou a varredura sob demanda de uso de disco implementada após a 0.2.5: agentes Windows/Linux compatíveis percorrem somente metadados, sem ler conteúdo nem seguir symlinks; o servidor aplica concessões/políticas, progresso, cancelamento, limites e retenção curta em memória; o explorador apresenta treemap proporcional e maiores consumidores de espaço.
 - Instaladores Windows de servidor/agente e pacotes DEB Linux amd64/arm64 0.2.6 foram gerados; os MSIs reportam `ProductVersion=0.2.6`, `dmc-server.exe -version` responde `0.2.6`, os DEBs reportam `Version: 0.2.6` e os manifestos Ed25519 de atualização foram verificados criptograficamente com tamanho/SHA-256 dos pacotes.
 - O catálogo local de artefatos do portal foi exportado com quatro entradas da versão e validado por presença, versão, tamanho e SHA-256; a página pública `#/evolucao` e o `CHANGELOG.md` registram a versão, e o pacote `portal-artifacts-0.2.6.tar.gz` foi gerado para publicação operacional.
-- A validação operacional em agentes Windows e Linux reais permanece pendente no roadmap 0.2.x.
+- A validação operacional Windows foi concluída posteriormente com os binários 0.2.6; a validação em agente Linux real permanece pendente no roadmap 0.2.x.
+
+## 2026-12-15 — Validação operacional Windows da análise de disco 0.2.6
+
+- A análise visual de uso de disco foi exercitada ponta a ponta em Windows real com os binários `dist/dmc-server.exe` e `dist/dmc-agent.exe` 0.2.6 executados como processos temporários, sem instalação de serviços; bootstrap com MFA, enrollment, aprovação e conexão websocket do agente foram concluídos com licença laboratorial assinada somente no banco descartável.
+- Uma árvore de teste contendo arquivo vazio, nome Unicode e subpastas retornou totais exatos de 180.000 bytes, 4 arquivos e 3 diretórios, com árvore de visualização presente.
+- Uma varredura de `C:\Windows` foi cancelada em execução após 111 entradas e terminou como `cancelled`; a auditoria confirmou `device.disk_scan_requested`, `device.disk_scan_cancel_requested` e `device.disk_scan_finished`.
+- A validação em Linux real permanece pendente porque a estação não possui WSL nem Docker e nenhum host Linux de laboratório estava disponível no momento.

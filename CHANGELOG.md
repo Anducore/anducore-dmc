@@ -35,6 +35,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Contrato OpenAPI do servidor foi parseado como YAML válido, com 87 referências locais resolvidas e os três endpoints de análise de disco presentes.
 - Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.6 foram gerados. `dmc-server.exe -version` responde `0.2.6`; ambos os MSIs reportam `ProductVersion=0.2.6`; ambos os DEBs reportam `Version: 0.2.6` nas arquiteturas corretas; manifestos Ed25519 de atualização do servidor/agentes foram verificados criptograficamente e por tamanho/SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `3ba59572f72483fe49aab487ee8c1161330629dfb97d7b53144ccfdf3b5e8880`, agente Windows `f4b6903ed85948557cd7b4a12d96040c8a521626bcff8e19eb2be0fd88fcd67b`, agente Linux amd64 `e3b91cb9acb7464cafcd766784be4021bfa1b57b767101d7a9040f6027be1087`, agente Linux arm64 `aad4dd36799f82e8dec317d785fcbaa1e37381c8d3d7ec0645f40d525e9094db`.
 - O catálogo local de artefatos do portal foi exportado em `dist/portal-artifacts/` com quatro entradas 0.2.6; presença, versão, tamanho e SHA-256 de todos os arquivos referenciados foram conferidos, incluindo assinatura de atualização no artefato do servidor Windows; o pacote `dist/portal-artifacts-0.2.6.tar.gz` foi gerado com SHA-256 `5448a06b36ead54cc0f300693d4414721b489d870c37ae5805ee2dd54bf1da4a` para publicação operacional.
+- Após o empacotamento, a operação foi validada ponta a ponta em Windows real usando os binários `dist` 0.2.6 em processos temporários, sem instalação de serviços: bootstrap/MFA, enrollment, aprovação e conexão do agente foram concluídos; uma varredura com arquivos Unicode/vazio/nomeados em subpastas retornou exatamente 180.000 bytes, 4 arquivos e 3 diretórios; uma varredura de `C:\Windows` foi cancelada após 111 entradas e terminou como `cancelled`; auditoria confirmou `device.disk_scan_requested`, `device.disk_scan_cancel_requested` e `device.disk_scan_finished`.
 
 ### Limitações conhecidas
 
@@ -42,7 +43,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Totais podem ser parciais quando permissões, erros de sistema ou o limite de entradas impedirem parte da leitura; a interface avisa essa condição, mas não pode inferir dados não acessíveis.
 - A visualização é propositalmente truncada pelos limites de profundidade, filhos e orçamento de nós/bytes, embora os totais já medidos sejam agregados em `other_*`.
 - A varredura é ritmada, mas ainda pode gerar I/O relevante em árvores grandes; deve ser iniciada conscientemente pelo operador.
-- A validação operacional em agentes Windows e Linux reais permanece pendente no roadmap 0.2.x.
+- A validação operacional em agente Linux real permanece pendente no roadmap 0.2.x; a validação Windows real já foi concluída.
 
 ## [0.2.5] — 2026-12-14 — controle de acesso a arquivos e fidelidade de cópia
 
