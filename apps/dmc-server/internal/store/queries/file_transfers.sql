@@ -1,11 +1,11 @@
 -- name: CreateFileTransfer :one
 INSERT INTO file_transfers (
     id, source_device_id, target_device_id, source_path, target_path,
-    overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256,
+    overwrite_existing, collision_strategy, state, stage, error_message, size_bytes, transferred_bytes, sha256,
     created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id
 ) VALUES (
     sqlc.arg(id), sqlc.arg(source_device_id), sqlc.arg(target_device_id), sqlc.arg(source_path), sqlc.arg(target_path),
-    sqlc.arg(overwrite_existing), sqlc.arg(state), sqlc.arg(stage), sqlc.arg(error_message), sqlc.arg(size_bytes), sqlc.arg(transferred_bytes), sqlc.arg(sha256),
+    sqlc.arg(overwrite_existing), sqlc.arg(collision_strategy), sqlc.arg(state), sqlc.arg(stage), sqlc.arg(error_message), sqlc.arg(size_bytes), sqlc.arg(transferred_bytes), sqlc.arg(sha256),
     sqlc.arg(created_by), sqlc.arg(created_ip), sqlc.arg(created_at), sqlc.arg(started_at), sqlc.arg(completed_at), sqlc.arg(updated_at), sqlc.arg(cancel_requested), sqlc.arg(copy_job_id)
 ) RETURNING *;
 
@@ -39,7 +39,8 @@ WHERE state = 'running';
 
 -- name: UpdateFileTransferProgress :exec
 UPDATE file_transfers
-SET state = sqlc.arg(state),
+SET target_path = sqlc.arg(target_path),
+    state = sqlc.arg(state),
     stage = sqlc.arg(stage),
     error_message = sqlc.arg(error_message),
     size_bytes = sqlc.arg(size_bytes),

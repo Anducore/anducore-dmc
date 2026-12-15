@@ -25,29 +25,31 @@ const (
 )
 
 type fileCopyJobSnapshot struct {
-	ID                   string `json:"id"`
-	SourceDeviceID       string `json:"source_device_id"`
-	TargetDeviceID       string `json:"target_device_id"`
-	SourcePath           string `json:"source_path"`
-	TargetPath           string `json:"target_path"`
-	Overwrite            bool   `json:"overwrite"`
-	State                string `json:"state"`
-	Stage                string `json:"stage"`
-	Error                string `json:"error,omitempty"`
-	TotalDirectories     int64  `json:"total_directories"`
-	CompletedDirectories int64  `json:"completed_directories"`
-	FailedDirectories    int64  `json:"failed_directories"`
-	TotalFiles           int64  `json:"total_files"`
-	CompletedFiles       int64  `json:"completed_files"`
-	FailedFiles          int64  `json:"failed_files"`
-	CancelledFiles       int64  `json:"cancelled_files"`
-	ActiveFiles          int64  `json:"active_files"`
-	SkippedEntries       int64  `json:"skipped_entries"`
-	TotalBytes           int64  `json:"total_bytes"`
-	TransferredBytes     int64  `json:"transferred_bytes"`
-	CreatedAt            int64  `json:"created_at"`
-	StartedAt            int64  `json:"started_at"`
-	CompletedAt          int64  `json:"completed_at,omitempty"`
+	ID                       string `json:"id"`
+	SourceDeviceID           string `json:"source_device_id"`
+	TargetDeviceID           string `json:"target_device_id"`
+	SourcePath               string `json:"source_path"`
+	TargetPath               string `json:"target_path"`
+	Overwrite                bool   `json:"overwrite"`
+	CollisionStrategy        string `json:"collision_strategy"`
+	IncompatibleNameStrategy string `json:"incompatible_name_strategy"`
+	State                    string `json:"state"`
+	Stage                    string `json:"stage"`
+	Error                    string `json:"error,omitempty"`
+	TotalDirectories         int64  `json:"total_directories"`
+	CompletedDirectories     int64  `json:"completed_directories"`
+	FailedDirectories        int64  `json:"failed_directories"`
+	TotalFiles               int64  `json:"total_files"`
+	CompletedFiles           int64  `json:"completed_files"`
+	FailedFiles              int64  `json:"failed_files"`
+	CancelledFiles           int64  `json:"cancelled_files"`
+	ActiveFiles              int64  `json:"active_files"`
+	SkippedEntries           int64  `json:"skipped_entries"`
+	TotalBytes               int64  `json:"total_bytes"`
+	TransferredBytes         int64  `json:"transferred_bytes"`
+	CreatedAt                int64  `json:"created_at"`
+	StartedAt                int64  `json:"started_at"`
+	CompletedAt              int64  `json:"completed_at,omitempty"`
 }
 
 func fileCopyInt64(value any) int64 {
@@ -143,11 +145,74 @@ func fileCopyEntryNameCompatibleForTarget(name, targetOS string) bool {
 	return true
 }
 
+func fileCopyIncompatibleNameStrategyOrDefault(strategy string) string {
+	if strings.EqualFold(strings.TrimSpace(strategy), "rename") {
+		return "rename"
+	}
+	return "skip"
+}
+
+func validFileCopyIncompatibleNameStrategy(strategy string) bool {
+	return strategy == "" || strategy == "skip" || strategy == "rename"
+}
+
+func sanitizeFileCopyEntryNameForTarget(name, targetOS string) string {
+	if strings.EqualFold(targetOS, "linux") {
+		return name
+	}
+	var builder strings.Builder
+	for _, r := range name {
+		if r < 32 || strings.ContainsRune(`\<>:"|?*`, r) {
+			builder.WriteRune('_')
+			continue
+		}
+		builder.WriteRune(r)
+	}
+	sanitized := builder.String()
+	for strings.HasSuffix(sanitized, " ") || strings.HasSuffix(sanitized, ".") {
+		sanitized = sanitized[:len(sanitized)-1] + "_"
+	}
+	if sanitized == "" || sanitized == "." || sanitized == ".." {
+		sanitized = "_"
+	}
+	base := strings.ToUpper(strings.TrimSuffix(sanitized, "."))
+	if dot := strings.Index(base, "."); dot >= 0 {
+		base = base[:dot]
+	}
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		sanitized = "_" + sanitized
+	}
+	return sanitized
+}
+
+func fileCopyEntryNameKey(name, targetOS string) string {
+	if strings.EqualFold(targetOS, "linux") {
+		return name
+	}
+	return strings.ToLower(name)
+}
+
+func fileCopyEntryNameWithIndex(name string, index int) string {
+	if index == 0 {
+		return name
+	}
+	extension := pathpkg.Ext(name)
+	stem := strings.TrimSuffix(name, extension)
+	if stem == "" {
+		stem = name
+		extension = ""
+	}
+	return fmt.Sprintf("%s (%d)%s", stem, index, extension)
+}
+
 func fileCopyJobSnapshotWithStats(row storegen.FileCopyJob, stats storegen.GetFileCopyJobStatsRow) fileCopyJobSnapshot {
 	snapshot := fileCopyJobSnapshot{
 		ID: row.ID, SourceDeviceID: row.SourceDeviceID, TargetDeviceID: row.TargetDeviceID,
 		SourcePath: row.SourcePath, TargetPath: row.TargetPath, Overwrite: row.OverwriteExisting != 0,
-		State: row.State, Stage: row.Stage, Error: row.ErrorMessage.String,
+		CollisionStrategy:        fileCollisionStrategyOrLegacy(row.CollisionStrategy, row.OverwriteExisting != 0),
+		IncompatibleNameStrategy: fileCopyIncompatibleNameStrategyOrDefault(row.IncompatibleNameStrategy),
+		State:                    row.State, Stage: row.Stage, Error: row.ErrorMessage.String,
 		TotalDirectories: stats.TotalDirectories, CompletedDirectories: stats.CompletedDirectories, FailedDirectories: stats.FailedDirectories,
 		TotalFiles: stats.TotalFiles, CompletedFiles: stats.CompletedFiles, FailedFiles: stats.FailedFiles,
 		CancelledFiles: stats.CancelledFiles, ActiveFiles: stats.ActiveFiles, SkippedEntries: stats.SkippedEntries,
@@ -176,7 +241,7 @@ func fileCopyJobCreateTransferParams(transferID string, job storegen.FileCopyJob
 	return storegen.CreateFileTransferParams{
 		ID: transferID, SourceDeviceID: job.SourceDeviceID, TargetDeviceID: job.TargetDeviceID,
 		SourcePath: sourcePath, TargetPath: targetPath, OverwriteExisting: job.OverwriteExisting,
-		State: "queued", Stage: "queued", CreatedBy: job.CreatedBy, CreatedIp: job.CreatedIp,
+		CollisionStrategy: fileCollisionStrategyOrLegacy(job.CollisionStrategy, job.OverwriteExisting != 0), State: "queued", Stage: "queued", CreatedBy: job.CreatedBy, CreatedIp: job.CreatedIp,
 		CreatedAt: now, UpdatedAt: now, CopyJobID: nullString(job.ID),
 	}
 }
@@ -284,6 +349,7 @@ func (s *Server) expandFileCopyDirectory(ctx context.Context, job storegen.FileC
 	queries := s.queries.WithTx(tx)
 	now := time.Now().UnixMilli()
 	createdTransfers := make([]storegen.FileTransfer, 0)
+	expandUsedTargetNames := map[string]bool{}
 	for _, entry := range entries {
 		if entry == nil || entry.Name == "" {
 			continue
@@ -299,16 +365,59 @@ func (s *Server) expandFileCopyDirectory(ctx context.Context, job storegen.FileC
 		if err != nil {
 			return nil, err
 		}
-		childTargetPath := joinFileCopyPath(item.TargetPath, entry.Name, target.OsType.String)
+		targetName := entry.Name
+		nameCompatible := fileCopyEntryNameCompatibleForTarget(targetName, target.OsType.String)
+		if !nameCompatible && fileCopyIncompatibleNameStrategyOrDefault(job.IncompatibleNameStrategy) == "rename" {
+			targetName = sanitizeFileCopyEntryNameForTarget(targetName, target.OsType.String)
+			nameCompatible = fileCopyEntryNameCompatibleForTarget(targetName, target.OsType.String)
+		}
+		childTargetPath := joinFileCopyPath(item.TargetPath, targetName, target.OsType.String)
 		targetPathCollision := false
-		if fileCopyEntryNameCompatibleForTarget(entry.Name, target.OsType.String) && !strings.EqualFold(target.OsType.String, "linux") {
-			_, err := queries.GetFileCopyItemByJobTargetPathFold(ctx, storegen.GetFileCopyItemByJobTargetPathFoldParams{
-				JobID: job.ID, TargetPath: normalizeFileCopyPath(childTargetPath, target.OsType.String),
-			})
-			if err == nil {
-				targetPathCollision = true
-			} else if !errors.Is(err, sql.ErrNoRows) {
+		if nameCompatible && !strings.EqualFold(target.OsType.String, "linux") {
+			targetPathInUse := func(candidatePath string) (bool, error) {
+				_, err := queries.GetFileCopyItemByJobTargetPathFold(ctx, storegen.GetFileCopyItemByJobTargetPathFoldParams{
+					JobID: job.ID, TargetPath: normalizeFileCopyPath(candidatePath, target.OsType.String),
+				})
+				if err == nil {
+					return true, nil
+				}
+				if errors.Is(err, sql.ErrNoRows) {
+					return false, nil
+				}
+				return false, err
+			}
+			_, batchHasName := expandUsedTargetNames[fileCopyEntryNameKey(targetName, target.OsType.String)]
+			pathInUse, err := targetPathInUse(childTargetPath)
+			if err != nil {
 				return nil, err
+			}
+			if batchHasName || pathInUse {
+				if fileCollisionStrategyOrLegacy(job.CollisionStrategy, job.OverwriteExisting != 0) != "rename" {
+					targetPathCollision = true
+				} else {
+					renamed := false
+					for index := 1; index < 1000; index++ {
+						candidateName := fileCopyEntryNameWithIndex(targetName, index)
+						candidatePath := joinFileCopyPath(item.TargetPath, candidateName, target.OsType.String)
+						_, batchHasCandidate := expandUsedTargetNames[fileCopyEntryNameKey(candidateName, target.OsType.String)]
+						candidateInUse, err := targetPathInUse(candidatePath)
+						if err != nil {
+							return nil, err
+						}
+						if !batchHasCandidate && !candidateInUse {
+							targetName = candidateName
+							childTargetPath = candidatePath
+							renamed = true
+							break
+						}
+					}
+					if !renamed {
+						targetPathCollision = true
+					}
+				}
+			}
+			if !targetPathCollision {
+				expandUsedTargetNames[fileCopyEntryNameKey(targetName, target.OsType.String)] = true
 			}
 		}
 		childDepth := item.Depth + 1
@@ -317,7 +426,7 @@ func (s *Server) expandFileCopyDirectory(ctx context.Context, job storegen.FileC
 		transferID := sql.NullString{}
 		errorMessage := sql.NullString{}
 		completedAt := sql.NullInt64{}
-		if !fileCopyEntryNameCompatibleForTarget(entry.Name, target.OsType.String) || targetPathCollision {
+		if !nameCompatible || targetPathCollision {
 			if entry.IsSymlink {
 				kind = "symlink"
 			} else if entry.IsDir {
@@ -431,7 +540,8 @@ func (s *Server) processFileCopyDirectory(ctx context.Context, job storegen.File
 	for _, transfer := range createdTransfers {
 		s.audit(context.Background(), job.CreatedBy, "device.file_transfer_requested", "device", job.SourceDeviceID, map[string]any{
 			"transfer_id": transfer.ID, "copy_job_id": job.ID, "source_device_id": job.SourceDeviceID, "target_device_id": job.TargetDeviceID,
-			"source_path": transfer.SourcePath, "target_path": transfer.TargetPath, "overwrite": job.OverwriteExisting != 0, "queued": true,
+			"source_path": transfer.SourcePath, "target_path": transfer.TargetPath, "overwrite": job.OverwriteExisting != 0,
+			"collision_strategy": fileCollisionStrategyOrLegacy(job.CollisionStrategy, job.OverwriteExisting != 0), "queued": true,
 		}, job.CreatedIp.String)
 	}
 	if len(createdTransfers) > 0 {
@@ -653,11 +763,13 @@ func (s *Server) ReconcileInterruptedFileCopyJobs(ctx context.Context) {
 }
 
 type createFileCopyJobBody struct {
-	SourceDeviceID string `json:"source_device_id"`
-	SourcePath     string `json:"source_path"`
-	TargetDeviceID string `json:"target_device_id"`
-	TargetPath     string `json:"target_path"`
-	Overwrite      bool   `json:"overwrite"`
+	SourceDeviceID           string `json:"source_device_id"`
+	SourcePath               string `json:"source_path"`
+	TargetDeviceID           string `json:"target_device_id"`
+	TargetPath               string `json:"target_path"`
+	Overwrite                bool   `json:"overwrite"`
+	CollisionStrategy        string `json:"collision_strategy"`
+	IncompatibleNameStrategy string `json:"incompatible_name_strategy"`
 }
 
 func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request) {
@@ -694,6 +806,24 @@ func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid_copy_target", "não é possível copiar uma pasta para dentro dela mesma")
 		return
 	}
+	collisionStrategy, err := normalizeFileCollisionStrategy(body.CollisionStrategy, body.Overwrite)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_collision_strategy", err.Error())
+		return
+	}
+	incompatibleNameStrategy := strings.ToLower(strings.TrimSpace(body.IncompatibleNameStrategy))
+	if !validFileCopyIncompatibleNameStrategy(incompatibleNameStrategy) {
+		writeError(w, http.StatusBadRequest, "invalid_incompatible_name_strategy", "estratégia de nomes incompatíveis inválida; use skip ou rename")
+		return
+	}
+	incompatibleNameStrategy = fileCopyIncompatibleNameStrategyOrDefault(incompatibleNameStrategy)
+	if status, code, message := validateFileCollisionStrategyForTarget(target, collisionStrategy); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if strings.TrimSpace(body.CollisionStrategy) != "" {
+		body.Overwrite = collisionStrategy == "overwrite"
+	}
 	jobID, err := auth.NewID("fcj")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -714,7 +844,8 @@ func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request)
 	queries := s.queries.WithTx(tx)
 	job, err := queries.CreateFileCopyJob(r.Context(), storegen.CreateFileCopyJobParams{
 		ID: jobID, SourceDeviceID: source.ID, TargetDeviceID: target.ID, SourcePath: body.SourcePath, TargetPath: body.TargetPath,
-		OverwriteExisting: boolToInt64(body.Overwrite), State: "queued", Stage: "queued", CreatedBy: nullString(current.User.ID),
+		OverwriteExisting: boolToInt64(body.Overwrite), CollisionStrategy: collisionStrategy, IncompatibleNameStrategy: incompatibleNameStrategy,
+		State: "queued", Stage: "queued", CreatedBy: nullString(current.User.ID),
 		CreatedIp: nullString(requestIP(r)), CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
@@ -738,6 +869,7 @@ func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request)
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_copy_requested", "device", source.ID, map[string]any{
 		"copy_job_id": jobID, "source_device_id": source.ID, "target_device_id": target.ID,
 		"source_path": body.SourcePath, "target_path": body.TargetPath, "overwrite": body.Overwrite,
+		"collision_strategy": collisionStrategy, "incompatible_name_strategy": incompatibleNameStrategy,
 	}, requestIP(r))
 	s.triggerFileCopyJobs()
 	writeJSON(w, http.StatusAccepted, map[string]any{"copy_job": s.fileCopyJobSnapshot(r.Context(), job)})

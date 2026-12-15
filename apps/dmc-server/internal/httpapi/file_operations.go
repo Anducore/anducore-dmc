@@ -27,6 +27,7 @@ const (
 	minimumFileOperationsAgentVersion      = "0.1.39"
 	minimumRecursiveFileDeleteAgentVersion = "0.2.4"
 	minimumResumableTransferAgentVersion   = "0.2.4"
+	minimumFileCopyFidelityAgentVersion    = "0.2.5"
 	maxFilePathRequestBytes                = 4096
 	maxFileRequestsPerDevice               = 8
 	maxFileTransfersPerDevice              = 2
@@ -52,58 +53,62 @@ type fileRequest struct {
 }
 
 type fileTransfer struct {
-	id               string
-	sourceDeviceID   string
-	targetDeviceID   string
-	sourcePath       string
-	targetPath       string
-	userID           string
-	ip               string
-	overwrite        bool
-	state            string
-	stage            string
-	errorMessage     string
-	sizeBytes        uint64
-	transferredBytes uint64
-	sha256           string
-	resumeSHA256     string
-	resumable        bool
-	createdAt        time.Time
-	startedAt        time.Time
-	completedAt      time.Time
-	readCh           chan *agentv1.FileReadChunk
-	writeCh          chan *agentv1.FileWriteAck
-	cancel           context.CancelCauseFunc
-	attemptID        string
-	copyJobID        string
-	lastPersistAt    time.Time
-	lastPersistBytes uint64
+	id                string
+	sourceDeviceID    string
+	targetDeviceID    string
+	sourcePath        string
+	targetPath        string
+	userID            string
+	ip                string
+	overwrite         bool
+	collisionStrategy string
+	state             string
+	stage             string
+	errorMessage      string
+	sizeBytes         uint64
+	transferredBytes  uint64
+	sha256            string
+	resumeSHA256      string
+	resumable         bool
+	createdAt         time.Time
+	startedAt         time.Time
+	completedAt       time.Time
+	readCh            chan *agentv1.FileReadChunk
+	writeCh           chan *agentv1.FileWriteAck
+	cancel            context.CancelCauseFunc
+	attemptID         string
+	copyJobID         string
+	sourceOS          string
+	targetOS          string
+	lastPersistAt     time.Time
+	lastPersistBytes  uint64
 }
 
 type fileTransferSnapshot struct {
-	ID               string `json:"id"`
-	SourceDeviceID   string `json:"source_device_id"`
-	TargetDeviceID   string `json:"target_device_id"`
-	SourcePath       string `json:"source_path"`
-	TargetPath       string `json:"target_path"`
-	Overwrite        bool   `json:"overwrite"`
-	State            string `json:"state"`
-	Stage            string `json:"stage"`
-	Error            string `json:"error,omitempty"`
-	SizeBytes        uint64 `json:"size_bytes"`
-	TransferredBytes uint64 `json:"transferred_bytes"`
-	SHA256           string `json:"sha256,omitempty"`
-	CopyJobID        string `json:"copy_job_id,omitempty"`
-	CreatedAt        int64  `json:"created_at"`
-	StartedAt        int64  `json:"started_at"`
-	CompletedAt      int64  `json:"completed_at,omitempty"`
+	ID                string `json:"id"`
+	SourceDeviceID    string `json:"source_device_id"`
+	TargetDeviceID    string `json:"target_device_id"`
+	SourcePath        string `json:"source_path"`
+	TargetPath        string `json:"target_path"`
+	Overwrite         bool   `json:"overwrite"`
+	CollisionStrategy string `json:"collision_strategy"`
+	State             string `json:"state"`
+	Stage             string `json:"stage"`
+	Error             string `json:"error,omitempty"`
+	SizeBytes         uint64 `json:"size_bytes"`
+	TransferredBytes  uint64 `json:"transferred_bytes"`
+	SHA256            string `json:"sha256,omitempty"`
+	CopyJobID         string `json:"copy_job_id,omitempty"`
+	CreatedAt         int64  `json:"created_at"`
+	StartedAt         int64  `json:"started_at"`
+	CompletedAt       int64  `json:"completed_at,omitempty"`
 }
 
 func snapshotFileTransfer(transfer *fileTransfer) fileTransferSnapshot {
 	snapshot := fileTransferSnapshot{
 		ID: transfer.id, SourceDeviceID: transfer.sourceDeviceID, TargetDeviceID: transfer.targetDeviceID,
 		SourcePath: transfer.sourcePath, TargetPath: transfer.targetPath, Overwrite: transfer.overwrite,
-		State: transfer.state, Stage: transfer.stage, Error: transfer.errorMessage, SizeBytes: transfer.sizeBytes,
+		CollisionStrategy: transfer.collisionStrategy, State: transfer.state, Stage: transfer.stage, Error: transfer.errorMessage, SizeBytes: transfer.sizeBytes,
 		TransferredBytes: transfer.transferredBytes, SHA256: transfer.sha256, CopyJobID: transfer.copyJobID, CreatedAt: transfer.createdAt.UnixMilli(),
 		StartedAt: transfer.startedAt.UnixMilli(),
 	}
@@ -374,6 +379,42 @@ func agentSupportsResumableFileTransfer(version string) bool {
 	return err == nil && comparison >= 0
 }
 
+func agentSupportsFileCopyFidelity(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumFileCopyFidelityAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+func validateFileCollisionStrategyForTarget(target storegen.Device, collisionStrategy string) (int, string, string) {
+	if collisionStrategy != "rename" {
+		return 0, "", ""
+	}
+	if !target.AgentVersion.Valid || !agentSupportsFileCopyFidelity(target.AgentVersion.String) {
+		return 409, "collision_strategy_unsupported", "manter ambos os arquivos em colisões exige agente de destino na versão 0.2.5 ou superior"
+	}
+	return 0, "", ""
+}
+
+func fileTransferModeBitsForTarget(modeBits uint32, sourceOS, targetOS string) uint32 {
+	if modeBits == 0 {
+		return 0
+	}
+	source := strings.ToLower(strings.TrimSpace(sourceOS))
+	target := strings.ToLower(strings.TrimSpace(targetOS))
+	if source == "" || target == "" {
+		return 0
+	}
+	if source == target {
+		return modeBits
+	}
+	if source == "windows" && target == "linux" {
+		return 0
+	}
+	if source == "linux" && target == "windows" {
+		return modeBits
+	}
+	return 0
+}
+
 func validRequestedFilePath(path string) bool {
 	trimmed := strings.TrimSpace(path)
 	return trimmed != "" && len(trimmed) <= maxFilePathRequestBytes && !strings.ContainsRune(trimmed, '\x00')
@@ -578,11 +619,39 @@ func (s *Server) handleDeviceFileOperation(w http.ResponseWriter, r *http.Reques
 }
 
 type createFileTransferBody struct {
-	SourceDeviceID string `json:"source_device_id"`
-	SourcePath     string `json:"source_path"`
-	TargetDeviceID string `json:"target_device_id"`
-	TargetPath     string `json:"target_path"`
-	Overwrite      bool   `json:"overwrite"`
+	SourceDeviceID    string `json:"source_device_id"`
+	SourcePath        string `json:"source_path"`
+	TargetDeviceID    string `json:"target_device_id"`
+	TargetPath        string `json:"target_path"`
+	Overwrite         bool   `json:"overwrite"`
+	CollisionStrategy string `json:"collision_strategy"`
+}
+
+func normalizeFileCollisionStrategy(strategy string, overwrite bool) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(strategy))
+	if normalized == "" {
+		if overwrite {
+			return "overwrite", nil
+		}
+		return "fail", nil
+	}
+	switch normalized {
+	case "fail", "overwrite", "rename":
+		return normalized, nil
+	default:
+		return "", fmt.Errorf("estratégia de colisão inválida; use fail, overwrite ou rename")
+	}
+}
+
+func fileCollisionStrategyOrLegacy(strategy string, overwrite bool) string {
+	normalized, err := normalizeFileCollisionStrategy(strategy, overwrite)
+	if err != nil {
+		if overwrite {
+			return "overwrite"
+		}
+		return "fail"
+	}
+	return normalized
 }
 
 func (s *Server) sendFileTransferAbort(transfer *fileTransfer, reason string, preserveTemporary bool) {
@@ -617,7 +686,7 @@ func (s *Server) finishFileTransfer(transferID, state string, err error, sha256 
 		"transfer_id": transfer.id, "copy_job_id": transfer.copyJobID, "state": state, "stage": transfer.stage, "error": errorMessage,
 		"source_device_id": transfer.sourceDeviceID, "target_device_id": transfer.targetDeviceID,
 		"source_path": transfer.sourcePath, "target_path": transfer.targetPath, "size_bytes": transfer.sizeBytes,
-		"transferred_bytes": transfer.transferredBytes, "sha256": sha256,
+		"transferred_bytes": transfer.transferredBytes, "sha256": sha256, "collision_strategy": transfer.collisionStrategy,
 	}, transfer.ip)
 }
 
@@ -759,6 +828,7 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 			TransferId: attemptID, Path: snapshot.TargetPath, Offset: offset, Data: chunk.Data,
 			Final: chunk.EndOfFile, SizeBytes: declaredSize, Sha256: chunk.Sha256, Overwrite: snapshot.Overwrite,
 			Resumable: activeTransfer.resumable, ResumeHash: resumeHash,
+			ModifiedAtMs: chunk.ModifiedAtMs, ModeBits: fileTransferModeBitsForTarget(chunk.ModeBits, activeTransfer.sourceOS, activeTransfer.targetOS), CollisionStrategy: snapshot.CollisionStrategy,
 		}
 		if err := s.agents.send(snapshot.TargetDeviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileWrite{FileWrite: writeRequest}}); err != nil {
 			s.requeueFileTransfer(transferID, errors.New("não foi possível enviar escrita ao agente de destino"))
@@ -790,6 +860,11 @@ func (s *Server) runFileTransfer(ctx context.Context, transferID string) {
 		if ack.Offset != offset || ack.Final != chunk.EndOfFile {
 			s.finishFileTransfer(transferID, "failed", fmt.Errorf("destino confirmou offset/final inesperado: offset %d, final %t", ack.Offset, ack.Final), "")
 			return
+		}
+		if ack.Final && strings.TrimSpace(ack.Path) != "" && ack.Path != snapshot.TargetPath {
+			s.mutateAndPersistFileTransfer(transferID, func(transfer *fileTransfer) {
+				transfer.targetPath = ack.Path
+			})
 		}
 		nextResumeHash, err := resumehash.AdvanceHex(resumeHash, offset, chunk.Data)
 		if err != nil {
@@ -875,6 +950,18 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 		writeError(w, status, code, "destino: "+message)
 		return
 	}
+	collisionStrategy, err := normalizeFileCollisionStrategy(body.CollisionStrategy, body.Overwrite)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_collision_strategy", err.Error())
+		return
+	}
+	if status, code, message := validateFileCollisionStrategyForTarget(target, collisionStrategy); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if strings.TrimSpace(body.CollisionStrategy) != "" {
+		body.Overwrite = collisionStrategy == "overwrite"
+	}
 	transferID, err := auth.NewID("xfer")
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -887,7 +974,7 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 	}
 	row, err := s.queries.CreateFileTransfer(r.Context(), storegen.CreateFileTransferParams{
 		ID: transferID, SourceDeviceID: source.ID, TargetDeviceID: target.ID, SourcePath: body.SourcePath, TargetPath: body.TargetPath,
-		OverwriteExisting: overwriteValue, State: "queued", Stage: "queued", CreatedBy: nullString(current.User.ID), CreatedIp: nullString(requestIP(r)),
+		OverwriteExisting: overwriteValue, CollisionStrategy: collisionStrategy, State: "queued", Stage: "queued", CreatedBy: nullString(current.User.ID), CreatedIp: nullString(requestIP(r)),
 		CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
@@ -897,7 +984,7 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 	}
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_transfer_requested", "device", source.ID, map[string]any{
 		"transfer_id": transferID, "source_device_id": source.ID, "target_device_id": target.ID,
-		"source_path": body.SourcePath, "target_path": body.TargetPath, "overwrite": body.Overwrite, "queued": true,
+		"source_path": body.SourcePath, "target_path": body.TargetPath, "overwrite": body.Overwrite, "collision_strategy": collisionStrategy, "queued": true,
 	}, requestIP(r))
 	s.triggerFileTransferQueue()
 	writeJSON(w, http.StatusAccepted, map[string]any{"transfer": fileTransferSnapshotFromRow(row)})

@@ -347,6 +347,7 @@ export interface FileTransfer {
   source_path: string;
   target_path: string;
   overwrite: boolean;
+  collision_strategy?: "fail" | "overwrite" | "rename" | string;
   state: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
   stage: string;
   error?: string;
@@ -367,6 +368,8 @@ export interface FileCopyJob {
   source_path: string;
   target_path: string;
   overwrite: boolean;
+  collision_strategy?: "fail" | "overwrite" | "rename" | string;
+  incompatible_name_strategy?: "skip" | "rename" | string;
   state: "queued" | "running" | "completed" | "failed" | "cancelled" | string;
   stage: string;
   error?: string;

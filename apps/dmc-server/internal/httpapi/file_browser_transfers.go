@@ -290,6 +290,19 @@ func (s *Server) handleUploadDeviceFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	overwrite := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("overwrite")), "true")
+	collisionStrategy, err := normalizeFileCollisionStrategy(r.URL.Query().Get("collision_strategy"), overwrite)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_collision_strategy", err.Error())
+		return
+	}
+	var modifiedAtMs int64
+	if rawModifiedAt := strings.TrimSpace(r.URL.Query().Get("modified_at_ms")); rawModifiedAt != "" {
+		modifiedAtMs, err = strconv.ParseInt(rawModifiedAt, 10, 64)
+		if err != nil || modifiedAtMs < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_modified_at", "informe modified_at_ms como inteiro não negativo")
+			return
+		}
+	}
 	declaredSize, err := parseBrowserUploadSize(r.URL.Query().Get("size_bytes"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_size", err.Error())
@@ -303,6 +316,13 @@ func (s *Server) handleUploadDeviceFile(w http.ResponseWriter, r *http.Request) 
 	if code != "" {
 		writeError(w, status, code, message)
 		return
+	}
+	if status, code, message := validateFileCollisionStrategyForTarget(device, collisionStrategy); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if strings.TrimSpace(r.URL.Query().Get("collision_strategy")) != "" {
+		overwrite = collisionStrategy == "overwrite"
 	}
 	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, remotePath, "write"); code != "" {
 		writeError(w, status, code, message)
@@ -367,6 +387,7 @@ func (s *Server) handleUploadDeviceFile(w http.ResponseWriter, r *http.Request) 
 		writeRequest := &agentv1.FileWriteChunk{
 			TransferId: transfer.id, Path: remotePath, Offset: offset, Data: data, Final: final,
 			SizeBytes: declaredSize, Sha256: sha256Hex, Overwrite: overwrite,
+			ModifiedAtMs: modifiedAtMs, CollisionStrategy: collisionStrategy,
 		}
 		if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_FileWrite{FileWrite: writeRequest}}); err != nil {
 			fail(errors.New("não foi possível enviar escrita ao agente conectado"))
@@ -394,7 +415,11 @@ func (s *Server) handleUploadDeviceFile(w http.ResponseWriter, r *http.Request) 
 			completed = true
 			s.auditBrowserFileTransfer(context.Background(), current.User.ID, ip, "device.browser_file_upload_finished", device, transfer.id, "upload", remotePath, declaredSize, offset, "completed", "", sha256Hex)
 			refreshBrowserTransferDeadlines(w)
-			writeJSON(w, http.StatusCreated, map[string]any{"state": "ok", "path": remotePath, "size_bytes": declaredSize, "sha256": sha256Hex})
+			finalPath := ack.Path
+			if strings.TrimSpace(finalPath) == "" {
+				finalPath = remotePath
+			}
+			writeJSON(w, http.StatusCreated, map[string]any{"state": "ok", "path": finalPath, "size_bytes": declaredSize, "sha256": sha256Hex})
 			return
 		}
 	}

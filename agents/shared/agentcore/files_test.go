@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
@@ -460,5 +461,115 @@ func TestFileManagerRecursiveDeleteEmitsProgress(t *testing.T) {
 	last := events[len(events)-1]
 	if last.EntriesProcessed != last.EntriesDiscovered || last.EntriesProcessed != 6 {
 		t.Fatalf("progresso final incorreto: processed=%d discovered=%d eventos=%d", last.EntriesProcessed, last.EntriesDiscovered, len(events))
+	}
+}
+
+func TestFileManagerRenameCollisionKeepsBothFiles(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "relatorio.txt")
+	if err := os.WriteFile(targetPath, []byte("antigo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("novo")
+	hash := sha256.Sum256(payload)
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: "xfer_rename_collision", Path: targetPath, Offset: 0, Data: payload, Final: true,
+		SizeBytes: uint64(len(payload)), Sha256: hex.EncodeToString(hash[:]), CollisionStrategy: "rename",
+	})
+	if ack.State != "ok" {
+		t.Fatalf("escrita com renomeação de colisão falhou: %s", ack.Error)
+	}
+	expected := filepath.Join(root, "relatorio (1).txt")
+	if ack.Path != expected {
+		t.Fatalf("caminho final renomeado inesperado: %q esperado %q", ack.Path, expected)
+	}
+	original, err := os.ReadFile(targetPath)
+	if err != nil || string(original) != "antigo" {
+		t.Fatalf("arquivo original não foi preservado: %q err=%v", string(original), err)
+	}
+	renamed, err := os.ReadFile(expected)
+	if err != nil || string(renamed) != string(payload) {
+		t.Fatalf("arquivo renomeado incorreto: %q err=%v", string(renamed), err)
+	}
+}
+
+func TestFileManagerPreservesFileMetadata(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "metadados.bin")
+	payload := []byte("conteudo")
+	hash := sha256.Sum256(payload)
+	modifiedAt := time.Date(2024, 3, 5, 12, 30, 45, 123000000, time.UTC)
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: "xfer_metadata", Path: targetPath, Offset: 0, Data: payload, Final: true,
+		SizeBytes: uint64(len(payload)), Sha256: hex.EncodeToString(hash[:]),
+		ModifiedAtMs: modifiedAt.UnixMilli(), ModeBits: 0o640,
+	})
+	if ack.State != "ok" {
+		t.Fatalf("escrita com metadados falhou: %s", ack.Error)
+	}
+	info, err := os.Stat(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ModTime().UnixMilli() != modifiedAt.UnixMilli() {
+		t.Fatalf("data de modificação não preservada: got=%d want=%d", info.ModTime().UnixMilli(), modifiedAt.UnixMilli())
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o640 {
+		t.Fatalf("permissões não preservadas: got=%o want=640", info.Mode().Perm())
+	}
+}
+
+func TestFileManagerReadReportsFileMetadata(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "origem.bin")
+	if err := os.WriteFile(sourcePath, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	modifiedAt := time.Date(2023, 11, 20, 8, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(sourcePath, modifiedAt, modifiedAt); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewFileManager()
+	chunk := manager.Read(&agentv1.FileReadRequest{TransferId: "xfer_read_metadata", Path: sourcePath, Offset: 0, MaxBytes: 16})
+	if chunk.State != "ok" {
+		t.Fatalf("leitura falhou: %s", chunk.Error)
+	}
+	if chunk.ModifiedAtMs != modifiedAt.UnixMilli() {
+		t.Fatalf("data de modificação não reportada: got=%d want=%d", chunk.ModifiedAtMs, modifiedAt.UnixMilli())
+	}
+	if runtime.GOOS != "windows" && chunk.ModeBits != 0o600 {
+		t.Fatalf("bits de permissão não reportados: got=%o want=600", chunk.ModeBits)
+	}
+}
+
+func TestFileManagerRenameCollisionWithDirectory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	targetPath := filepath.Join(root, "item")
+	if err := os.Mkdir(targetPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("arquivo")
+	hash := sha256.Sum256(payload)
+	manager := NewFileManager()
+	ack := manager.Write(&agentv1.FileWriteChunk{
+		TransferId: "xfer_rename_directory", Path: targetPath, Offset: 0, Data: payload, Final: true,
+		SizeBytes: uint64(len(payload)), Sha256: hex.EncodeToString(hash[:]), CollisionStrategy: "rename",
+	})
+	if ack.State != "ok" {
+		t.Fatalf("renomeação quando destino é diretório falhou: %s", ack.Error)
+	}
+	expected := filepath.Join(root, "item (1)")
+	if ack.Path != expected {
+		t.Fatalf("caminho final divergente: got=%q want=%q", ack.Path, expected)
+	}
+	content, err := os.ReadFile(expected)
+	if err != nil || string(content) != string(payload) {
+		t.Fatalf("arquivo alternativo não foi criado corretamente: err=%v", err)
 	}
 }

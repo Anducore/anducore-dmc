@@ -331,3 +331,62 @@ func TestFileCopyJobPersistentRecursivePipeline(t *testing.T) {
 		t.Fatal("agente de destino não encerrou")
 	}
 }
+
+func TestFileCopyExpansionRenamesIncompatibleAndCaseCollidingNames(t *testing.T) {
+	server, db := newTestServer(t)
+	now := time.Now().UnixMilli()
+	job, err := server.queries.CreateFileCopyJob(context.Background(), storegen.CreateFileCopyJobParams{
+		ID: "fcj_rename_names", SourceDeviceID: "dev_source", TargetDeviceID: "dev_target",
+		SourcePath: "/origem", TargetPath: `C:\destino`, CollisionStrategy: "rename", IncompatibleNameStrategy: "rename",
+		State: "running", Stage: "expanding", CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := storegen.FileCopyItem{JobID: job.ID, SourcePath: "/origem", TargetPath: `C:\destino`}
+	target := storegen.Device{OsType: sql.NullString{String: "windows", Valid: true}}
+	created, err := server.expandFileCopyDirectory(context.Background(), job, item, target, []*agentv1.FileEntry{
+		{Name: "pergunta?.txt", Path: "/origem/pergunta?.txt", SizeBytes: 11},
+		{Name: "NUL.txt", Path: "/origem/NUL.txt", SizeBytes: 12},
+		{Name: "CaSe.txt", Path: "/origem/CaSe.txt", SizeBytes: 5},
+		{Name: "case.txt", Path: "/origem/case.txt", SizeBytes: 7},
+		{Name: "case (1).txt", Path: "/origem/case (1).txt", SizeBytes: 9},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(created) != 5 {
+		t.Fatalf("todas as entradas deveriam ser enfileiradas com renomeação compatível: %d", len(created))
+	}
+	expectedTargets := map[string]string{
+		"/origem/pergunta?.txt": `C:\destino\pergunta_.txt`,
+		"/origem/NUL.txt":       `C:\destino\_NUL.txt`,
+		"/origem/CaSe.txt":      `C:\destino\CaSe.txt`,
+		"/origem/case.txt":      `C:\destino\case (1).txt`,
+		"/origem/case (1).txt":  `C:\destino\case (1) (1).txt`,
+	}
+	rows, err := db.Query(`SELECT source_path, target_path, state FROM file_copy_items WHERE job_id = ? AND kind = 'file'`, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	actual := map[string]string{}
+	for rows.Next() {
+		var sourcePath, targetPath, state string
+		if err := rows.Scan(&sourcePath, &targetPath, &state); err != nil {
+			t.Fatal(err)
+		}
+		if state != "queued" {
+			t.Fatalf("arquivo deveria estar enfileirado: %s state=%s", sourcePath, state)
+		}
+		actual[sourcePath] = targetPath
+	}
+	if len(actual) != len(expectedTargets) {
+		t.Fatalf("quantidade de itens de arquivo incorreta: %#v", actual)
+	}
+	for sourcePath, expected := range expectedTargets {
+		if actual[sourcePath] != expected {
+			t.Fatalf("destino de %s incorreto: got=%q want=%q (todos=%#v)", sourcePath, actual[sourcePath], expected, actual)
+		}
+	}
+}

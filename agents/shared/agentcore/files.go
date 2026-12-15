@@ -30,23 +30,27 @@ const (
 var transferIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 type fileReadState struct {
-	file       *os.File
-	path       string
-	nextOffset uint64
-	size       uint64
-	hash       hash.Hash
+	file         *os.File
+	path         string
+	nextOffset   uint64
+	size         uint64
+	hash         hash.Hash
+	modifiedAtMs int64
+	modeBits     uint32
 }
 
 type fileWriteState struct {
-	file       *os.File
-	targetPath string
-	tempPath   string
-	nextOffset uint64
-	size       uint64
-	written    uint64
-	hash       hash.Hash
-	overwrite  bool
-	resumable  bool
+	file              *os.File
+	targetPath        string
+	tempPath          string
+	nextOffset        uint64
+	size              uint64
+	written           uint64
+	hash              hash.Hash
+	resumable         bool
+	modifiedAtMs      int64
+	modeBits          uint32
+	collisionStrategy string
 }
 
 type recursiveDeleteState struct {
@@ -145,6 +149,7 @@ func (m *FileManager) List(request *agentv1.FileListRequest) *agentv1.FileListRe
 			fileEntry.SizeBytes = uint64(max(entryInfo.Size(), 0))
 			fileEntry.ModifiedAtMs = entryInfo.ModTime().UnixMilli()
 			fileEntry.Mode = entryInfo.Mode().String()
+			fileEntry.ModeBits = uint32(entryInfo.Mode().Perm())
 			if entryInfo.Mode()&os.ModeSymlink != 0 {
 				fileEntry.IsSymlink = true
 			}
@@ -532,7 +537,10 @@ func (m *FileManager) Read(request *agentv1.FileReadRequest) *agentv1.FileReadCh
 			contentHash = prefixContentHash
 			nextOffset = request.GetOffset()
 		}
-		state = &fileReadState{file: file, path: path, nextOffset: nextOffset, size: uint64(info.Size()), hash: contentHash}
+		state = &fileReadState{
+			file: file, path: path, nextOffset: nextOffset, size: uint64(info.Size()), hash: contentHash,
+			modifiedAtMs: info.ModTime().UnixMilli(), modeBits: uint32(info.Mode().Perm()),
+		}
 		m.readers[request.GetTransferId()] = state
 	}
 	if state.path != path {
@@ -545,6 +553,8 @@ func (m *FileManager) Read(request *agentv1.FileReadRequest) *agentv1.FileReadCh
 		m.closeReaderLocked(request.GetTransferId())
 		return result
 	}
+	result.ModifiedAtMs = state.modifiedAtMs
+	result.ModeBits = state.modeBits
 	if state.nextOffset >= state.size {
 		result.EndOfFile = true
 		result.SizeBytes = state.size
@@ -589,6 +599,52 @@ func temporaryWritePath(targetPath, transferID string) string {
 	return targetPath + ".dmctransfer-" + transferID + ".tmp"
 }
 
+func normalizeFileCollisionStrategy(strategy string, overwrite bool) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(strategy))
+	if normalized == "" {
+		if overwrite {
+			return "overwrite", nil
+		}
+		return "fail", nil
+	}
+	switch normalized {
+	case "fail", "overwrite", "rename":
+		return normalized, nil
+	default:
+		return "", fmt.Errorf("estratégia de colisão não suportada: %s", strategy)
+	}
+}
+
+func collisionCandidatePath(targetPath string, index int) string {
+	if index == 0 {
+		return targetPath
+	}
+	directory := filepath.Dir(targetPath)
+	name := filepath.Base(targetPath)
+	extension := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, extension)
+	if stem == "" {
+		stem = name
+		extension = ""
+	}
+	return filepath.Join(directory, fmt.Sprintf("%s (%d)%s", stem, index, extension))
+}
+
+func applyFileTransferMetadata(path string, modifiedAtMs int64, modeBits uint32) error {
+	if modifiedAtMs > 0 {
+		modifiedAt := time.UnixMilli(modifiedAtMs)
+		if err := os.Chtimes(path, modifiedAt, modifiedAt); err != nil {
+			return errors.New(fileError("não foi possível preservar a data de modificação", err))
+		}
+	}
+	if modeBits > 0 {
+		if err := os.Chmod(path, os.FileMode(modeBits&0o777).Perm()); err != nil {
+			return errors.New(fileError("não foi possível preservar as permissões do arquivo", err))
+		}
+	}
+	return nil
+}
+
 // Write grava um chunk sequencial em arquivo temporário e só move para o destino
 // após validar tamanho e SHA-256 do conteúdo completo.
 func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteAck {
@@ -607,14 +663,23 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	state := m.writers[request.GetTransferId()]
+	collisionStrategy, strategyErr := normalizeFileCollisionStrategy(request.GetCollisionStrategy(), request.GetOverwrite())
+	if strategyErr != nil {
+		result.Error = strategyErr.Error()
+		return result
+	}
 	if state == nil {
 		if info, err := os.Stat(path); err == nil {
-			if info.IsDir() {
-				result.Error = "o destino já existe e é um diretório"
+			if collisionStrategy == "fail" {
+				if info.IsDir() {
+					result.Error = "o destino já existe e é um diretório"
+				} else {
+					result.Error = "o arquivo de destino já existe"
+				}
 				return result
 			}
-			if !request.GetOverwrite() {
-				result.Error = "o arquivo de destino já existe"
+			if collisionStrategy == "overwrite" && info.IsDir() {
+				result.Error = "o destino já existe e é um diretório"
 				return result
 			}
 		} else if !os.IsNotExist(err) {
@@ -689,7 +754,8 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 		}
 		state = &fileWriteState{
 			file: file, targetPath: path, tempPath: tempPath, nextOffset: writtenBytes, size: request.GetSizeBytes(), written: writtenBytes,
-			hash: contentHash, overwrite: request.GetOverwrite(), resumable: request.GetResumable(),
+			hash: contentHash, resumable: request.GetResumable(),
+			modifiedAtMs: request.GetModifiedAtMs(), modeBits: request.GetModeBits(), collisionStrategy: collisionStrategy,
 		}
 		m.writers[request.GetTransferId()] = state
 	}
@@ -705,6 +771,16 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 	}
 	if state.size != request.GetSizeBytes() {
 		result.Error = "o tamanho declarado mudou durante a transferência"
+		m.closeWriterLocked(request.GetTransferId(), true)
+		return result
+	}
+	if state.modifiedAtMs != request.GetModifiedAtMs() || state.modeBits != request.GetModeBits() {
+		result.Error = "os metadados declarados mudaram durante a transferência"
+		m.closeWriterLocked(request.GetTransferId(), true)
+		return result
+	}
+	if state.collisionStrategy != collisionStrategy {
+		result.Error = "a estratégia de colisão mudou durante a transferência"
 		m.closeWriterLocked(request.GetTransferId(), true)
 		return result
 	}
@@ -754,7 +830,13 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 		m.closeWriterLocked(request.GetTransferId(), true)
 		return result
 	}
-	if err := finalizeTemporaryFile(state.tempPath, state.targetPath, state.overwrite); err != nil {
+	if err := applyFileTransferMetadata(state.tempPath, state.modifiedAtMs, state.modeBits); err != nil {
+		result.Error = err.Error()
+		m.closeWriterLocked(request.GetTransferId(), true)
+		return result
+	}
+	finalPath, err := finalizeTemporaryFile(state.tempPath, state.targetPath, state.collisionStrategy)
+	if err != nil {
 		result.Error = fileError("não foi possível concluir o arquivo de destino", err)
 		m.closeWriterLocked(request.GetTransferId(), true)
 		return result
@@ -763,6 +845,7 @@ func (m *FileManager) Write(request *agentv1.FileWriteChunk) *agentv1.FileWriteA
 	result.State = "ok"
 	result.SizeBytes = state.written
 	result.Sha256 = actualHash
+	result.Path = finalPath
 	return result
 }
 

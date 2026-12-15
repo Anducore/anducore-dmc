@@ -807,7 +807,9 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
   const [copyJobs, setCopyJobs] = useState<FileCopyJob[]>([]);
   const [deleteJobs, setDeleteJobs] = useState<FileDeleteJob[]>([]);
   const [transferError, setTransferError] = useState("");
-  const [overwrite, setOverwrite] = useState(false);
+  const [collisionStrategy, setCollisionStrategy] = useState<"fail" | "overwrite" | "rename">("fail");
+  const [incompatibleNameStrategy, setIncompatibleNameStrategy] = useState<"skip" | "rename">("skip");
+  const overwrite = collisionStrategy === "overwrite";
   const [fileOperationDialog, setFileOperationDialog] = useState<FileOperationDialogState | null>(null);
   const [browserTransfers, setBrowserTransfers] = useState<BrowserTransferItem[]>([]);
   const [policyEditorOpen, setPolicyEditorOpen] = useState<Record<PaneSide, boolean>>({ left: false, right: false });
@@ -1238,6 +1240,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
         target_device_id: targetDevice.id,
         target_path: targetPath,
         overwrite,
+        collision_strategy: collisionStrategy,
       },
     });
     return response.transfer;
@@ -1252,6 +1255,8 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
         target_device_id: targetDevice.id,
         target_path: targetPath,
         overwrite,
+        collision_strategy: collisionStrategy,
+        incompatible_name_strategy: incompatibleNameStrategy,
       },
     });
     setCopyJobs((current) => [response.copy_job, ...current.filter((job) => job.id !== response.copy_job.id)]);
@@ -1414,13 +1419,13 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
       id, direction: "upload", deviceId: device.id, deviceName: deviceLabel(device), remotePath, fileName: file.name,
       sizeBytes: file.size, transferredBytes: 0, state: "running", cancelRequested: false, createdAt: Date.now(),
     });
-    const request = uploadDeviceFile(device.id, remotePath, file, overwrite, ({ loaded, total }) => {
+    const request = uploadDeviceFile(device.id, remotePath, file, collisionStrategy, ({ loaded, total }) => {
       updateBrowserTransfer(id, { transferredBytes: loaded, sizeBytes: total || file.size });
     });
     browserTransferCancelsRef.current.set(id, request.cancel);
     request.promise
       .then((result) => {
-        updateBrowserTransfer(id, { state: "completed", transferredBytes: result.size_bytes, sizeBytes: result.size_bytes, error: undefined });
+        updateBrowserTransfer(id, { state: "completed", transferredBytes: result.size_bytes, sizeBytes: result.size_bytes, remotePath: result.path || remotePath, error: undefined });
         const currentPane = panesRef.current[side];
         if (currentPane.deviceId === device.id && sameRemotePath(currentPane.path, pane.path, device.os_type)) {
           void loadPane(side, device.id, currentPane.path);
@@ -1686,6 +1691,32 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
       {devicesError ? <Alert variant="error">{devicesError}</Alert> : null}
       {onlineDevices.length === 0 && !devicesError ? <Alert variant="info">{t("Nenhum dispositivo online está disponível para exploração de arquivos.")}</Alert> : null}
 
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2">
+        <label className="w-52 shrink-0 text-xs text-slate-400" title={t("Define o que acontece quando já existe um arquivo com o mesmo nome no destino.")}>
+            <span className="mb-1 block">{t("Colisões")}</span>
+            <select
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
+              value={collisionStrategy}
+              onChange={(event) => setCollisionStrategy(event.target.value as "fail" | "overwrite" | "rename")}
+            >
+              <option value="fail">{t("Falhar se existir")}</option>
+              <option value="overwrite">{t("Substituir existente")}</option>
+              <option value="rename">{t("Manter ambos")}</option>
+            </select>
+          </label>
+        <label className="w-52 shrink-0 text-xs text-slate-400" title={t("Em cópias de pastas para Windows, nomes inválidos podem ser ignorados ou renomeados automaticamente.")}>
+            <span className="mb-1 block">{t("Nomes inválidos")}</span>
+            <select
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
+              value={incompatibleNameStrategy}
+              onChange={(event) => setIncompatibleNameStrategy(event.target.value as "skip" | "rename")}
+            >
+              <option value="skip">{t("Ignorar")}</option>
+              <option value="rename">{t("Renomear")}</option>
+            </select>
+          </label>
+      </div>
+
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {renderPane("left", t("Dispositivo atual"))}
         <div className="flex flex-row items-center justify-center gap-3 2xl:flex-col 2xl:pt-40">
@@ -1695,10 +1726,6 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
           <Button type="button" onClick={() => copySelection("right")} disabled={!rightSelected} title={t("Copiar seleção do painel direito para o diretório atual do painel esquerdo")}>
             ←
           </Button>
-          <label className="flex items-center gap-2 whitespace-nowrap text-xs text-slate-400">
-            <input type="checkbox" className="h-3.5 w-3.5 accent-cyan-500" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
-            {t("Substituir existente")}
-          </label>
         </div>
         {renderPane("right", t("Outro dispositivo"))}
       </div>

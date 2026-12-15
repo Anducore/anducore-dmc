@@ -141,32 +141,34 @@ func (q *Queries) CreateFileCopyItem(ctx context.Context, arg CreateFileCopyItem
 const createFileCopyJob = `-- name: CreateFileCopyJob :one
 INSERT INTO file_copy_jobs (
     id, source_device_id, target_device_id, source_path, target_path,
-    overwrite_existing, state, stage, error_message, created_by, created_ip,
+    overwrite_existing, collision_strategy, incompatible_name_strategy, state, stage, error_message, created_by, created_ip,
     created_at, started_at, completed_at, updated_at, cancel_requested
 ) VALUES (
     ?1, ?2, ?3, ?4, ?5,
-    ?6, ?7, ?8, ?9, ?10, ?11,
-    ?12, ?13, ?14, ?15, ?16
-) RETURNING id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested
+    ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+    ?14, ?15, ?16, ?17, ?18
+) RETURNING id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, collision_strategy, incompatible_name_strategy
 `
 
 type CreateFileCopyJobParams struct {
-	ID                string         `json:"id"`
-	SourceDeviceID    string         `json:"source_device_id"`
-	TargetDeviceID    string         `json:"target_device_id"`
-	SourcePath        string         `json:"source_path"`
-	TargetPath        string         `json:"target_path"`
-	OverwriteExisting int64          `json:"overwrite_existing"`
-	State             string         `json:"state"`
-	Stage             string         `json:"stage"`
-	ErrorMessage      sql.NullString `json:"error_message"`
-	CreatedBy         sql.NullString `json:"created_by"`
-	CreatedIp         sql.NullString `json:"created_ip"`
-	CreatedAt         int64          `json:"created_at"`
-	StartedAt         sql.NullInt64  `json:"started_at"`
-	CompletedAt       sql.NullInt64  `json:"completed_at"`
-	UpdatedAt         int64          `json:"updated_at"`
-	CancelRequested   int64          `json:"cancel_requested"`
+	ID                       string         `json:"id"`
+	SourceDeviceID           string         `json:"source_device_id"`
+	TargetDeviceID           string         `json:"target_device_id"`
+	SourcePath               string         `json:"source_path"`
+	TargetPath               string         `json:"target_path"`
+	OverwriteExisting        int64          `json:"overwrite_existing"`
+	CollisionStrategy        string         `json:"collision_strategy"`
+	IncompatibleNameStrategy string         `json:"incompatible_name_strategy"`
+	State                    string         `json:"state"`
+	Stage                    string         `json:"stage"`
+	ErrorMessage             sql.NullString `json:"error_message"`
+	CreatedBy                sql.NullString `json:"created_by"`
+	CreatedIp                sql.NullString `json:"created_ip"`
+	CreatedAt                int64          `json:"created_at"`
+	StartedAt                sql.NullInt64  `json:"started_at"`
+	CompletedAt              sql.NullInt64  `json:"completed_at"`
+	UpdatedAt                int64          `json:"updated_at"`
+	CancelRequested          int64          `json:"cancel_requested"`
 }
 
 func (q *Queries) CreateFileCopyJob(ctx context.Context, arg CreateFileCopyJobParams) (FileCopyJob, error) {
@@ -177,6 +179,8 @@ func (q *Queries) CreateFileCopyJob(ctx context.Context, arg CreateFileCopyJobPa
 		arg.SourcePath,
 		arg.TargetPath,
 		arg.OverwriteExisting,
+		arg.CollisionStrategy,
+		arg.IncompatibleNameStrategy,
 		arg.State,
 		arg.Stage,
 		arg.ErrorMessage,
@@ -206,6 +210,8 @@ func (q *Queries) CreateFileCopyJob(ctx context.Context, arg CreateFileCopyJobPa
 		&i.CompletedAt,
 		&i.UpdatedAt,
 		&i.CancelRequested,
+		&i.CollisionStrategy,
+		&i.IncompatibleNameStrategy,
 	)
 	return i, err
 }
@@ -276,7 +282,7 @@ func (q *Queries) GetFileCopyItemByJobTargetPathFold(ctx context.Context, arg Ge
 }
 
 const getFileCopyJobByID = `-- name: GetFileCopyJobByID :one
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested FROM file_copy_jobs WHERE id = ?1
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, collision_strategy, incompatible_name_strategy FROM file_copy_jobs WHERE id = ?1
 `
 
 func (q *Queries) GetFileCopyJobByID(ctx context.Context, id string) (FileCopyJob, error) {
@@ -299,6 +305,8 @@ func (q *Queries) GetFileCopyJobByID(ctx context.Context, id string) (FileCopyJo
 		&i.CompletedAt,
 		&i.UpdatedAt,
 		&i.CancelRequested,
+		&i.CollisionStrategy,
+		&i.IncompatibleNameStrategy,
 	)
 	return i, err
 }
@@ -352,7 +360,7 @@ func (q *Queries) GetFileCopyJobStats(ctx context.Context, jobID string) (GetFil
 }
 
 const listActiveFileCopyJobTransfers = `-- name: ListActiveFileCopyJobTransfers :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy FROM file_transfers
 WHERE copy_job_id = ?1
   AND state IN ('queued', 'running')
 ORDER BY created_at ASC
@@ -389,6 +397,7 @@ func (q *Queries) ListActiveFileCopyJobTransfers(ctx context.Context, jobID sql.
 			&i.CancelRequested,
 			&i.CopyJobID,
 			&i.ResumeSha256,
+			&i.CollisionStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -404,7 +413,7 @@ func (q *Queries) ListActiveFileCopyJobTransfers(ctx context.Context, jobID sql.
 }
 
 const listActiveFileCopyJobs = `-- name: ListActiveFileCopyJobs :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested FROM file_copy_jobs
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, collision_strategy, incompatible_name_strategy FROM file_copy_jobs
 WHERE state IN ('queued', 'running')
 ORDER BY created_at ASC
 `
@@ -435,6 +444,8 @@ func (q *Queries) ListActiveFileCopyJobs(ctx context.Context) ([]FileCopyJob, er
 			&i.CompletedAt,
 			&i.UpdatedAt,
 			&i.CancelRequested,
+			&i.CollisionStrategy,
+			&i.IncompatibleNameStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -450,7 +461,7 @@ func (q *Queries) ListActiveFileCopyJobs(ctx context.Context) ([]FileCopyJob, er
 }
 
 const listFileCopyJobs = `-- name: ListFileCopyJobs :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested FROM file_copy_jobs
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, collision_strategy, incompatible_name_strategy FROM file_copy_jobs
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -481,6 +492,8 @@ func (q *Queries) ListFileCopyJobs(ctx context.Context, limitCount int64) ([]Fil
 			&i.CompletedAt,
 			&i.UpdatedAt,
 			&i.CancelRequested,
+			&i.CollisionStrategy,
+			&i.IncompatibleNameStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -496,7 +509,7 @@ func (q *Queries) ListFileCopyJobs(ctx context.Context, limitCount int64) ([]Fil
 }
 
 const listFileCopyJobsByCreator = `-- name: ListFileCopyJobsByCreator :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested FROM file_copy_jobs
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, collision_strategy, incompatible_name_strategy FROM file_copy_jobs
 WHERE created_by = ?1
 ORDER BY created_at DESC
 LIMIT ?2
@@ -533,6 +546,8 @@ func (q *Queries) ListFileCopyJobsByCreator(ctx context.Context, arg ListFileCop
 			&i.CompletedAt,
 			&i.UpdatedAt,
 			&i.CancelRequested,
+			&i.CollisionStrategy,
+			&i.IncompatibleNameStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -639,7 +654,8 @@ func (q *Queries) ResetProcessingFileCopyDirectories(ctx context.Context, update
 
 const syncFileCopyItemsFromTransfers = `-- name: SyncFileCopyItemsFromTransfers :exec
 UPDATE file_copy_items
-SET state = (SELECT state FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
+SET target_path = (SELECT target_path FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
+    state = (SELECT state FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
     error_message = (SELECT error_message FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
     completed_at = (SELECT completed_at FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
     updated_at = ?1

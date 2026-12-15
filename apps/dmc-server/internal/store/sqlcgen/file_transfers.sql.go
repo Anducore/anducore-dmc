@@ -43,13 +43,13 @@ func (q *Queries) CancelFileTransferRequest(ctx context.Context, arg CancelFileT
 const createFileTransfer = `-- name: CreateFileTransfer :one
 INSERT INTO file_transfers (
     id, source_device_id, target_device_id, source_path, target_path,
-    overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256,
+    overwrite_existing, collision_strategy, state, stage, error_message, size_bytes, transferred_bytes, sha256,
     created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id
 ) VALUES (
     ?1, ?2, ?3, ?4, ?5,
-    ?6, ?7, ?8, ?9, ?10, ?11, ?12,
-    ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
-) RETURNING id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256
+    ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+    ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21
+) RETURNING id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy
 `
 
 type CreateFileTransferParams struct {
@@ -59,6 +59,7 @@ type CreateFileTransferParams struct {
 	SourcePath        string         `json:"source_path"`
 	TargetPath        string         `json:"target_path"`
 	OverwriteExisting int64          `json:"overwrite_existing"`
+	CollisionStrategy string         `json:"collision_strategy"`
 	State             string         `json:"state"`
 	Stage             string         `json:"stage"`
 	ErrorMessage      sql.NullString `json:"error_message"`
@@ -83,6 +84,7 @@ func (q *Queries) CreateFileTransfer(ctx context.Context, arg CreateFileTransfer
 		arg.SourcePath,
 		arg.TargetPath,
 		arg.OverwriteExisting,
+		arg.CollisionStrategy,
 		arg.State,
 		arg.Stage,
 		arg.ErrorMessage,
@@ -121,12 +123,13 @@ func (q *Queries) CreateFileTransfer(ctx context.Context, arg CreateFileTransfer
 		&i.CancelRequested,
 		&i.CopyJobID,
 		&i.ResumeSha256,
+		&i.CollisionStrategy,
 	)
 	return i, err
 }
 
 const getFileTransferByID = `-- name: GetFileTransferByID :one
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers WHERE id = ?1
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy FROM file_transfers WHERE id = ?1
 `
 
 func (q *Queries) GetFileTransferByID(ctx context.Context, id string) (FileTransfer, error) {
@@ -154,12 +157,13 @@ func (q *Queries) GetFileTransferByID(ctx context.Context, id string) (FileTrans
 		&i.CancelRequested,
 		&i.CopyJobID,
 		&i.ResumeSha256,
+		&i.CollisionStrategy,
 	)
 	return i, err
 }
 
 const listFileTransfers = `-- name: ListFileTransfers :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy FROM file_transfers
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -195,6 +199,7 @@ func (q *Queries) ListFileTransfers(ctx context.Context, limitCount int64) ([]Fi
 			&i.CancelRequested,
 			&i.CopyJobID,
 			&i.ResumeSha256,
+			&i.CollisionStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -210,7 +215,7 @@ func (q *Queries) ListFileTransfers(ctx context.Context, limitCount int64) ([]Fi
 }
 
 const listFileTransfersByCreator = `-- name: ListFileTransfersByCreator :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy FROM file_transfers
 WHERE created_by = ?1
 ORDER BY created_at DESC
 LIMIT ?2
@@ -252,6 +257,7 @@ func (q *Queries) ListFileTransfersByCreator(ctx context.Context, arg ListFileTr
 			&i.CancelRequested,
 			&i.CopyJobID,
 			&i.ResumeSha256,
+			&i.CollisionStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -267,7 +273,7 @@ func (q *Queries) ListFileTransfersByCreator(ctx context.Context, arg ListFileTr
 }
 
 const listInterruptedFileTransfers = `-- name: ListInterruptedFileTransfers :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy FROM file_transfers
 WHERE state = 'running'
 `
 
@@ -302,6 +308,7 @@ func (q *Queries) ListInterruptedFileTransfers(ctx context.Context) ([]FileTrans
 			&i.CancelRequested,
 			&i.CopyJobID,
 			&i.ResumeSha256,
+			&i.CollisionStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -317,7 +324,7 @@ func (q *Queries) ListInterruptedFileTransfers(ctx context.Context) ([]FileTrans
 }
 
 const listQueuedFileTransfers = `-- name: ListQueuedFileTransfers :many
-SELECT ft.id, ft.source_device_id, ft.target_device_id, ft.source_path, ft.target_path, ft.overwrite_existing, ft.state, ft.stage, ft.error_message, ft.size_bytes, ft.transferred_bytes, ft.sha256, ft.created_by, ft.created_ip, ft.created_at, ft.started_at, ft.completed_at, ft.updated_at, ft.cancel_requested, ft.copy_job_id, ft.resume_sha256
+SELECT ft.id, ft.source_device_id, ft.target_device_id, ft.source_path, ft.target_path, ft.overwrite_existing, ft.state, ft.stage, ft.error_message, ft.size_bytes, ft.transferred_bytes, ft.sha256, ft.created_by, ft.created_ip, ft.created_at, ft.started_at, ft.completed_at, ft.updated_at, ft.cancel_requested, ft.copy_job_id, ft.resume_sha256, ft.collision_strategy
 FROM file_transfers ft
 LEFT JOIN devices source ON source.id = ft.source_device_id
 LEFT JOIN devices target ON target.id = ft.target_device_id
@@ -364,6 +371,7 @@ func (q *Queries) ListQueuedFileTransfers(ctx context.Context) ([]FileTransfer, 
 			&i.CancelRequested,
 			&i.CopyJobID,
 			&i.ResumeSha256,
+			&i.CollisionStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -379,7 +387,7 @@ func (q *Queries) ListQueuedFileTransfers(ctx context.Context) ([]FileTransfer, 
 }
 
 const listTerminalFileTransfersForTargetCleanup = `-- name: ListTerminalFileTransfersForTargetCleanup :many
-SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256, collision_strategy FROM file_transfers
 WHERE target_device_id = ?1
   AND state IN ('failed', 'cancelled')
   AND transferred_bytes > 0
@@ -418,6 +426,7 @@ func (q *Queries) ListTerminalFileTransfersForTargetCleanup(ctx context.Context,
 			&i.CancelRequested,
 			&i.CopyJobID,
 			&i.ResumeSha256,
+			&i.CollisionStrategy,
 		); err != nil {
 			return nil, err
 		}
@@ -491,20 +500,22 @@ func (q *Queries) RequeueRunningFileTransfer(ctx context.Context, arg RequeueRun
 
 const updateFileTransferProgress = `-- name: UpdateFileTransferProgress :exec
 UPDATE file_transfers
-SET state = ?1,
-    stage = ?2,
-    error_message = ?3,
-    size_bytes = ?4,
-    transferred_bytes = ?5,
-    sha256 = ?6,
-    resume_sha256 = ?7,
-    started_at = ?8,
-    completed_at = ?9,
-    updated_at = ?10
-WHERE id = ?11
+SET target_path = ?1,
+    state = ?2,
+    stage = ?3,
+    error_message = ?4,
+    size_bytes = ?5,
+    transferred_bytes = ?6,
+    sha256 = ?7,
+    resume_sha256 = ?8,
+    started_at = ?9,
+    completed_at = ?10,
+    updated_at = ?11
+WHERE id = ?12
 `
 
 type UpdateFileTransferProgressParams struct {
+	TargetPath       string         `json:"target_path"`
 	State            string         `json:"state"`
 	Stage            string         `json:"stage"`
 	ErrorMessage     sql.NullString `json:"error_message"`
@@ -520,6 +531,7 @@ type UpdateFileTransferProgressParams struct {
 
 func (q *Queries) UpdateFileTransferProgress(ctx context.Context, arg UpdateFileTransferProgressParams) error {
 	_, err := q.db.ExecContext(ctx, updateFileTransferProgress,
+		arg.TargetPath,
 		arg.State,
 		arg.Stage,
 		arg.ErrorMessage,

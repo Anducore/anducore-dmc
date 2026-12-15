@@ -230,6 +230,10 @@ message FileEntry {
   int64 modified_at_ms = 5;
   string mode = 6;
   bool is_symlink = 7;
+  // mode_bits contém os bits POSIX de permissão (0777) quando disponíveis. Em
+  // Windows a representação é aproximada e serve principalmente para preservar
+  // o bit de somente leitura/gravação ao copiar para outro sistema.
+  uint32 mode_bits = 8;
 }
 
 // FileListRequest lista um diretório no agente. O servidor é responsável por
@@ -320,6 +324,10 @@ message FileReadChunk {
   bool end_of_file = 6;
   uint64 size_bytes = 7;
   string sha256 = 8;
+  // Metadados do arquivo de origem, repetidos nos chunks para permitir que o
+  // servidor os propague ao destino. Agentes antigos os deixam zerados.
+  int64 modified_at_ms = 9;
+  uint32 mode_bits = 10;
 }
 
 // FileWriteChunk solicita escrita sequencial em arquivo temporário controlado
@@ -339,6 +347,13 @@ message FileWriteChunk {
   // retomada, resume_hash valida o prefixo temporário antes de anexar dados.
   bool resumable = 9;
   string resume_hash = 10;
+  // Metadados a aplicar ao arquivo final antes da promoção atômica. Valores
+  // zerados indicam ausência de metadados preserváveis.
+  int64 modified_at_ms = 11;
+  uint32 mode_bits = 12;
+  // collision_strategy orienta o destino quando path já existe: fail, overwrite
+  // ou rename. Vazio preserva compatibilidade e é derivado de overwrite.
+  string collision_strategy = 13;
 }
 
 // FileWriteAck confirma o processamento de cada chunk. Em final=true, size_bytes

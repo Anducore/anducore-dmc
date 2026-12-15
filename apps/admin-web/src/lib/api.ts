@@ -189,9 +189,15 @@ export interface BrowserFileTransferProgress {
   total: number;
 }
 
-export function uploadDeviceFile(deviceId: string, remotePath: string, file: File, overwrite: boolean, onProgress?: (progress: BrowserFileTransferProgress) => void) {
+export function uploadDeviceFile(deviceId: string, remotePath: string, file: File, collisionStrategy: "fail" | "overwrite" | "rename", onProgress?: (progress: BrowserFileTransferProgress) => void) {
   const xhr = new XMLHttpRequest();
-  const query = new URLSearchParams({ path: remotePath, size_bytes: String(file.size), overwrite: overwrite ? "true" : "false" });
+  const query = new URLSearchParams({
+    path: remotePath,
+    size_bytes: String(file.size),
+    overwrite: collisionStrategy === "overwrite" ? "true" : "false",
+    collision_strategy: collisionStrategy,
+    modified_at_ms: Number.isFinite(file.lastModified) ? String(Math.max(0, Math.floor(file.lastModified))) : "0",
+  });
   const promise = new Promise<BrowserFileUploadResponse>((resolve, reject) => {
     xhr.upload.onprogress = (event) => {
       onProgress?.({ loaded: event.loaded, total: event.total || file.size });

@@ -869,3 +869,17 @@ O teste passou a aguardar por até dois segundos, repetindo o processamento/cons
 ### Direção registrada
 
 Testes de fluxos assíncronos disparados pelo próprio handler não devem assumir ordenação entre a goroutine de produção e uma chamada manual de reconciliação. Quando o processamento usa `TryLock`, a asserção deve aguardar convergência de estado em vez de exigir que uma única chamada manual seja a vencedora da corrida.
+
+## 2026-12-14 — Modos POSIX artificiais do Windows não devem virar permissões Linux
+
+### Problema
+
+Durante a implementação da preservação de permissões em transferências de arquivos, a revisão identificou que o Go reporta arquivos Windows com modos POSIX aproximados como `0666` ou `0444`. Se esses bits fossem aplicados literalmente em um destino Linux, uma cópia Windows→Linux poderia criar arquivos graváveis por todos sem que a origem tivesse uma permissão POSIX equivalente real.
+
+### Solução aplicada
+
+O servidor passou a filtrar os bits conforme a plataforma de origem/destino. Linux→Linux preserva os bits POSIX, Linux→Windows os mantém porque o destino os aproxima do atributo de somente leitura, e Windows→Linux zera os bits para que o destino use as permissões padrão seguras do sistema. Windows→Windows preserva a aproximação da própria plataforma. A limitação foi documentada na especificação técnica junto com os demais metadados não representáveis.
+
+### Direção registrada
+
+Compatibilidade de metadados entre sistemas de arquivos não deve ser uma cópia literal de campos homônimos. Quando uma plataforma reporta valores sintéticos ou incompletos, a transferência deve preservar somente a semântica representável no destino e falhar de forma segura para permissões ampliadas implícitas.

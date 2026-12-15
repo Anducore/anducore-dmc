@@ -4,12 +4,23 @@ package agentcore
 
 import "os"
 
-func finalizeTemporaryFile(tempPath, targetPath string, overwrite bool) error {
-	if overwrite {
-		return os.Rename(tempPath, targetPath)
+func finalizeTemporaryFile(tempPath, targetPath string, collisionStrategy string) (string, error) {
+	if collisionStrategy == "overwrite" {
+		return targetPath, os.Rename(tempPath, targetPath)
 	}
-	if err := os.Link(tempPath, targetPath); err != nil {
-		return err
+	maxCandidates := 1
+	if collisionStrategy == "rename" {
+		maxCandidates = 1000
 	}
-	return os.Remove(tempPath)
+	for index := 0; index < maxCandidates; index++ {
+		candidate := collisionCandidatePath(targetPath, index)
+		if err := os.Link(tempPath, candidate); err != nil {
+			if collisionStrategy == "rename" && os.IsExist(err) {
+				continue
+			}
+			return "", err
+		}
+		return candidate, os.Remove(tempPath)
+	}
+	return "", os.ErrExist
 }

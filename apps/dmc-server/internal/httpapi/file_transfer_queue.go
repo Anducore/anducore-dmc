@@ -16,7 +16,7 @@ func fileTransferSnapshotFromRow(row storegen.FileTransfer) fileTransferSnapshot
 	snapshot := fileTransferSnapshot{
 		ID: row.ID, SourceDeviceID: row.SourceDeviceID, TargetDeviceID: row.TargetDeviceID,
 		SourcePath: row.SourcePath, TargetPath: row.TargetPath, Overwrite: row.OverwriteExisting != 0,
-		State: row.State, Stage: row.Stage, Error: row.ErrorMessage.String, SizeBytes: uint64(row.SizeBytes),
+		CollisionStrategy: fileCollisionStrategyOrLegacy(row.CollisionStrategy, row.OverwriteExisting != 0), State: row.State, Stage: row.Stage, Error: row.ErrorMessage.String, SizeBytes: uint64(row.SizeBytes),
 		TransferredBytes: uint64(row.TransferredBytes), SHA256: row.Sha256.String, CopyJobID: row.CopyJobID.String, CreatedAt: row.CreatedAt,
 	}
 	if row.StartedAt.Valid {
@@ -39,7 +39,8 @@ func fileTransferFromRow(row storegen.FileTransfer) *fileTransfer {
 	return &fileTransfer{
 		id: row.ID, sourceDeviceID: row.SourceDeviceID, targetDeviceID: row.TargetDeviceID,
 		sourcePath: row.SourcePath, targetPath: row.TargetPath, userID: row.CreatedBy.String, ip: row.CreatedIp.String,
-		overwrite: row.OverwriteExisting != 0, state: row.State, stage: row.Stage, errorMessage: row.ErrorMessage.String,
+		overwrite: row.OverwriteExisting != 0, collisionStrategy: fileCollisionStrategyOrLegacy(row.CollisionStrategy, row.OverwriteExisting != 0),
+		state: row.State, stage: row.Stage, errorMessage: row.ErrorMessage.String,
 		sizeBytes: uint64(row.SizeBytes), transferredBytes: uint64(row.TransferredBytes), sha256: row.Sha256.String, resumeSHA256: row.ResumeSha256.String,
 		createdAt: time.UnixMilli(row.CreatedAt), startedAt: fileTransferTime(row.StartedAt), completedAt: fileTransferTime(row.CompletedAt),
 		copyJobID: row.CopyJobID.String,
@@ -60,7 +61,7 @@ func (ops *remoteOperations) removeFileTransfer(transferID string) (*fileTransfe
 
 func (s *Server) persistFileTransfer(ctx context.Context, transfer *fileTransfer) {
 	err := s.queries.UpdateFileTransferProgress(ctx, storegen.UpdateFileTransferProgressParams{
-		ID: transfer.id, State: transfer.state, Stage: transfer.stage, ErrorMessage: nullString(transfer.errorMessage),
+		ID: transfer.id, TargetPath: transfer.targetPath, State: transfer.state, Stage: transfer.stage, ErrorMessage: nullString(transfer.errorMessage),
 		SizeBytes: int64(transfer.sizeBytes), TransferredBytes: int64(transfer.transferredBytes), Sha256: nullString(transfer.sha256), ResumeSha256: nullString(transfer.resumeSHA256),
 		StartedAt:   nullInt64(transfer.startedAt.UnixMilli(), !transfer.startedAt.IsZero()),
 		CompletedAt: nullInt64(transfer.completedAt.UnixMilli(), !transfer.completedAt.IsZero()),
@@ -82,6 +83,7 @@ func (s *Server) mutateAndPersistFileTransfer(transferID string, mutate func(*fi
 	mutate(transfer)
 	now := time.Now()
 	shouldPersist := transfer.state != before.state ||
+		transfer.targetPath != before.targetPath ||
 		transfer.errorMessage != before.errorMessage ||
 		transfer.sha256 != before.sha256 ||
 		transfer.sizeBytes != before.sizeBytes ||
@@ -184,7 +186,7 @@ func (s *Server) cleanupTerminalFileTransfersForDevice(deviceID string) {
 func (s *Server) markQueuedFileTransferFailed(row storegen.FileTransfer, message string) {
 	now := time.Now().UnixMilli()
 	if err := s.queries.UpdateFileTransferProgress(context.Background(), storegen.UpdateFileTransferProgressParams{
-		ID: row.ID, State: "failed", Stage: "finished", ErrorMessage: nullString(message),
+		ID: row.ID, TargetPath: row.TargetPath, State: "failed", Stage: "finished", ErrorMessage: nullString(message),
 		SizeBytes: row.SizeBytes, TransferredBytes: row.TransferredBytes, Sha256: row.Sha256, ResumeSha256: row.ResumeSha256,
 		StartedAt: row.StartedAt, CompletedAt: nullInt64(now, true), UpdatedAt: now,
 	}); err != nil {
@@ -231,11 +233,22 @@ func (s *Server) startQueuedFileTransfer(row storegen.FileTransfer) bool {
 		s.markQueuedFileTransferFailed(row, "destino: "+message)
 		return false
 	}
+	transferCollisionStrategy := fileCollisionStrategyOrLegacy(row.CollisionStrategy, row.OverwriteExisting != 0)
+	if _, _, message := validateFileCollisionStrategyForTarget(target, transferCollisionStrategy); message != "" {
+		s.markQueuedFileTransferFailed(row, message)
+		return false
+	}
 	if source.Status != "online" || target.Status != "online" || !s.agents.connected(source.ID) || !s.agents.connected(target.ID) {
 		return false
 	}
 
 	transfer := fileTransferFromRow(row)
+	if source.OsType.Valid {
+		transfer.sourceOS = source.OsType.String
+	}
+	if target.OsType.Valid {
+		transfer.targetOS = target.OsType.String
+	}
 	transfer.state = "running"
 	transfer.stage = "starting"
 	transfer.startedAt = time.Now()
@@ -405,7 +418,7 @@ func (s *Server) cancelQueuedFileTransfer(row storegen.FileTransfer) bool {
 	}
 	now := time.Now().UnixMilli()
 	if err := s.queries.UpdateFileTransferProgress(context.Background(), storegen.UpdateFileTransferProgressParams{
-		ID: current.ID, State: "cancelled", Stage: "finished", ErrorMessage: nullString(errFileTransferCancelled.Error()),
+		ID: current.ID, TargetPath: current.TargetPath, State: "cancelled", Stage: "finished", ErrorMessage: nullString(errFileTransferCancelled.Error()),
 		SizeBytes: current.SizeBytes, TransferredBytes: current.TransferredBytes, Sha256: current.Sha256, ResumeSha256: current.ResumeSha256,
 		StartedAt: current.StartedAt, CompletedAt: nullInt64(now, true), UpdatedAt: now,
 	}); err != nil {

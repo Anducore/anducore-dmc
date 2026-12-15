@@ -1,11 +1,11 @@
 -- name: CreateFileCopyJob :one
 INSERT INTO file_copy_jobs (
     id, source_device_id, target_device_id, source_path, target_path,
-    overwrite_existing, state, stage, error_message, created_by, created_ip,
+    overwrite_existing, collision_strategy, incompatible_name_strategy, state, stage, error_message, created_by, created_ip,
     created_at, started_at, completed_at, updated_at, cancel_requested
 ) VALUES (
     sqlc.arg(id), sqlc.arg(source_device_id), sqlc.arg(target_device_id), sqlc.arg(source_path), sqlc.arg(target_path),
-    sqlc.arg(overwrite_existing), sqlc.arg(state), sqlc.arg(stage), sqlc.arg(error_message), sqlc.arg(created_by), sqlc.arg(created_ip),
+    sqlc.arg(overwrite_existing), sqlc.arg(collision_strategy), sqlc.arg(incompatible_name_strategy), sqlc.arg(state), sqlc.arg(stage), sqlc.arg(error_message), sqlc.arg(created_by), sqlc.arg(created_ip),
     sqlc.arg(created_at), sqlc.arg(started_at), sqlc.arg(completed_at), sqlc.arg(updated_at), sqlc.arg(cancel_requested)
 ) RETURNING *;
 
@@ -122,7 +122,8 @@ ORDER BY created_at ASC;
 
 -- name: SyncFileCopyItemsFromTransfers :exec
 UPDATE file_copy_items
-SET state = (SELECT state FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
+SET target_path = (SELECT target_path FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
+    state = (SELECT state FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
     error_message = (SELECT error_message FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
     completed_at = (SELECT completed_at FROM file_transfers WHERE file_transfers.id = file_copy_items.transfer_id),
     updated_at = sqlc.arg(updated_at)

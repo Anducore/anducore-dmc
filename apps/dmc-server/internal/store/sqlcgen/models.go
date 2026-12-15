@@ -105,22 +105,24 @@ type FileCopyItem struct {
 }
 
 type FileCopyJob struct {
-	ID                string         `json:"id"`
-	SourceDeviceID    string         `json:"source_device_id"`
-	TargetDeviceID    string         `json:"target_device_id"`
-	SourcePath        string         `json:"source_path"`
-	TargetPath        string         `json:"target_path"`
-	OverwriteExisting int64          `json:"overwrite_existing"`
-	State             string         `json:"state"`
-	Stage             string         `json:"stage"`
-	ErrorMessage      sql.NullString `json:"error_message"`
-	CreatedBy         sql.NullString `json:"created_by"`
-	CreatedIp         sql.NullString `json:"created_ip"`
-	CreatedAt         int64          `json:"created_at"`
-	StartedAt         sql.NullInt64  `json:"started_at"`
-	CompletedAt       sql.NullInt64  `json:"completed_at"`
-	UpdatedAt         int64          `json:"updated_at"`
-	CancelRequested   int64          `json:"cancel_requested"`
+	ID                       string         `json:"id"`
+	SourceDeviceID           string         `json:"source_device_id"`
+	TargetDeviceID           string         `json:"target_device_id"`
+	SourcePath               string         `json:"source_path"`
+	TargetPath               string         `json:"target_path"`
+	OverwriteExisting        int64          `json:"overwrite_existing"`
+	State                    string         `json:"state"`
+	Stage                    string         `json:"stage"`
+	ErrorMessage             sql.NullString `json:"error_message"`
+	CreatedBy                sql.NullString `json:"created_by"`
+	CreatedIp                sql.NullString `json:"created_ip"`
+	CreatedAt                int64          `json:"created_at"`
+	StartedAt                sql.NullInt64  `json:"started_at"`
+	CompletedAt              sql.NullInt64  `json:"completed_at"`
+	UpdatedAt                int64          `json:"updated_at"`
+	CancelRequested          int64          `json:"cancel_requested"`
+	CollisionStrategy        string         `json:"collision_strategy"`
+	IncompatibleNameStrategy string         `json:"incompatible_name_strategy"`
 }
 
 type FileDeleteJob struct {
@@ -165,6 +167,7 @@ type FileTransfer struct {
 	CancelRequested   int64          `json:"cancel_requested"`
 	CopyJobID         sql.NullString `json:"copy_job_id"`
 	ResumeSha256      sql.NullString `json:"resume_sha256"`
+	CollisionStrategy string         `json:"collision_strategy"`
 }
 
 type InstallationIdentity struct {

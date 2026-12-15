@@ -1672,7 +1672,7 @@ paths:
     post:
       tags: [devices]
       summary: Envia um arquivo do navegador para um agente através do servidor
-      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior. O corpo deve ser o conteúdo binário bruto do arquivo (`application/octet-stream`); `path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. `size_bytes` deve informar exatamente o tamanho do corpo e `overwrite=true` permite substituir arquivo existente. O servidor lê no máximo 256 KiB por vez, aguarda confirmação sequencial do agente e não persiste o conteúdo. O agente grava em arquivo temporário e só finaliza o destino depois de validar tamanho e SHA-256. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica descartam o temporário e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior. O corpo deve ser o conteúdo binário bruto do arquivo (`application/octet-stream`); `path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. `size_bytes` deve informar exatamente o tamanho do corpo. `collision_strategy` aceita `fail` (padrão), `overwrite` ou `rename`; `overwrite=true` legado equivale a `overwrite`, enquanto `rename` mantém o arquivo existente e escolhe automaticamente um nome como `arquivo (1).ext`, exigindo agente 0.2.5 ou superior. `modified_at_ms` permite preservar a data de modificação do arquivo local quando informado pelo navegador. O servidor lê no máximo 256 KiB por vez, aguarda confirmação sequencial do agente e não persiste o conteúdo. O agente grava em arquivo temporário e só finaliza o destino depois de validar tamanho e SHA-256. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica descartam o temporário e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
       security:
         - sessionCookie: []
       parameters:
@@ -1702,6 +1702,22 @@ paths:
           schema:
             type: boolean
             default: false
+          description: Compatibilidade legada; prefira collision_strategy. Quando collision_strategy é informado, ele tem precedência.
+        - name: collision_strategy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [fail, overwrite, rename]
+            default: fail
+        - name: modified_at_ms
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          description: Data de modificação do arquivo local em milissegundos Unix para preservação no destino quando suportada pelo agente.
       requestBody:
         required: true
         content:
@@ -1805,7 +1821,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira transferência de um arquivo regular entre dois agentes
-      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila. Quando origem e destino usam agente 0.2.4 ou superior, o temporário preservado é validado criptograficamente por encadeamento SHA-256 dos chunks já confirmados e a cópia retoma do byte persistido; agentes anteriores, progresso não comprovado ou validação inválida reiniciam do zero. Cancelamentos e falhas terminais descartam o temporário. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila. Quando origem e destino usam agente 0.2.4 ou superior, o temporário preservado é validado criptograficamente por encadeamento SHA-256 dos chunks já confirmados e a cópia retoma do byte persistido; agentes anteriores, progresso não comprovado ou validação inválida reiniciam do zero. Cancelamentos e falhas terminais descartam o temporário. `collision_strategy` aceita `fail` (padrão), `overwrite` ou `rename`; `rename` exige agente de destino 0.2.5 ou superior e pode alterar o `target_path` final persistido para um nome com sufixo `(n)`. Com agentes 0.2.5 ou superior, a data de modificação e os bits POSIX de permissão da origem são propagados ao destino quando a plataforma de destino permitir representá-los. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
       security:
         - sessionCookie: []
       parameters:
@@ -1950,7 +1966,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira cópia recursiva persistente de uma pasta entre dois agentes
-      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior nos dois dispositivos. O trabalho é persistido no servidor antes de qualquer expansão; o servidor lista recursivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais persistentes conforme os arquivos são descobertos. A interface web não precisa permanecer aberta. Dispositivos aprovados podem estar offline e a expansão/execução continuará quando ambos estiverem online. Links simbólicos são ignorados e contabilizados como entradas ignoradas. Nomes incompatíveis com o sistema de arquivos de destino, incluindo caracteres que seriam separadores de caminho em Windows, também são ignorados e contabilizados em vez de permitir escape da árvore de destino. Entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows são ignoradas em vez de mesclar ou substituir dados implicitamente. O limite inicial é de 32 níveis de profundidade e 5000 entradas por listagem de diretório. `target_path` deve ser o caminho completo da pasta de destino a ser criada, não apenas seu diretório pai.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior nos dois dispositivos. O trabalho é persistido no servidor antes de qualquer expansão; o servidor lista recursivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais persistentes conforme os arquivos são descobertos. A interface web não precisa permanecer aberta. Dispositivos aprovados podem estar offline e a expansão/execução continuará quando ambos estiverem online. Links simbólicos são ignorados e contabilizados como entradas ignoradas. Nomes incompatíveis com o sistema de arquivos de destino, incluindo caracteres que seriam separadores de caminho em Windows, são ignorados por padrão e contabilizados em vez de permitir escape da árvore de destino; `incompatible_name_strategy=rename` sanitiza caracteres inválidos e protege nomes reservados do Windows com renomeação automática. Entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows são ignoradas com `collision_strategy=fail`/`overwrite`, ou recebem sufixo `(n)` com `collision_strategy=rename`. O limite inicial é de 32 níveis de profundidade e 5000 entradas por listagem de diretório. `target_path` deve ser o caminho completo da pasta de destino a ser criada, não apenas seu diretório pai.
       security:
         - sessionCookie: []
       parameters:
@@ -3721,9 +3737,15 @@ components:
         overwrite:
           type: boolean
           default: false
+          description: Compatibilidade legada; prefira collision_strategy. Quando collision_strategy é informado, ele tem precedência.
+        collision_strategy:
+          type: string
+          enum: [fail, overwrite, rename]
+          default: fail
+          description: fail rejeita destino existente; overwrite substitui arquivos existentes; rename mantém ambos usando sufixo automático no destino.
     FileTransfer:
       type: object
-      required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, state, stage, size_bytes, transferred_bytes, created_at, started_at]
+      required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, collision_strategy, state, stage, size_bytes, transferred_bytes, created_at, started_at]
       properties:
         id:
           type: string
@@ -3737,6 +3759,9 @@ components:
           type: string
         overwrite:
           type: boolean
+        collision_strategy:
+          type: string
+          enum: [fail, overwrite, rename]
         state:
           type: string
           enum: [queued, running, completed, failed, cancelled]
@@ -3796,9 +3821,19 @@ components:
         overwrite:
           type: boolean
           default: false
+          description: Compatibilidade legada; prefira collision_strategy. Quando collision_strategy é informado, ele tem precedência.
+        collision_strategy:
+          type: string
+          enum: [fail, overwrite, rename]
+          default: fail
+        incompatible_name_strategy:
+          type: string
+          enum: [skip, rename]
+          default: skip
+          description: skip ignora nomes inválidos para o destino; rename sanitiza caracteres Windows inválidos e nomes reservados.
     FileCopyJob:
       type: object
-      required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, state, stage, total_directories, completed_directories, failed_directories, total_files, completed_files, failed_files, cancelled_files, active_files, skipped_entries, total_bytes, transferred_bytes, created_at, started_at]
+      required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, collision_strategy, incompatible_name_strategy, state, stage, total_directories, completed_directories, failed_directories, total_files, completed_files, failed_files, cancelled_files, active_files, skipped_entries, total_bytes, transferred_bytes, created_at, started_at]
       properties:
         id:
           type: string
@@ -3812,6 +3847,12 @@ components:
           type: string
         overwrite:
           type: boolean
+        collision_strategy:
+          type: string
+          enum: [fail, overwrite, rename]
+        incompatible_name_strategy:
+          type: string
+          enum: [skip, rename]
         state:
           type: string
           enum: [queued, running, completed, failed, cancelled]

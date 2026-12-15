@@ -456,11 +456,11 @@ func TestBrowserTransferDeadlineRefresh(t *testing.T) {
 func TestBrowserFileUploadDownloadPipeline(t *testing.T) {
 	handler, db := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
-	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileCopyFidelityAgentVersion)
 
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
-	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumFileOperationsAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumFileCopyFidelityAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
 	defer cancel()
 	waitForDeviceOnline(t, handler, cookie, deviceID)
 
@@ -565,16 +565,69 @@ func TestBrowserFileUploadDownloadPipeline(t *testing.T) {
 		t.Fatalf("download vazio status=%d bytes=%d body=%s", zeroDownloadResponse.StatusCode, len(zeroDownloaded), string(zeroDownloaded))
 	}
 
-	for _, action := range []string{
-		"device.browser_file_upload_requested", "device.browser_file_upload_finished",
-		"device.browser_file_download_requested", "device.browser_file_download_finished",
+	collisionPath := filepath.Join(root, "envio-existente.txt")
+	if err := os.WriteFile(collisionPath, []byte("antigo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	collisionPayload := []byte("conteudo novo")
+	collisionModifiedAt := time.Date(2024, 5, 10, 10, 20, 30, 456000000, time.UTC)
+	collisionQuery := url.Values{}
+	collisionQuery.Set("path", collisionPath)
+	collisionQuery.Set("size_bytes", strconv.Itoa(len(collisionPayload)))
+	collisionQuery.Set("collision_strategy", "rename")
+	collisionQuery.Set("modified_at_ms", strconv.FormatInt(collisionModifiedAt.UnixMilli(), 10))
+	collisionRequest, err := http.NewRequest(http.MethodPost, httpServer.URL+"/api/v1/devices/"+deviceID+"/files/upload?"+collisionQuery.Encode(), bytes.NewReader(collisionPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	collisionRequest.Header.Set("Content-Type", "application/octet-stream")
+	collisionRequest.Header.Set("X-DMC-Requested-With", "XMLHttpRequest")
+	collisionRequest.AddCookie(cookie)
+	collisionResponse, err := httpServer.Client().Do(collisionRequest)
+	if err != nil {
+		t.Fatalf("executar upload com colisão pelo navegador: %v", err)
+	}
+	collisionBody, _ := io.ReadAll(collisionResponse.Body)
+	_ = collisionResponse.Body.Close()
+	if collisionResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("upload com colisão status=%d body=%s", collisionResponse.StatusCode, string(collisionBody))
+	}
+	var collisionResult struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(collisionBody, &collisionResult); err != nil {
+		t.Fatal(err)
+	}
+	expectedCollisionPath := filepath.Join(root, "envio-existente (1).txt")
+	if collisionResult.Path != expectedCollisionPath {
+		t.Fatalf("upload renomeado retornou caminho incorreto: got=%q want=%q", collisionResult.Path, expectedCollisionPath)
+	}
+	originalCollision, err := os.ReadFile(collisionPath)
+	if err != nil || string(originalCollision) != "antigo" {
+		t.Fatalf("arquivo original do upload não foi preservado: %q err=%v", string(originalCollision), err)
+	}
+	renamedCollision, err := os.ReadFile(expectedCollisionPath)
+	if err != nil || string(renamedCollision) != string(collisionPayload) {
+		t.Fatalf("arquivo renomeado do upload incorreto: %q err=%v", string(renamedCollision), err)
+	}
+	collisionInfo, err := os.Stat(expectedCollisionPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if collisionInfo.ModTime().UnixMilli() != collisionModifiedAt.UnixMilli() {
+		t.Fatalf("data de modificação do upload não foi preservada: got=%d want=%d", collisionInfo.ModTime().UnixMilli(), collisionModifiedAt.UnixMilli())
+	}
+
+	for action, expected := range map[string]int{
+		"device.browser_file_upload_requested": 3, "device.browser_file_upload_finished": 3,
+		"device.browser_file_download_requested": 2, "device.browser_file_download_finished": 2,
 	} {
 		var count int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action = ?`, action).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
-		if count != 2 {
-			t.Fatalf("auditoria %s incorreta: %d", action, count)
+		if count != expected {
+			t.Fatalf("auditoria %s incorreta: esperado %d, obtido %d", action, expected, count)
 		}
 	}
 
@@ -907,5 +960,146 @@ func TestQueuedFileTransferStartsWhenDevicesComeOnline(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente de destino não encerrou")
+	}
+}
+
+func TestFileTransferRenameCollisionAndPreserveMetadataPipeline(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	sourceID, sourcePrivateKey, sourcePublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileCopyFidelityAgentVersion)
+	targetID, targetPrivateKey, targetPublicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileCopyFidelityAgentVersion)
+
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "relatorio.txt")
+	payload := []byte("conteudo preservado")
+	if err := os.WriteFile(sourcePath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	modifiedAt := time.Date(2024, 4, 8, 15, 30, 0, 123000000, time.UTC)
+	if err := os.Chtimes(sourcePath, modifiedAt, modifiedAt); err != nil {
+		t.Fatal(err)
+	}
+	targetPath := filepath.Join(root, "copia.txt")
+	if err := os.WriteFile(targetPath, []byte("antigo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	renamedPath := filepath.Join(root, "copia (1).txt")
+
+	transferBody, _ := json.Marshal(map[string]any{
+		"source_device_id": sourceID, "source_path": sourcePath,
+		"target_device_id": targetID, "target_path": targetPath,
+		"collision_strategy": "rename",
+	})
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/file-transfers", transferBody, cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criar transferência com renomeação status=%d body=%s", response.Code, response.Body.String())
+	}
+	created := decodeResponse(t, response)["transfer"].(map[string]any)
+	if created["collision_strategy"] != "rename" {
+		t.Fatalf("estratégia de colisão não persistida na resposta: %#v", created)
+	}
+	transferID := created["id"].(string)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	sourceCancel, sourceDone := connectRemoteOperationsAgent(t, httpServer.URL, sourceID, sourcePrivateKey, sourcePublicKey, minimumFileCopyFidelityAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer sourceCancel()
+	targetCancel, targetDone := connectRemoteOperationsAgent(t, httpServer.URL, targetID, targetPrivateKey, targetPublicKey, minimumFileCopyFidelityAgentVersion, agentcore.OperationHandlers{Files: agentcore.NewFileManager()})
+	defer targetCancel()
+
+	deadline := time.Now().Add(6 * time.Second)
+	var transfer map[string]any
+	lastState := ""
+	for time.Now().Before(deadline) {
+		response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/file-transfers/"+transferID, nil, cookie, false)
+		if response.Code != http.StatusOK {
+			t.Fatalf("consultar transferência status=%d body=%s", response.Code, response.Body.String())
+		}
+		transfer = decodeResponse(t, response)["transfer"].(map[string]any)
+		lastState = transfer["state"].(string)
+		if lastState != "queued" && lastState != "running" {
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if lastState != "completed" {
+		t.Fatalf("transferência com renomeação não concluiu: state=%s transfer=%#v", lastState, transfer)
+	}
+	if transfer["target_path"] != renamedPath {
+		t.Fatalf("caminho final persistido incorreto: got=%q want=%q", transfer["target_path"], renamedPath)
+	}
+	original, err := os.ReadFile(targetPath)
+	if err != nil || string(original) != "antigo" {
+		t.Fatalf("arquivo original não foi preservado: %q err=%v", string(original), err)
+	}
+	copied, err := os.ReadFile(renamedPath)
+	if err != nil || string(copied) != string(payload) {
+		t.Fatalf("arquivo renomeado incorreto: %q err=%v", string(copied), err)
+	}
+	info, err := os.Stat(renamedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ModTime().UnixMilli() != modifiedAt.UnixMilli() {
+		t.Fatalf("data de modificação não preservada ponta a ponta: got=%d want=%d", info.ModTime().UnixMilli(), modifiedAt.UnixMilli())
+	}
+
+	sourceCancel()
+	targetCancel()
+	select {
+	case err := <-sourceDone:
+		if err != nil {
+			t.Fatalf("agente de origem terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente de origem não encerrou")
+	}
+	select {
+	case err := <-targetDone:
+		if err != nil {
+			t.Fatalf("agente de destino terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente de destino não encerrou")
+	}
+}
+
+func TestRenameCollisionStrategyRequiresFidelityCapableTargetAgent(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	sourceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileCopyFidelityAgentVersion)
+	oldTargetID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumFileOperationsAgentVersion)
+
+	transferBody, _ := json.Marshal(map[string]any{
+		"source_device_id": sourceID, "source_path": `C:\origem\arquivo.bin`,
+		"target_device_id": oldTargetID, "target_path": `C:\destino\arquivo.bin`, "collision_strategy": "rename",
+	})
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/file-transfers", transferBody, cookie, true)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "collision_strategy_unsupported") {
+		t.Fatalf("transferência rename com agente antigo deveria ser recusada: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	copyBody, _ := json.Marshal(map[string]any{
+		"source_device_id": sourceID, "source_path": `C:\origem\pasta`,
+		"target_device_id": oldTargetID, "target_path": `C:\destino\pasta`, "collision_strategy": "rename",
+	})
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/file-copy-jobs", copyBody, cookie, true)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "collision_strategy_unsupported") {
+		t.Fatalf("cópia rename com agente antigo deveria ser recusada: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestFileTransferModeBitsCrossPlatformCompatibility(t *testing.T) {
+	if got := fileTransferModeBitsForTarget(0o750, "linux", "linux"); got != 0o750 {
+		t.Fatalf("linux→linux deveria preservar permissões POSIX: %#o", got)
+	}
+	if got := fileTransferModeBitsForTarget(0o750, "linux", "windows"); got != 0o750 {
+		t.Fatalf("linux→windows deveria preservar a aproximação suportada: %#o", got)
+	}
+	if got := fileTransferModeBitsForTarget(0o666, "windows", "linux"); got != 0 {
+		t.Fatalf("windows→linux não deveria criar permissões POSIX artificiais: %#o", got)
+	}
+	if got := fileTransferModeBitsForTarget(0o666, "windows", "windows"); got != 0o666 {
+		t.Fatalf("windows→windows deveria preservar o modo aproximado da origem: %#o", got)
 	}
 }

@@ -2137,14 +2137,18 @@ func (x *ExecuteCommandResult) GetStderrTruncated() bool {
 // FileEntry descreve um item de diretório sem expor metadados desnecessários.
 // O campo path é o caminho completo no formato nativo do agente.
 type FileEntry struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	IsDir         bool                   `protobuf:"varint,3,opt,name=is_dir,json=isDir,proto3" json:"is_dir,omitempty"`
-	SizeBytes     uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	ModifiedAtMs  int64                  `protobuf:"varint,5,opt,name=modified_at_ms,json=modifiedAtMs,proto3" json:"modified_at_ms,omitempty"`
-	Mode          string                 `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
-	IsSymlink     bool                   `protobuf:"varint,7,opt,name=is_symlink,json=isSymlink,proto3" json:"is_symlink,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Name         string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Path         string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	IsDir        bool                   `protobuf:"varint,3,opt,name=is_dir,json=isDir,proto3" json:"is_dir,omitempty"`
+	SizeBytes    uint64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	ModifiedAtMs int64                  `protobuf:"varint,5,opt,name=modified_at_ms,json=modifiedAtMs,proto3" json:"modified_at_ms,omitempty"`
+	Mode         string                 `protobuf:"bytes,6,opt,name=mode,proto3" json:"mode,omitempty"`
+	IsSymlink    bool                   `protobuf:"varint,7,opt,name=is_symlink,json=isSymlink,proto3" json:"is_symlink,omitempty"`
+	// mode_bits contém os bits POSIX de permissão (0777) quando disponíveis. Em
+	// Windows a representação é aproximada e serve principalmente para preservar
+	// o bit de somente leitura/gravação ao copiar para outro sistema.
+	ModeBits      uint32 `protobuf:"varint,8,opt,name=mode_bits,json=modeBits,proto3" json:"mode_bits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2226,6 +2230,13 @@ func (x *FileEntry) GetIsSymlink() bool {
 		return x.IsSymlink
 	}
 	return false
+}
+
+func (x *FileEntry) GetModeBits() uint32 {
+	if x != nil {
+		return x.ModeBits
+	}
+	return 0
 }
 
 // FileListRequest lista um diretório no agente. O servidor é responsável por
@@ -2756,15 +2767,19 @@ func (x *FileReadRequest) GetResumeHash() string {
 // tamanho declarado do arquivo e sha256 é preenchido no chunk final. Um chunk
 // com end_of_file=true pode não conter dados, representando arquivo vazio.
 type FileReadChunk struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TransferId    string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
-	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
-	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
-	Offset        uint64                 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
-	Data          []byte                 `protobuf:"bytes,5,opt,name=data,proto3" json:"data,omitempty"`
-	EndOfFile     bool                   `protobuf:"varint,6,opt,name=end_of_file,json=endOfFile,proto3" json:"end_of_file,omitempty"`
-	SizeBytes     uint64                 `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Sha256        string                 `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	TransferId string                 `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	State      string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Error      string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Offset     uint64                 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data       []byte                 `protobuf:"bytes,5,opt,name=data,proto3" json:"data,omitempty"`
+	EndOfFile  bool                   `protobuf:"varint,6,opt,name=end_of_file,json=endOfFile,proto3" json:"end_of_file,omitempty"`
+	SizeBytes  uint64                 `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Sha256     string                 `protobuf:"bytes,8,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// Metadados do arquivo de origem, repetidos nos chunks para permitir que o
+	// servidor os propague ao destino. Agentes antigos os deixam zerados.
+	ModifiedAtMs  int64  `protobuf:"varint,9,opt,name=modified_at_ms,json=modifiedAtMs,proto3" json:"modified_at_ms,omitempty"`
+	ModeBits      uint32 `protobuf:"varint,10,opt,name=mode_bits,json=modeBits,proto3" json:"mode_bits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2855,6 +2870,20 @@ func (x *FileReadChunk) GetSha256() string {
 	return ""
 }
 
+func (x *FileReadChunk) GetModifiedAtMs() int64 {
+	if x != nil {
+		return x.ModifiedAtMs
+	}
+	return 0
+}
+
+func (x *FileReadChunk) GetModeBits() uint32 {
+	if x != nil {
+		return x.ModeBits
+	}
+	return 0
+}
+
 // FileWriteChunk solicita escrita sequencial em arquivo temporário controlado
 // pelo agente. Somente quando final=true e o hash/tamanho conferirem o arquivo é
 // movido para path, evitando exposição de arquivo parcial como se fosse completo.
@@ -2871,10 +2900,17 @@ type FileWriteChunk struct {
 	// resumable permite preservar o arquivo temporário em interrupções para uma
 	// tentativa posterior com o mesmo transfer_id. Na primeira escrita de uma
 	// retomada, resume_hash valida o prefixo temporário antes de anexar dados.
-	Resumable     bool   `protobuf:"varint,9,opt,name=resumable,proto3" json:"resumable,omitempty"`
-	ResumeHash    string `protobuf:"bytes,10,opt,name=resume_hash,json=resumeHash,proto3" json:"resume_hash,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Resumable  bool   `protobuf:"varint,9,opt,name=resumable,proto3" json:"resumable,omitempty"`
+	ResumeHash string `protobuf:"bytes,10,opt,name=resume_hash,json=resumeHash,proto3" json:"resume_hash,omitempty"`
+	// Metadados a aplicar ao arquivo final antes da promoção atômica. Valores
+	// zerados indicam ausência de metadados preserváveis.
+	ModifiedAtMs int64  `protobuf:"varint,11,opt,name=modified_at_ms,json=modifiedAtMs,proto3" json:"modified_at_ms,omitempty"`
+	ModeBits     uint32 `protobuf:"varint,12,opt,name=mode_bits,json=modeBits,proto3" json:"mode_bits,omitempty"`
+	// collision_strategy orienta o destino quando path já existe: fail, overwrite
+	// ou rename. Vazio preserva compatibilidade e é derivado de overwrite.
+	CollisionStrategy string `protobuf:"bytes,13,opt,name=collision_strategy,json=collisionStrategy,proto3" json:"collision_strategy,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *FileWriteChunk) Reset() {
@@ -2973,6 +3009,27 @@ func (x *FileWriteChunk) GetResumable() bool {
 func (x *FileWriteChunk) GetResumeHash() string {
 	if x != nil {
 		return x.ResumeHash
+	}
+	return ""
+}
+
+func (x *FileWriteChunk) GetModifiedAtMs() int64 {
+	if x != nil {
+		return x.ModifiedAtMs
+	}
+	return 0
+}
+
+func (x *FileWriteChunk) GetModeBits() uint32 {
+	if x != nil {
+		return x.ModeBits
+	}
+	return 0
+}
+
+func (x *FileWriteChunk) GetCollisionStrategy() string {
+	if x != nil {
+		return x.CollisionStrategy
 	}
 	return ""
 }
@@ -3335,7 +3392,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\ftimestamp_ms\x18\b \x01(\x03R\vtimestampMs\x12)\n" +
 	"\x10stdout_truncated\x18\t \x01(\bR\x0fstdoutTruncated\x12)\n" +
 	"\x10stderr_truncated\x18\n" +
-	" \x01(\bR\x0fstderrTruncated\"\xc2\x01\n" +
+	" \x01(\bR\x0fstderrTruncated\"\xdf\x01\n" +
 	"\tFileEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x15\n" +
@@ -3345,7 +3402,8 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x0emodified_at_ms\x18\x05 \x01(\x03R\fmodifiedAtMs\x12\x12\n" +
 	"\x04mode\x18\x06 \x01(\tR\x04mode\x12\x1d\n" +
 	"\n" +
-	"is_symlink\x18\a \x01(\bR\tisSymlink\"D\n" +
+	"is_symlink\x18\a \x01(\bR\tisSymlink\x12\x1b\n" +
+	"\tmode_bits\x18\b \x01(\rR\bmodeBits\"D\n" +
 	"\x0fFileListRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
@@ -3392,7 +3450,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x06offset\x18\x03 \x01(\x04R\x06offset\x12\x1b\n" +
 	"\tmax_bytes\x18\x04 \x01(\rR\bmaxBytes\x12\x1f\n" +
 	"\vresume_hash\x18\x05 \x01(\tR\n" +
-	"resumeHash\"\xdf\x01\n" +
+	"resumeHash\"\xa2\x02\n" +
 	"\rFileReadChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x14\n" +
@@ -3403,7 +3461,10 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\vend_of_file\x18\x06 \x01(\bR\tendOfFile\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\a \x01(\x04R\tsizeBytes\x12\x16\n" +
-	"\x06sha256\x18\b \x01(\tR\x06sha256\"\x9b\x02\n" +
+	"\x06sha256\x18\b \x01(\tR\x06sha256\x12$\n" +
+	"\x0emodified_at_ms\x18\t \x01(\x03R\fmodifiedAtMs\x12\x1b\n" +
+	"\tmode_bits\x18\n" +
+	" \x01(\rR\bmodeBits\"\x8d\x03\n" +
 	"\x0eFileWriteChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x12\n" +
@@ -3418,7 +3479,10 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\tresumable\x18\t \x01(\bR\tresumable\x12\x1f\n" +
 	"\vresume_hash\x18\n" +
 	" \x01(\tR\n" +
-	"resumeHash\"\xd4\x01\n" +
+	"resumeHash\x12$\n" +
+	"\x0emodified_at_ms\x18\v \x01(\x03R\fmodifiedAtMs\x12\x1b\n" +
+	"\tmode_bits\x18\f \x01(\rR\bmodeBits\x12-\n" +
+	"\x12collision_strategy\x18\r \x01(\tR\x11collisionStrategy\"\xd4\x01\n" +
 	"\fFileWriteAck\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x14\n" +

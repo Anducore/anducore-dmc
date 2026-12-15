@@ -2,20 +2,51 @@
 
 package agentcore
 
-import "golang.org/x/sys/windows"
+import (
+	"errors"
+	"os"
 
-func finalizeTemporaryFile(tempPath, targetPath string, overwrite bool) error {
+	"golang.org/x/sys/windows"
+)
+
+func finalizeTemporaryFile(tempPath, targetPath string, collisionStrategy string) (string, error) {
 	from, err := windows.UTF16PtrFromString(tempPath)
 	if err != nil {
-		return err
+		return "", err
 	}
-	to, err := windows.UTF16PtrFromString(targetPath)
-	if err != nil {
-		return err
+	move := func(candidate string) error {
+		to, err := windows.UTF16PtrFromString(candidate)
+		if err != nil {
+			return err
+		}
+		flags := uint32(windows.MOVEFILE_WRITE_THROUGH)
+		if collisionStrategy == "overwrite" {
+			flags |= windows.MOVEFILE_REPLACE_EXISTING
+		}
+		return windows.MoveFileEx(from, to, flags)
 	}
-	flags := uint32(windows.MOVEFILE_WRITE_THROUGH)
-	if overwrite {
-		flags |= windows.MOVEFILE_REPLACE_EXISTING
+	if collisionStrategy == "overwrite" {
+		return targetPath, move(targetPath)
 	}
-	return windows.MoveFileEx(from, to, flags)
+	maxCandidates := 1
+	if collisionStrategy == "rename" {
+		maxCandidates = 1000
+	}
+	for index := 0; index < maxCandidates; index++ {
+		candidate := collisionCandidatePath(targetPath, index)
+		if collisionStrategy == "rename" {
+			if _, statErr := os.Lstat(candidate); statErr == nil {
+				continue
+			}
+		}
+		err := move(candidate)
+		if err == nil {
+			return candidate, nil
+		}
+		exists := errors.Is(err, windows.ERROR_FILE_EXISTS) || errors.Is(err, windows.ERROR_ALREADY_EXISTS)
+		if collisionStrategy != "rename" || !exists {
+			return "", err
+		}
+	}
+	return "", windows.ERROR_FILE_EXISTS
 }
