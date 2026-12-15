@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
+import DeviceNotesPanel from "../components/DeviceNotesPanel";
 import { RemoteCommandPanel, supportsRemoteOperations, versionAtLeast } from "../components/RemoteOperations";
 import { Icon } from "../components/icons";
 import { Alert, Card, StatusBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
-import type { Device, DeviceDetailResponse } from "../types";
+import type { Device, DeviceDetailResponse, User } from "../types";
 import FileExplorerPage from "./FileExplorerPage";
 import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
-type DeviceResource = "monitor" | "terminal" | "files" | "remote-control" | "command";
+type DeviceResource = "monitor" | "terminal" | "files" | "notes" | "remote-control" | "command";
 type OpenableDeviceResource = Exclude<DeviceResource, "remote-control">;
 type TerminalConnectionState = "disconnected" | "connecting" | "connected";
 
@@ -18,7 +19,7 @@ interface ResourceDefinition {
   id: DeviceResource;
   label: string;
   description: string;
-  icon: "monitor" | "terminal" | "files" | "screen" | "command";
+  icon: "monitor" | "terminal" | "files" | "notes" | "screen" | "command";
   disabled: boolean;
   disabledReason?: string;
   planned?: boolean;
@@ -52,6 +53,9 @@ function ResourceIcon({ name, className = "h-4 w-4" }: { name: ResourceDefinitio
   }
   if (name === "files") {
     return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>;
+  }
+  if (name === "notes") {
+    return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="M6 3h9l4 4v14H6Z" /><path d="M14 3v5h5" /><path d="M9 12h7" /><path d="M9 16h7" /></svg>;
   }
   if (name === "screen") {
     return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8" /><path d="M12 16v4" /></svg>;
@@ -132,7 +136,7 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
   );
 }
 
-export default function DeviceDetailPage({ deviceId, isAdmin = false }: { deviceId: string; isAdmin?: boolean }) {
+export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUserId, currentUserRole }: { deviceId: string; isAdmin?: boolean; currentUserId: string; currentUserRole: User["role"] }) {
   const { t } = usePreferences();
   const [detail, setDetail] = useState<DeviceDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -214,6 +218,14 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false }: { device
         icon: "files",
         disabled: !device || !online || !filesSupported,
         disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.39+ online."),
+      },
+      {
+        id: "notes",
+        label: t("Anotações"),
+        description: t("Registros operacionais no servidor"),
+        icon: "notes",
+        disabled: !device,
+        disabledReason: t("Disponível quando o dispositivo estiver carregado."),
       },
       {
         id: "remote-control",
@@ -363,6 +375,11 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false }: { device
             {openTabs.includes("files") ? (
               <section className={activeTab === "files" ? "flex min-h-0 flex-1 flex-col overflow-y-auto" : "hidden"} role="tabpanel">
                 <FileExplorerPage initialDeviceId={device.id} canManageFileAccess={isAdmin} />
+              </section>
+            ) : null}
+            {openTabs.includes("notes") ? (
+              <section className={activeTab === "notes" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
+                <DeviceNotesPanel device={device} currentUserId={currentUserId} currentUserRole={currentUserRole} />
               </section>
             ) : null}
             {openTabs.includes("command") ? (

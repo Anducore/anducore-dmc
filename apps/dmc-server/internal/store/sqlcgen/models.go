@@ -63,6 +63,16 @@ type DeviceMetricsSample struct {
 	CreatedAt  int64  `json:"created_at"`
 }
 
+type DeviceNote struct {
+	ID              string         `json:"id"`
+	DeviceID        string         `json:"device_id"`
+	Content         string         `json:"content"`
+	CreatedByUserID string         `json:"created_by_user_id"`
+	UpdatedByUserID sql.NullString `json:"updated_by_user_id"`
+	CreatedAt       int64          `json:"created_at"`
+	UpdatedAt       int64          `json:"updated_at"`
+}
+
 type EnrollmentCode struct {
 	ID             string         `json:"id"`
 	CodeHash       string         `json:"code_hash"`

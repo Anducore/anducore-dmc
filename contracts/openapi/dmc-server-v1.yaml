@@ -1350,6 +1350,154 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/notes:
+    get:
+      tags: [devices]
+      summary: Lista anotações operacionais persistidas no servidor para um dispositivo
+      description: Disponível para todos os usuários autenticados. As anotações são registros operacionais do servidor DMC e não executam nenhuma ação no agente ou no dispositivo remoto.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        '200':
+          description: Anotações ordenadas da mais recente para a mais antiga
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceNotesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags: [devices]
+      summary: Cria uma anotação operacional do dispositivo
+      description: Disponível para administradores e operadores. O conteúdo é persistido no servidor com autor e timestamp, sem interação com o agente. Espaços nas extremidades são removidos; o limite é 4000 caracteres Unicode.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceNoteRequest'
+      responses:
+        '201':
+          description: Anotação criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceNoteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/notes/{noteId}:
+    patch:
+      tags: [devices]
+      summary: Atualiza uma anotação operacional do dispositivo
+      description: Administradores podem alterar qualquer anotação; operadores podem alterar somente anotações criadas por eles. O último editor e o timestamp são registrados e a alteração é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceNoteRequest'
+      responses:
+        '200':
+          description: Anotação atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceNoteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo ou anotação não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Exclui uma anotação operacional do dispositivo
+      description: Administradores podem excluir qualquer anotação; operadores podem excluir somente anotações criadas por eles. A exclusão é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '204':
+          description: Anotação excluída
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo ou anotação não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/file-policy:
     get:
       tags: [devices]
@@ -3710,6 +3858,62 @@ components:
             minLength: 1
             maxLength: 4096
           description: Raízes absolutas no formato nativo do sistema operacional do dispositivo.
+    DeviceNote:
+      type: object
+      required: [id, device_id, content, created_by_user_id, created_by_username, created_by_display_name, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        created_by_user_id:
+          type: string
+        created_by_username:
+          type: string
+        created_by_display_name:
+          type: string
+        updated_by_user_id:
+          type: string
+          description: Presente quando a anotação foi editada após a criação.
+        updated_by_username:
+          type: string
+        updated_by_display_name:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+          description: Timestamp Unix em milissegundos.
+        updated_at:
+          type: integer
+          format: int64
+          description: Timestamp Unix em milissegundos.
+    DeviceNoteRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Texto da anotação. Espaços nas extremidades são removidos pelo servidor.
+    DeviceNotesResponse:
+      type: object
+      required: [notes]
+      properties:
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceNote'
+    DeviceNoteResponse:
+      type: object
+      required: [note]
+      properties:
+        note:
+          $ref: '#/components/schemas/DeviceNote'
     DeviceFilePolicy:
       type: object
       required: [device_id, read, write]

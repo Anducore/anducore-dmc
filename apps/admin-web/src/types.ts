@@ -193,6 +193,28 @@ export interface DeviceDetailResponse {
   metrics: DeviceMetrics[];
 }
 
+export interface DeviceNote {
+  id: string;
+  device_id: string;
+  content: string;
+  created_by_user_id: string;
+  created_by_username: string;
+  created_by_display_name: string;
+  updated_by_user_id?: string;
+  updated_by_username?: string;
+  updated_by_display_name?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DeviceNotesResponse {
+  notes: DeviceNote[];
+}
+
+export interface DeviceNoteResponse {
+  note: DeviceNote;
+}
+
 export interface EnrollmentCodeResponse {
   id: string;
   code: string;

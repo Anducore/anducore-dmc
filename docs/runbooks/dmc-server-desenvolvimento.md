@@ -163,6 +163,10 @@ Endpoints iniciais:
 - `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes, restrito a administradores;
 - `GET /devices` — lista dispositivos;
 - `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente e histórico curto de métricas;
+- `GET /devices/{id}/notes` — lista anotações operacionais do dispositivo persistidas no servidor, disponível a todos os usuários autenticados;
+- `POST /devices/{id}/notes` — cria anotação com conteúdo de até 4000 caracteres Unicode, restrito a administradores e operadores;
+- `PATCH /devices/{id}/notes/{noteId}` — atualiza anotação; administradores podem alterar qualquer registro e operadores somente os próprios;
+- `DELETE /devices/{id}/notes/{noteId}` — exclui anotação com a mesma regra de propriedade da atualização;
 - `POST /enrollment-codes` — cria código de ativação com validade e limite de usos configuráveis, restrito a administradores;
 - `GET /enrollment-codes` — lista códigos de ativação com uso, validade, revogação e indicador `revealable`, sem expor código em claro nem hash, restrito a administradores;
 - `DELETE /enrollment-codes/{id}` — revoga um código de ativação, tornando-o inutilizável para novos autorregistros, restrito a administradores;
@@ -221,6 +225,10 @@ Agentes Windows 0.1.12 ou superior enviam inventário na conexão/aprovação e 
 Dispositivos pendentes não enviam inventário nem métricas. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
 
 O servidor persiste apenas o inventário atual e amostras de métricas das últimas 24 horas neste marco. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
+
+### Anotações operacionais do dispositivo
+
+As anotações do dispositivo são persistidas exclusivamente no SQLite do servidor na tabela `device_notes`; nenhuma mensagem é enviada ao agente e o recurso também funciona para dispositivos offline ou pendentes. Todos os usuários autenticados podem ler as anotações; `admin` e `operator` podem criar. Na alteração/exclusão, administradores têm acesso total e operadores ficam limitados às anotações que criaram. O conteúdo é aparado nas extremidades, não pode ser vazio e aceita no máximo 4000 caracteres Unicode. Criação, edição e exclusão são auditadas como `device.note_created`, `device.note_updated` e `device.note_deleted`; não há versionamento do texto anterior nesta etapa.
 
 ### Autoatualização do servidor
 

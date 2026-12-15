@@ -292,7 +292,7 @@ export default function App() {
         user.role !== "admin" && adminOnlyPage ? (
           <Alert variant="error">{t("Esta área operacional está disponível somente para administradores.")}</Alert>
         ) : currentPage === "device-detail" && currentRoute.deviceId ? (
-          <DeviceDetailPage deviceId={currentRoute.deviceId} isAdmin={user.role === "admin"} />
+          <DeviceDetailPage deviceId={currentRoute.deviceId} isAdmin={user.role === "admin"} currentUserId={user.id} currentUserRole={user.role} />
         ) : currentPage === "remote-terminal" && currentRoute.deviceId ? (
           <RemoteTerminalPage deviceId={currentRoute.deviceId} shell={currentRoute.terminalShell ?? "powershell"} />
         ) : currentPage === "devices" ? (

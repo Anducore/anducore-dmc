@@ -4,6 +4,42 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.9] — 2026-12-15 — anotações operacionais do dispositivo
+
+### Adicionado
+
+- Módulo de anotações do dispositivo na área de trabalho do console administrativo, permitindo que equipes registrem contexto operacional, pendências e orientações sem executar ações nem coletar dados no computador remoto.
+- Persistência server-side na tabela `device_notes`, com múltiplas anotações por dispositivo, criador, último editor, timestamps em milissegundos e remoção em cascata quando o dispositivo é excluído.
+- Endpoints autenticados `GET/POST /devices/{id}/notes` e `PATCH/DELETE /devices/{id}/notes/{noteId}`, documentados no contrato OpenAPI e no runbook do servidor.
+- Painel de anotações com criação, edição inline, exclusão confirmada, autor/editor, timestamps, contador de caracteres, estados vazios e mensagens operacionais em português/inglês progressivo.
+
+### Alterado
+
+- A área de trabalho do dispositivo ganhou o recurso **Anotações**, disponível inclusive quando o agente está offline porque não há comunicação com o dispositivo remoto.
+- A especificação técnica, o roadmap executivo e a página pública `#/evolucao` passam a refletir a disponibilidade das anotações e os itens restantes da operação diária.
+
+### Segurança
+
+- Todos os papéis autenticados podem visualizar anotações; somente `admin` e `operator` podem criar registros.
+- Operadores só podem editar/excluir anotações criadas por eles; administradores podem moderar qualquer anotação.
+- Conteúdo é aparado nas extremidades, não pode ser vazio e é limitado a 4000 caracteres Unicode no servidor, independentemente da validação da interface.
+- Criação, alteração e exclusão são auditadas como `device.note_created`, `device.note_updated` e `device.note_deleted` com ator, dispositivo e identificador da anotação.
+
+### Validação
+
+- `go test ./...` passou, incluindo testes HTTP de listagem, criação, edição, exclusão, validação de conteúdo, dispositivo inexistente, permissões de viewer/operator/admin e trilha de auditoria; `go vet ./apps/dmc-server/...` passou.
+- `npm run test:admin` passou com 13/13 testes; `npm run typecheck`, `npm run build:admin` e `npm run build:portal` passaram, permanecendo somente o aviso existente de bundle grande no console administrativo.
+- O contrato OpenAPI do servidor foi parseado como YAML válido.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.9 foram gerados. `dmc-server.exe -version` responde `0.2.9`. SHA-256 finais: servidor Windows `ee09e93e5a583079ff309a3b6b96c61b4737618d21c350c7c236f0f937e0992d`, agente Windows `a77c0b914ab3ba30b58cb1e24de13cf20c0d02306512fe589d3e8e6c12796992`, servidor Linux amd64 `ce87373d361eda3eff837864eeb5d58b0e70ee81caa546a048f2c4237503e7a1`, servidor Linux arm64 `9dbedeef0d44849a6671fbc4e93bcbd093af8afb3cbdc20bdb34548d68e62c27`, agente Linux amd64 `31e750331a6a0921c4a9bd1f0857ec8c5a341826d90bd18c48a310bbcb55c205`, agente Linux arm64 `05d5b6efde4b46c2a151b2ef702345c90857754dc951335ade2ddb111d789a27`.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.9 íntegras; o pacote `dist/portal-artifacts-0.2.9.tar.gz` foi gerado com SHA-256 `543ea267b481f0be9ac0be1adf54a5d5e5b0c1a07dd804f8c365dcec40d9af7b` para publicação operacional.
+
+### Limitações conhecidas
+
+- Não há versionamento do texto anterior nem histórico visual de diferenças; a trilha disponível nesta etapa é a auditoria de criação/alteração/exclusão.
+- Não há anexos, menções, busca textual dedicada nem associação a grupos de dispositivos nesta etapa.
+- Como o recurso é exclusivamente server-side, ele não exige atualização de agentes, mas exige servidor/interface 0.2.9 ou superior.
+
 ## [0.2.8] — 2026-12-15 — atualização assistida do servidor Linux
 
 ### Adicionado

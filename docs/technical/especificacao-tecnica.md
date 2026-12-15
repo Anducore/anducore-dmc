@@ -234,8 +234,9 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 - API pública inicial.
 - Grupos dinâmicos/tags.
 - Melhorias do explorador de arquivos — árvore hierárquica, painel de arquivos sem pastas, exclusão recursiva confirmada/cancelável, seleção múltipla Ctrl/Shift, upload/download navegador-agente, retomada parcial, políticas de diretórios, concessões por papel/dispositivo/caminho e fidelidade de cópia — implementadas e empacotadas nas versões 0.2.4/0.2.5.
-- Análise visual sob demanda de uso de disco possui implementação inicial após a 0.2.5, ainda sem release; métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários continuam planejados.
-- Programas de inicialização, eventos do sistema, inventário ampliado de hardware interno/externo e anotações do dispositivo.
+- Análise visual sob demanda de uso de disco implementada e empacotada na versão 0.2.6; métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários continuam planejados.
+- Anotações do dispositivo implementadas na versão 0.2.9, persistidas somente no servidor e sem interação com o agente.
+- Programas de inicialização, eventos do sistema e inventário ampliado de hardware interno/externo.
 - Bloqueio/desbloqueio remoto básico do uso do dispositivo dentro dos mecanismos legítimos da plataforma.
 
 ### Fase 3 — Desktop remoto
@@ -824,6 +825,8 @@ A matriz final deve ser configurável no DMC; a tabela acima é uma política in
 
 Implementação atual desde a versão 0.2.5: o servidor possui administração local de usuários com os papéis persistidos `admin`, `operator` e `viewer`. Administradores podem listar/criar contas, alterar papel/ativação/perfil, redefinir senha e redefinir MFA de outros usuários; contas criadas precisam configurar MFA no primeiro acesso, desativação revoga sessões/navegadores confiáveis e o servidor impede rebaixar/desativar a própria conta ou remover o último administrador ativo. Os papéis Owner e Technician ainda não existem como valores separados, grupos dinâmicos e a matriz configurável completa continuam pendentes, e terminal remoto/comandos permanecem restritos a administradores. O módulo de arquivos possui escopo por dispositivo/caminho: `operator` e `viewer` não têm acesso por padrão e precisam de concessões `file_access_grants` criadas por administradores para cada dispositivo, com `read`/`write` e raízes absolutas opcionais; escrita implica leitura, viewer não recebe escrita e lista de raízes vazia significa o dispositivo inteiro.
 
+Implementação atual das anotações desde a versão 0.2.9: todos os papéis autenticados podem visualizar anotações de um dispositivo; `admin` e `operator` podem criar registros. Operadores só editam/excluem anotações criadas por eles, enquanto administradores podem alterar qualquer registro. Cada anotação tem até 4000 caracteres Unicode após remoção de espaços nas extremidades, registra criador, último editor e timestamps em milissegundos, e grava auditoria `device.note_created`, `device.note_updated` ou `device.note_deleted`. Não há histórico de versões do texto nesta etapa; a trilha exigida é a auditoria de alterações/exclusões.
+
 ## 9. Privacidade e proteção de dados
 
 ### 9.1 Princípios
@@ -851,6 +854,7 @@ O servidor do cliente poderá armazenar:
 - comandos executados e saídas;
 - caminhos/nomes de arquivos;
 - registros de transferência;
+- anotações operacionais criadas por técnicos;
 - sessões remotas e auditoria;
 - capturas/gravações somente se recurso explícito for implementado.
 
@@ -975,7 +979,7 @@ Recursos sob demanda previstos para a Fase 2:
 - **eventos do sistema:** visualizar Event Viewer no Windows e journald/logs equivalentes em Linux/macOS com filtros por fonte, severidade, período e texto. Logs podem conter dados pessoais ou sensíveis; o acesso deve ser permissão separada, auditada e sujeita a retenção/minimização;
 - **programas de inicialização:** listar entradas de inicialização por sistema e por usuário, permitindo incluir, remover, habilitar ou desabilitar quando a plataforma permitir. Windows pode envolver Run keys, Startup folder, tarefas agendadas e serviços; Linux/systemd pode envolver units, autostart XDG e mecanismos de sessão. Operações devem indicar escopo sistema/usuário e exigir permissões adequadas;
 - **bloqueio/desbloqueio básico do dispositivo:** implementar ações legítimas e reversíveis disponíveis, como bloquear sessão/tela ou ativar uma política de contenção do agente. O DMC não deve prometer desbloquear a credencial do usuário nem substituir soluções anti-roubo/MDM. Toda ação deve exigir permissão específica, confirmação e auditoria;
-- **anotações do dispositivo:** registro textual persistido apenas no servidor DMC, vinculado ao dispositivo, com autor, timestamps e histórico ou trilha de alteração suficiente para uso colaborativo. Não há chamada ao agente nem consumo de dados do dispositivo.
+- **anotações do dispositivo:** registro textual persistido apenas no servidor DMC, vinculado ao dispositivo, com autor, timestamps e trilha de alteração em auditoria suficiente para uso colaborativo. Não há chamada ao agente nem consumo de dados do dispositivo. Implementação inicial na versão 0.2.9: múltiplas anotações ordenadas da mais recente para a mais antiga, limite de 4000 caracteres Unicode, visualização por todos os papéis autenticados, criação por administrador/operador, edição/exclusão pelo próprio operador autor ou por administradores, sem versionamento do conteúdo anterior.
 
 ## 11. Automação
 
