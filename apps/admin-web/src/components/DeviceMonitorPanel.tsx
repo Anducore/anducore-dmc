@@ -4,6 +4,7 @@ import { usePreferences } from "../lib/preferences";
 import { userSessionCollectionStateLabelKey, userSessionDisplayName, userSessionStateLabelKey, userSessionTypeLabel } from "../lib/user-sessions";
 import { storageMediaTypeLabelKey } from "../lib/storage-media";
 import type { DeviceDetailResponse, DeviceMetrics, DeviceNetworkInterface, DeviceUserSession } from "../types";
+import SpeedTestPanel from "./SpeedTestPanel";
 import { Card, DataTable, StatusBadge, TableHead, TableRow, Td, Th } from "./ui";
 
 function numericValue(value?: number | string) {
@@ -102,7 +103,7 @@ function sessionStateTone(state: DeviceUserSession["state"]) {
   }[state ?? "unknown"] as "success" | "warning" | "neutral";
 }
 
-export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailResponse }) {
+export default function DeviceMonitorPanel({ detail, isAdmin = false }: { detail: DeviceDetailResponse; isAdmin?: boolean }) {
   const { t } = usePreferences();
   const device = detail.device;
   const inventory = detail.inventory ?? null;
@@ -217,6 +218,8 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
           </dl>
         </Card>
       </div>
+
+      <SpeedTestPanel device={device} isAdmin={isAdmin} />
 
       <div className="grid gap-4 xl:grid-cols-2">
         <MetricChart label={t("Uso de CPU — amostras recentes")} metrics={metrics} selectValue={cpuSelect} color="#22d3ee" />

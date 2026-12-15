@@ -480,6 +480,35 @@ export interface DiskScansResponse {
   scans: DiskScan[];
 }
 
+export interface SpeedTest {
+  id: string;
+  device_id: string;
+  state: "starting" | "download" | "upload" | "cancelling" | "completed" | "failed" | "cancelled" | string;
+  error?: string;
+  duration_seconds: number;
+  max_direction_bytes: number;
+  include_download: boolean;
+  include_upload: boolean;
+  latency_ms: number;
+  download_bytes: number;
+  download_duration_ms: number;
+  download_bytes_per_sec: number;
+  upload_bytes: number;
+  upload_duration_ms: number;
+  upload_bytes_per_sec: number;
+  created_at: number;
+  started_at: number;
+  completed_at?: number;
+}
+
+export interface SpeedTestResponse {
+  test: SpeedTest;
+}
+
+export interface SpeedTestsResponse {
+  tests: SpeedTest[];
+}
+
 export interface BrowserFileUploadResponse {
   state: "ok";
   path: string;

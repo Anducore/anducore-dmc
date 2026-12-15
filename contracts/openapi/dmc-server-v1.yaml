@@ -2128,6 +2128,169 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/speed-tests:
+    post:
+      tags: [devices]
+      summary: Inicia teste explícito e limitado de velocidade entre dispositivo e servidor DMC
+      description: Disponível somente para administradores e exige agente 0.2.13 ou superior. O teste usa o canal WebSocket/Protobuf já autenticado, transmite dados sintéticos não persistidos e mede latência estimada, download servidor→dispositivo e upload dispositivo→servidor conforme as direções habilitadas. Cada direção é limitada simultaneamente por `duration_seconds` e `max_direction_bytes`; o primeiro limite atingido encerra a fase. O servidor aplica defensivamente o tamanho de chunk e o limite agregado de upload recebido, permite somente um teste ativo por dispositivo e no máximo quatro testes ativos no total. A operação é auditada, pode ser cancelada cooperativamente e não executa em segundo plano sem solicitação. Resultados representam throughput de payload do canal DMC, não necessariamente a capacidade total da interface nem da internet. O histórico é curto, em memória do servidor, e não é durável.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpeedTestRequest'
+      responses:
+        '202':
+          description: Teste aceito e iniciado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeedTestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo, plataforma incompatível ou limite de concorrência atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Não foi possível entregar a solicitação ao agente conectado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [devices]
+      summary: Lista testes de velocidade recentes de um dispositivo
+      description: Disponível somente para administradores. Retorna o histórico curto em memória, do mais recente para o mais antigo.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista de testes recentes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeedTestsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/speed-tests/{testId}:
+    get:
+      tags: [devices]
+      summary: Consulta progresso e resultado de um teste de velocidade
+      description: Disponível somente para administradores. Durante a execução, os contadores da fase atual são atualizados conforme chunks são transmitidos/recebidos; ao final, as taxas são calculadas pela observação do receptor de cada direção.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: testId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado do teste
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeedTestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Teste ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/speed-tests/{testId}/cancel:
+    post:
+      tags: [devices]
+      summary: Solicita cancelamento cooperativo de um teste de velocidade
+      description: Disponível somente para administradores. O cancelamento interrompe o envio de novos chunks, mas dados já em trânsito podem ser recebidos antes da confirmação final. O cancelamento e o resultado são auditados.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: testId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Cancelamento solicitado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeedTestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Teste ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Teste já terminou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do cancelamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /file-transfers:
     post:
       tags: [devices]
@@ -4370,6 +4533,109 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DiskScan'
+    CreateSpeedTestRequest:
+      type: object
+      properties:
+        duration_seconds:
+          type: integer
+          format: int32
+          minimum: 3
+          maximum: 15
+          default: 6
+          description: Duração máxima da transmissão em cada direção; a fase também pode terminar antes ao atingir o limite de bytes.
+        max_direction_bytes:
+          type: integer
+          format: int64
+          minimum: 1048576
+          maximum: 134217728
+          default: 33554432
+          description: Limite máximo de payload sintético transmitido em cada direção, entre 1 MiB e 128 MiB.
+        include_download:
+          type: boolean
+          default: true
+          description: Mede download servidor→dispositivo quando verdadeiro.
+        include_upload:
+          type: boolean
+          default: true
+          description: Mede upload dispositivo→servidor quando verdadeiro. Ao menos uma direção precisa ser verdadeira.
+    SpeedTest:
+      type: object
+      required: [id, device_id, state, duration_seconds, max_direction_bytes, include_download, include_upload, latency_ms, download_bytes, download_duration_ms, download_bytes_per_sec, upload_bytes, upload_duration_ms, upload_bytes_per_sec, created_at, started_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [starting, download, upload, cancelling, completed, failed, cancelled]
+        error:
+          type: string
+        duration_seconds:
+          type: integer
+          format: int32
+        max_direction_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        include_download:
+          type: boolean
+        include_upload:
+          type: boolean
+        latency_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Estimativa de latência de ida e volta do canal DMC antes da transmissão, incluindo processamento mínimo do agente.
+        download_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes de payload observados na direção servidor→dispositivo; durante a fase representa progresso de transmissão e, no resultado final, a contagem medida pelo agente receptor.
+        download_duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        download_bytes_per_sec:
+          type: integer
+          format: int64
+          minimum: 0
+        upload_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes de payload observados na direção dispositivo→servidor; durante a fase representa bytes recebidos pelo servidor e, no resultado final, a contagem medida pelo servidor receptor.
+        upload_duration_ms:
+          type: integer
+          format: int32
+          minimum: 0
+        upload_bytes_per_sec:
+          type: integer
+          format: int64
+          minimum: 0
+        created_at:
+          type: integer
+          format: int64
+        started_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    SpeedTestResponse:
+      type: object
+      required: [test]
+      properties:
+        test:
+          $ref: '#/components/schemas/SpeedTest'
+    SpeedTestsResponse:
+      type: object
+      required: [tests]
+      properties:
+        tests:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpeedTest'
     FileTransfer:
       type: object
       required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, collision_strategy, state, stage, size_bytes, transferred_bytes, created_at, started_at]

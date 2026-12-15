@@ -4,6 +4,50 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.13] — 2026-12-15 — teste de velocidade dispositivo–servidor
+
+### Adicionado
+
+- Teste explícito de velocidade entre dispositivo e servidor DMC para agentes Windows e Linux 0.2.13 ou superior. O recurso mede latência estimada do canal, download servidor→dispositivo e upload dispositivo→servidor usando o canal WebSocket/Protobuf já autenticado, sem depender de internet externa nem enviar dados do dispositivo a terceiros.
+- Mensagens protobuf `SpeedTestStart`, `SpeedTestReady`, `SpeedTestDownloadChunk`, `SpeedTestStartUpload`, `SpeedTestUploadChunk`, `SpeedTestCancel` e `SpeedTestResult`, com bindings Go regenerados a partir da fonte em `contracts/proto`.
+- Implementação compartilhada do teste nos agentes Windows/Linux: chunks sintéticos aleatórios de 128 KiB, contagem somente em memória, limites defensivos de tamanho/duração, cancelamento cooperativo e resultado correlacionado por `test_id`.
+- Endpoints administrativos `POST/GET /devices/{id}/speed-tests`, `GET /devices/{id}/speed-tests/{testId}` e `POST /devices/{id}/speed-tests/{testId}/cancel`, documentados no OpenAPI. O recurso é restrito a administradores, exige dispositivo aprovado/online, permite somente um teste ativo por dispositivo e no máximo quatro testes ativos no servidor.
+- Limites simultâneos por direção: duração configurável de 3 a 15 segundos e payload máximo de 1 a 128 MiB. O primeiro limite atingido encerra a fase, de modo que um teste completo de download e upload permanece explicitamente limitado em tempo e volume.
+- Painel **Teste de velocidade dispositivo–servidor** no Monitor de recursos, com indicação de compatibilidade do agente, confirmação informando consumo potencial, escolha de duração/limite, fase e bytes em progresso, cancelamento, resultado com latência, taxas em bit/s e bytes/s, volumes e durações medidos.
+- Traduções inglesas progressivas dos textos do novo painel e teste de presença dessas chaves no console administrativo.
+- Auditoria `device.speed_test_requested`, `device.speed_test_cancel_requested` quando aplicável e `device.speed_test_finished`, incluindo configuração, estado final, volumes, durações e taxas calculadas.
+
+### Alterado
+
+- Escritas WebSocket agente↔servidor passaram a usar prazo de 30 segundos por mensagem, evitando que transmissões de alto volume fiquem bloqueadas indefinidamente em uma conexão degradada; o limite ainda tolera links muito lentos porque é aplicado por chunk individual. O agente também passou a aplicar limite de leitura de 4 MiB por mensagem WebSocket, alinhado ao guarda-rail já existente no servidor e muito acima dos chunks operacionais previstos.
+- O build Windows de release passou a exigir explicitamente o Git Bash em vez do `bash` do WSL ao empacotar DEBs, evitando falha de resolução do toolchain Go Windows em estações com WSL instalado.
+- A especificação técnica, o roadmap executivo — inclusive a linha de base atualizada —, o runbook do servidor, o registro de problemas/soluções, a página pública `#/evolucao` e o novo ADR 0001 passam a refletir o recurso e a decisão de medição pelo canal autenticado.
+
+### Privacidade e segurança
+
+- O teste usa somente dados sintéticos aleatórios gerados para a medição; o conteúdo não é persistido pelo agente nem pelo servidor e não inclui arquivos, credenciais ou dados do usuário.
+- A medição permanece no canal autenticado entre agente e servidor self-hosted do cliente; nenhum resultado é enviado ao portal comercial.
+- A execução é explícita, confirmada por um administrador, limitada, cancelável e auditada porque pode consumir temporariamente capacidade do link e do canal operacional usado por terminal/arquivos.
+- Resultados e histórico curto ficam somente em memória do servidor, são descartados em reinício e testes ativos falham quando o agente desconecta.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram após as alterações finais. Os testes específicos cobriram pipeline websocket real completo com download/upload, cancelamento cooperativo, aplicação defensiva do limite agregado de upload, rejeição de agente 0.2.12, isolamento de resultado por dispositivo, validação de opções e restrição a administradores.
+- `npm run test:admin` passou com 20/20 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- O contrato Protobuf foi regenerado e compilado com `protoc`; o documento OpenAPI 3.1 foi parseado como YAML válido e todas as referências locais `#/...` foram resolvidas.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.13 foram gerados. `dmc-server.exe -version` responde `0.2.13`; os dois MSIs reportam `ProductVersion=0.2.13`.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.13`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `20e14fe6fba5fe8dafe2c15db7f4676be88b4cbd0f3de4522c0f10724ecf5224`, agente Windows `8a98b9d6d4cd41e53f19d13b46d3e3c7d07f1a893f82afe0ea0c130efe4c47d5`, servidor Linux amd64 `b4e0096f2dc1b8e3955891e27c0dc13fa0ef55145787bdc10e436e84b7d40faa`, servidor Linux arm64 `8de343987d15ff20a38973ac19e65cbf4d7e20b4d05be4ec09b9c2141595561a`, agente Linux amd64 `1e5c7e7e8ae5527e04396afda90ec8baad874f23374fc73731faa94dbafa5719`, agente Linux arm64 `5fb1b40f95a846e5d9380edd91341a1924c7f32e539006ad5056049a3f2c1e0a`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.13 íntegras; versões, tamanhos e SHA-256 do manifesto foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.13.tar.gz` foi gerado com SHA-256 `d93220f5a585abd04ea6ecde01935265c97b2454ac3db732ab61c1f3e7bc8052` para publicação operacional.
+
+### Limitações conhecidas
+
+- O resultado representa throughput de payload do canal DMC no momento da execução, não necessariamente a capacidade total da interface, da rede local ou da internet. TLS, WebSocket/Protobuf, processamento de agente/servidor, VPNs, proxies, inspeção de rede, shaping e operações concorrentes influenciam a medida.
+- Como o teste usa o canal operacional compartilhado, ele pode concorrer temporariamente com terminal, transferências de arquivos e telemetria durante os poucos segundos limitados da execução.
+- Em links locais muito rápidos, a resolução em milissegundos e os limites pequenos podem tornar a taxa menos significativa; durações maiores dentro do permitido produzem medições mais úteis.
+- O histórico é apenas operacional e em memória; não há relatórios persistentes, agendamento, comparação histórica nem teste de velocidade de internet nesta versão.
+- macOS, Android e iOS não possuem implementação equivalente nesta versão.
+
 ## [0.2.12] — 2026-12-15 — processos, serviços, telas e temperaturas no monitoramento
 
 ### Adicionado

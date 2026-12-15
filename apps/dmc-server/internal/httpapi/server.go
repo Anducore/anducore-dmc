@@ -27,6 +27,7 @@ type Server struct {
 	agents               *agentHub
 	remoteOps            *remoteOperations
 	diskScanOps          *diskScanOperations
+	speedTestOps         *speedTestOperations
 	backupImportMu       sync.Mutex
 	fileTransferQueueMu  sync.Mutex
 	fileCopyJobMu        sync.Mutex
@@ -52,7 +53,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
 		emailSender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -158,6 +159,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/devices/{id}/disk-scans", s.handleListDiskScans)
 			r.Get("/devices/{id}/disk-scans/{scanId}", s.handleGetDiskScan)
 			r.Post("/devices/{id}/disk-scans/{scanId}/cancel", s.handleCancelDiskScan)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/speed-tests", s.handleCreateSpeedTest)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/speed-tests", s.handleListSpeedTests)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/speed-tests/{testId}", s.handleGetSpeedTest)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/speed-tests/{testId}/cancel", s.handleCancelSpeedTest)
 			r.Post("/file-transfers", s.handleCreateFileTransfer)
 			r.Get("/file-transfers", s.handleListFileTransfers)
 			r.Get("/file-transfers/{id}", s.handleGetFileTransfer)

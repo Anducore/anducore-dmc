@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-15 — Teste de velocidade dispositivo–servidor 0.2.13
+
+- O Monitor de recursos passou a oferecer teste explícito de velocidade entre dispositivo e servidor DMC para agentes Windows/Linux 0.2.13 ou superior, com confirmação do administrador, escolha de duração/limite, progresso por direção, cancelamento e resultado com latência estimada, download, upload, volumes e durações medidos.
+- O protocolo WebSocket/Protobuf ganhou mensagens de início, prontidão, chunks sintéticos, início de upload, cancelamento e resultado; agentes compartilhados passaram a executar a medição somente em memória, e o servidor passou a mediar limites, concorrência, compatibilidade, desconexão, auditoria e histórico curto operacional.
+- O teste é restrito a administradores, limitado a 3–15 segundos e 1–128 MiB por direção, permite uma execução ativa por dispositivo e quatro no servidor, usa apenas dados sintéticos aleatórios não persistidos e registra pedido, cancelamento e término em auditoria.
+- Escritas WebSocket agente↔servidor ganharam prazo por mensagem para evitar bloqueio indefinido em conexões degradadas durante transmissões de alto volume.
+- Validação concluída por `go vet`/`go test` completos com pipeline websocket real de download/upload e cancelamento, 20/20 testes do console administrativo, typecheck/build das interfaces, parse/resolução de referências do OpenAPI e regeneração dos bindings Protobuf.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.13.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, tamanho e SHA-256.
+
 ## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.12 publicados
 
 - A VPS Oracle de produção foi atualizada para o portal 0.2.12 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.

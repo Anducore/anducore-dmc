@@ -104,6 +104,7 @@ func (s *agentSession) write(envelope *agentv1.ServerEnvelope) error {
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	_ = s.conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	err = s.conn.WriteMessage(websocket.BinaryMessage, data)
 	for index := range data {
 		data[index] = 0
@@ -227,6 +228,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer s.failCommandExecutionsForDevice(device.ID, "agente desconectado durante a execução")
 	defer s.failFileOperationsForDevice(device.ID, "agente desconectado durante a operação de arquivos")
 	defer s.failDiskScansForDevice(device.ID, "agente desconectado durante a análise de uso de disco")
+	defer s.failSpeedTestsForDevice(device.ID, "agente desconectado durante o teste de velocidade")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
@@ -283,6 +285,18 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if fileScanResult := envelope.GetFileScanResult(); fileScanResult != nil {
 			s.completeDiskScanResult(device.ID, fileScanResult)
+			continue
+		}
+		if speedTestReady := envelope.GetSpeedTestReady(); speedTestReady != nil {
+			s.handleSpeedTestReady(device.ID, speedTestReady)
+			continue
+		}
+		if speedTestUploadChunk := envelope.GetSpeedTestUploadChunk(); speedTestUploadChunk != nil {
+			s.recordSpeedTestUploadChunk(device.ID, speedTestUploadChunk)
+			continue
+		}
+		if speedTestResult := envelope.GetSpeedTestResult(); speedTestResult != nil {
+			s.completeSpeedTestResult(device.ID, speedTestResult)
 			continue
 		}
 		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {

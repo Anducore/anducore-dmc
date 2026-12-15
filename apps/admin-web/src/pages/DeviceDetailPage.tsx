@@ -364,7 +364,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
           <>
             {openTabs.includes("monitor") ? (
               <section className={activeTab === "monitor" ? "min-h-0 flex-1 overflow-y-auto" : "hidden"} role="tabpanel">
-                <DeviceMonitorPanel detail={detail} />
+                <DeviceMonitorPanel detail={detail} isAdmin={isAdmin} />
               </section>
             ) : null}
             {openTabs.includes("terminal") ? (

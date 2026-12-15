@@ -51,6 +51,7 @@ func (w *clientEnvelopeWriter) write(envelope *agentv1.ClientEnvelope) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	_ = w.conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	return w.conn.WriteMessage(websocket.BinaryMessage, data)
 }
 
@@ -170,12 +171,15 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 		return fmt.Errorf("conectar ao servidor: %w", err)
 	}
 	defer conn.Close()
+	conn.SetReadLimit(4 * 1024 * 1024)
 	go func() {
 		<-connectionCtx.Done()
 		_ = conn.Close()
 	}()
 	writer := &clientEnvelopeWriter{conn: conn}
 	terminalReporter := terminalChannelReporter{writer: writer}
+	speedTests := newSpeedTestManager(writer)
+	defer speedTests.close()
 	if operations.Files != nil {
 		defer operations.Files.Close()
 	}
@@ -358,6 +362,22 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 						FileScanResult: result,
 					}})
 				}(scanRequest)
+				continue
+			}
+			if speedTestStart := envelope.GetSpeedTestStart(); speedTestStart != nil {
+				speedTests.start(speedTestStart)
+				continue
+			}
+			if speedTestDownloadChunk := envelope.GetSpeedTestDownloadChunk(); speedTestDownloadChunk != nil {
+				speedTests.downloadChunk(speedTestDownloadChunk)
+				continue
+			}
+			if speedTestStartUpload := envelope.GetSpeedTestStartUpload(); speedTestStartUpload != nil {
+				speedTests.startUpload(connectionCtx, speedTestStartUpload)
+				continue
+			}
+			if speedTestCancel := envelope.GetSpeedTestCancel(); speedTestCancel != nil {
+				speedTests.cancel(speedTestCancel)
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

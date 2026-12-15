@@ -24,6 +24,9 @@ message ClientEnvelope {
     FileScanProgress file_scan_progress = 15;
     FileScanResult file_scan_result = 16;
     UserSessionsReport user_sessions_report = 17;
+    SpeedTestReady speed_test_ready = 18;
+    SpeedTestUploadChunk speed_test_upload_chunk = 19;
+    SpeedTestResult speed_test_result = 20;
   }
 }
 
@@ -46,6 +49,10 @@ message ServerEnvelope {
     FileTransferAbort file_transfer_abort = 14;
     FileOperationCancel file_operation_cancel = 15;
     FileScanRequest file_scan = 16;
+    SpeedTestStart speed_test_start = 17;
+    SpeedTestDownloadChunk speed_test_download_chunk = 18;
+    SpeedTestStartUpload speed_test_start_upload = 19;
+    SpeedTestCancel speed_test_cancel = 20;
   }
 }
 
@@ -323,6 +330,77 @@ message ExecuteCommandResult {
   int64 timestamp_ms = 8;
   bool stdout_truncated = 9;
   bool stderr_truncated = 10;
+}
+
+// SpeedTestStart inicia um teste sob demanda de throughput no canal já
+// autenticado entre agente e servidor. O teste é explicitamente limitado por
+// tempo e quantidade de dados em cada direção. chunk_bytes é definido pelo
+// servidor dentro de guardrails do protocolo; o agente deve aplicar limites
+// ainda mais restritos se receber valores fora da faixa esperada.
+message SpeedTestStart {
+  string test_id = 1;
+  uint32 chunk_bytes = 2;
+  uint32 duration_seconds = 3;
+  uint64 max_direction_bytes = 4;
+  bool include_download = 5;
+  bool include_upload = 6;
+}
+
+// SpeedTestReady confirma imediatamente o recebimento do início. O servidor
+// usa a ida e volta dessa confirmação como estimativa operacional de latência
+// do canal antes de iniciar a fase de download.
+message SpeedTestReady {
+  string test_id = 1;
+  int64 timestamp_ms = 2;
+}
+
+// SpeedTestDownloadChunk transporta dados sintéticos do servidor para o
+// agente. O agente somente conta bytes e mede o tempo entre o primeiro chunk
+// e o marcador final; o conteúdo não é persistido nem interpretado.
+message SpeedTestDownloadChunk {
+  string test_id = 1;
+  uint64 sequence = 2;
+  bytes data = 3;
+  bool end_of_test = 4;
+}
+
+// SpeedTestStartUpload ordena o início da fase de envio do agente após a fase
+// de download, ou imediatamente em testes somente de upload.
+message SpeedTestStartUpload {
+  string test_id = 1;
+}
+
+// SpeedTestUploadChunk transporta dados sintéticos do agente para o servidor.
+// O servidor somente conta bytes e mede o tempo entre o primeiro chunk e o
+// marcador final; o conteúdo não é persistido nem interpretado.
+message SpeedTestUploadChunk {
+  string test_id = 1;
+  uint64 sequence = 2;
+  bytes data = 3;
+  bool end_of_test = 4;
+}
+
+// SpeedTestCancel solicita cancelamento cooperativo do teste. A interrupção
+// pode acontecer somente após chunks já em trânsito; resultados parciais são
+// descartados operacionalmente e o estado final deve ser cancelled.
+message SpeedTestCancel {
+  string test_id = 1;
+  string reason = 2;
+}
+
+// SpeedTestResult é correlacionado pelo test_id. States: completed, failed,
+// cancelled e unsupported. As medições de download são feitas no receptor
+// (agente); as de upload também são reportadas pelo agente como fallback, mas
+// o servidor privilegia sua própria observação como receptor.
+message SpeedTestResult {
+  string test_id = 1;
+  string state = 2;
+  string error = 3;
+  uint64 download_bytes = 4;
+  uint32 download_duration_ms = 5;
+  uint64 upload_bytes = 6;
+  uint32 upload_duration_ms = 7;
+  int64 timestamp_ms = 8;
 }
 
 // FileEntry descreve um item de diretório sem expor metadados desnecessários.

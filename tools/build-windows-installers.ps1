@@ -137,7 +137,14 @@ if ($licensePublicKeyBytes.Length -ne 32) {
 }
 
 Write-Host "Compilando pacotes DEB Linux amd64/arm64 versão $Version..."
-$BashExe = Resolve-Executable "bash"
+$GitBashCandidates = @(
+    "C:\Program Files\Git\bin\bash.exe",
+    "C:\Program Files\Git\usr\bin\bash.exe"
+)
+$BashExe = $GitBashCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $BashExe) {
+    throw "Git Bash não encontrado. Instale Git for Windows; o bash do WSL não recebe o toolchain Go Windows correto para o empacotamento DEB."
+}
 $hadDmcUpdatePublicKey = Test-Path Env:DMC_UPDATE_PUBLIC_KEY
 $previousDmcUpdatePublicKey = $env:DMC_UPDATE_PUBLIC_KEY
 $env:DMC_UPDATE_PUBLIC_KEY = $UpdatePublicKey

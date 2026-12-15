@@ -22,6 +22,7 @@ Pré-requisitos na máquina de build:
 - Go;
 - Node.js/npm;
 - .NET 8 Runtime ou SDK;
+- Git for Windows com Git Bash, usado preferencialmente pelo build para empacotar os DEBs Linux com os paths/toolchain Windows corretos;
 - acesso à internet na primeira execução, para baixar o WiX 6.0.2 e as extensões WiX UI/Util do NuGet.
 
 Na raiz do repositório:

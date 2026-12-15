@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-15 — Build Windows podia escolher o bash do WSL para empacotar DEBs
+
+**Problema:** a geração dos pacotes Linux 0.2.13 falhou em uma estação Windows com `go: command not found` dentro de `agents/linux/packaging/build-deb.sh`. O script PowerShell localizava genericamente `bash`; em computadores com WSL instalado, `C:\Windows\System32\bash.exe` tem precedência e inicia um ambiente Linux. Nesse ambiente o Go Windows existe apenas como `go.exe` em `/mnt/c/...`, não como comando `go`, além de o empacotamento depender de paths/ferramentas Windows.
+
+**Solução:** `tools/build-windows-installers.ps1` passou a exigir explicitamente o Git Bash de Git for Windows (`C:\Program Files\Git\bin\bash.exe` ou `usr\bin\bash.exe`) em vez de resolver genericamente `bash`. O Git Bash/MSYS preserva os paths Windows no formato esperado e encontra o toolchain Go Windows usado pelo restante do build; se ele estiver ausente, o build falha cedo com orientação clara.
+
+**Direção registrada:** scripts de release Windows que dependam de MSYS/Git Bash não devem resolver apenas o nome `bash`, porque WSL também responde a esse executável com semântica de ambiente diferente; a escolha do interpretador precisa ser explícita ou validada no início do build.
+
 ## 2026-12-14 — Bootstrap do painel interno não era reproduzível na implantação
 
 **Problema:** a implementação inicial do painel administrativo interno já tinha autenticação, MFA e bootstrap do primeiro usuário no backend, mas a implantação Docker/Ansible não expunha o e-mail/nome do bootstrap nem montava a senha como secret. Na prática, o primeiro usuário interno só poderia ser criado por alteração manual de ambiente ou SQL, e a criação/desativação de usuários posteriores ainda dependeria de acesso direto ao banco — inaceitável para uma área administrativa protegida por menor privilégio.

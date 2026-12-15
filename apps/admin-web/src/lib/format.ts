@@ -51,6 +51,19 @@ export function formatRate(value?: number | string) {
   return `${formatBytes(value)}/s`;
 }
 
+export function formatBitrateFromBytes(value?: number | string) {
+  const bitsPerSecond = numericValue(value) * 8;
+  const language = document.documentElement.lang || "pt-BR";
+  const units = ["bit/s", "Kbit/s", "Mbit/s", "Gbit/s"];
+  let amount = bitsPerSecond;
+  let unitIndex = 0;
+  while (amount >= 1000 && unitIndex < units.length - 1) {
+    amount /= 1000;
+    unitIndex += 1;
+  }
+  return `${new Intl.NumberFormat(language, { maximumFractionDigits: amount >= 100 ? 0 : 1 }).format(amount)} ${units[unitIndex]}`;
+}
+
 export function formatOperatingSystem(osType?: string, osVersion?: string, osArch?: string) {
   const type = osType?.trim() ?? "";
   const normalizedType = type.toLowerCase();
