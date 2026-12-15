@@ -742,3 +742,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A interface ganhou painel com criação, edição inline, exclusão confirmada, autor/último editor, timestamps, contador de caracteres e traduções inglesas progressivas; conteúdo vazio é rejeitado e o limite server-side é 4000 caracteres Unicode.
 - Criações, alterações e exclusões passaram a ser auditadas como `device.note_created`, `device.note_updated` e `device.note_deleted`, atendendo à trilha operacional planejada sem depender de versionamento visual do conteúdo nesta etapa.
 - A suíte completa Go, os testes/typecheck/builds dos frontends e a validação YAML do contrato passaram. Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.9 foram gerados, hashes SHA-256 foram registrados no `CHANGELOG.md`, manifestos Ed25519 de servidor/agentes foram verificados criptograficamente e o catálogo local do portal foi exportado com seis artefatos íntegros.
+
+## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.9 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.9 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os seis artefatos 0.2.9 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho e SHA-256: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- O health interno/externo passou a responder versão 0.2.9, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.9 sobre anotações operacionais do dispositivo.
+- A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.9; faixas protegidas dos três downloads retornaram nome e checksum esperados.
+- Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.9 pelo portal operacional.
