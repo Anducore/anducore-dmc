@@ -7,7 +7,7 @@ import { Icon } from "../components/icons";
 import { formatOperatingSystem, formatTimestamp } from "../lib/format";
 
 type DeviceStatusFilter = Device["status"] | "all";
-type DeviceSortKey = "name" | "status" | "hostname" | "system" | "agent" | "last_seen";
+type DeviceSortKey = "name" | "status" | "hostname" | "system" | "agent" | "last_user" | "last_seen";
 
 function statusFilterFromHash(): DeviceStatusFilter {
   const queryIndex = window.location.hash.indexOf("?");
@@ -165,6 +165,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
         device.os_version,
         device.os_arch,
         device.agent_version,
+        device.last_logged_in_user,
         statusLabel(device.status, t),
       ].filter(Boolean).join(" ").toLowerCase();
       return searchableText.includes(normalizedSearch);
@@ -183,6 +184,8 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
         result = compareText(formatDeviceSystem(left), formatDeviceSystem(right));
       } else if (sortKey === "agent") {
         result = compareVersions(left.agent_version ?? "", right.agent_version ?? "");
+      } else if (sortKey === "last_user") {
+        result = compareText(left.last_logged_in_user ?? "", right.last_logged_in_user ?? "");
       } else {
         result = (left.last_seen_at ?? 0) - (right.last_seen_at ?? 0);
       }
@@ -408,6 +411,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                 <option value="hostname">{t("Ordenar: hostname")}</option>
                 <option value="system">{t("Ordenar: sistema")}</option>
                 <option value="agent">{t("Ordenar: agente")}</option>
+                <option value="last_user">{t("Ordenar: último usuário")}</option>
                 <option value="last_seen">{t("Ordenar: último contato")}</option>
               </select>
               <Button size="sm" variant="secondary" type="button" className="w-10 sm:w-auto" onClick={() => setSortDirection((current) => current === "asc" ? "desc" : "asc")} title={t("Alternar direção da ordenação")}>
@@ -474,6 +478,10 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                       <dd className="text-right font-mono text-slate-300">{device.agent_version ?? "—"}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">{t("Último usuário")}</dt>
+                      <dd className="text-right text-slate-300">{device.last_logged_in_user ?? "—"}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Último contato")}</dt>
                       <dd className="text-right text-slate-300">{formatTimestamp(device.last_seen_at)}</dd>
                     </div>
@@ -483,7 +491,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
               ))}
             </div>
             <div className="hidden md:block">
-              <DataTable minWidth="56rem">
+              <DataTable minWidth="62rem">
                 <TableHead>
                   <tr>
                     <SortableTh column="name" label={t("Nome")} />
@@ -491,6 +499,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                     <SortableTh column="hostname" label={t("Hostname")} />
                     <SortableTh column="system" label={t("Sistema")} />
                     <SortableTh column="agent" label={t("Agente")} />
+                    <SortableTh column="last_user" label={t("Último usuário")} />
                     <SortableTh column="last_seen" label={t("Último contato")} />
                     {isAdmin ? <Th className="text-right">{t("Ações")}</Th> : null}
                   </tr>
@@ -507,6 +516,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                       <Td className="font-mono text-xs text-slate-300">{device.hostname ?? "—"}</Td>
                       <Td className="text-slate-300">{formatDeviceSystem(device) || "—"}</Td>
                       <Td className="font-mono text-xs text-slate-300">{device.agent_version ?? "—"}</Td>
+                      <Td className="break-words text-xs text-slate-300">{device.last_logged_in_user ?? "—"}</Td>
                       <Td className="whitespace-nowrap text-xs text-slate-400">{formatTimestamp(device.last_seen_at)}</Td>
                       {isAdmin ? (
                         <Td>

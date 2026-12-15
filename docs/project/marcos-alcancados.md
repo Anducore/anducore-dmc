@@ -750,3 +750,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O health interno/externo passou a responder versão 0.2.9, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.9 sobre anotações operacionais do dispositivo.
 - A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.9; faixas protegidas dos três downloads retornaram nome e checksum esperados.
 - Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.9 pelo portal operacional.
+
+## 2026-12-15 — Usuários e sessões implementados na 0.2.10
+
+- Agentes Windows e Linux passaram a coletar um retrato de usuários/sessões junto à telemetria de fundo: Windows usa APIs WTS e o registro `LogonUI`; Linux usa `systemd-logind` como fonte principal, `who` como fallback e `last` para o último usuário histórico quando disponível.
+- O canal protobuf ganhou `UserSessionsReport`; o servidor passou a persistir somente o retrato atual em `device_user_sessions`, denormalizar o último usuário em `devices.last_logged_in_user`, aplicar intervalo mínimo de persistência e expor os dados no detalhe do dispositivo.
+- A lista de dispositivos ganhou a coluna **Último usuário** com pesquisa/ordenação, e o Monitor de recursos ganhou o painel **Usuários e sessões** com estado da coleta, sessões ativas/desconectadas, tipo e horário de logon quando disponíveis.
+- A interface representa limitações sem simulação: campos indisponíveis ficam desconhecidos, coleta parcial/indisponível é sinalizada e Linux declara explicitamente não expor sessões desconectadas de forma uniforme.
+- A validação executada incluiu suíte completa Go, integração websocket de telemetria, testes de parsing/coleta Windows/Linux, 17/17 testes do frontend, typecheck/builds dos frontends e validação YAML do OpenAPI. Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.10 foram gerados, manifestos Ed25519 dos seis pacotes foram verificados criptograficamente e o catálogo local do portal foi exportado com seis artefatos íntegros.

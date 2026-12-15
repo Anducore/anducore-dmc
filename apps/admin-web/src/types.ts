@@ -129,6 +129,7 @@ export interface Device {
   os_arch?: string;
   agent_version?: string;
   last_seen_at?: number;
+  last_logged_in_user?: string;
   created_at: number;
 }
 
@@ -186,11 +187,29 @@ export interface DeviceMetrics {
   networkTxBytesPerSec?: UInt64JSON;
 }
 
+export interface DeviceUserSession {
+  username?: string;
+  domain?: string;
+  sessionId?: string;
+  state?: "active" | "disconnected" | "other" | "unknown";
+  sessionType?: string;
+  logonTimeMs?: UInt64JSON;
+}
+
+export interface DeviceUserSessionsReport {
+  timestampMs?: UInt64JSON;
+  collectionState?: "ok" | "partial" | "unavailable" | "unsupported";
+  lastLoggedInUser?: string;
+  sessions?: DeviceUserSession[];
+  supportsDisconnectedSessions?: boolean;
+}
+
 export interface DeviceDetailResponse {
   device: Device;
   inventory: DeviceInventory | null;
   latest_metrics: DeviceMetrics | null;
   metrics: DeviceMetrics[];
+  user_sessions: DeviceUserSessionsReport | null;
 }
 
 export interface DeviceNote {

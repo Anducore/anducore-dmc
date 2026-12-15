@@ -4,6 +4,48 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.10] — 2026-12-15 — usuários e sessões no monitoramento
+
+### Adicionado
+
+- Coleta de usuários/sessões nos agentes Windows e Linux 0.2.10 ou superior. Windows usa `WTSEnumerateSessionsW`/`WTSQuerySessionInformationW` para sessões ativas/desconectadas e o registro `LogonUI` para o último usuário; Linux usa `systemd-logind` por `loginctl` como fonte principal, `who` como fallback de sessões e `last` para o último usuário histórico quando disponível.
+- Mensagem protobuf `UserSessionsReport` no canal agente-servidor, com estado da coleta, último usuário conhecido, sessões, tipo de sessão, horário de logon e indicação explícita de suporte a sessões desconectadas.
+- Persistência do retrato atual em `device_user_sessions` e coluna `devices.last_logged_in_user`, mantendo somente o estado mais recente para consulta operacional eficiente.
+- Campo `last_logged_in_user` nas respostas de dispositivos e objeto `user_sessions` no endpoint de detalhes, documentados no contrato OpenAPI.
+- Coluna **Último usuário** na lista de dispositivos, inclusive em dispositivos móveis, pesquisa e ordenação.
+- Painel **Usuários e sessões** no Monitor de recursos, com contagem de sessões ativas/desconectadas, estado da coleta, horário de atualização, último usuário conhecido, tipo de sessão e horário de logon quando informado.
+
+### Alterado
+
+- A telemetria aprovada dos agentes passa a enviar o retrato de sessões junto às métricas de fundo aproximadamente a cada minuto; o servidor aplica intervalo mínimo de 30 segundos entre persistências.
+- A lista de dispositivos passa a consultar o último usuário denormalizado no servidor, sem custo adicional de desserialização do relatório completo.
+- A especificação técnica, o roadmap executivo, o runbook do servidor, o contrato OpenAPI e a página pública `#/evolucao` passam a refletir o novo recurso.
+
+### Privacidade e segurança
+
+- Dispositivos pendentes não enviam sessões nem demais telemetria; a coleta só passa a fluir depois da aprovação administrativa existente.
+- O retrato contém somente metadados de sessão reportados pelo sistema operacional — usuário/domínio, identificador, estado, tipo e horário quando disponível — e permanece no servidor self-hosted do cliente; não é enviado ao portal comercial.
+- Linux não declara suporte uniforme a sessões desconectadas; a interface informa essa limitação em vez de inferir ou simular dados.
+- Horários ou campos indisponíveis são exibidos como desconhecidos. Em particular, `WTSLogonTime` pode não ser suportado em algumas edições/contextos de Windows cliente sem invalidar o restante do retrato.
+- Não há ações administrativas de sessão nesta versão, como logoff, bloqueio, desconexão ou shadowing.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo pipeline websocket real de telemetria, persistência do retrato, atualização do último usuário, detalhe/lista HTTP e testes de parsing/coleta Windows/Linux.
+- `npm run test:admin` passou com 17/17 testes; `npm run typecheck`, `npm run build:admin` e `npm run build:portal` passaram, permanecendo somente o aviso existente de bundle grande no console administrativo.
+- O documento OpenAPI 3.1 do servidor foi parseado como YAML válido.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.10 foram gerados. `dmc-server.exe -version` responde `0.2.10`; os dois MSIs reportam `ProductVersion=0.2.10`; os quatro DEBs reportam `Version: 0.2.10`, arquitetura correta, unidades systemd esperadas e binários ELF x86-64/ARM aarch64 correspondentes.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `f62bfb7281b54446deab3d7d7a872b75c4728e0a3f976495ed71e6586c21e8ae`, agente Windows `8407f98ccf2561482ee0cda3c084e270d7f146446d14c04a046cb6ff7f5e539b`, servidor Linux amd64 `7cf329072db2e2256f6851e980b1398b6706da7b5a0047c123580af6e11c3a81`, servidor Linux arm64 `376eebfd73afd002a126e71ec3b22517e1670a87ff2f738955c8cc078ee74f76`, agente Linux amd64 `39dc2ff832ecf9c4786121f838b05b693ef69aee32c1cd49399a4a7da99da568`, agente Linux arm64 `712253f5181985a806095deabd17b41141fbeb8e2bbdc402dc7d31a1cfe983c4`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.10 íntegras; o pacote `dist/portal-artifacts-0.2.10.tar.gz` foi gerado com SHA-256 `86dae95199eb39460ec5314112cfd1d659276efe01d9ae2efffe6c32835569d3` para publicação operacional.
+
+### Limitações conhecidas
+
+- O servidor mantém somente o retrato atual de sessões, sem histórico, linha do tempo ou correlação com auditoria de logon nesta etapa.
+- A coleta acompanha a telemetria de fundo e pode levar até cerca de um minuto para refletir uma mudança de sessão, além do atraso de comunicação/processamento.
+- Linux não possui uma fonte uniforme de sessões desconectadas equivalente ao Windows; distribuições sem `systemd-logind` usam fallback reduzido de `who`/`last`.
+- Tipos de sessão variam por plataforma e versão; valores desconhecidos permanecem desconhecidos e dados parciais são sinalizados.
+- macOS, Android e iOS não possuem coleta equivalente nesta versão.
+
 ## [0.2.9] — 2026-12-15 — anotações operacionais do dispositivo
 
 ### Adicionado

@@ -35,16 +35,17 @@ func queryLimit(r *http.Request, defaultValue, maxValue int64) int64 {
 }
 
 type deviceResponse struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Status       string `json:"status"`
-	Hostname     string `json:"hostname,omitempty"`
-	OSType       string `json:"os_type,omitempty"`
-	OSVersion    string `json:"os_version,omitempty"`
-	OSArch       string `json:"os_arch,omitempty"`
-	AgentVersion string `json:"agent_version,omitempty"`
-	LastSeenAt   int64  `json:"last_seen_at,omitempty"`
-	CreatedAt    int64  `json:"created_at"`
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Status           string `json:"status"`
+	Hostname         string `json:"hostname,omitempty"`
+	OSType           string `json:"os_type,omitempty"`
+	OSVersion        string `json:"os_version,omitempty"`
+	OSArch           string `json:"os_arch,omitempty"`
+	AgentVersion     string `json:"agent_version,omitempty"`
+	LastSeenAt       int64  `json:"last_seen_at,omitempty"`
+	LastLoggedInUser string `json:"last_logged_in_user,omitempty"`
+	CreatedAt        int64  `json:"created_at"`
 }
 
 func newDeviceResponse(device storegen.Device) deviceResponse {
@@ -71,6 +72,9 @@ func newDeviceResponse(device storegen.Device) deviceResponse {
 	}
 	if device.LastSeenAt.Valid {
 		response.LastSeenAt = device.LastSeenAt.Int64
+	}
+	if device.LastLoggedInUser.Valid {
+		response.LastLoggedInUser = device.LastLoggedInUser.String
 	}
 	return response
 }

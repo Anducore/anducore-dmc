@@ -58,10 +58,21 @@ func (s *Server) handleGetDeviceDetail(w http.ResponseWriter, r *http.Request) {
 		latestMetrics = metrics[0]
 	}
 
+	userSessions := json.RawMessage("null")
+	userSessionsRow, err := s.queries.GetDeviceUserSessions(r.Context(), deviceID)
+	if err == nil {
+		userSessions = jsonOrNull(userSessionsRow.ReportJson)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		s.logger.Error("consultar sessões de usuário do dispositivo", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"device":         newDeviceResponse(device),
 		"inventory":      inventory,
 		"latest_metrics": latestMetrics,
 		"metrics":        metrics,
+		"user_sessions":  userSessions,
 	})
 }

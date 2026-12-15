@@ -36,6 +36,7 @@ type Device struct {
 	GroupKey         string         `json:"group_key"`
 	ApprovedAt       sql.NullInt64  `json:"approved_at"`
 	OsArch           sql.NullString `json:"os_arch"`
+	LastLoggedInUser sql.NullString `json:"last_logged_in_user"`
 }
 
 type DeviceFilePolicy struct {
@@ -71,6 +72,13 @@ type DeviceNote struct {
 	UpdatedByUserID sql.NullString `json:"updated_by_user_id"`
 	CreatedAt       int64          `json:"created_at"`
 	UpdatedAt       int64          `json:"updated_at"`
+}
+
+type DeviceUserSession struct {
+	DeviceID   string `json:"device_id"`
+	ReportJson string `json:"report_json"`
+	CreatedAt  int64  `json:"created_at"`
+	UpdatedAt  int64  `json:"updated_at"`
 }
 
 type EnrollmentCode struct {

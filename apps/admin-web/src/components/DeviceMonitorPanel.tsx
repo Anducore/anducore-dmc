@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { formatBytes, formatOperatingSystem, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
-import type { DeviceDetailResponse, DeviceMetrics, DeviceNetworkInterface } from "../types";
-import { Card, StatusBadge } from "./ui";
+import { userSessionCollectionStateLabelKey, userSessionDisplayName, userSessionStateLabelKey, userSessionTypeLabel } from "../lib/user-sessions";
+import type { DeviceDetailResponse, DeviceMetrics, DeviceNetworkInterface, DeviceUserSession } from "../types";
+import { Card, DataTable, StatusBadge, TableHead, TableRow, Td, Th } from "./ui";
 
 function numericValue(value?: number | string) {
   const parsed = Number(value ?? 0);
@@ -91,12 +92,25 @@ function Field({ label, value }: { label: string; value?: string }) {
   );
 }
 
+function sessionStateTone(state: DeviceUserSession["state"]) {
+  return {
+    active: "success",
+    disconnected: "warning",
+    other: "neutral",
+    unknown: "neutral",
+  }[state ?? "unknown"] as "success" | "warning" | "neutral";
+}
+
 export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailResponse }) {
   const { t } = usePreferences();
   const device = detail.device;
   const inventory = detail.inventory ?? null;
   const latestMetrics = detail.latest_metrics ?? null;
   const metrics = detail.metrics ?? [];
+  const userSessions = detail.user_sessions ?? null;
+  const sessions = userSessions?.sessions ?? [];
+  const activeSessionCount = sessions.filter((session) => session.state === "active").length;
+  const disconnectedSessionCount = sessions.filter((session) => session.state === "disconnected").length;
   const cpuSelect = useMemo(() => (metric: DeviceMetrics) => metric.cpuUsagePercent ?? 0, []);
   const memorySelect = useMemo(() => (metric: DeviceMetrics) => metric.memoryUsedPercent ?? 0, []);
   const diskUsageByMount = useMemo(() => {
@@ -158,6 +172,70 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
         <MetricChart label={t("Uso de CPU — amostras recentes")} metrics={metrics} selectValue={cpuSelect} color="#22d3ee" />
         <MetricChart label={t("Uso de memória — amostras recentes")} metrics={metrics} selectValue={memorySelect} color="#a78bfa" />
       </div>
+
+      <Card className="p-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Usuários e sessões")}</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {userSessions
+                ? t("{active} ativa(s) • {disconnected} desconectada(s)", { active: activeSessionCount, disconnected: disconnectedSessionCount })
+                : t("Sessões interativas reportadas pelo agente.")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            {userSessions ? <StatusBadge tone={userSessions.collectionState === "ok" ? "success" : userSessions.collectionState === "partial" ? "warning" : "neutral"}>{t(userSessionCollectionStateLabelKey(userSessions.collectionState))}</StatusBadge> : null}
+            {userSessions?.timestampMs ? <span>{t("Atualizado em {time}", { time: formatTimestamp(numericValue(userSessions.timestampMs)) })}</span> : null}
+          </div>
+        </div>
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">{t("Último usuário conhecido")}</dt>
+            <dd className="mt-1 break-words text-slate-200">{userSessions?.lastLoggedInUser || device.last_logged_in_user || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-wide text-slate-500">{t("Sessões desconectadas")}</dt>
+            <dd className="mt-1 text-slate-200">
+              {userSessions ? (userSessions.supportsDisconnectedSessions ? t("Suportadas neste sistema") : t("Não expostas por este sistema")) : "—"}
+            </dd>
+          </div>
+        </dl>
+        {!userSessions ? (
+          <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhuma informação de sessão foi reportada ainda.")}</p>
+        ) : sessions.length === 0 ? (
+          <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhuma sessão de usuário está ativa ou registrada no retrato atual.")}</p>
+        ) : (
+          <div className="mt-5">
+            {userSessions.collectionState !== "ok" ? (
+              <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                {t("A coleta de sessões está parcial ou indisponível; os dados abaixo podem estar incompletos.")}
+              </p>
+            ) : null}
+            <DataTable minWidth="42rem">
+              <TableHead>
+                <tr>
+                  <Th>{t("Usuário")}</Th>
+                  <Th>{t("Sessão")}</Th>
+                  <Th>{t("Estado")}</Th>
+                  <Th>{t("Tipo")}</Th>
+                  <Th>{t("Logon")}</Th>
+                </tr>
+              </TableHead>
+              <tbody className="divide-y divide-slate-800">
+                {sessions.map((session, index) => (
+                  <TableRow key={`${session.sessionId ?? "session"}-${index}`}>
+                    <Td className="break-words font-medium text-slate-100">{userSessionDisplayName(session)}</Td>
+                    <Td className="font-mono text-xs text-slate-300">{session.sessionId || "—"}</Td>
+                    <Td><StatusBadge tone={sessionStateTone(session.state)}>{t(userSessionStateLabelKey(session.state))}</StatusBadge></Td>
+                    <Td className="text-slate-300">{userSessionTypeLabel(session.sessionType) || t("Desconhecido")}</Td>
+                    <Td className="whitespace-nowrap text-xs text-slate-400">{numericValue(session.logonTimeMs) > 0 ? formatTimestamp(numericValue(session.logonTimeMs)) : "—"}</Td>
+                  </TableRow>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+        )}
+      </Card>
 
       <Card className="p-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">

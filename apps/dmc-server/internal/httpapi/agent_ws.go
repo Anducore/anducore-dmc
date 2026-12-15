@@ -253,6 +253,10 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 			s.storeAgentMetrics(context.Background(), device.ID, metricsReport)
 			continue
 		}
+		if userSessionsReport := envelope.GetUserSessionsReport(); userSessionsReport != nil {
+			s.storeAgentUserSessions(context.Background(), device.ID, userSessionsReport)
+			continue
+		}
 		if terminalOutput := envelope.GetTerminalOutput(); terminalOutput != nil {
 			s.forwardTerminalOutput(terminalOutput)
 			continue

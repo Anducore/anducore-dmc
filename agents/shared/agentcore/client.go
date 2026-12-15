@@ -139,6 +139,7 @@ func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVers
 type TelemetryCollector interface {
 	CollectInventory(ctx context.Context) (*agentv1.InventoryReport, error)
 	CollectMetrics(ctx context.Context) (*agentv1.MetricsReport, error)
+	CollectUserSessions(ctx context.Context) (*agentv1.UserSessionsReport, error)
 }
 
 func ConnectAndServeWithUpdateHandler(ctx context.Context, cfg Config, info SystemInfo, agentVersion string, updateHandler UpdateHandler) error {
@@ -425,10 +426,16 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 			}
 		}
 		report, err := telemetryCollector.CollectMetrics(connectionCtx)
-		if err != nil || report == nil {
+		if err == nil && report != nil {
+			if err := writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_MetricsReport{MetricsReport: report}}); err != nil {
+				return err
+			}
+		}
+		sessionsReport, err := telemetryCollector.CollectUserSessions(connectionCtx)
+		if err != nil || sessionsReport == nil {
 			return nil
 		}
-		return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_MetricsReport{MetricsReport: report}})
+		return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_UserSessionsReport{UserSessionsReport: sessionsReport}})
 	}
 	if err := sendTelemetry(true); err != nil {
 		return err

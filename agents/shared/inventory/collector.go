@@ -12,4 +12,5 @@ var ErrUnsupportedPlatform = errors.New("coleta de inventário e métricas não 
 type Collector interface {
 	CollectInventory(ctx context.Context) (*agentv1.InventoryReport, error)
 	CollectMetrics(ctx context.Context) (*agentv1.MetricsReport, error)
+	CollectUserSessions(ctx context.Context) (*agentv1.UserSessionsReport, error)
 }

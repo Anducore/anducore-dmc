@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
@@ -11,10 +12,11 @@ import (
 )
 
 const (
-	deviceMetricsRetention     = 24 * time.Hour
-	deviceInventoryMinInterval = 5 * time.Minute
-	deviceMetricsMinInterval   = 30 * time.Second
-	deviceMetricsMaxPerDevice  = 2880
+	deviceMetricsRetention        = 24 * time.Hour
+	deviceInventoryMinInterval    = 5 * time.Minute
+	deviceMetricsMinInterval      = 30 * time.Second
+	deviceUserSessionsMinInterval = 30 * time.Second
+	deviceMetricsMaxPerDevice     = 2880
 )
 
 func telemetryStatusAccepted(status string) bool {
@@ -48,6 +50,43 @@ func (s *Server) storeAgentInventory(ctx context.Context, deviceID string, repor
 		s.audit(context.Background(), nullString(""), "device.inventory_received", "device", deviceID, map[string]any{
 			"architecture": report.Architecture, "cpu_model": report.CpuModel, "cpu_logical_cores": report.CpuLogicalCores,
 			"memory_total_bytes": report.MemoryTotalBytes, "disk_count": len(report.Disks), "network_interface_count": len(report.NetworkInterfaces),
+		}, "")
+	}
+}
+
+func (s *Server) storeAgentUserSessions(ctx context.Context, deviceID string, report *agentv1.UserSessionsReport) {
+	device, err := s.queries.GetDeviceByID(ctx, deviceID)
+	if err != nil || !telemetryStatusAccepted(device.Status) {
+		return
+	}
+	now := time.Now()
+	current, sessionsErr := s.queries.GetDeviceUserSessions(ctx, deviceID)
+	hasSessions := sessionsErr == nil
+	if hasSessions && now.UnixMilli()-current.UpdatedAt < deviceUserSessionsMinInterval.Milliseconds() {
+		return
+	}
+	encoded, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(report)
+	if err != nil {
+		s.logger.Warn("serializar sessões de usuário do agente", "device_id", deviceID, "error", err)
+		return
+	}
+	nowMs := now.UnixMilli()
+	if err := s.queries.UpsertDeviceUserSessions(ctx, storegen.UpsertDeviceUserSessionsParams{
+		DeviceID: deviceID, ReportJson: string(encoded), CreatedAt: nowMs, UpdatedAt: nowMs,
+	}); err != nil {
+		s.logger.Warn("persistir sessões de usuário do agente", "device_id", deviceID, "error", err)
+		return
+	}
+	if lastUser := strings.TrimSpace(report.LastLoggedInUser); lastUser != "" {
+		if err := s.queries.UpdateDeviceLastLoggedInUser(ctx, storegen.UpdateDeviceLastLoggedInUserParams{
+			ID: deviceID, LastLoggedInUser: nullString(lastUser),
+		}); err != nil {
+			s.logger.Warn("atualizar último usuário do dispositivo", "device_id", deviceID, "error", err)
+		}
+	}
+	if !hasSessions {
+		s.audit(context.Background(), nullString(""), "device.user_sessions_received", "device", deviceID, map[string]any{
+			"collection_state": report.CollectionState, "session_count": len(report.Sessions), "last_logged_in_user": report.LastLoggedInUser,
 		}, "")
 	}
 }

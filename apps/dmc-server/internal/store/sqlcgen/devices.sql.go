@@ -63,7 +63,7 @@ INSERT INTO devices (
     ?6, ?7, ?8, ?9,
     ?10, ?11, ?12, ?13, ?14
 )
-RETURNING id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch
+RETURNING id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch, last_logged_in_user
 `
 
 type CreateDeviceParams struct {
@@ -118,6 +118,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		&i.GroupKey,
 		&i.ApprovedAt,
 		&i.OsArch,
+		&i.LastLoggedInUser,
 	)
 	return i, err
 }
@@ -136,7 +137,7 @@ func (q *Queries) DeleteDevice(ctx context.Context, id string) (int64, error) {
 }
 
 const getDeviceByID = `-- name: GetDeviceByID :one
-SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch FROM devices
+SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch, last_logged_in_user FROM devices
 WHERE id = ?1
 LIMIT 1
 `
@@ -161,12 +162,13 @@ func (q *Queries) GetDeviceByID(ctx context.Context, id string) (Device, error) 
 		&i.GroupKey,
 		&i.ApprovedAt,
 		&i.OsArch,
+		&i.LastLoggedInUser,
 	)
 	return i, err
 }
 
 const listDevices = `-- name: ListDevices :many
-SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch FROM devices
+SELECT id, name, status, hostname, os_type, os_version, agent_version, enrollment_code_id, last_seen_at, created_at, updated_at, public_key, fingerprint, group_key, approved_at, os_arch, last_logged_in_user FROM devices
 ORDER BY created_at DESC
 LIMIT ?1
 `
@@ -197,6 +199,7 @@ func (q *Queries) ListDevices(ctx context.Context, limitCount int64) ([]Device, 
 			&i.GroupKey,
 			&i.ApprovedAt,
 			&i.OsArch,
+			&i.LastLoggedInUser,
 		); err != nil {
 			return nil, err
 		}

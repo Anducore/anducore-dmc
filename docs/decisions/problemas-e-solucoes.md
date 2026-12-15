@@ -911,3 +911,31 @@ O helper passou a aceitar explicitamente o formato com prefixo produzido pelo `d
 ### Direção registrada
 
 Formatos de ferramentas de sistema precisam ser validados no alvo real, mesmo quando parecem óbvios. Ao interpretar saída de `dpkg-deb` ou comandos equivalentes, o parser deve ser explícito quanto ao formato esperado, mas nunca relaxar a comparação dos valores de segurança depois da normalização.
+
+## 2026-12-15 — Saída tabular do `loginctl` não é contrato estável entre sistemas
+
+### Problema
+
+Durante a implementação da coleta Linux de usuários/sessões, a saída de `loginctl list-sessions --no-legend` mostrou colunas diferentes entre ambientes: além de sessão/UID/usuário/seat/TTY, algumas versões incluem líder, classe, estado, ociosidade e data em posições distintas. Interpretar campos por posição produziria tipos/estados incorretos, por exemplo confundindo PID de líder com TTY.
+
+### Solução aplicada
+
+O formato tabular passou a ser usado somente para obter os identificadores de sessão, que permanecem no primeiro campo. Os dados são consultados em formato `chave=valor` por `loginctl show-session ... -p`, preferencialmente em lote e com fallback individual quando uma sessão desaparece durante a coleta. Se o logind não estiver disponível, o agente usa `who` apenas como fallback reduzido. Testes unitários cobrem propriedades e múltiplos grupos.
+
+### Direção registrada
+
+Saídas tabulares de comandos administrativos devem ser tratadas como apresentação para humanos, não como API estável. Quando a ferramenta oferecer propriedades nomeadas, JSON ou outra saída estruturada compatível com as plataformas-alvo, essa deve ser a fonte; parsing posicional só é aceitável para campos estruturalmente indispensáveis e estáveis, como o primeiro identificador da linha.
+
+## 2026-12-15 — `WTSLogonTime` pode ser não suportado em Windows cliente
+
+### Problema
+
+Na validação local da coleta Windows de sessões, `WTSQuerySessionInformationW` retornou `The request is not supported` para `WTSLogonTime` inclusive na sessão interativa ativa. Isso ocorre mesmo quando a enumeração WTS, usuário, domínio e tipo de sessão funcionam; portanto, não é erro de compilação nem indica ausência de sessão.
+
+### Solução aplicada
+
+O agente mantém a consulta de horário de logon como informação complementar e trata falha ou valor zero como desconhecido, sem marcar toda a coleta como parcial nem inventar horário. Usuário, domínio, identificador, estado e tipo continuam sendo reportados pelas fontes WTS disponíveis; o último usuário histórico vem do registro `LogonUI` quando presente.
+
+### Direção registrada
+
+APIs de sessão do Windows variam por edição, papel e versão. Campos complementares precisam ter degradação explícita e individual; indisponibilidade de um campo não deve invalidar o retrato inteiro nem ser representada na interface como um horário real.

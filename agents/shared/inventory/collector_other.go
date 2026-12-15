@@ -21,3 +21,7 @@ func (unsupportedCollector) CollectInventory(context.Context) (*agentv1.Inventor
 func (unsupportedCollector) CollectMetrics(context.Context) (*agentv1.MetricsReport, error) {
 	return nil, ErrUnsupportedPlatform
 }
+
+func (unsupportedCollector) CollectUserSessions(context.Context) (*agentv1.UserSessionsReport, error) {
+	return nil, ErrUnsupportedPlatform
+}

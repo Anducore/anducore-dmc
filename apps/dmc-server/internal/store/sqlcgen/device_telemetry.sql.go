@@ -7,6 +7,7 @@ package storegen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const deleteExcessDeviceMetricsSamples = `-- name: DeleteExcessDeviceMetricsSamples :exec
@@ -50,6 +51,24 @@ LIMIT 1
 func (q *Queries) GetDeviceInventory(ctx context.Context, deviceID string) (DeviceInventory, error) {
 	row := q.db.QueryRowContext(ctx, getDeviceInventory, deviceID)
 	var i DeviceInventory
+	err := row.Scan(
+		&i.DeviceID,
+		&i.ReportJson,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getDeviceUserSessions = `-- name: GetDeviceUserSessions :one
+SELECT device_id, report_json, created_at, updated_at FROM device_user_sessions
+WHERE device_id = ?1
+LIMIT 1
+`
+
+func (q *Queries) GetDeviceUserSessions(ctx context.Context, deviceID string) (DeviceUserSession, error) {
+	row := q.db.QueryRowContext(ctx, getDeviceUserSessions, deviceID)
+	var i DeviceUserSession
 	err := row.Scan(
 		&i.DeviceID,
 		&i.ReportJson,
@@ -121,6 +140,22 @@ func (q *Queries) ListDeviceMetricsSamples(ctx context.Context, arg ListDeviceMe
 	return items, nil
 }
 
+const updateDeviceLastLoggedInUser = `-- name: UpdateDeviceLastLoggedInUser :exec
+UPDATE devices
+SET last_logged_in_user = ?1
+WHERE id = ?2
+`
+
+type UpdateDeviceLastLoggedInUserParams struct {
+	LastLoggedInUser sql.NullString `json:"last_logged_in_user"`
+	ID               string         `json:"id"`
+}
+
+func (q *Queries) UpdateDeviceLastLoggedInUser(ctx context.Context, arg UpdateDeviceLastLoggedInUserParams) error {
+	_, err := q.db.ExecContext(ctx, updateDeviceLastLoggedInUser, arg.LastLoggedInUser, arg.ID)
+	return err
+}
+
 const upsertDeviceInventory = `-- name: UpsertDeviceInventory :exec
 INSERT INTO device_inventory (device_id, report_json, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4)
@@ -138,6 +173,31 @@ type UpsertDeviceInventoryParams struct {
 
 func (q *Queries) UpsertDeviceInventory(ctx context.Context, arg UpsertDeviceInventoryParams) error {
 	_, err := q.db.ExecContext(ctx, upsertDeviceInventory,
+		arg.DeviceID,
+		arg.ReportJson,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const upsertDeviceUserSessions = `-- name: UpsertDeviceUserSessions :exec
+INSERT INTO device_user_sessions (device_id, report_json, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT(device_id) DO UPDATE SET
+    report_json = excluded.report_json,
+    updated_at = excluded.updated_at
+`
+
+type UpsertDeviceUserSessionsParams struct {
+	DeviceID   string `json:"device_id"`
+	ReportJson string `json:"report_json"`
+	CreatedAt  int64  `json:"created_at"`
+	UpdatedAt  int64  `json:"updated_at"`
+}
+
+func (q *Queries) UpsertDeviceUserSessions(ctx context.Context, arg UpsertDeviceUserSessionsParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDeviceUserSessions,
 		arg.DeviceID,
 		arg.ReportJson,
 		arg.CreatedAt,

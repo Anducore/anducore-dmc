@@ -234,8 +234,9 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 - API pública inicial.
 - Grupos dinâmicos/tags.
 - Melhorias do explorador de arquivos — árvore hierárquica, painel de arquivos sem pastas, exclusão recursiva confirmada/cancelável, seleção múltipla Ctrl/Shift, upload/download navegador-agente, retomada parcial, políticas de diretórios, concessões por papel/dispositivo/caminho e fidelidade de cópia — implementadas e empacotadas nas versões 0.2.4/0.2.5.
-- Análise visual sob demanda de uso de disco implementada e empacotada na versão 0.2.6; métricas de GPU/memória de GPU/NPU, testes de velocidade e sessões de usuários continuam planejados.
+- Análise visual sob demanda de uso de disco implementada e empacotada na versão 0.2.6; métricas de GPU/memória de GPU/NPU e testes de velocidade continuam planejados.
 - Anotações do dispositivo implementadas na versão 0.2.9, persistidas somente no servidor e sem interação com o agente.
+- Informações de usuários/sessões implementadas na versão 0.2.10 para Windows e Linux, com último usuário na lista de dispositivos e retrato de sessões no Monitor de recursos.
 - Programas de inicialização, eventos do sistema e inventário ampliado de hardware interno/externo.
 - Bloqueio/desbloqueio remoto básico do uso do dispositivo dentro dos mecanismos legítimos da plataforma.
 
@@ -919,6 +920,8 @@ Métricas iniciais:
 - usuários logados, sessões ativas e sessões desconectadas;
 - último usuário interativo conhecido, quando o sistema operacional expuser essa informação com confiabilidade.
 
+Implementação atual da telemetria de fundo: CPU, memória, discos, rede, uptime/inventário básico e, desde a versão 0.2.10, usuários/sessões interativas e último usuário conhecido em Windows/Linux. Processos, serviços, GPU/NPU e demais dados continuam planejados conforme matriz de capacidades.
+
 Frequência inicial sugerida:
 
 - coleta ativa: 5 a 10 segundos durante visualização;
@@ -976,6 +979,7 @@ Recursos sob demanda previstos para a Fase 2:
 - **teste de velocidade de internet:** medir latência/download/upload usando endpoints externos configuráveis e documentados. A implementação não deve depender de um provedor público indocumentado nem enviar dados sensíveis; o administrador deve poder desabilitar ou trocar endpoints;
 - **análise de uso de disco:** varredura sob demanda e cancelável de uma unidade/pasta, retornando somente metadados de tamanho/contagem/caminho necessários à visualização hierárquica. A interface deverá apresentar treemap/gráficos e permitir identificar grandes consumidores. A varredura deve respeitar permissões, controlar impacto de I/O e nunca ler conteúdo de arquivos;
 - **inventário ampliado de hardware:** coletar componentes internos e periféricos externos por fontes nativas, como WMI/PnP no Windows e sysfs/udev/usbutils no Linux, distinguindo barramento, tipo, fabricante, modelo, identificadores e estado quando disponíveis. Nem todo dispositivo expõe dados completos; ausência de detalhe não deve ser tratada como erro;
+- **usuários e sessões do sistema operacional:** implementação inicial na versão 0.2.10. Agentes enviam um retrato junto à telemetria de fundo somente após aprovação do dispositivo. Windows usa as APIs WTS para sessões ativas/desconectadas e o registro `LogonUI` para o último usuário; Linux usa `systemd-logind` como fonte principal, `who` como fallback e `last` para o último usuário histórico quando disponível. O servidor persiste somente o retrato atual, sem histórico de sessões nesta etapa, e denormaliza o último usuário para listagem. Estados/tipos variam por plataforma; indisponibilidade deve ser explícita e Linux não declara suporte uniforme a sessões desconectadas;
 - **eventos do sistema:** visualizar Event Viewer no Windows e journald/logs equivalentes em Linux/macOS com filtros por fonte, severidade, período e texto. Logs podem conter dados pessoais ou sensíveis; o acesso deve ser permissão separada, auditada e sujeita a retenção/minimização;
 - **programas de inicialização:** listar entradas de inicialização por sistema e por usuário, permitindo incluir, remover, habilitar ou desabilitar quando a plataforma permitir. Windows pode envolver Run keys, Startup folder, tarefas agendadas e serviços; Linux/systemd pode envolver units, autostart XDG e mecanismos de sessão. Operações devem indicar escopo sistema/usuário e exigir permissões adequadas;
 - **bloqueio/desbloqueio básico do dispositivo:** implementar ações legítimas e reversíveis disponíveis, como bloquear sessão/tela ou ativar uma política de contenção do agente. O DMC não deve prometer desbloquear a credencial do usuário nem substituir soluções anti-roubo/MDM. Toda ação deve exigir permissão específica, confirmação e auditoria;

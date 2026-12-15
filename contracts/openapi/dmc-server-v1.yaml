@@ -2569,8 +2569,8 @@ paths:
   /devices/{id}:
     get:
       tags: [devices]
-      summary: Retorna detalhes, inventário atual e amostras recentes de métricas de um dispositivo
-      description: Inventário e métricas são enviados pelo agente somente após aprovação do dispositivo. Campos inteiros de 64 bits originados do protocolo protobuf são representados como strings JSON para evitar perda de precisão. As amostras são retornadas da mais recente para a mais antiga e retidas inicialmente por até 24 horas.
+      summary: Retorna detalhes, inventário atual, métricas recentes e sessões de usuário de um dispositivo
+      description: Inventário, métricas e sessões são enviados pelo agente somente após aprovação do dispositivo. Campos inteiros de 64 bits originados do protocolo protobuf são representados como strings JSON para evitar perda de precisão. As amostras são retornadas da mais recente para a mais antiga e retidas inicialmente por até 24 horas; sessões de usuário são o retrato mais recente reportado pelo agente.
       security:
         - sessionCookie: []
       parameters:
@@ -3615,6 +3615,9 @@ components:
         last_seen_at:
           type: integer
           format: int64
+        last_logged_in_user:
+          type: string
+          description: Último usuário interativo conhecido, quando informado pelo sistema operacional do agente.
         created_at:
           type: integer
           format: int64
@@ -3717,9 +3720,42 @@ components:
           $ref: '#/components/schemas/UInt64JSON'
         networkTxBytesPerSec:
           $ref: '#/components/schemas/UInt64JSON'
+    DeviceUserSession:
+      type: object
+      properties:
+        username:
+          type: string
+        domain:
+          type: string
+        sessionId:
+          type: string
+        state:
+          type: string
+          enum: [active, disconnected, other, unknown]
+        sessionType:
+          type: string
+          description: Tipo informado ou inferido pelo agente, como console, rdp, tty, x11, wayland ou terminal.
+        logonTimeMs:
+          $ref: '#/components/schemas/Int64JSON'
+    DeviceUserSessionsReport:
+      type: object
+      properties:
+        timestampMs:
+          $ref: '#/components/schemas/Int64JSON'
+        collectionState:
+          type: string
+          enum: [ok, partial, unavailable, unsupported]
+        lastLoggedInUser:
+          type: string
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceUserSession'
+        supportsDisconnectedSessions:
+          type: boolean
     DeviceDetailResponse:
       type: object
-      required: [device, inventory, latest_metrics, metrics]
+      required: [device, inventory, latest_metrics, metrics, user_sessions]
       properties:
         device:
           $ref: '#/components/schemas/Device'
@@ -3737,6 +3773,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceMetrics'
+        user_sessions:
+          oneOf:
+            - $ref: '#/components/schemas/DeviceUserSessionsReport'
+            - type: "null"
+          description: Retrato mais recente de usuários/sessões; null quando ainda não recebido.
     CommandExecutionRequest:
       type: object
       required: [command]

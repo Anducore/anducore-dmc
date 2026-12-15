@@ -23,6 +23,7 @@ message ClientEnvelope {
     FileOperationProgress file_operation_progress = 14;
     FileScanProgress file_scan_progress = 15;
     FileScanResult file_scan_result = 16;
+    UserSessionsReport user_sessions_report = 17;
   }
 }
 
@@ -124,6 +125,26 @@ message DiskUsageMetrics {
   uint64 total_bytes = 2;
   uint64 free_bytes = 3;
   double used_percent = 4;
+}
+
+// UserSessionsReport é um retrato recente das sessões interativas conhecidas
+// pelo sistema operacional. collection_state usa ok, partial, unavailable ou
+// unsupported. states de sessão usam active, disconnected, other ou unknown.
+message UserSessionsReport {
+  int64 timestamp_ms = 1;
+  string collection_state = 2;
+  string last_logged_in_user = 3;
+  repeated DeviceUserSession sessions = 4;
+  bool supports_disconnected_sessions = 5;
+}
+
+message DeviceUserSession {
+  string username = 1;
+  string domain = 2;
+  string session_id = 3;
+  string state = 4;
+  string session_type = 5;
+  int64 logon_time_ms = 6;
 }
 
 message UpdateAgentCommand {

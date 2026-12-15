@@ -37,6 +37,16 @@ func (staticTelemetryCollector) CollectMetrics(context.Context) (*agentv1.Metric
 	}, nil
 }
 
+func (staticTelemetryCollector) CollectUserSessions(context.Context) (*agentv1.UserSessionsReport, error) {
+	return &agentv1.UserSessionsReport{
+		TimestampMs: time.Now().UnixMilli(), CollectionState: "ok", LastLoggedInUser: `LAB\andre`, SupportsDisconnectedSessions: true,
+		Sessions: []*agentv1.DeviceUserSession{
+			{Username: "andre", Domain: "LAB", SessionId: "1", State: "active", SessionType: "console", LogonTimeMs: 1770000000000},
+			{Username: "suporte", Domain: "LAB", SessionId: "3", State: "disconnected", SessionType: "rdp", LogonTimeMs: 1770000100000},
+		},
+	}, nil
+}
+
 func TestDeviceTelemetryPipelineAndDetailEndpoint(t *testing.T) {
 	handler, db := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
@@ -109,6 +119,27 @@ func TestDeviceTelemetryPipelineAndDetailEndpoint(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		_, err := queries.GetDeviceUserSessions(context.Background(), deviceID)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatalf("consultar sessões de usuário: %v", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("sessões de usuário não foram persistidas")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	device, err := queries.GetDeviceByID(context.Background(), deviceID)
+	if err != nil {
+		t.Fatalf("consultar dispositivo após telemetria: %v", err)
+	}
+	if !device.LastLoggedInUser.Valid || device.LastLoggedInUser.String != `LAB\andre` {
+		t.Fatalf("último usuário persistido incorreto: %#v", device.LastLoggedInUser)
+	}
 	metrics, err := queries.ListDeviceMetricsSamples(context.Background(), storegen.ListDeviceMetricsSamplesParams{DeviceID: deviceID, LimitCount: 10})
 	if err != nil || len(metrics) == 0 {
 		t.Fatalf("métricas não persistidas: len=%d err=%v", len(metrics), err)
@@ -142,6 +173,35 @@ func TestDeviceTelemetryPipelineAndDetailEndpoint(t *testing.T) {
 	}
 	if items, ok := detail["metrics"].([]any); !ok || len(items) == 0 {
 		t.Fatalf("histórico de métricas ausente: %#v", detail["metrics"])
+	}
+	userSessions, ok := detail["user_sessions"].(map[string]any)
+	if !ok || userSessions["collectionState"] != "ok" || userSessions["lastLoggedInUser"] != `LAB\andre` {
+		t.Fatalf("sessões de usuário retornadas incorretas: %#v", detail["user_sessions"])
+	}
+	sessionItems, ok := userSessions["sessions"].([]any)
+	if !ok || len(sessionItems) != 2 {
+		t.Fatalf("lista de sessões retornada incorreta: %#v", userSessions["sessions"])
+	}
+	secondSession, ok := sessionItems[1].(map[string]any)
+	if !ok || secondSession["state"] != "disconnected" || secondSession["username"] != "suporte" {
+		t.Fatalf("sessão desconectada retornada incorreta: %#v", sessionItems[1])
+	}
+	deviceResponse, ok := detail["device"].(map[string]any)
+	if !ok || deviceResponse["last_logged_in_user"] != `LAB\andre` {
+		t.Fatalf("último usuário do dispositivo retornado incorreto: %#v", detail["device"])
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("lista de dispositivos status=%d body=%s", response.Code, response.Body.String())
+	}
+	listedDevices, ok := decodeResponse(t, response)["devices"].([]any)
+	if !ok || len(listedDevices) == 0 {
+		t.Fatalf("lista de dispositivos vazia: %#v", decodeResponse(t, response))
+	}
+	listedDevice, ok := listedDevices[0].(map[string]any)
+	if !ok || listedDevice["last_logged_in_user"] != `LAB\andre` {
+		t.Fatalf("último usuário ausente na lista: %#v", listedDevices[0])
 	}
 
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/dev-inexistente", nil, cookie, false)

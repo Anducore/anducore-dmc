@@ -67,3 +67,32 @@ func TestParseLinuxMemInfoPreservesZeroAvailable(t *testing.T) {
 		t.Fatalf("memória incorreta: total=%d available=%d err=%v", total, available, err)
 	}
 }
+
+func TestParseLinuxUserSessions(t *testing.T) {
+	ids := parseLinuxLoginDSessionIDs("   1596 1001 ubuntu -    -   active no   -\n     20 1000 alice seat0 tty2 online no   -\n", 0)
+	if len(ids) != 2 || ids[0] != "1596" || ids[1] != "20" {
+		t.Fatalf("ids de sessões logind incorretos: %#v", ids)
+	}
+	logind := parseLinuxLoginDSessionProperties("1596", "Name=ubuntu\nTimestamp=Tue 2026-12-15 08:17:08 -03\nSeat=\nTTY=pts/1\nRemote=no\nType=tty\nClass=user\nState=active\n")
+	if logind.sessionID != "1596" || logind.username != "ubuntu" || logind.state != "active" || logind.typeName != "tty" || logind.logonMs == 0 {
+		t.Fatalf("sessão logind incorreta: %#v", logind)
+	}
+	wayland := parseLinuxLoginDSessionProperties("20", "Name=alice\nSeat=seat0\nTTY=tty2\nType=wayland\nClass=user\nState=online\n")
+	if wayland.state != "active" || wayland.typeName != "wayland" {
+		t.Fatalf("sessão wayland incorreta: %#v", wayland)
+	}
+	grouped := parseLinuxLoginDSessionsProperties([]string{"1", "2"}, "Name=andre\nType=tty\nClass=user\nState=active\n\nName=maria\nType=wayland\nClass=user\nState=active\n")
+	if len(grouped) != 2 || grouped[0].username != "andre" || grouped[1].sessionID != "2" || grouped[1].typeName != "wayland" {
+		t.Fatalf("grupos de sessões logind incorretos: %#v", grouped)
+	}
+
+	who := parseLinuxWhoSessions("andre    pts/0        2026-12-15 10:03 (192.0.2.10)\nmaria     tty1         2026-12-15 09:30\n", time.Date(2026, 12, 15, 12, 0, 0, 0, time.Local))
+	if len(who) != 2 || who[0].username != "andre" || who[0].logonMs == 0 || who[1].typeName != "console" {
+		t.Fatalf("sessões who incorretas: %#v", who)
+	}
+
+	last := parseLinuxLastLoggedInUser("reboot   system boot  6.8.0-85-generic Sat Dec 12 00:03   still running\nubuntu   pts/0        198.51.100.10    Sat Dec 12 20:32 - 07:26  (10:53)\n")
+	if last != "ubuntu" {
+		t.Fatalf("último usuário=%q, esperado ubuntu", last)
+	}
+}

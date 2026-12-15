@@ -20,6 +20,18 @@ func TestCalculateCPUUsage(t *testing.T) {
 	}
 }
 
+func TestWindowsSessionHelpers(t *testing.T) {
+	if got := windowsLogonFiletimeToUnixMilli(116444736000000000); got != 0 {
+		t.Fatalf("epoch FILETIME convertido=%d, esperado 0", got)
+	}
+	if got := windowsLogonFiletimeToUnixMilli(116444736000010000); got != 1 {
+		t.Fatalf("1ms FILETIME convertido=%d, esperado 1", got)
+	}
+	if windowsSessionState(wtsConnectStateActive) != "active" || windowsSessionState(wtsConnectStateDisconnected) != "disconnected" {
+		t.Fatal("mapeamento de estados WTS incorreto")
+	}
+}
+
 func TestWindowsCollector(t *testing.T) {
 	collector := NewCollector()
 	inventory, err := collector.CollectInventory(context.Background())
@@ -52,5 +64,18 @@ func TestWindowsCollector(t *testing.T) {
 	}
 	if second.MemoryTotalBytes == 0 || second.MemoryUsedBytes == 0 || len(second.Disks) == 0 {
 		t.Fatalf("métricas incompletas: %#v", second)
+	}
+
+	sessions, err := collector.CollectUserSessions(context.Background())
+	if err != nil {
+		t.Fatalf("coletar sessões de usuário: %v", err)
+	}
+	if sessions.TimestampMs == 0 || sessions.CollectionState == "" || !sessions.SupportsDisconnectedSessions {
+		t.Fatalf("relatório de sessões incompleto: %#v", sessions)
+	}
+	for _, session := range sessions.Sessions {
+		if session.Username == "" || session.SessionId == "" || session.State == "" {
+			t.Fatalf("sessão retornada com campos obrigatórios vazios: %#v", session)
+		}
 	}
 }

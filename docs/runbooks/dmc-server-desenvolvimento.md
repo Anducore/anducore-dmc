@@ -161,8 +161,8 @@ Endpoints iniciais:
 - `POST /server-update/apply` — confirma e inicia a atualização do servidor para a versão disponível informada, restrito a administradores;
 - `GET /server-settings` — configurações gerais da instalação, restrito a administradores;
 - `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes, restrito a administradores;
-- `GET /devices` — lista dispositivos;
-- `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente e histórico curto de métricas;
+- `GET /devices` — lista dispositivos, incluindo o último usuário interativo conhecido quando reportado pelo agente;
+- `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente, histórico curto de métricas e retrato mais recente de usuários/sessões;
 - `GET /devices/{id}/notes` — lista anotações operacionais do dispositivo persistidas no servidor, disponível a todos os usuários autenticados;
 - `POST /devices/{id}/notes` — cria anotação com conteúdo de até 4000 caracteres Unicode, restrito a administradores e operadores;
 - `PATCH /devices/{id}/notes/{noteId}` — atualiza anotação; administradores podem alterar qualquer registro e operadores somente os próprios;
@@ -222,9 +222,11 @@ A tela **Licenciamento** da interface mostra ativação, estado, validade, toler
 
 Agentes Windows 0.1.12 ou superior enviam inventário na conexão/aprovação e em intervalos de aproximadamente 15 minutos, além de métricas de CPU, memória, discos e rede aproximadamente a cada minuto. O inventário contém arquitetura, modelo/núcleos lógicos de CPU, memória total, tempo de atividade, volumes fixos e interfaces/endereços de rede.
 
-Dispositivos pendentes não enviam inventário nem métricas. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
+Agentes Windows e Linux 0.2.10 ou superior também enviam um retrato de usuários/sessões junto à telemetria de fundo. No Windows, a coleta usa `WTSEnumerateSessionsW`/`WTSQuerySessionInformationW` e o registro `LogonUI` para o último usuário; sessões ativas e desconectadas são representadas quando expostas pelo sistema. No Linux, a fonte principal é `systemd-logind` por `loginctl`, com fallback para `who` e consulta de último usuário por `last`; o formato tabular variável de `loginctl` não é usado como contrato. Linux não possui uma fonte uniforme de sessões desconectadas equivalente ao Windows, portanto o relatório declara explicitamente quando essa capacidade não é exposta. Dados indisponíveis aparecem como desconhecidos/parciais, sem simulação.
 
-O servidor persiste apenas o inventário atual e amostras de métricas das últimas 24 horas neste marco. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
+Dispositivos pendentes não enviam inventário, métricas nem sessões. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
+
+O servidor persiste apenas o inventário atual, o retrato atual de sessões em `device_user_sessions` e amostras de métricas das últimas 24 horas neste marco. O último usuário conhecido também é denormalizado em `devices.last_logged_in_user` para listagem eficiente. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas ou retratos de sessões mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras de métricas mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
 
 ### Anotações operacionais do dispositivo
 
