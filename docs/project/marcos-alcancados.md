@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.12 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.12 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os seis artefatos 0.2.12 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho, SHA-256 e versão: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- O health interno/externo passou a responder versão 0.2.12, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir as entradas 0.2.11 e 0.2.12 da evolução.
+- A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.12; faixas protegidas HTTP 206 dos três downloads retornaram nome e checksum esperados.
+- Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.12 pelo portal operacional. A versão 0.2.11 não foi publicada individualmente por ser estritamente inferior à 0.2.12.
+
 ## 2026-12-15 — Processos, serviços, telas e temperaturas no Monitor de recursos 0.2.12
 
 - O Monitor de recursos passou a exibir os processos de maior consumo de CPU e memória no intervalo mais recente, coletados por Toolhelp32 com deltas de tempo de kernel/usuário no Windows e por `/proc` no Linux.
