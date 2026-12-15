@@ -4,6 +4,49 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.5] — 2026-12-14 — controle de acesso a arquivos e fidelidade de cópia
+
+### Adicionado
+
+- Administração local de usuários do servidor DMC: administradores podem listar/criar contas `admin`/`operator`/`viewer`, alterar papel/ativação/perfil, redefinir senha e redefinir MFA de outros usuários, com revogação de sessões/navegadores confiáveis e proteção contra rebaixar/desativar a própria conta ou remover o último administrador ativo.
+- Concessões granulares do módulo de arquivos por papel/dispositivo/caminho para `operator`/`viewer`, com níveis `read`/`write`, raízes absolutas opcionais, escrita implicando leitura, bloqueio de escrita para viewer e gerenciamento pelo editor de acesso do explorador.
+- Políticas de diretórios por dispositivo com modos independentes de leitura/escrita `unrestricted`, `allowlist` e `denylist`, até 32 raízes absolutas por regra, editor na interface e auditoria de alterações/bloqueios.
+- Estratégias explícitas de colisão `fail`/`overwrite`/`rename` para transferências de arquivos e cópias recursivas; `rename` mantém o arquivo existente e escolhe automaticamente sufixos como `arquivo (1).ext` em agentes de destino 0.2.5 ou superior.
+- Preservação de data de modificação e bits POSIX de permissão representáveis em arquivos regulares transferidos por agentes 0.2.5 ou superior, com o caminho final confirmado pelo agente persistido no histórico.
+- Estratégia `incompatible_name_strategy` `skip`/`rename` em cópias recursivas, permitindo sanitizar caracteres inválidos e proteger nomes reservados do Windows em vez de apenas ignorar entradas incompatíveis.
+- Uploads pelo navegador passam a enviar a data de modificação local do arquivo, e a interface passa a oferecer as opções de colisão e de tratamento de nomes inválidos.
+
+### Alterado
+
+- Operator/viewer passam a não ter acesso ao módulo de arquivos por padrão: o servidor valida concessões antes das políticas de diretório em listagens, uploads/downloads, operações, transferências, cópias/exclusões recursivas e revalidação de trabalhos persistentes; histórico/consulta/cancelamento de trabalhos ficam limitados ao próprio criador para não administradores.
+- Administradores continuam irrestritos pelo RBAC, mas permanecem sujeitos às políticas de diretório configuradas no dispositivo. Terminal remoto, comandos, aprovação, implantação, licenciamento, auditoria e backup continuam restritos a administradores.
+- O campo legado `overwrite` permanece compatível e continua derivando `fail`/`overwrite` quando `collision_strategy` não é informado; clientes novos devem preferir a estratégia explícita.
+- Cópias recursivas passam a detectar colisões de nomes que diferem apenas por maiúsculas/minúsculas em destinos Windows e a ignorá-las ou renomeá-las conforme a estratégia escolhida.
+- A página pública `#/evolucao` do portal registra a versão 0.2.5.
+
+### Segurança
+
+- A preservação de permissões é filtrada por plataforma: Linux→Linux preserva bits POSIX, Linux→Windows preserva apenas a aproximação suportada e Windows→Linux não transforma os modos artificiais `0666`/`0444` reportados pelo Windows em permissões POSIX potencialmente inseguras.
+- Metadados continuam sendo aplicados ao arquivo temporário antes da promoção final, que ainda ocorre somente depois da verificação de tamanho e SHA-256.
+- ACLs, proprietário/grupo, atributos estendidos, fluxos alternativos, metadados de diretórios e identidade completa de permissões Windows continuam fora do escopo e não são presumidos como preservados.
+- Alterações de políticas de diretório são auditadas como `device.file_policy_updated`; bloqueios são auditados como `device.file_access_denied`. Concessões, trabalhos e resultados de cópia/colaboração continuam registrados na trilha de auditoria do servidor.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes de unidade do agente para metadados/renomeação de colisão, testes de integração com agentes reais em websocket para estratégias de colisão e políticas/RBAC, administração de usuários, propriedade de histórico por usuário e a suíte completa do backend.
+- `npm run test:admin` passou com 13/13 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck, permanecendo apenas o aviso existente de bundle grande no console administrativo.
+- As opções de colisão/nomes inválidos, o editor de política de diretórios, o painel de usuários e a ausência de ações administrativas para operator foram exercitados em navegador com API simulada.
+- Contrato OpenAPI do servidor foi parseado como YAML válido com referências locais resolvidas.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.5 foram gerados. `dmc-server.exe -version` responde `0.2.5`; ambos os MSIs reportam `ProductVersion=0.2.5`; manifestos Ed25519 de atualização do servidor/agentes foram verificados criptograficamente e por tamanho/SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `417f751124878a0e928d5b4dcd95da218dc4ecf22900b28158b4d427d80054fd`, agente Windows `c9534eaf2916958c6a61588aee8a257b87fb79f311c60e3ffbe737e5c1195a35`, agente Linux amd64 `ee1f057473481b80911aba2518ceb836c2223394d88f5c66c4d75a294576d805`, agente Linux arm64 `5d4dbe597ed88fc344376218d7e1c507220c3bcaaa890aa8bacf7bfb20267a81`.
+- O catálogo local de artefatos do portal foi exportado em `dist/portal-artifacts/` com quatro entradas 0.2.5; presença, versão, tamanho e SHA-256 de todos os arquivos referenciados foram conferidos, incluindo assinatura de atualização no artefato do servidor Windows; o pacote `dist/portal-artifacts-0.2.5.tar.gz` foi gerado com SHA-256 `076b26c53e0b1790a4e8b4bfb4e3e6bccf4469608f40629cd35f5e6a28f7bf80` para publicação operacional.
+
+### Limitações conhecidas
+
+- A avaliação das políticas de diretório é lexical e centralizada no servidor como barreira operacional do módulo de arquivos, não uma sandbox completa: symlinks dentro de raízes permitidas podem resolver para fora conforme o sistema operacional, e terminal remoto/comandos seguem fora desse escopo até controle equivalente.
+- A estratégia de colisão `rename` exige agente de destino 0.2.5 ou superior; transferências envolvendo agentes antigos continuam limitadas ao comportamento legado compatível.
+- Consentimento local interativo de arquivos permanece adiado. A evolução planejada de autorização é uma matriz com concessões base por papel, exceções por grupos de computadores por técnico e exceções individuais por computador, com precedência individual > grupo > papel.
+- A validação operacional em agentes Windows e Linux reais permanece pendente no roadmap 0.2.x.
+
 ## [0.2.4] — 2026-12-14 — explorador de arquivos produtivo e transferências retomáveis
 
 ### Adicionado
