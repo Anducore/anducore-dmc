@@ -138,7 +138,7 @@ Após a 0.2.3 e consolidados na versão 0.2.4, o explorador recebeu árvore hier
 
 ### Situação parcial do escopo
 
-A análise visual de uso de disco foi liberada na versão 0.2.6: agentes 0.2.6+ executam varredura sequencial/cancelável somente de metadados, o servidor medeia autorização, limites, progresso e histórico curto em memória, e o explorador apresenta treemap proporcional/maiores itens. Métricas de GPU/NPU, testes de velocidade e inventário ampliado continuam pendentes; a validação operacional Windows da análise de disco já foi concluída, mas a validação em Linux real ainda precisa ser concluída antes do critério de saída.
+A análise visual de uso de disco foi liberada na versão 0.2.6: agentes 0.2.6+ executam varredura sequencial/cancelável somente de metadados, o servidor medeia autorização, limites, progresso e histórico curto em memória, e o explorador apresenta treemap proporcional/maiores itens. Métricas de GPU/NPU, testes de velocidade e inventário ampliado continuam pendentes; a validação operacional da análise de disco já foi concluída em Windows real e em Linux ARM64 real.
 
 ### Critérios de saída
 
