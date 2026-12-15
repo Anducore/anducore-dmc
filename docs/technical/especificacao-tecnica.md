@@ -186,6 +186,8 @@ Formatos iniciais definidos:
 - macOS futuro: PKG assinado e notarizado.
 - Android futuro: distribuição compatível com Android Enterprise/MDM e/ou pacote direto conforme capacidades exigidas.
 
+Implementação inicial do servidor Linux na versão 0.2.7: o build operacional passa a gerar DEBs `amd64`/`arm64` com binário Go estático, console web compilado, pacotes/manifestos compatíveis de atualização dos agentes Windows/Linux, unidade systemd, usuário de sistema dedicado `dmc-server`, configuração preservada em `/etc/dmc-server/dmc-server.json` e dados em `/var/lib/dmc-server`. O alvo operacional inicial é Ubuntu Server 22.04/24.04 com systemd; o artefato `amd64` é a plataforma Linux principal, enquanto `arm64` é distribuído para ambientes ARM64 validados/controlados. O upgrade do servidor Linux nesta etapa é manual por DEB mais novo verificado por SHA-256; a autoatualização assistida machine-to-machine continua restrita a Windows x64. Detalhes operacionais em `docs/runbooks/instalacao-servidor-linux.md`.
+
 Imagens Docker/Podman poderão ser oferecidas futuramente como conveniência, mas não serão o método obrigatório nem o único método de instalação.
 
 Os instaladores de agente deverão suportar instalação silenciosa/não interativa, recebendo os dados de autorregistro por parâmetros de linha de comando ou por arquivo de configuração acompanhando o instalador. Os dados aceitos deverão incluir, no mínimo, endereço do servidor, fingerprint/identidade esperada do servidor e código ou bundle de ativação. Arquivos de configuração contendo códigos de ativação devem ter permissões restritas, não devem ser registrados em logs e devem ser removidos ou protegidos após a instalação conforme a política da plataforma.
@@ -703,6 +705,8 @@ Implementação inicial na versão 0.1.4: o MSI do servidor embute o MSI corresp
 Na versão 0.1.41, o mesmo modelo foi estendido ao Linux: o servidor embute DEBs `amd64`/`arm64` e manifestos assinados por arquitetura; agentes informam `os_arch` no enrollment e no handshake protobuf; o servidor escolhe o pacote correto por sistema/arquitetura tanto no envio manual quanto na atualização automática global. O agente Linux valida anti-rollback, assinatura Ed25519, SHA-256, tamanho e origem relativa ao servidor configurado, grava o pacote em `/var/lib/dmc-agent/updates` com permissão restrita e executa `dpkg -i` por uma unidade transient do systemd fora do cgroup do serviço principal. O `postinst` do DEB reinicia o agente preservando `/etc/dmc/dmc-agent.json`; em falha, o script local tenta reiniciar o serviço anterior e registra diagnóstico em `apply-agent-update.log`. Agentes Linux anteriores à 0.1.41 não possuem receptor e precisam ser atualizados uma vez por DEB manual ou pela instalação remota SSH, que preserva a identidade existente.
 
 Implementação inicial de autoatualização do servidor na versão 0.1.31: instalações Windows x64 ativadas consultam o portal comercial após a inicialização e a cada seis horas usando a mesma credencial machine-to-machine da renovação de licença. O portal publica somente artefatos `server` do canal `stable` que tenham assinatura Ed25519 de atualização no catálogo operacional; artefatos sem assinatura são ignorados pela seleção. O servidor valida esquema `dmc.server.update/v1`, anti-rollback por versão semântica, assinatura Ed25519, SHA-256 e tamanho antes de executar o MSI, cria um backup local completo `.dmcbackup` criptografado em área de contingência e inicia `msiexec` silencioso. A confirmação é sempre manual por um administrador na interface nesta etapa; não há atualização do servidor sem interação, anéis, agendamento ou rollback automático. A senha aleatória desse backup de contingência é gravada localmente apenas para permitir recuperação operacional e é protegida por ACL/permissões locais restritas a SYSTEM/administradores; ele não substitui backups criptografados exportados com senha controlada pelo administrador. O executável do servidor também oferece restauração manual offline desse backup com confirmação textual para cenários em que a interface não consiga iniciar. Na versão 0.1.38, o estado operacional passou a persistir bytes baixados, etapa e horário de progresso para a interface acompanhar download/verificação/backup, manter tela de espera durante instalação/reinício e exigir recarregamento quando a nova versão responder online; o percentual da instalação MSI permanece indeterminado porque o Windows Installer não o expõe de forma confiável ao servidor.
+
+Na versão 0.2.7, os DEBs do servidor Linux passam a ser exportados com manifestos `dmc.server.update/v1` assinados e SHA-256 publicado no catálogo, preservando a mesma cadeia de integridade/autenticidade dos demais artefatos. Entretanto, esses manifestos ainda não ativam autoatualização assistida em Linux: o servidor Linux responde explicitamente que o recurso não é suportado fora de Windows x64, e o administrador deve baixar, verificar e instalar manualmente o DEB mais novo. Essa separação evita simular paridade de atualização antes de existir aplicação segura com backup, reconciliação e recuperação validadas no systemd/dpkg.
 
 ### 7.8 Auditoria
 
@@ -1335,6 +1339,7 @@ Os valores abaixo são recomendações iniciais e devem ser validados em testes 
 Suporte inicial definido:
 
 - Ubuntu Server 22.04 LTS e 24.04 LTS x64.
+- Ubuntu Server 22.04 LTS e 24.04 LTS ARM64 em suporte inicial controlado a partir da versão 0.2.7, para ambientes validados; a arquitetura Linux principal permanece x64/amd64 nesta etapa.
 - Windows Server 2022 e 2025 x64.
 - Windows 11 Pro/Enterprise x64 apenas para laboratório, avaliação ou pequenas instalações não críticas.
 - Outras distribuições Linux poderão ser adicionadas após validação.
@@ -1721,7 +1726,7 @@ Requisitos mínimos:
 13. Senhas e chaves derivadas de senha com Argon2id.
 14. Backups com XChaCha20-Poly1305 em formato streaming/chunked.
 15. Servidor e agentes Windows distribuídos como MSI; Linux Ubuntu/Debian como DEB/systemd.
-16. Primeira release com Ubuntu Server 22.04/24.04, Windows Server 2022/2025, agentes Windows 11/Server 2022+, Ubuntu 22.04/24.04 e Debian 12.
+16. Primeira release com Ubuntu Server 22.04/24.04 x64 como plataforma Linux principal, Ubuntu Server ARM64 em suporte controlado a partir da 0.2.7, Windows Server 2022/2025, agentes Windows 11/Server 2022+, Ubuntu 22.04/24.04 e Debian 12.
 17. MFA inicial por TOTP; WebAuthn/passkeys como evolução prioritária.
 18. Não haverá microsserviços, Redis, RabbitMQ, Kubernetes ou relay independente obrigatórios na primeira versão.
 19. Portal inicialmente hospedado em VPS Oracle Cloud ARM64 controlada pela Anducore; AWS/cloud gerenciada ou arquitetura equivalente de maior disponibilidade será destino futuro quando maturidade, escala ou disponibilidade justificarem.

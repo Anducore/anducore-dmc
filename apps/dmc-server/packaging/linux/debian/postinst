@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = "configure" ]; then
+    if ! getent group dmc-server >/dev/null 2>&1; then
+        groupadd --system dmc-server
+    fi
+    if ! getent passwd dmc-server >/dev/null 2>&1; then
+        useradd --system --gid dmc-server --home-dir /var/lib/dmc-server --no-create-home --shell /usr/sbin/nologin --comment "Anducore DMC Server" dmc-server
+    fi
+
+    mkdir -p /etc/dmc-server /var/lib/dmc-server
+    chown root:dmc-server /etc/dmc-server
+    chmod 750 /etc/dmc-server
+    if [ ! -f /etc/dmc-server/dmc-server.json ]; then
+        cp /usr/share/doc/dmc-server/dmc-server.json.example /etc/dmc-server/dmc-server.json
+    fi
+    chown root:dmc-server /etc/dmc-server/dmc-server.json
+    chmod 640 /etc/dmc-server/dmc-server.json
+    chown dmc-server:dmc-server /var/lib/dmc-server
+    chmod 750 /var/lib/dmc-server
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload || true
+        systemctl enable dmc-server.service || true
+        systemctl restart dmc-server.service || true
+    fi
+fi
+
+exit 0

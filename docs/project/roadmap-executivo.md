@@ -6,7 +6,7 @@ Este documento transforma a fila conceitual de recursos em uma proposta de relea
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.2.4**, já com licenciamento inicial, portal comercial mínimo, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos e incrementos de produtividade do explorador de arquivos.
+- Linha de base atual: **0.2.7**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco e incrementos de produtividade/segurança do explorador de arquivos.
 - Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
 - Como o projeto ainda está na linha `0.2.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
 - O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.

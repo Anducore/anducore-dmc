@@ -239,6 +239,7 @@ function SecurityPage() {
 
 function ChangelogPage() {
   const releases = [
+    ["0.2.7", "Servidor DMC para Linux em pacote DEB", "O servidor self-hosted passa a ser distribuído também em pacotes DEB Linux amd64/arm64 com serviço systemd, usuário dedicado, console web embutido e pacotes compatíveis de agentes Windows/Linux. A instalação cria configuração e diretório de dados protegidos; upgrades do servidor Linux nesta etapa são manuais, por instalação de um DEB mais novo, sem autoatualização assistida."],
     ["0.2.6", "Análise visual de uso de disco", "O explorador de arquivos passa a oferecer varredura sob demanda de unidades e pastas em agentes Windows e Linux atualizados, com progresso, cancelamento e um mapa visual proporcional que ajuda a identificar rapidamente os maiores consumidores de espaço. A análise lê somente metadados, não lê conteúdo de arquivos nem segue links simbólicos, respeita concessões e políticas de acesso, agrega áreas omitidas com transparência e avisa quando permissões ou limites tornam os totais parciais."],
     ["0.2.5", "Controle de acesso a arquivos e cópias mais fiéis", "O servidor passa a incluir administração de usuários locais com papéis administrador/operador/visualizador, concessões granulares de leitura e escrita por dispositivo e caminho, e políticas de diretórios permitidos ou bloqueados. Transferências de arquivos ganham escolha explícita entre falhar, substituir ou manter ambos em colisões, preservação de data de modificação e permissões representáveis, além de opção para renomear automaticamente nomes incompatíveis com Windows em cópias recursivas."],
     ["0.2.4", "Explorador de arquivos mais produtivo e transferências retomáveis", "O console ganha árvore hierárquica de pastas, seleção múltipla Ctrl/Shift, exclusão recursiva confirmada e acompanhável, upload/download direto entre navegador e agentes, e retomada parcial de transferências entre agentes compatíveis. Cópias interrompidas passam a validar criptograficamente o prefixo já gravado antes de continuar, enquanto divergências, cancelamentos e agentes antigos preservam o comportamento seguro de reiniciar ou descartar o temporário."],
@@ -446,7 +447,7 @@ function HelpPage() {
             <div className="mt-8 grid grid-cols-1 gap-4">
               {[
                 ["1", "Baixe e verifique os artefatos", "Entre na área do cliente, acesse Downloads e confirme o SHA-256 do MSI ou DEB antes de executar."],
-                ["2", "Instale o servidor DMC", "Use um disco local, execute o Windows Installer e valide serviço, healthcheck e console administrativo."],
+                ["2", "Instale o servidor DMC", "Use um disco local, execute o MSI no Windows ou instale o DEB no Linux, e valide serviço, healthcheck e console administrativo."],
                 ["3", "Proteja a conta comercial", "Confirme o e-mail, configure MFA e gere o código de ativação no portal."],
                 ["4", "Ative a instalação", "Informe o código na página Licenciamento do servidor e confirme estado válido, plano e capacidade."],
                 ["5", "Instale e aprove agentes", "Use códigos de enrollment para autorregistro e aprove manualmente cada dispositivo antes de administrá-lo."],
@@ -463,18 +464,21 @@ function HelpPage() {
             <ContentPanel eyebrow="Verificação" title="Confira a integridade antes de instalar">
               <p>Na área de downloads, copie o hash ou o comando de verificação do artefato. Compare o SHA-256 exibido pelo portal com o hash local no Windows ou Linux:</p>
               <CommandBlock lines={[
-                "Get-FileHash .\Anducore-DMC-Server-0.1.27-x64.msi -Algorithm SHA256",
-                "Get-FileHash .\Anducore-DMC-Agent-0.1.27-x64.msi -Algorithm SHA256",
-                "sha256sum ./dmc-agent_0.1.27_amd64.deb",
+                "Get-FileHash .\Anducore-DMC-Server-0.2.7-x64.msi -Algorithm SHA256",
+                "Get-FileHash .\Anducore-DMC-Agent-0.2.7-x64.msi -Algorithm SHA256",
+                "sha256sum ./dmc-server_0.2.7_amd64.deb",
+                "sha256sum ./dmc-agent_0.2.7_amd64.deb",
               ]} />
               <p className="mt-3">Se o hash não corresponder exatamente, não execute o arquivo. Baixe novamente e verifique a origem.</p>
             </ContentPanel>
 
             <ContentPanel eyebrow="Servidor" title="Validação após a instalação">
-              <p>Copie o MSI para um disco local do servidor e execute a instalação. Depois verifique o serviço e o healthcheck:</p>
+              <p>Copie o MSI ou DEB para um disco local do servidor e execute a instalação. Depois verifique o serviço e o healthcheck no Windows ou no Linux:</p>
               <CommandBlock lines={[
                 "Get-Service DMCServer",
                 "Invoke-RestMethod http://127.0.0.1:8080/api/v1/health",
+                "systemctl status dmc-server.service --no-pager",
+                "curl http://127.0.0.1:8080/api/v1/health",
               ]} />
               <p className="mt-3">O console inicial fica disponível em <code>http://localhost:8080</code> no próprio servidor. Crie o administrador, configure MFA e revise as orientações de rede antes de liberar acesso a outros computadores.</p>
             </ContentPanel>

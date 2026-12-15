@@ -1,0 +1,31 @@
+[Unit]
+Description=Anducore DMC Server
+Documentation=https://www.anducore.com
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dmc-server
+Group=dmc-server
+ExecStart=/opt/anducore/dmc-server/dmc-server -config /etc/dmc-server/dmc-server.json
+Restart=always
+RestartSec=10s
+TimeoutStopSec=20s
+UMask=0077
+StateDirectory=dmc-server
+StateDirectoryMode=0750
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/dmc-server
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

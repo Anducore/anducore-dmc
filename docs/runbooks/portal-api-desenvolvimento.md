@@ -506,7 +506,7 @@ Em sandbox, o fluxo de validação é criar o checkout em **Assinaturas**, abrir
 
 ### 6.7 Publicar artefatos de download
 
-Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação que gerou os MSIs Windows e os DEBs Linux, use:
+Os instaladores não são commitados no Git nem copiados para a imagem. Eles devem ser exportados para um diretório operacional montado somente leitura pelo `portal-api`. Na estação que gerou os MSIs Windows e os DEBs Linux de servidor/agentes, use:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/release/export-portal-artifacts.ps1 -Version <versão>
@@ -520,9 +520,9 @@ files/<artifact-id>.msi
 files/<artifact-id>.deb
 ```
 
-A exportação inclui servidor Windows, agente Windows e agentes Linux amd64/arm64 da mesma versão. Os DEBs precisam já existir em `dist/linux/<versão>/`; consulte `docs/runbooks/instalacao-linux-lab.md` para gerá-los.
+A exportação inclui servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64 da mesma versão. Os DEBs precisam já existir em `dist/linux/<versão>/`; o build completo por `tools/build-windows-installers.ps1` gera todos eles. Para detalhes de instalação, consulte `docs/runbooks/instalacao-servidor-linux.md` e `docs/runbooks/instalacao-linux-lab.md`.
 
-O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Para o artefato do servidor Windows, a exportação também exige o arquivo `<msi>.update.json` gerado/validado pelo build e copia a assinatura Ed25519 `dmc.server.update/v1` para o campo `update_signature`; sem esse campo o portal disponibiliza o download manual autenticado, mas não oferece o artefato na seleção machine-to-machine de autoatualização.
+O manifesto contém produto, versão, sistema operacional, arquitetura, canal, nome original, tamanho, SHA-256 e caminho relativo interno. Para os artefatos de servidor Windows e Linux, a exportação também exige os arquivos `<pacote>.update.json` gerados/validados pelo build e copia a assinatura Ed25519 `dmc.server.update/v1` para o campo `update_signature`; sem esse campo o portal disponibiliza o download manual autenticado, mas não oferece o artefato na seleção machine-to-machine de autoatualização. Nesta etapa a autoatualização assistida do servidor continua funcional somente em Windows x64; os metadados assinados dos DEBs Linux servem a verificação/exportação e preparação futura, enquanto upgrades Linux são manuais.
 
 Se o diretório ainda não estiver montado pela stack, instale o diretório completo como `/opt/anducore-portal/artifacts` com propriedade root e leitura pelo usuário do container. O processo do `portal-api` executa com UID/GID fixo `10001`; mantenha `/opt/anducore-portal/artifacts` e `artifacts/files` como `root:10001` modo `0750`, e manifestos/artefatos como `root:10001` modo `0640`. Para uma stack já montada, não substitua o diretório inteiro por `mv` sem reiniciar o container: o bind-mount existente continua apontando para o diretório/inode antigo mesmo que o caminho no host passe a indicar outro diretório. Como os nomes dos arquivos de artefato incluem produto, plataforma e versão, a publicação operacional preferencial é no lugar e quase sem indisponibilidade:
 

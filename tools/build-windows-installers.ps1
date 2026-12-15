@@ -249,6 +249,50 @@ foreach ($linuxArch in @("amd64", "arm64")) {
     )
 }
 
+Write-Host "Compilando pacotes DEB do servidor Linux amd64/arm64..."
+$hadLinuxBuildUpdateKey = Test-Path Env:DMC_UPDATE_PUBLIC_KEY
+$previousLinuxBuildUpdateKey = $env:DMC_UPDATE_PUBLIC_KEY
+$hadLinuxBuildLicenseKey = Test-Path Env:DMC_BUILD_LICENSE_PUBLIC_KEY
+$previousLinuxBuildLicenseKey = $env:DMC_BUILD_LICENSE_PUBLIC_KEY
+$env:DMC_UPDATE_PUBLIC_KEY = $UpdatePublicKey
+$env:DMC_BUILD_LICENSE_PUBLIC_KEY = $LicensePublicKey
+try {
+    Invoke-Checked $BashExe @("apps/dmc-server/packaging/linux/build-deb.sh", $Version, "amd64")
+    Invoke-Checked $BashExe @("apps/dmc-server/packaging/linux/build-deb.sh", $Version, "arm64")
+}
+finally {
+    if ($hadLinuxBuildUpdateKey) {
+        $env:DMC_UPDATE_PUBLIC_KEY = $previousLinuxBuildUpdateKey
+    }
+    else {
+        Remove-Item Env:DMC_UPDATE_PUBLIC_KEY -ErrorAction SilentlyContinue
+    }
+    if ($hadLinuxBuildLicenseKey) {
+        $env:DMC_BUILD_LICENSE_PUBLIC_KEY = $previousLinuxBuildLicenseKey
+    }
+    else {
+        Remove-Item Env:DMC_BUILD_LICENSE_PUBLIC_KEY -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host "Assinando pacotes de atualização do servidor Linux..."
+foreach ($linuxArch in @("amd64", "arm64")) {
+    $serverDeb = Join-Path $RepoRoot "dist\linux\$Version\dmc-server_$($Version)_$linuxArch.deb"
+    if (-not (Test-Path $serverDeb)) {
+        throw "Pacote DEB do servidor Linux não encontrado: $serverDeb"
+    }
+    Invoke-Checked $GoExe @(
+        "run", ".\tools\signing\cmd\dmc-update-sign",
+        "-key", $SigningKeyPath,
+        "-package", $serverDeb,
+        "-version", $Version,
+        "-os", "linux",
+        "-arch", $linuxArch,
+        "-schema", "dmc.server.update/v1",
+        "-out", "$serverDeb.update.json"
+    )
+}
+
 Write-Host "Gerando MSI do servidor com WiX..."
 Invoke-Checked $DotNetExe @(
     $WixDll, "build", "packaging\windows\server.wxs",
@@ -287,3 +331,7 @@ Write-Host ""
 Write-Host "Instaladores gerados:"
 Write-Host "  $serverMsi"
 Write-Host "  $agentMsi"
+foreach ($linuxArch in @("amd64", "arm64")) {
+    Write-Host "  $(Join-Path $RepoRoot "dist\linux\$Version\dmc-server_$($Version)_$linuxArch.deb")"
+    Write-Host "  $(Join-Path $RepoRoot "dist\linux\$Version\dmc-agent_$($Version)_$linuxArch.deb")"
+}

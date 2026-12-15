@@ -256,7 +256,7 @@ export default function DownloadsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-slate-100">Servidor antes dos agentes</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Instale ou atualize primeiro o servidor DMC. O pacote do servidor já carrega o artefato de atualização compatível dos agentes Windows para a mesma versão.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">Instale ou atualize primeiro o servidor DMC. O pacote do servidor já carrega os artefatos de atualização compatíveis dos agentes Windows e Linux para a mesma versão.</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-slate-100">Canais adicionais em evolução</div>

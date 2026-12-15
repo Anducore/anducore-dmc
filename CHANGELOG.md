@@ -4,6 +4,44 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.7] — 2026-12-15 — servidor DMC para Linux em pacote DEB
+
+### Adicionado
+
+- Pacotes DEB do servidor DMC para Linux `amd64` e `arm64`, com binário estático, console administrativo compilado, unidade systemd `dmc-server.service`, usuário/grupo de sistema dedicado `dmc-server`, configuração inicial em `/etc/dmc-server/dmc-server.json` e dados em `/var/lib/dmc-server`.
+- O pacote Linux do servidor embute os mesmos artefatos compatíveis de distribuição/atualização dos agentes Windows x64 e Linux amd64/arm64, permitindo enrollment, implantação SSH/WinRM conforme a plataforma e atualização remota de agentes sem depender de um servidor Windows.
+- Geração integrada dos DEBs do servidor em `tools/build-windows-installers.ps1`, com hashes SHA-256 e manifestos Ed25519 `dmc.server.update/v1` para os pacotes Linux; a exportação do portal passa a publicar seis artefatos por versão: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- Runbook operacional `docs/runbooks/instalacao-servidor-linux.md` e orientações atualizadas na área de downloads/central de ajuda do portal para verificação, instalação com `dpkg`, checagem do serviço e healthcheck.
+
+### Alterado
+
+- A página pública `#/evolucao` do portal registra a versão 0.2.7.
+- O catálogo de artefatos do portal passa a carregar assinatura de atualização também nos DEBs do servidor Linux. Nesta etapa esses metadados servem a integridade/autenticidade e preparação futura; a seleção machine-to-machine de autoatualização assistida continua exclusiva do servidor Windows x64.
+- A documentação técnica e os runbooks de servidor/portal passam a refletir o layout Linux, o upgrade manual por DEB e as diferenças operacionais de um servidor DMC executando em Linux.
+
+### Segurança
+
+- O serviço Linux executa sem root como `dmc-server:dmc-server`, com `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`, `ProtectHome`, `ReadWritePaths` limitado ao diretório de dados, `UMask=0077` e demais restrições declaradas na unidade.
+- A configuração efetiva é instalada como `root:dmc-server` modo `0640`; o diretório de dados fica como `dmc-server:dmc-server` modo `0750` e o banco criado pelo serviço permaneceu modo `0600` na validação.
+- A configuração existente e o banco são preservados em upgrades; o pacote não registra segredos em scripts de mantenedor e a remoção não apaga dados operacionais automaticamente.
+- Pacotes continuam exigindo verificação SHA-256 manual antes de `dpkg -i`; os manifestos de servidor Linux foram verificados criptograficamente com a chave pública Ed25519 de release.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram; `npm run test:admin` passou com 13/13 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck, permanecendo apenas o aviso existente de bundle grande no console administrativo.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.7 foram gerados. `dmc-server -version` responde `0.2.7` nos binários Linux validados; os DEBs reportam `Version: 0.2.7` e arquiteturas corretas. Os binários extraídos foram identificados como ELF estático x86-64 e ARM aarch64 conforme o pacote; scripts de mantenedor foram conferidos sem CRLF. SHA-256 finais: servidor Windows `44742ea58aba9abedc1d0898b6e53d098d5c3e716956943f65f9b81e59edb343`, agente Windows `7f4f9d569062aa1126190ff18a7e14687d7122e6cac3e279db699c47aa300c0c`, servidor Linux amd64 `559af3c1c266c75ef3417623c547ccee21486519ad378ac630f138fa74a5bfb8`, servidor Linux arm64 `c36c259fa357addc681d5abf4f2c72a0a46e6ff350d13922427c8a515c47e2fc`, agente Linux amd64 `909e7c746f513298266b7f7fe321d5fb7ee60f2e4f72e0d912939fc2f326946e`, agente Linux arm64 `34772208babb6db8c5d61f470c6328765ee7898da1b2bc1c59326f06da2e75a6`.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor foram verificados criptograficamente e por tamanho/SHA-256 dos arquivos referenciados. O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.7 íntegras; o pacote `dist/portal-artifacts-0.2.7.tar.gz` foi gerado com SHA-256 `b0ce8fe050c47614bb176b2fc97f7e6a7298872fc00a1819c31a2fa2f77bf6e1` para publicação operacional.
+- Em WSL Ubuntu amd64, o pacote 0.2.6 previamente instalado foi atualizado para 0.2.7 por `dpkg -i`: o serviço ficou `enabled`/`active` como `dmc-server`, health retornou `status/database ok` e versão 0.2.7, o console web respondeu HTML, o bootstrap permaneceu concluído, o hash da configuração foi preservado, as permissões `0640`/`0750`/`0600` foram confirmadas e o login do administrador existente continuou válido. Os downloads locais dos pacotes de agente Linux amd64 e Windows x64 retornaram os hashes exatos dos artefatos 0.2.7.
+- Na VPS Oracle Ubuntu 24.04 ARM64, foi feito teste efêmero com bind exclusivamente em `127.0.0.1:18080`: o pacote arm64 instalou, o serviço ficou ativo no usuário dedicado, health retornou 0.2.7, o bootstrap inicial criou administrador de teste e os payloads dos três agentes estavam presentes. Depois a remoção/purge foi validada sem erro de systemd, arquivos/usuário/portas de teste foram limpos e o portal de produção permaneceu `active` com health `ok`.
+- A correção dos scripts de mantenedor para desativar a unidade no `prerm` — antes da remoção do arquivo systemd — foi validada na VPS com `dpkg -r` e `dpkg --purge` sem a mensagem benigna `Failed to disable unit` observada na primeira rodada.
+
+### Limitações conhecidas
+
+- Não há repositório APT nem assinatura de repositório nesta etapa; a instalação e o upgrade Linux são manuais, por DEB verificado. A autoatualização assistida do servidor continua disponível somente em Windows x64.
+- A implantação remota de agentes Windows por SMB/RPC continua exclusiva de servidores DMC executando em Windows. Em servidor Linux, use WinRM para agentes Windows quando disponível e SSH para agentes Linux.
+- O alvo validado inicial é Ubuntu Server com systemd; `amd64` é a plataforma Linux principal e `arm64` foi validado em ambiente ARM64 controlado. Outras distribuições Debian-like exigem validação própria.
+- O pacote não configura TLS, reverse proxy nem firewall automaticamente; a exposição de rede deve ser revisada antes de uso fora de laboratório.
+
 ## [0.2.6] — 2026-12-15 — análise visual de uso de disco
 
 ### Adicionado

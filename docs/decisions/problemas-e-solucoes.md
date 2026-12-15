@@ -883,3 +883,17 @@ O servidor passou a filtrar os bits conforme a plataforma de origem/destino. Lin
 ### Direção registrada
 
 Compatibilidade de metadados entre sistemas de arquivos não deve ser uma cópia literal de campos homônimos. Quando uma plataforma reporta valores sintéticos ou incompletos, a transferência deve preservar somente a semântica representável no destino e falhar de forma segura para permissões ampliadas implícitas.
+
+## 2026-12-15 — Desativação systemd no `postrm` do servidor Linux gerava erro benigno
+
+### Problema
+
+Na primeira validação de remoção do DEB do servidor Linux na VPS ARM64, `dpkg -r`/`dpkg --purge` concluíram com código zero, mas exibiram `Failed to disable unit: Unit file dmc-server.service does not exist.` A causa foi a ordem dos scripts de mantenedor: a tentativa de `systemctl disable` estava no `postrm`, quando o arquivo da unidade já tinha sido removido do filesystem. O `|| true` impedia falha de instalação, mas a mensagem podia ser confundida com erro operacional real e tornava a remoção menos limpa.
+
+### Solução aplicada
+
+O `systemctl disable dmc-server.service` foi movido para o `prerm`, ainda no ponto em que a unidade existe, mantendo o `stop` no mesmo script. O `postrm` passou a fazer apenas `daemon-reload`. Os pacotes 0.2.7 foram reconstruídos e a validação final na VPS executou instalação, `dpkg -r` e `dpkg --purge` sem a mensagem, com remoção completa do registro dpkg e limpeza dos artefatos de teste.
+
+### Direção registrada
+
+Em pacotes DEB com unidades systemd mantidas manualmente, ações que dependem do arquivo da unidade devem ocorrer antes da remoção dos dados do pacote. Scripts de mantenedor precisam ser validados tanto no caminho de instalação/upgrade quanto em remoção/purge, inclusive observando mensagens benignas que possam gerar alarme operacional.

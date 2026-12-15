@@ -1,0 +1,11 @@
+Package: dmc-server
+Version: 0.1.0-dev
+Section: admin
+Priority: optional
+Architecture: amd64
+Maintainer: Anducore <support@anducore.com>
+Homepage: https://www.anducore.com
+Description: Servidor Linux do Anducore DMC
+ Servidor self-hosted do Device Management Center, incluindo console web
+ administrativo, API, licenciamento, canal de agentes e pacotes compatíveis
+ de distribuição/atualização de agentes Windows e Linux.
