@@ -143,7 +143,7 @@ func (s *Server) handleDownloadDeviceFile(w http.ResponseWriter, r *http.Request
 		writeError(w, status, code, message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, remotePath, "read"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, remotePath, "read"); code != "" {
 		writeError(w, status, code, message)
 		return
 	}
@@ -304,7 +304,7 @@ func (s *Server) handleUploadDeviceFile(w http.ResponseWriter, r *http.Request) 
 		writeError(w, status, code, message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, remotePath, "write"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, remotePath, "write"); code != "" {
 		writeError(w, status, code, message)
 		return
 	}

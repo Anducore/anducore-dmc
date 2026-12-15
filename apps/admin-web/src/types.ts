@@ -5,11 +5,17 @@ export interface User {
   display_name: string;
   role: "admin" | "operator" | "viewer";
   totp_enabled: boolean;
+  is_active: boolean;
+  last_login_at?: number;
   created_at: number;
 }
 
 export interface UserResponse {
   user: User;
+}
+
+export interface UsersResponse {
+  users: User[];
 }
 
 export interface BootstrapStatus {
@@ -304,6 +310,27 @@ export interface DeviceFilePolicy {
 
 export interface DeviceFilePolicyResponse {
   policy: DeviceFilePolicy;
+}
+
+export type DeviceFileAccessGrantRole = "operator" | "viewer";
+export type DeviceFileAccessGrantAccess = "read" | "write";
+
+export interface DeviceFileAccessGrant {
+  id: string;
+  device_id: string;
+  role: DeviceFileAccessGrantRole;
+  access: DeviceFileAccessGrantAccess;
+  roots: string[];
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DeviceFileAccessGrantsResponse {
+  grants: DeviceFileAccessGrant[];
+}
+
+export interface DeviceFileAccessGrantResponse {
+  grant: DeviceFileAccessGrant;
 }
 
 export interface BrowserFileUploadResponse {

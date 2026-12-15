@@ -7,6 +7,10 @@ import { usePreferences } from "../lib/preferences";
 import { versionAtLeast } from "../components/RemoteOperations";
 import type {
   Device,
+  DeviceFileAccessGrant,
+  DeviceFileAccessGrantAccess,
+  DeviceFileAccessGrantRole,
+  DeviceFileAccessGrantsResponse,
   DeviceFileEntry,
   DeviceFileListResponse,
   DeviceFileOperationResponse,
@@ -449,6 +453,12 @@ function FolderTree({ side, device, currentPath, currentEntries, currentListingR
   );
 }
 
+interface FileAccessGrantDraft {
+  role: DeviceFileAccessGrantRole;
+  access: DeviceFileAccessGrantAccess;
+  rootsText: string;
+}
+
 interface FilePolicyEditorDraft {
   readMode: DeviceFilePolicyMode;
   readRootsText: string;
@@ -469,6 +479,10 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [grants, setGrants] = useState<DeviceFileAccessGrant[]>([]);
+  const [grantDraft, setGrantDraft] = useState<FileAccessGrantDraft>({ role: "operator", access: "read", rootsText: "" });
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [confirmingGrantDelete, setConfirmingGrantDelete] = useState<DeviceFileAccessGrant | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -476,7 +490,11 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
       setLoading(true);
       setError("");
       try {
-        const response = await api<DeviceFilePolicyResponse>(`/devices/${encodeURIComponent(device.id)}/file-policy`);
+        const devicePath = `/devices/${encodeURIComponent(device.id)}`;
+        const [response, grantsResponse] = await Promise.all([
+          api<DeviceFilePolicyResponse>(`${devicePath}/file-policy`),
+          api<DeviceFileAccessGrantsResponse>(`${devicePath}/file-access-grants`),
+        ]);
         if (cancelled) {
           return;
         }
@@ -486,6 +504,7 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
           writeMode: response.policy.write.mode,
           writeRootsText: response.policy.write.roots.join("\n"),
         });
+        setGrants(grantsResponse.grants);
       } catch (cause) {
         if (!cancelled) {
           setError(cause instanceof Error ? cause.message : t("Não foi possível carregar a política de arquivos."));
@@ -562,6 +581,57 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
     }
   }
 
+  function updateGrantDraft(patch: Partial<FileAccessGrantDraft>) {
+    setNotice("");
+    setError("");
+    setGrantDraft((current) => {
+      const next = { ...current, ...patch };
+      if (next.role === "viewer" && next.access === "write") {
+        next.access = "read";
+      }
+      return next;
+    });
+  }
+
+  async function createGrant() {
+    setGrantBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<{ grant: DeviceFileAccessGrant }>(`/devices/${encodeURIComponent(device.id)}/file-access-grants`, {
+        method: "POST",
+        body: {
+          role: grantDraft.role,
+          access: grantDraft.access,
+          roots: filePolicyRootsFromText(grantDraft.rootsText),
+        },
+      });
+      setGrants((current) => [...current, response.grant]);
+      setGrantDraft({ role: grantDraft.role, access: grantDraft.access, rootsText: "" });
+      setNotice(t("Concessão de acesso criada."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível criar a concessão de acesso."));
+    } finally {
+      setGrantBusy(false);
+    }
+  }
+
+  async function deleteGrant(grant: DeviceFileAccessGrant) {
+    setConfirmingGrantDelete(null);
+    setGrantBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/file-access-grants/${encodeURIComponent(grant.id)}`, { method: "DELETE" });
+      setGrants((current) => current.filter((item) => item.id !== grant.id));
+      setNotice(t("Concessão de acesso removida."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível remover a concessão de acesso."));
+    } finally {
+      setGrantBusy(false);
+    }
+  }
+
   function renderRuleEditor(kind: "read" | "write") {
     const mode = kind === "read" ? draft.readMode : draft.writeMode;
     const rootsText = kind === "read" ? draft.readRootsText : draft.writeRootsText;
@@ -607,6 +677,74 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
     );
   }
 
+  function renderGrantManager() {
+    return (
+      <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">{t("Concessões por papel")}</h3>
+            <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
+              {t("Administradores sempre têm acesso. Operator e viewer só acessam arquivos quando houver concessão para este dispositivo; escrita também concede leitura. Raízes vazias significam o dispositivo inteiro.")}
+            </p>
+          </div>
+          <Button type="button" size="sm" onClick={() => void createGrant()} disabled={loading || saving || resetting || grantBusy} loading={grantBusy}>{t("Adicionar concessão")}</Button>
+        </div>
+        <div className="mt-3 grid gap-3 xl:grid-cols-[10rem_10rem_minmax(0,1fr)]">
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Papel")}</span>
+            <select
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+              value={grantDraft.role}
+              disabled={loading || saving || resetting || grantBusy}
+              onChange={(event) => updateGrantDraft({ role: event.target.value as DeviceFileAccessGrantRole })}
+            >
+              <option value="operator">operator</option>
+              <option value="viewer">viewer</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Acesso")}</span>
+            <select
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+              value={grantDraft.access}
+              disabled={loading || saving || resetting || grantBusy}
+              onChange={(event) => updateGrantDraft({ access: event.target.value as DeviceFileAccessGrantAccess })}
+            >
+              <option value="read">{t("Leitura")}</option>
+              <option value="write" disabled={grantDraft.role === "viewer"}>{t("Escrita")}</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Raízes permitidas, uma por linha; vazio = dispositivo inteiro")}</span>
+            <textarea
+              className="min-h-20 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+              value={grantDraft.rootsText}
+              disabled={loading || saving || resetting || grantBusy}
+              placeholder={device.os_type?.toLowerCase() === "linux" ? "/home/usuario" : "C:\Users\Public"}
+              spellCheck={false}
+              onChange={(event) => updateGrantDraft({ rootsText: event.target.value })}
+            />
+          </label>
+        </div>
+        <div className="mt-3 space-y-2">
+          {grants.length === 0 ? <p className="text-xs text-slate-500">{t("Nenhuma concessão configurada; operator e viewer não terão acesso ao módulo de arquivos deste dispositivo.")}</p> : null}
+          {grants.map((grant) => (
+            <div key={grant.id} className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-900/60 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded bg-cyan-500/15 px-2 py-0.5 font-medium text-cyan-200">{grant.role}</span>
+                  <span className="rounded bg-slate-800 px-2 py-0.5 font-medium text-slate-200">{grant.access === "write" ? t("Escrita + leitura") : t("Leitura")}</span>
+                </div>
+                <p className="mt-1 whitespace-pre-line break-all font-mono text-[11px] text-slate-400">{grant.roots.length === 0 ? t("Dispositivo inteiro") : grant.roots.join("\n")}</p>
+              </div>
+              <Button type="button" size="sm" variant="danger" onClick={() => setConfirmingGrantDelete(grant)} disabled={grantBusy}>{t("Remover")}</Button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <section className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -621,6 +759,9 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
       {loading ? <p className="mt-3 text-xs text-slate-400">{t("Carregando política...")}</p> : null}
       {error ? <div className="mt-3"><Alert variant="error">{error}</Alert></div> : null}
       {notice ? <div className="mt-3"><Alert variant="success">{notice}</Alert></div> : null}
+      <div className="mt-3">
+        {renderGrantManager()}
+      </div>
       <div className="mt-3 grid gap-3 xl:grid-cols-2">
         {renderRuleEditor("read")}
         {renderRuleEditor("write")}
@@ -640,11 +781,22 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
           onCancel={() => setConfirmingReset(false)}
         />
       ) : null}
+      {confirmingGrantDelete ? (
+        <ConfirmDialog
+          title={t("Remover concessão de acesso?")}
+          description={t("O papel {role} perderá esta concessão de {access} neste dispositivo. A alteração será auditada.", { role: confirmingGrantDelete.role, access: confirmingGrantDelete.access })}
+          confirmLabel={t("Remover concessão")}
+          destructive
+          busy={grantBusy}
+          onConfirm={() => void deleteGrant(confirmingGrantDelete)}
+          onCancel={() => setConfirmingGrantDelete(null)}
+        />
+      ) : null}
     </section>
   );
 }
 
-export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?: string }) {
+export default function FileExplorerPage({ initialDeviceId, canManageFileAccess = false }: { initialDeviceId?: string; canManageFileAccess?: boolean }) {
   const { t } = usePreferences();
   const [devices, setDevices] = useState<Device[]>([]);
   const [devicesError, setDevicesError] = useState("");
@@ -1352,7 +1504,7 @@ export default function FileExplorerPage({ initialDeviceId }: { initialDeviceId?
         description={device ? deviceLabel(device) : t("Selecione um dispositivo online para abrir este painel.")}
         actions={(
           <>
-            <Button size="sm" variant="secondary" type="button" onClick={() => setPolicyEditorOpen((current) => ({ ...current, [side]: !current[side] }))} disabled={!device}>{t("Política")}</Button>
+            {canManageFileAccess ? <Button size="sm" variant="secondary" type="button" onClick={() => setPolicyEditorOpen((current) => ({ ...current, [side]: !current[side] }))} disabled={!device}>{t("Acesso")}</Button> : null}
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "mkdir")} disabled={!compatible || pane.loading || pane.operating}>{t("Nova pasta")}</Button>
             <Button size="sm" variant="secondary" type="button" onClick={() => requestFileOperation(side, "rename")} disabled={!compatible || !selected || selectedFiles.length > 1 || pane.loading || pane.operating}>{t("Renomear")}</Button>
             <Button size="sm" variant="danger" type="button" onClick={() => requestFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>

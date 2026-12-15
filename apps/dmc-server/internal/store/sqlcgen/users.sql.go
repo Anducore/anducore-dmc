@@ -10,6 +10,18 @@ import (
 	"database/sql"
 )
 
+const countActiveAdmins = `-- name: CountActiveAdmins :one
+SELECT COUNT(*) FROM users
+WHERE role = 'admin' AND is_active = 1
+`
+
+func (q *Queries) CountActiveAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countActiveAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users
 `
@@ -165,6 +177,67 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 	return i, err
 }
 
+const listUsers = `-- name: ListUsers :many
+SELECT id, username, email, display_name, password_hash, role, totp_secret, totp_enabled, is_active, failed_login_attempts, locked_until, last_login_at, created_at, updated_at FROM users
+ORDER BY username COLLATE NOCASE
+`
+
+func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := q.db.QueryContext(ctx, listUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []User{}
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Email,
+			&i.DisplayName,
+			&i.PasswordHash,
+			&i.Role,
+			&i.TotpSecret,
+			&i.TotpEnabled,
+			&i.IsActive,
+			&i.FailedLoginAttempts,
+			&i.LockedUntil,
+			&i.LastLoginAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resetUserMFA = `-- name: ResetUserMFA :exec
+UPDATE users
+SET totp_secret = NULL,
+    totp_enabled = 0,
+    updated_at = ?1
+WHERE id = ?2
+`
+
+type ResetUserMFAParams struct {
+	UpdatedAt int64  `json:"updated_at"`
+	ID        string `json:"id"`
+}
+
+func (q *Queries) ResetUserMFA(ctx context.Context, arg ResetUserMFAParams) error {
+	_, err := q.db.ExecContext(ctx, resetUserMFA, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const setTOTPSecret = `-- name: SetTOTPSecret :exec
 UPDATE users
 SET totp_secret = ?1,
@@ -206,6 +279,37 @@ func (q *Queries) UpdateLoginState(ctx context.Context, arg UpdateLoginStatePara
 		arg.FailedLoginAttempts,
 		arg.LockedUntil,
 		arg.LastLoginAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateUserAdministration = `-- name: UpdateUserAdministration :exec
+UPDATE users
+SET email = ?1,
+    display_name = ?2,
+    role = ?3,
+    is_active = ?4,
+    updated_at = ?5
+WHERE id = ?6
+`
+
+type UpdateUserAdministrationParams struct {
+	Email       string `json:"email"`
+	DisplayName string `json:"display_name"`
+	Role        string `json:"role"`
+	IsActive    int64  `json:"is_active"`
+	UpdatedAt   int64  `json:"updated_at"`
+	ID          string `json:"id"`
+}
+
+func (q *Queries) UpdateUserAdministration(ctx context.Context, arg UpdateUserAdministrationParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserAdministration,
+		arg.Email,
+		arg.DisplayName,
+		arg.Role,
+		arg.IsActive,
 		arg.UpdatedAt,
 		arg.ID,
 	)

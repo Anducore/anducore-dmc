@@ -117,7 +117,7 @@ function formatDeviceSystem(device: Device) {
 const filterSelectClasses =
   "w-full min-w-0 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 sm:w-36 sm:py-1.5";
 
-export default function DevicesPage() {
+export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const { t } = usePreferences();
   const [devices, setDevices] = useState<Device[]>([]);
   const [agentUpdates, setAgentUpdates] = useState<AgentUpdateInfo[]>([]);
@@ -230,12 +230,18 @@ export default function DevicesPage() {
       setLoading(true);
     }
     try {
-      const [devicesResponse, updateResponse] = await Promise.all([
-        api<DevicesResponse>("/devices"),
-        api<CurrentAgentUpdateResponse>("/agent-updates/current"),
-      ]);
-      setDevices(devicesResponse.devices);
-      setAgentUpdates(updateResponse.updates ?? (updateResponse.update ? [updateResponse.update] : []));
+      if (isAdmin) {
+        const [devicesResponse, updateResponse] = await Promise.all([
+          api<DevicesResponse>("/devices"),
+          api<CurrentAgentUpdateResponse>("/agent-updates/current"),
+        ]);
+        setDevices(devicesResponse.devices);
+        setAgentUpdates(updateResponse.updates ?? (updateResponse.update ? [updateResponse.update] : []));
+      } else {
+        const devicesResponse = await api<DevicesResponse>("/devices");
+        setDevices(devicesResponse.devices);
+        setAgentUpdates([]);
+      }
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível carregar os dispositivos."));
@@ -339,6 +345,9 @@ export default function DevicesPage() {
   }
 
   function renderDeviceActions(device: Device) {
+    if (!isAdmin) {
+      return null;
+    }
     const agentUpdate = agentUpdateForDevice(device, agentUpdates);
     return (
       <div className="flex flex-wrap items-center gap-1.5">
@@ -365,7 +374,7 @@ export default function DevicesPage() {
     <div className="space-y-5">
       <PageHeader
         title={t("Dispositivos")}
-        description={t("Aprove autorregistros, acompanhe o estado da conexão e gerencie os agentes administrados.")}
+        description={isAdmin ? t("Aprove autorregistros, acompanhe o estado da conexão e gerencie os agentes administrados.") : t("Acompanhe o estado da conexão e abra os agentes administrados.")}
         actions={<span className="text-xs text-slate-500">{t("Exibindo {shown} de {total} dispositivo(s)", { shown: filteredDevices.length, total: devices.length })}</span>}
       />
 
@@ -375,7 +384,7 @@ export default function DevicesPage() {
 
       <Panel
         title={t("Inventário de dispositivos")}
-        description={t("Autorregistros silenciosos permanecem pendentes até aprovação e não contam como licença.")}
+        description={isAdmin ? t("Autorregistros silenciosos permanecem pendentes até aprovação e não contam como licença.") : t("Dispositivos aprovados aparecem nesta lista com estado de conexão e inventário resumido.")}
         flush
       >
         {/* Toolbar de filtros */}
@@ -431,13 +440,13 @@ export default function DevicesPage() {
         {devices.length === 0 ? (
           <EmptyState
             title={t("Nenhum dispositivo registrado")}
-            description={t("Gere um código de ativação na página de códigos para registrar o primeiro agente.")}
-            action={
+            description={isAdmin ? t("Gere um código de ativação na página de códigos para registrar o primeiro agente.") : t("Nenhum dispositivo está registrado nesta instalação.")}
+            action={isAdmin ? (
               <a href="#/codigos" className="inline-flex items-center gap-1.5 rounded-md bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400">
                 <Icon name="key" size={13} />
                 {t("Gerar código de ativação")}
               </a>
-            }
+            ) : undefined}
           />
         ) : filteredDevices.length === 0 ? (
           <EmptyState title={t("Nenhum dispositivo corresponde aos filtros selecionados.")} />
@@ -483,7 +492,7 @@ export default function DevicesPage() {
                     <SortableTh column="system" label={t("Sistema")} />
                     <SortableTh column="agent" label={t("Agente")} />
                     <SortableTh column="last_seen" label={t("Último contato")} />
-                    <Th className="text-right">{t("Ações")}</Th>
+                    {isAdmin ? <Th className="text-right">{t("Ações")}</Th> : null}
                   </tr>
                 </TableHead>
                 <tbody className="divide-y divide-slate-800">
@@ -499,9 +508,11 @@ export default function DevicesPage() {
                       <Td className="text-slate-300">{formatDeviceSystem(device) || "—"}</Td>
                       <Td className="font-mono text-xs text-slate-300">{device.agent_version ?? "—"}</Td>
                       <Td className="whitespace-nowrap text-xs text-slate-400">{formatTimestamp(device.last_seen_at)}</Td>
-                      <Td>
-                        <div className="flex justify-end">{renderDeviceActions(device)}</div>
-                      </Td>
+                      {isAdmin ? (
+                        <Td>
+                          <div className="flex justify-end">{renderDeviceActions(device)}</div>
+                        </Td>
+                      ) : null}
                     </TableRow>
                   ))}
                 </tbody>

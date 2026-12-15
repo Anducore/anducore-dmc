@@ -142,7 +142,7 @@ func (s *Server) dispatchFileDeleteJob(ctx context.Context, job storegen.FileDel
 		s.finishFileDeleteJob(ctx, job, "failed", "finished", fmt.Sprintf("exclusão recursiva exige agente %s ou superior", minimumRecursiveFileDeleteAgentVersion))
 		return
 	}
-	if _, _, message := s.validateDeviceFilePolicyAccess(ctx, device, job.Path, "write"); message != "" {
+	if _, _, message := s.validateDeviceFileAccessForUserID(ctx, job.CreatedBy, device, job.Path, "write"); message != "" {
 		s.finishFileDeleteJob(ctx, job, "failed", "finished", message)
 		return
 	}
@@ -289,7 +289,7 @@ func (s *Server) recordFileOperationProgress(deviceID string, progress *agentv1.
 
 func (s *Server) createFileDeleteJob(w http.ResponseWriter, r *http.Request, device storegen.Device, path string) (storegen.FileDeleteJob, bool) {
 	current, _ := currentAuth(r)
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, path, "write"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, path, "write"); code != "" {
 		writeError(w, status, code, message)
 		return storegen.FileDeleteJob{}, false
 	}
@@ -338,6 +338,7 @@ func (s *Server) createFileDeleteJob(w http.ResponseWriter, r *http.Request, dev
 }
 
 func (s *Server) handleListFileDeleteJobs(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	limit := int64(fileDeleteJobHistoryDefaultLimit)
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
 		parsed, err := strconv.ParseInt(rawLimit, 10, 64)
@@ -350,7 +351,13 @@ func (s *Server) handleListFileDeleteJobs(w http.ResponseWriter, r *http.Request
 	if limit > fileDeleteJobHistoryMaxLimit {
 		limit = fileDeleteJobHistoryMaxLimit
 	}
-	rows, err := s.queries.ListFileDeleteJobs(r.Context(), limit)
+	var rows []storegen.FileDeleteJob
+	var err error
+	if current.User.Role == "admin" {
+		rows, err = s.queries.ListFileDeleteJobs(r.Context(), limit)
+	} else {
+		rows, err = s.queries.ListFileDeleteJobsByCreator(r.Context(), storegen.ListFileDeleteJobsByCreatorParams{CreatedBy: nullString(current.User.ID), LimitCount: limit})
+	}
 	if err != nil {
 		s.logger.Error("listar exclusões recursivas", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -364,6 +371,7 @@ func (s *Server) handleListFileDeleteJobs(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleGetFileDeleteJob(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	jobID := chi.URLParam(r, "id")
 	row, err := s.queries.GetFileDeleteJobByID(r.Context(), jobID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -375,10 +383,15 @@ func (s *Server) handleGetFileDeleteJob(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	if !userCanAccessFileJob(current.User, row.CreatedBy) {
+		writeFileJobForbidden(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"delete_job": fileDeleteJobSnapshotFromRow(row)})
 }
 
 func (s *Server) handleCancelFileDeleteJob(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	jobID := chi.URLParam(r, "id")
 	row, err := s.queries.GetFileDeleteJobByID(r.Context(), jobID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -388,6 +401,10 @@ func (s *Server) handleCancelFileDeleteJob(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		s.logger.Error("consultar exclusão recursiva para cancelamento", "job_id", jobID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if !userCanAccessFileJob(current.User, row.CreatedBy) {
+		writeFileJobForbidden(w)
 		return
 	}
 	if !fileDeleteJobStateActive(row.State) {
@@ -405,7 +422,6 @@ func (s *Server) handleCancelFileDeleteJob(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusConflict, "delete_job_not_running", "exclusão recursiva não está mais em execução ou na fila")
 			return
 		}
-		current, _ := currentAuth(r)
 		s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.file_delete_cancel_requested", "device", row.DeviceID, map[string]any{
 			"delete_job_id": row.ID, "path": row.Path,
 		}, requestIP(r))

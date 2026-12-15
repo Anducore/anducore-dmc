@@ -76,6 +76,17 @@ type EnrollmentCode struct {
 	CodeCiphertext sql.NullString `json:"code_ciphertext"`
 }
 
+type FileAccessGrant struct {
+	ID        string         `json:"id"`
+	DeviceID  string         `json:"device_id"`
+	Role      string         `json:"role"`
+	Access    string         `json:"access"`
+	RootsJson string         `json:"roots_json"`
+	CreatedBy sql.NullString `json:"created_by"`
+	CreatedAt int64          `json:"created_at"`
+	UpdatedAt int64          `json:"updated_at"`
+}
+
 type FileCopyItem struct {
 	ID           string         `json:"id"`
 	JobID        string         `json:"job_id"`

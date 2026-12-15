@@ -223,11 +223,11 @@ func (s *Server) startQueuedFileTransfer(row storegen.FileTransfer) bool {
 		s.markQueuedFileTransferFailed(row, "destino: "+message)
 		return false
 	}
-	if _, _, message := s.validateDeviceFilePolicyAccess(context.Background(), source, row.SourcePath, "read"); message != "" {
+	if _, _, message := s.validateDeviceFileAccessForUserID(context.Background(), row.CreatedBy, source, row.SourcePath, "read"); message != "" {
 		s.markQueuedFileTransferFailed(row, "origem: "+message)
 		return false
 	}
-	if _, _, message := s.validateDeviceFilePolicyAccess(context.Background(), target, row.TargetPath, "write"); message != "" {
+	if _, _, message := s.validateDeviceFileAccessForUserID(context.Background(), row.CreatedBy, target, row.TargetPath, "write"); message != "" {
 		s.markQueuedFileTransferFailed(row, "destino: "+message)
 		return false
 	}

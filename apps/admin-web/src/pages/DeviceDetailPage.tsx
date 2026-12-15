@@ -132,7 +132,7 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
   );
 }
 
-export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
+export default function DeviceDetailPage({ deviceId, isAdmin = false }: { deviceId: string; isAdmin?: boolean }) {
   const { t } = usePreferences();
   const [detail, setDetail] = useState<DeviceDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -199,14 +199,14 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
         disabled: !device || device.status === "pending",
         disabledReason: t("Disponível após aprovação do dispositivo."),
       },
-      {
-        id: "terminal",
+      ...(isAdmin ? [{
+        id: "terminal" as const,
         label: t("Terminal remoto"),
         description: t("Shell interativo"),
-        icon: "terminal",
+        icon: "terminal" as const,
         disabled: !device || !online || !remoteOperationsSupported,
         disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.14+ online."),
-      },
+      }] : []),
       {
         id: "files",
         label: t("Explorador de arquivos"),
@@ -224,16 +224,16 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
         disabledReason: t("Este recurso ainda será implementado."),
         planned: true,
       },
-      {
-        id: "command",
+      ...(isAdmin ? [{
+        id: "command" as const,
         label: t("Comando remoto"),
         description: t("Execução não interativa"),
-        icon: "command",
+        icon: "command" as const,
         disabled: !device || !online || !remoteOperationsSupported,
         disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.14+ online."),
-      },
+      }] : []),
     ];
-  }, [device, t]);
+  }, [device, isAdmin, t]);
 
   function openResource(resource: ResourceDefinition) {
     if (resource.disabled || resource.id === "remote-control") {
@@ -362,7 +362,7 @@ export default function DeviceDetailPage({ deviceId }: { deviceId: string }) {
             ) : null}
             {openTabs.includes("files") ? (
               <section className={activeTab === "files" ? "flex min-h-0 flex-1 flex-col overflow-y-auto" : "hidden"} role="tabpanel">
-                <FileExplorerPage initialDeviceId={device.id} />
+                <FileExplorerPage initialDeviceId={device.id} canManageFileAccess={isAdmin} />
               </section>
             ) : null}
             {openTabs.includes("command") ? (

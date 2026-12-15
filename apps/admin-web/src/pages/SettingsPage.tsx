@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import ProfileSettingsPanel from "../components/ProfileSettingsPanel";
+import UserManagementPanel from "../components/UserManagementPanel";
 import { formatTimestamp } from "../lib/format";
 import type { InterfaceLanguage, InterfaceTheme, UserInterfacePreferences } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
@@ -24,7 +25,7 @@ function updateStatusTone(status: ServerUpdateState["status"]) {
   }
 }
 
-export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
+export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: boolean; currentUserId: string }) {
   const { preferences, setPreferences, t } = usePreferences();
   const [saving, setSaving] = useState(false);
   const [serverSettings, setServerSettings] = useState<ServerSettings | null>(null);
@@ -246,6 +247,10 @@ export default function SettingsPage({ isAdmin }: { isAdmin: boolean }) {
           </SelectField>
         </div>
       </Panel>
+
+      <ProfileSettingsPanel />
+
+      {isAdmin ? <UserManagementPanel currentUserId={currentUserId} /> : null}
 
       <Panel
         title={t("Configurações do servidor")}

@@ -461,7 +461,7 @@ func (s *Server) handleListDeviceFiles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, code, message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, path, "read"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, path, "read"); code != "" {
 		writeError(w, status, code, message)
 		return
 	}
@@ -552,12 +552,12 @@ func (s *Server) handleDeviceFileOperation(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusConflict, "recursive_delete_unsupported", fmt.Sprintf("exclusão recursiva exige agente %s ou superior; atualize o agente", minimumRecursiveFileDeleteAgentVersion))
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, body.Path, "write"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, body.Path, "write"); code != "" {
 		writeError(w, status, code, message)
 		return
 	}
 	if body.Operation == "rename" {
-		if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), device, body.NewPath, "write"); code != "" {
+		if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, device, body.NewPath, "write"); code != "" {
 			writeError(w, status, code, message)
 			return
 		}
@@ -867,11 +867,11 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 		writeError(w, status, code, "destino: "+message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), source, body.SourcePath, "read"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, source, body.SourcePath, "read"); code != "" {
 		writeError(w, status, code, "origem: "+message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), target, body.TargetPath, "write"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, target, body.TargetPath, "write"); code != "" {
 		writeError(w, status, code, "destino: "+message)
 		return
 	}
@@ -904,6 +904,7 @@ func (s *Server) handleCreateFileTransfer(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleListFileTransfers(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	limit := int64(fileTransferHistoryDefaultLimit)
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
 		parsed, err := strconv.ParseInt(rawLimit, 10, 64)
@@ -916,7 +917,13 @@ func (s *Server) handleListFileTransfers(w http.ResponseWriter, r *http.Request)
 	if limit > fileTransferHistoryMaxLimit {
 		limit = fileTransferHistoryMaxLimit
 	}
-	rows, err := s.queries.ListFileTransfers(r.Context(), limit)
+	var rows []storegen.FileTransfer
+	var err error
+	if current.User.Role == "admin" {
+		rows, err = s.queries.ListFileTransfers(r.Context(), limit)
+	} else {
+		rows, err = s.queries.ListFileTransfersByCreator(r.Context(), storegen.ListFileTransfersByCreatorParams{CreatedBy: nullString(current.User.ID), LimitCount: limit})
+	}
 	if err != nil {
 		s.logger.Error("listar histórico de transferências", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -930,6 +937,7 @@ func (s *Server) handleListFileTransfers(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleGetFileTransfer(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	transferID := chi.URLParam(r, "id")
 	row, err := s.queries.GetFileTransferByID(r.Context(), transferID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -941,10 +949,15 @@ func (s *Server) handleGetFileTransfer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	if !userCanAccessFileJob(current.User, row.CreatedBy) {
+		writeFileJobForbidden(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"transfer": fileTransferSnapshotFromRow(row)})
 }
 
 func (s *Server) handleCancelFileTransfer(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	transferID := chi.URLParam(r, "id")
 	row, err := s.queries.GetFileTransferByID(r.Context(), transferID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -954,6 +967,10 @@ func (s *Server) handleCancelFileTransfer(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		s.logger.Error("consultar transferência para cancelamento", "transfer_id", transferID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if !userCanAccessFileJob(current.User, row.CreatedBy) {
+		writeFileJobForbidden(w)
 		return
 	}
 	if row.State == "queued" {

@@ -96,3 +96,10 @@ WHERE target_device_id = sqlc.arg(target_device_id)
   AND transferred_bytes > 0
 ORDER BY updated_at DESC
 LIMIT 100;
+
+
+-- name: ListFileTransfersByCreator :many
+SELECT * FROM file_transfers
+WHERE created_by = sqlc.arg(created_by)
+ORDER BY created_at DESC
+LIMIT sqlc.arg(limit_count);

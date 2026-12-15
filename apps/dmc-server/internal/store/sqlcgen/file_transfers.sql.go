@@ -209,6 +209,63 @@ func (q *Queries) ListFileTransfers(ctx context.Context, limitCount int64) ([]Fi
 	return items, nil
 }
 
+const listFileTransfersByCreator = `-- name: ListFileTransfersByCreator :many
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
+WHERE created_by = ?1
+ORDER BY created_at DESC
+LIMIT ?2
+`
+
+type ListFileTransfersByCreatorParams struct {
+	CreatedBy  sql.NullString `json:"created_by"`
+	LimitCount int64          `json:"limit_count"`
+}
+
+func (q *Queries) ListFileTransfersByCreator(ctx context.Context, arg ListFileTransfersByCreatorParams) ([]FileTransfer, error) {
+	rows, err := q.db.QueryContext(ctx, listFileTransfersByCreator, arg.CreatedBy, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FileTransfer{}
+	for rows.Next() {
+		var i FileTransfer
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceDeviceID,
+			&i.TargetDeviceID,
+			&i.SourcePath,
+			&i.TargetPath,
+			&i.OverwriteExisting,
+			&i.State,
+			&i.Stage,
+			&i.ErrorMessage,
+			&i.SizeBytes,
+			&i.TransferredBytes,
+			&i.Sha256,
+			&i.CreatedBy,
+			&i.CreatedIp,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.CancelRequested,
+			&i.CopyJobID,
+			&i.ResumeSha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInterruptedFileTransfers = `-- name: ListInterruptedFileTransfers :many
 SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, size_bytes, transferred_bytes, sha256, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested, copy_job_id, resume_sha256 FROM file_transfers
 WHERE state = 'running'

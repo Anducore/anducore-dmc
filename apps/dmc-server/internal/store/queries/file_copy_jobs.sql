@@ -143,3 +143,10 @@ SELECT
     COALESCE((SELECT SUM(i.size_bytes) FROM file_copy_items i WHERE i.job_id = sqlc.arg(job_id) AND i.kind = 'file' AND i.state <> 'skipped'), 0) AS total_bytes,
     COALESCE((SELECT SUM(ft.transferred_bytes) FROM file_transfers ft WHERE ft.copy_job_id = sqlc.arg(job_id)), 0) AS transferred_bytes,
     (SELECT COUNT(*) FROM file_copy_items i WHERE i.job_id = sqlc.arg(job_id) AND i.state = 'skipped') AS skipped_entries;
+
+
+-- name: ListFileCopyJobsByCreator :many
+SELECT * FROM file_copy_jobs
+WHERE created_by = sqlc.arg(created_by)
+ORDER BY created_at DESC
+LIMIT sqlc.arg(limit_count);

@@ -69,6 +69,8 @@ type userResponse struct {
 	DisplayName string `json:"display_name"`
 	Role        string `json:"role"`
 	TOTPEnabled bool   `json:"totp_enabled"`
+	IsActive    bool   `json:"is_active"`
+	LastLoginAt int64  `json:"last_login_at,omitempty"`
 	CreatedAt   int64  `json:"created_at"`
 }
 
@@ -80,6 +82,8 @@ func newUserResponse(user storegen.User) userResponse {
 		DisplayName: user.DisplayName,
 		Role:        user.Role,
 		TOTPEnabled: user.TotpEnabled == 1,
+		IsActive:    user.IsActive == 1,
+		LastLoginAt: user.LastLoginAt.Int64,
 		CreatedAt:   user.CreatedAt,
 	}
 }

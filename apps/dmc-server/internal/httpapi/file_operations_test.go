@@ -226,7 +226,7 @@ func TestResumableFileTransferContinuesFromValidatedPrefix(t *testing.T) {
 		id, source_device_id, target_device_id, source_path, target_path,
 		overwrite_existing, state, stage, size_bytes, transferred_bytes, resume_sha256,
 		created_by, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, 0, 'queued', 'waiting_agent', ?, ?, ?, NULL, ?, ?)`,
+	) VALUES (?, ?, ?, ?, ?, 0, 'queued', 'waiting_agent', ?, ?, ?, (SELECT id FROM users WHERE username = 'admin'), ?, ?)`,
 		transferID, sourceID, targetID, sourcePath, targetPath, len(payload), len(first), resumeHash, now, now,
 	); err != nil {
 		t.Fatalf("inserir transferência interrompida: %v", err)
@@ -339,7 +339,7 @@ func TestResumableFileTransferRestartsWhenTemporaryPrefixIsInvalid(t *testing.T)
 		id, source_device_id, target_device_id, source_path, target_path,
 		overwrite_existing, state, stage, size_bytes, transferred_bytes, resume_sha256,
 		created_by, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, 0, 'queued', 'waiting_agent', ?, ?, ?, NULL, ?, ?)`,
+	) VALUES (?, ?, ?, ?, ?, 0, 'queued', 'waiting_agent', ?, ?, ?, (SELECT id FROM users WHERE username = 'admin'), ?, ?)`,
 		transferID, sourceID, targetID, sourcePath, targetPath, len(payload), len(first), resumeHash, now, now,
 	); err != nil {
 		t.Fatalf("inserir transferência interrompida: %v", err)

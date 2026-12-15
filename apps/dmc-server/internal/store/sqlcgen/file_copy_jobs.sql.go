@@ -495,6 +495,58 @@ func (q *Queries) ListFileCopyJobs(ctx context.Context, limitCount int64) ([]Fil
 	return items, nil
 }
 
+const listFileCopyJobsByCreator = `-- name: ListFileCopyJobsByCreator :many
+SELECT id, source_device_id, target_device_id, source_path, target_path, overwrite_existing, state, stage, error_message, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested FROM file_copy_jobs
+WHERE created_by = ?1
+ORDER BY created_at DESC
+LIMIT ?2
+`
+
+type ListFileCopyJobsByCreatorParams struct {
+	CreatedBy  sql.NullString `json:"created_by"`
+	LimitCount int64          `json:"limit_count"`
+}
+
+func (q *Queries) ListFileCopyJobsByCreator(ctx context.Context, arg ListFileCopyJobsByCreatorParams) ([]FileCopyJob, error) {
+	rows, err := q.db.QueryContext(ctx, listFileCopyJobsByCreator, arg.CreatedBy, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FileCopyJob{}
+	for rows.Next() {
+		var i FileCopyJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceDeviceID,
+			&i.TargetDeviceID,
+			&i.SourcePath,
+			&i.TargetPath,
+			&i.OverwriteExisting,
+			&i.State,
+			&i.Stage,
+			&i.ErrorMessage,
+			&i.CreatedBy,
+			&i.CreatedIp,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.CancelRequested,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingFileCopyDirectories = `-- name: ListPendingFileCopyDirectories :many
 SELECT fci.id, fci.job_id, fci.kind, fci.source_path, fci.target_path, fci.depth, fci.size_bytes, fci.state, fci.transfer_id, fci.error_message, fci.created_at, fci.started_at, fci.completed_at, fci.updated_at FROM file_copy_items fci
 JOIN file_copy_jobs fcj ON fcj.id = fci.job_id

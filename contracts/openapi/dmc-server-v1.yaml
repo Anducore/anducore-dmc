@@ -303,6 +303,168 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /users:
+    get:
+      tags: [users]
+      summary: Lista usuários locais da instalação
+      description: Disponível somente para administradores. Retorna papel, ativação, MFA e último login.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Usuários locais
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [users]
+      summary: Cria usuário local admin, operator ou viewer
+      description: Disponível somente para administradores. O usuário criado inicia ativo, sem MFA configurado, e precisará concluir a configuração de MFA no primeiro acesso. A criação é auditada e a senha nunca é retornada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Usuário criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /users/{id}:
+    patch:
+      tags: [users]
+      summary: Atualiza perfil, papel ou ativação de um usuário local
+      description: Disponível somente para administradores. Não é permitido rebaixar/desativar a própria conta nem remover o último administrador ativo. Desativar uma conta revoga sessões e navegadores confiáveis.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserAdministrationRequest'
+      responses:
+        '200':
+          description: Usuário atualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Usuário não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /users/{id}/password:
+    post:
+      tags: [users]
+      summary: Redefine administrativamente a senha de outro usuário
+      description: Disponível somente para administradores. Todas as sessões e navegadores confiáveis do usuário alvo são revogados. Para a própria conta, use a alteração de senha do perfil.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetUserPasswordRequest'
+      responses:
+        '200':
+          description: Senha redefinida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOKResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Usuário não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /users/{id}/mfa/reset:
+    post:
+      tags: [users]
+      summary: Redefine o MFA de outro usuário
+      description: Disponível somente para administradores. Remove o segredo TOTP, revoga sessões e navegadores confiáveis e exige nova configuração de MFA no próximo login.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: MFA redefinido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOKResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Usuário não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /users/me:
     get:
       tags: [users]
@@ -1292,11 +1454,110 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           $ref: '#/components/responses/Conflict'
+  /devices/{id}/file-access-grants:
+    get:
+      tags: [devices]
+      summary: Lista concessões de acesso a arquivos por papel para um dispositivo
+      description: Disponível somente para administradores. Operator e viewer não possuem acesso ao módulo de arquivos por padrão; cada concessão autoriza leitura ou escrita no dispositivo inteiro ou em raízes absolutas. Concessão de escrita também autoriza leitura. As concessões são combinadas com a política de diretórios do dispositivo, que permanece um limite independente para todos os papéis.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Concessões configuradas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFileAccessGrantsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    post:
+      tags: [devices]
+      summary: Cria concessão de leitura ou escrita de arquivos para operator/viewer em um dispositivo
+      description: Disponível somente para administradores. `role` deve ser `operator` ou `viewer`; `access` deve ser `read` ou `write`, sendo que viewer não pode receber escrita. `roots` pode conter no máximo 32 caminhos absolutos compatíveis com o sistema do dispositivo; lista vazia significa o dispositivo inteiro. A criação é auditada e a autorização passa a valer também para trabalhos já enfileirados quando forem despachados.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeviceFileAccessGrantRequest'
+      responses:
+        '201':
+          description: Concessão criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceFileAccessGrantResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /file-access-grants/{id}:
+    delete:
+      tags: [devices]
+      summary: Remove uma concessão de acesso a arquivos
+      description: Disponível somente para administradores. A remoção é auditada e passa a bloquear novas operações; transferências, cópias recursivas e exclusões persistentes são revalidadas no despacho pelo usuário criador.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '204':
+          description: Concessão removida
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Concessão não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/files:
     get:
       tags: [devices]
       summary: Lista arquivos e pastas de um diretório em um agente Windows ou Linux
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. A listagem é executada com os privilégios do serviço do agente, limitada inicialmente a 5000 entradas e auditada. Caminhos usam o formato nativo do sistema operacional do dispositivo.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior. A listagem é executada com os privilégios do serviço do agente, limitada inicialmente a 5000 entradas e auditada. Caminhos usam o formato nativo do sistema operacional do dispositivo.
       security:
         - sessionCookie: []
       parameters:
@@ -1343,7 +1604,7 @@ paths:
     get:
       tags: [devices]
       summary: Baixa um arquivo regular de um agente para o navegador através do servidor
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. O servidor solicita chunks sequenciais de até 256 KiB ao agente e os retransmite progressivamente na resposta HTTP, sem persistir o arquivo no servidor; o último chunk é retido em memória até a validação do SHA-256 final, para que divergência criptográfica impeça a conclusão do download. O cabeçalho só é enviado após o primeiro chunk válido; `Content-Length` e `Content-Disposition` são definidos a partir do tamanho/nome informados pelo agente. O SHA-256 completo é recalculado durante o repasse e conferido com o agente no final. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica interrompem a transferência e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior. O servidor solicita chunks sequenciais de até 256 KiB ao agente e os retransmite progressivamente na resposta HTTP, sem persistir o arquivo no servidor; o último chunk é retido em memória até a validação do SHA-256 final, para que divergência criptográfica impeça a conclusão do download. O cabeçalho só é enviado após o primeiro chunk válido; `Content-Length` e `Content-Disposition` são definidos a partir do tamanho/nome informados pelo agente. O SHA-256 completo é recalculado durante o repasse e conferido com o agente no final. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica interrompem a transferência e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
       security:
         - sessionCookie: []
       parameters:
@@ -1411,7 +1672,7 @@ paths:
     post:
       tags: [devices]
       summary: Envia um arquivo do navegador para um agente através do servidor
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. O corpo deve ser o conteúdo binário bruto do arquivo (`application/octet-stream`); `path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. `size_bytes` deve informar exatamente o tamanho do corpo e `overwrite=true` permite substituir arquivo existente. O servidor lê no máximo 256 KiB por vez, aguarda confirmação sequencial do agente e não persiste o conteúdo. O agente grava em arquivo temporário e só finaliza o destino depois de validar tamanho e SHA-256. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica descartam o temporário e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior. O corpo deve ser o conteúdo binário bruto do arquivo (`application/octet-stream`); `path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. `size_bytes` deve informar exatamente o tamanho do corpo e `overwrite=true` permite substituir arquivo existente. O servidor lê no máximo 256 KiB por vez, aguarda confirmação sequencial do agente e não persiste o conteúdo. O agente grava em arquivo temporário e só finaliza o destino depois de validar tamanho e SHA-256. Cancelamento do navegador, desconexão do agente, timeout de etapa/ociosidade ou divergência criptográfica descartam o temporário e são auditados; os prazos HTTP são renovados a cada chunk, sem limite total fixo. O limite de concorrência é compartilhado com transferências agente-agente.
       security:
         - sessionCookie: []
       parameters:
@@ -1491,7 +1752,7 @@ paths:
     post:
       tags: [devices]
       summary: Cria pasta, renomeia ou exclui item em um agente Windows ou Linux
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior. `mkdir` cria diretórios intermediários; `rename` move/renomeia para `new_path`; `delete` remove arquivo, link ou diretório vazio. `delete` com `recursive=true` cria um trabalho persistente de exclusão recursiva, retorna 202 e passa a ser acompanhado em `/file-delete-jobs`; a árvore é removida sem seguir symlinks, com progresso por quantidade de entradas e cancelamento cooperativo entre entradas. A operação exige confirmação explícita do operador, agente 0.2.4 ou superior, é rejeitada para raízes de filesystem e não pode se sobrepor a outra exclusão recursiva ativa no mesmo dispositivo. Entradas já removidas não são recuperáveis; se o servidor for reiniciado durante a execução, ele solicita cancelamento por segurança e marca o resultado como incerto. Todas as operações são auditadas.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior. `mkdir` cria diretórios intermediários; `rename` move/renomeia para `new_path`; `delete` remove arquivo, link ou diretório vazio. `delete` com `recursive=true` cria um trabalho persistente de exclusão recursiva, retorna 202 e passa a ser acompanhado em `/file-delete-jobs`; a árvore é removida sem seguir symlinks, com progresso por quantidade de entradas e cancelamento cooperativo entre entradas. A operação exige confirmação explícita do operador, agente 0.2.4 ou superior, é rejeitada para raízes de filesystem e não pode se sobrepor a outra exclusão recursiva ativa no mesmo dispositivo. Entradas já removidas não são recuperáveis; se o servidor for reiniciado durante a execução, ele solicita cancelamento por segurança e marca o resultado como incerto. Todas as operações são auditadas.
       security:
         - sessionCookie: []
       parameters:
@@ -1544,7 +1805,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira transferência de um arquivo regular entre dois agentes
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila. Quando origem e destino usam agente 0.2.4 ou superior, o temporário preservado é validado criptograficamente por encadeamento SHA-256 dos chunks já confirmados e a cópia retoma do byte persistido; agentes anteriores, progresso não comprovado ou validação inválida reiniciam do zero. Cancelamentos e falhas terminais descartam o temporário. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior nos dois dispositivos. A solicitação é persistida em fila durável antes de qualquer execução; dispositivos aprovados podem estar offline e a transferência iniciará quando ambos estiverem online e houver capacidade de concorrência. O servidor medeia o fluxo em chunks de até 256 KiB com controle de fluxo; o destino grava em arquivo temporário e só o move para `target_path` depois de validar tamanho e SHA-256. `target_path` deve ser o caminho completo do arquivo de destino, não apenas o diretório. Interrupções de agente ou reinício do servidor recolocam a transferência na fila. Quando origem e destino usam agente 0.2.4 ou superior, o temporário preservado é validado criptograficamente por encadeamento SHA-256 dos chunks já confirmados e a cópia retoma do byte persistido; agentes anteriores, progresso não comprovado ou validação inválida reiniciam do zero. Cancelamentos e falhas terminais descartam o temporário. Cópias recursivas de diretórios devem ser iniciadas pelo endpoint `/file-copy-jobs`; upload/download entre navegador e agente usa os endpoints dedicados `/devices/{id}/files/upload` e `/devices/{id}/files/download`.
       security:
         - sessionCookie: []
       parameters:
@@ -1579,7 +1840,7 @@ paths:
     get:
       tags: [devices]
       summary: Lista fila, execução e histórico persistente de transferências de arquivos
-      description: Retorna transferências persistidas em ordem decrescente de criação, incluindo estados `queued`, `running` e resultados terminais. Use `limit` para controlar o tamanho da página simples; o padrão é 100 e o máximo é 500.
+      description: Retorna transferências persistidas em ordem decrescente de criação, incluindo estados `queued`, `running` e resultados terminais. Administradores veem todas as transferências; operator/viewer veem somente as criadas pelo próprio usuário. Use `limit` para controlar o tamanho da página simples; o padrão é 100 e o máximo é 500.
       security:
         - sessionCookie: []
       parameters:
@@ -1618,6 +1879,7 @@ paths:
     get:
       tags: [devices]
       summary: Consulta estado e progresso de uma transferência de arquivo
+      description: Administradores podem consultar qualquer transferência; operator/viewer somente transferências criadas pelo próprio usuário.
       security:
         - sessionCookie: []
       parameters:
@@ -1646,7 +1908,7 @@ paths:
     delete:
       tags: [devices]
       summary: Solicita cancelamento de uma transferência enfileirada ou em execução
-      description: Transferências enfileiradas são canceladas antes de iniciar. Para transferências em execução, o cancelamento instrui os agentes a descartar estado temporário; o arquivo temporário no destino é removido e nunca é movido como arquivo completo.
+      description: Administradores podem cancelar qualquer transferência; operator/viewer somente transferências criadas pelo próprio usuário. Transferências enfileiradas são canceladas antes de iniciar. Para transferências em execução, o cancelamento instrui os agentes a descartar estado temporário; o arquivo temporário no destino é removido e nunca é movido como arquivo completo.
       security:
         - sessionCookie: []
       parameters:
@@ -1688,7 +1950,7 @@ paths:
     post:
       tags: [devices]
       summary: Enfileira cópia recursiva persistente de uma pasta entre dois agentes
-      description: Disponível somente para administradores e exige agente 0.1.39 ou superior nos dois dispositivos. O trabalho é persistido no servidor antes de qualquer expansão; o servidor lista recursivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais persistentes conforme os arquivos são descobertos. A interface web não precisa permanecer aberta. Dispositivos aprovados podem estar offline e a expansão/execução continuará quando ambos estiverem online. Links simbólicos são ignorados e contabilizados como entradas ignoradas. Nomes incompatíveis com o sistema de arquivos de destino, incluindo caracteres que seriam separadores de caminho em Windows, também são ignorados e contabilizados em vez de permitir escape da árvore de destino. Entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows são ignoradas em vez de mesclar ou substituir dados implicitamente. O limite inicial é de 32 níveis de profundidade e 5000 entradas por listagem de diretório. `target_path` deve ser o caminho completo da pasta de destino a ser criada, não apenas seu diretório pai.
+      description: Disponível para administradores e para papéis operator/viewer com concessão de arquivos aplicável ao dispositivo/caminho; exige agente 0.1.39 ou superior nos dois dispositivos. O trabalho é persistido no servidor antes de qualquer expansão; o servidor lista recursivamente a árvore de origem, cria os diretórios de destino e enfileira transferências individuais persistentes conforme os arquivos são descobertos. A interface web não precisa permanecer aberta. Dispositivos aprovados podem estar offline e a expansão/execução continuará quando ambos estiverem online. Links simbólicos são ignorados e contabilizados como entradas ignoradas. Nomes incompatíveis com o sistema de arquivos de destino, incluindo caracteres que seriam separadores de caminho em Windows, também são ignorados e contabilizados em vez de permitir escape da árvore de destino. Entradas distintas que colidirem por maiúsculas/minúsculas em destino Windows são ignoradas em vez de mesclar ou substituir dados implicitamente. O limite inicial é de 32 níveis de profundidade e 5000 entradas por listagem de diretório. `target_path` deve ser o caminho completo da pasta de destino a ser criada, não apenas seu diretório pai.
       security:
         - sessionCookie: []
       parameters:
@@ -2739,7 +3001,7 @@ components:
           default: 1
     User:
       type: object
-      required: [id, username, email, display_name, role, totp_enabled, created_at]
+      required: [id, username, email, display_name, role, totp_enabled, is_active, created_at]
       properties:
         id:
           type: string
@@ -2754,9 +3016,75 @@ components:
           enum: [admin, operator, viewer]
         totp_enabled:
           type: boolean
+        is_active:
+          type: boolean
+        last_login_at:
+          type: integer
+          format: int64
         created_at:
           type: integer
           format: int64
+    UserResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+    UsersResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+    CreateUserRequest:
+      type: object
+      required: [username, display_name, password, role]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[a-zA-Z0-9._-]+$'
+        email:
+          type: string
+          maxLength: 254
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+    UpdateUserAdministrationRequest:
+      type: object
+      required: [email, display_name, role, is_active]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+        is_active:
+          type: boolean
+    ResetUserPasswordRequest:
+      type: object
+      required: [new_password]
+      properties:
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
     UserInterfacePreferences:
       type: object
       required: [language, theme]
@@ -3218,6 +3546,64 @@ components:
       properties:
         policy:
           $ref: '#/components/schemas/DeviceFilePolicy'
+    DeviceFileAccessGrant:
+      type: object
+      required: [id, device_id, role, access, roots, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        role:
+          type: string
+          enum: [operator, viewer]
+        access:
+          type: string
+          enum: [read, write]
+          description: Escrita também concede leitura.
+        roots:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+          description: Raízes absolutas permitidas. Lista vazia significa o dispositivo inteiro.
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    CreateDeviceFileAccessGrantRequest:
+      type: object
+      required: [role, access]
+      properties:
+        role:
+          type: string
+          enum: [operator, viewer]
+        access:
+          type: string
+          enum: [read, write]
+        roots:
+          type: array
+          maxItems: 32
+          default: []
+          items:
+            type: string
+            maxLength: 4096
+    DeviceFileAccessGrantResponse:
+      type: object
+      required: [grant]
+      properties:
+        grant:
+          $ref: '#/components/schemas/DeviceFileAccessGrant'
+    DeviceFileAccessGrantsResponse:
+      type: object
+      required: [grants]
+      properties:
+        grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceFileAccessGrant'
     DeviceFileOperationRequest:
       type: object
       required: [operation, path]

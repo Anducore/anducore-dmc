@@ -56,3 +56,27 @@ SET password_hash = sqlc.arg(password_hash),
     locked_until = NULL,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id);
+
+-- name: ListUsers :many
+SELECT * FROM users
+ORDER BY username COLLATE NOCASE;
+
+-- name: CountActiveAdmins :one
+SELECT COUNT(*) FROM users
+WHERE role = 'admin' AND is_active = 1;
+
+-- name: UpdateUserAdministration :exec
+UPDATE users
+SET email = sqlc.arg(email),
+    display_name = sqlc.arg(display_name),
+    role = sqlc.arg(role),
+    is_active = sqlc.arg(is_active),
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);
+
+-- name: ResetUserMFA :exec
+UPDATE users
+SET totp_secret = NULL,
+    totp_enabled = 0,
+    updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);

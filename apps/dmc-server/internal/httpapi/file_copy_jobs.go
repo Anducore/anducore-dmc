@@ -262,10 +262,10 @@ func (s *Server) fileCopyJobDevices(ctx context.Context, row storegen.FileCopyJo
 	if code, message := validateFileTransferDevice(target); code != "" {
 		return source, target, "destino: " + message
 	}
-	if _, _, message := s.validateDeviceFilePolicyAccess(ctx, source, row.SourcePath, "read"); message != "" {
+	if _, _, message := s.validateDeviceFileAccessForUserID(ctx, row.CreatedBy, source, row.SourcePath, "read"); message != "" {
 		return source, target, "origem: " + message
 	}
-	if _, _, message := s.validateDeviceFilePolicyAccess(ctx, target, row.TargetPath, "write"); message != "" {
+	if _, _, message := s.validateDeviceFileAccessForUserID(ctx, row.CreatedBy, target, row.TargetPath, "write"); message != "" {
 		return source, target, "destino: " + message
 	}
 	return source, target, ""
@@ -682,11 +682,11 @@ func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request)
 		writeError(w, status, code, "destino: "+message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), source, body.SourcePath, "read"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, source, body.SourcePath, "read"); code != "" {
 		writeError(w, status, code, "origem: "+message)
 		return
 	}
-	if status, code, message := s.validateDeviceFilePolicyAccess(r.Context(), target, body.TargetPath, "write"); code != "" {
+	if status, code, message := s.validateDeviceFileAccessWithUser(r.Context(), current.User, target, body.TargetPath, "write"); code != "" {
 		writeError(w, status, code, "destino: "+message)
 		return
 	}
@@ -744,6 +744,7 @@ func (s *Server) handleCreateFileCopyJob(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleListFileCopyJobs(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	limit := int64(fileCopyJobHistoryDefaultLimit)
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
 		parsed, err := strconv.ParseInt(rawLimit, 10, 64)
@@ -756,7 +757,13 @@ func (s *Server) handleListFileCopyJobs(w http.ResponseWriter, r *http.Request) 
 	if limit > fileCopyJobHistoryMaxLimit {
 		limit = fileCopyJobHistoryMaxLimit
 	}
-	rows, err := s.queries.ListFileCopyJobs(r.Context(), limit)
+	var rows []storegen.FileCopyJob
+	var err error
+	if current.User.Role == "admin" {
+		rows, err = s.queries.ListFileCopyJobs(r.Context(), limit)
+	} else {
+		rows, err = s.queries.ListFileCopyJobsByCreator(r.Context(), storegen.ListFileCopyJobsByCreatorParams{CreatedBy: nullString(current.User.ID), LimitCount: limit})
+	}
 	if err != nil {
 		s.logger.Error("listar cópias recursivas", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -770,6 +777,7 @@ func (s *Server) handleListFileCopyJobs(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleGetFileCopyJob(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	jobID := chi.URLParam(r, "id")
 	row, err := s.queries.GetFileCopyJobByID(r.Context(), jobID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -781,10 +789,15 @@ func (s *Server) handleGetFileCopyJob(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	if !userCanAccessFileJob(current.User, row.CreatedBy) {
+		writeFileJobForbidden(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"copy_job": s.fileCopyJobSnapshot(r.Context(), row)})
 }
 
 func (s *Server) handleCancelFileCopyJob(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
 	jobID := chi.URLParam(r, "id")
 	row, err := s.queries.GetFileCopyJobByID(r.Context(), jobID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -794,6 +807,10 @@ func (s *Server) handleCancelFileCopyJob(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		s.logger.Error("consultar cópia recursiva para cancelamento", "job_id", jobID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if !userCanAccessFileJob(current.User, row.CreatedBy) {
+		writeFileJobForbidden(w)
 		return
 	}
 	if !fileCopyJobStateActive(row.State) {

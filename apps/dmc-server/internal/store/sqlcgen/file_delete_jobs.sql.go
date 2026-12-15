@@ -283,6 +283,59 @@ func (q *Queries) ListFileDeleteJobs(ctx context.Context, limitCount int64) ([]F
 	return items, nil
 }
 
+const listFileDeleteJobsByCreator = `-- name: ListFileDeleteJobsByCreator :many
+SELECT id, device_id, path, operation_request_id, state, stage, error_message, entries_processed, entries_discovered, current_path, created_by, created_ip, created_at, started_at, completed_at, updated_at, cancel_requested FROM file_delete_jobs
+WHERE created_by = ?1
+ORDER BY created_at DESC
+LIMIT ?2
+`
+
+type ListFileDeleteJobsByCreatorParams struct {
+	CreatedBy  sql.NullString `json:"created_by"`
+	LimitCount int64          `json:"limit_count"`
+}
+
+func (q *Queries) ListFileDeleteJobsByCreator(ctx context.Context, arg ListFileDeleteJobsByCreatorParams) ([]FileDeleteJob, error) {
+	rows, err := q.db.QueryContext(ctx, listFileDeleteJobsByCreator, arg.CreatedBy, arg.LimitCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FileDeleteJob{}
+	for rows.Next() {
+		var i FileDeleteJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeviceID,
+			&i.Path,
+			&i.OperationRequestID,
+			&i.State,
+			&i.Stage,
+			&i.ErrorMessage,
+			&i.EntriesProcessed,
+			&i.EntriesDiscovered,
+			&i.CurrentPath,
+			&i.CreatedBy,
+			&i.CreatedIp,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.CompletedAt,
+			&i.UpdatedAt,
+			&i.CancelRequested,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markFileDeleteJobCancelRequested = `-- name: MarkFileDeleteJobCancelRequested :execrows
 UPDATE file_delete_jobs
 SET cancel_requested = 1,

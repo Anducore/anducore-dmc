@@ -65,3 +65,10 @@ UPDATE file_delete_jobs
 SET cancel_requested = 1,
     updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id) AND state IN ('queued', 'running');
+
+
+-- name: ListFileDeleteJobsByCreator :many
+SELECT * FROM file_delete_jobs
+WHERE created_by = sqlc.arg(created_by)
+ORDER BY created_at DESC
+LIMIT sqlc.arg(limit_count);

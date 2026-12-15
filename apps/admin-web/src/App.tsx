@@ -230,21 +230,23 @@ export default function App() {
             { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail", icon: "devices" },
           ],
         },
-        {
+        ...(user?.role === "admin" ? [{
           id: "deployment",
           label: t("Implantação"),
           items: [
-            { id: "deploy", label: t("Implantação remota"), href: pageHashes.deploy, active: currentPage === "deploy", icon: "key" },
-            { id: "codes", label: t("Códigos de ativação"), href: pageHashes.codes, active: currentPage === "codes", icon: "key" },
+            { id: "deploy", label: t("Implantação remota"), href: pageHashes.deploy, active: currentPage === "deploy", icon: "key" as const },
+            { id: "codes", label: t("Códigos de ativação"), href: pageHashes.codes, active: currentPage === "codes", icon: "key" as const },
           ],
-        },
+        }] : []),
         {
           id: "system",
           label: t("Sistema"),
           items: [
             ...(user?.role === "admin" ? [{ id: "license", label: t("Licenciamento"), href: pageHashes.license, active: currentPage === "license", icon: "license" as const }] : []),
-            { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" },
-            { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" },
+            ...(user?.role === "admin" ? [
+              { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" as const },
+              { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" as const },
+            ] : []),
             { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings", icon: "settings" },
           ],
         },
@@ -284,14 +286,17 @@ export default function App() {
     case "mfa":
       content = user ? <MfaPage user={user} onComplete={handleMfaComplete} /> : null;
       break;
-    case "dashboard":
+    case "dashboard": {
+      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "remote-terminal";
       content = user ? (
-        currentPage === "device-detail" && currentRoute.deviceId ? (
-          <DeviceDetailPage deviceId={currentRoute.deviceId} />
+        user.role !== "admin" && adminOnlyPage ? (
+          <Alert variant="error">{t("Esta área operacional está disponível somente para administradores.")}</Alert>
+        ) : currentPage === "device-detail" && currentRoute.deviceId ? (
+          <DeviceDetailPage deviceId={currentRoute.deviceId} isAdmin={user.role === "admin"} />
         ) : currentPage === "remote-terminal" && currentRoute.deviceId ? (
           <RemoteTerminalPage deviceId={currentRoute.deviceId} shell={currentRoute.terminalShell ?? "powershell"} />
         ) : currentPage === "devices" ? (
-          <DevicesPage />
+          <DevicesPage isAdmin={user.role === "admin"} />
         ) : currentPage === "codes" ? (
           <CodesPage />
         ) : currentPage === "deploy" ? (
@@ -303,12 +308,13 @@ export default function App() {
         ) : currentPage === "audit" ? (
           <AuditPage />
         ) : currentPage === "settings" ? (
-          <SettingsPage isAdmin={user.role === "admin"} />
+          <SettingsPage isAdmin={user.role === "admin"} currentUserId={user.id} />
         ) : (
           <DashboardPage user={user} />
         )
       ) : null;
       break;
+    }
   }
 
   return (
