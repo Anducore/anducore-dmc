@@ -63,10 +63,11 @@ type windowsCollector struct {
 	hasCPU      bool
 	lastNetwork networkCountersSample
 	hasNetwork  bool
+	gpu         *windowsGpuCollector
 }
 
 func NewCollector() Collector {
-	collector := &windowsCollector{}
+	collector := &windowsCollector{gpu: newWindowsGpuCollector()}
 	if sample, err := readCPUTimes(); err == nil {
 		collector.lastCPU = sample
 		collector.hasCPU = true
@@ -270,7 +271,7 @@ func (c *windowsCollector) CollectInventory(context.Context) (*agentv1.Inventory
 	return &agentv1.InventoryReport{
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: windowsCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memory.TotalPhys, UptimeSeconds: getTickCount64() / 1000,
-		Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(),
+		Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(), StorageDevices: collectWindowsStorageDevices(),
 	}, nil
 }
 
@@ -320,6 +321,6 @@ func (c *windowsCollector) CollectMetrics(context.Context) (*agentv1.MetricsRepo
 	return &agentv1.MetricsReport{
 		TimestampMs: now.UnixMilli(), CpuUsagePercent: cpuUsage, MemoryTotalBytes: memory.TotalPhys, MemoryUsedBytes: memoryUsed,
 		MemoryUsedPercent: percent(memoryUsed, memory.TotalPhys), Disks: metricDisks,
-		NetworkRxBytesPerSec: rxRate, NetworkTxBytesPerSec: txRate,
+		NetworkRxBytesPerSec: rxRate, NetworkTxBytesPerSec: txRate, Gpus: c.gpu.sample(),
 	}, nil
 }

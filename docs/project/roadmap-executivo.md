@@ -135,10 +135,13 @@ Após a 0.2.3 e consolidados na versão 0.2.4, o explorador recebeu árvore hier
 | Teste de velocidade de internet | R1 | Requer endpoints externos configuráveis e documentados; não deve enviar dados sensíveis. |
 | Análise visual de uso de disco | R1 | Varredura sob demanda, cancelável e com controle de impacto de I/O; visual treemap/gráficos. |
 | Inventário ampliado de hardware interno e externo | R1 | WMI/PnP no Windows; sysfs/udev/usbutils no Linux; dados variam por hardware. |
+| Tempo ligado e data/hora do último boot no Monitor de recursos | R1 | Uptime já é coletado na telemetria; complementar exibição com data/hora do último boot quando o sistema operacional expuser. |
+| Tipo de armazenamento por dispositivo de dados no Monitor de recursos | R1 | Identificar HDD, SSD, NVMe, eMMC ou outro tipo por unidade/dispositivo; depende de APIs de cada plataforma (ex.: WMI/storage no Windows, sysfs/rotational no Linux); indisponibilidade deve ser explícita. |
+| Telas conectadas com resolução e taxa de atualização no Monitor de recursos | R1 | Listar cada monitor conectado com resolução e taxa de atualização padrão; em sessões de serviço/headless os dados podem ser indisponíveis e devem ser indicados como tal. |
 
 ### Situação parcial do escopo
 
-A análise visual de uso de disco foi liberada na versão 0.2.6: agentes 0.2.6+ executam varredura sequencial/cancelável somente de metadados, o servidor medeia autorização, limites, progresso e histórico curto em memória, e o explorador apresenta treemap proporcional/maiores itens. Métricas de GPU/NPU, testes de velocidade e inventário ampliado continuam pendentes; a validação operacional da análise de disco já foi concluída em Windows real e em Linux ARM64 real.
+A análise visual de uso de disco foi liberada na versão 0.2.6: agentes 0.2.6+ executam varredura sequencial/cancelável somente de metadados, o servidor medeia autorização, limites, progresso e histórico curto em memória, e o explorador apresenta treemap proporcional/maiores itens. A validação operacional da análise de disco já foi concluída em Windows real e em Linux ARM64 real. Na versão 0.2.11 foram implementados tempo ligado/data-hora do último boot no Monitor de recursos, tipo de armazenamento por dispositivo físico (HDD/SSD/NVMe/eMMC) e métricas de GPU com detecção de melhor esforço de NPU, incluindo painel dedicado, gráfico de amostras e indicação explícita de medidas não expostas; permanecem pendentes telas conectadas, testes de velocidade, inventário ampliado e o refinamento futuro das métricas de NPU.
 
 ### Critérios de saída
 

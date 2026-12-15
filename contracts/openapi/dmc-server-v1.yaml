@@ -3688,6 +3688,50 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceNetworkInterface'
+        storageDevices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceStorageDevice'
+    DeviceStorageDevice:
+      type: object
+      description: Dispositivo físico de armazenamento reportado pelo agente. mediaType usa hdd, ssd, nvme, emmc, other ou unknown; mountPoints é o mapeamento de melhor esforço para volumes do inventário.
+      properties:
+        name:
+          type: string
+        devicePath:
+          type: string
+        mediaType:
+          type: string
+          enum: [hdd, ssd, nvme, emmc, other, unknown]
+        busType:
+          type: string
+        sizeBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        mountPoints:
+          type: array
+          items:
+            type: string
+    DeviceGpuMetrics:
+      type: object
+      description: Retrato dinâmico de GPU/NPU. utilizationSupported e memorySupported indicam se a plataforma expôs cada medida; quando false, os valores correspondentes não devem ser interpretados.
+      properties:
+        name:
+          type: string
+        vendor:
+          type: string
+        deviceType:
+          type: string
+          enum: [gpu, npu]
+        utilizationPercent:
+          type: number
+        utilizationSupported:
+          type: boolean
+        memoryTotalBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        memoryUsedBytes:
+          $ref: '#/components/schemas/UInt64JSON'
+        memorySupported:
+          type: boolean
     DeviceDiskUsage:
       type: object
       properties:
@@ -3720,6 +3764,10 @@ components:
           $ref: '#/components/schemas/UInt64JSON'
         networkTxBytesPerSec:
           $ref: '#/components/schemas/UInt64JSON'
+        gpus:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceGpuMetrics'
     DeviceUserSession:
       type: object
       properties:

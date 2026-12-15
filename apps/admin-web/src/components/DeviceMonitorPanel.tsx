@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { formatBytes, formatOperatingSystem, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
 import { userSessionCollectionStateLabelKey, userSessionDisplayName, userSessionStateLabelKey, userSessionTypeLabel } from "../lib/user-sessions";
+import { storageMediaTypeLabelKey } from "../lib/storage-media";
 import type { DeviceDetailResponse, DeviceMetrics, DeviceNetworkInterface, DeviceUserSession } from "../types";
 import { Card, DataTable, StatusBadge, TableHead, TableRow, Td, Th } from "./ui";
 
@@ -122,6 +123,38 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
     }
     return values;
   }, [latestMetrics]);
+  const storageTypeByMount = useMemo(() => {
+    const values = new Map<string, string>();
+    for (const device of inventory?.storageDevices ?? []) {
+      for (const mountPoint of device.mountPoints ?? []) {
+        if (mountPoint && !values.has(mountPoint)) {
+          values.set(mountPoint, device.mediaType ?? "unknown");
+        }
+      }
+    }
+    return values;
+  }, [inventory]);
+  const bootTimeMs = useMemo(() => {
+    if (!inventory) {
+      return 0;
+    }
+    const timestamp = numericValue(inventory.timestampMs);
+    const uptime = numericValue(inventory.uptimeSeconds);
+    if (timestamp <= 0 || uptime <= 0) {
+      return 0;
+    }
+    return timestamp - uptime * 1000;
+  }, [inventory]);
+  const gpus = useMemo(() => latestMetrics?.gpus ?? [], [latestMetrics]);
+  const gpuUtilizationSelect = useMemo(() => {
+    return (metric: DeviceMetrics) => {
+      const supported = (metric.gpus ?? []).filter((gpu) => gpu.deviceType !== "npu" && gpu.utilizationSupported);
+      if (supported.length === 0) {
+        return 0;
+      }
+      return Math.max(...supported.map((gpu) => gpu.utilizationPercent ?? 0));
+    };
+  }, []);
 
   return (
     <div className="space-y-4 p-4 sm:p-5">
@@ -135,6 +168,8 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
           <Field label={t("Processador")} value={inventory?.cpuModel} />
           <Field label={t("Núcleos lógicos")} value={inventory?.cpuLogicalCores ? String(inventory.cpuLogicalCores) : undefined} />
           <Field label={t("Memória total")} value={inventory ? formatBytes(inventory.memoryTotalBytes) : undefined} />
+          <Field label={t("Tempo ligado")} value={inventory ? formatUptime(inventory.uptimeSeconds) : undefined} />
+          <Field label={t("Ligado desde")} value={bootTimeMs > 0 ? formatTimestamp(bootTimeMs) : undefined} />
           <Field label={t("Último contato")} value={formatTimestamp(device.last_seen_at)} />
         </dl>
       </Card>
@@ -172,6 +207,60 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
         <MetricChart label={t("Uso de CPU — amostras recentes")} metrics={metrics} selectValue={cpuSelect} color="#22d3ee" />
         <MetricChart label={t("Uso de memória — amostras recentes")} metrics={metrics} selectValue={memorySelect} color="#a78bfa" />
       </div>
+
+      <Card className="p-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("GPUs e aceleradores")}</h2>
+            <p className="mt-1 text-sm text-slate-400">{t("Utilização e memória de vídeo reportadas pelo agente, quando a plataforma as expõe.")}</p>
+          </div>
+          {latestMetrics?.timestampMs ? <p className="text-xs text-slate-500">{t("Métricas em {time}", { time: formatTimestamp(numericValue(latestMetrics.timestampMs)) })}</p> : null}
+        </div>
+        {gpus.length === 0 ? (
+          <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhuma GPU ou acelerador foi reportado ainda. Agentes mais antigos não coletam essas informações.")}</p>
+        ) : (
+          <div className="mt-5 grid gap-3 xl:grid-cols-2">
+            {gpus.map((gpu, index) => {
+              const memoryTotal = numericValue(gpu.memoryTotalBytes);
+              const memoryUsed = numericValue(gpu.memoryUsedBytes);
+              const memoryPercent = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : undefined;
+              return (
+                <article key={`${gpu.name ?? "gpu"}-${index}`} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-medium text-slate-100">{gpu.name || t("Adaptador desconhecido")}</h3>
+                      <p className="mt-1 text-xs text-slate-500">{[gpu.vendor, gpu.deviceType === "npu" ? t("NPU/acelerador") : "GPU"].filter(Boolean).join(" • ") || "—"}</p>
+                    </div>
+                    {gpu.utilizationSupported ? (
+                      <span className="text-sm font-semibold text-slate-100">{formatPercent(gpu.utilizationPercent)}</span>
+                    ) : (
+                      <StatusBadge tone="neutral">{t("Utilização indisponível")}</StatusBadge>
+                    )}
+                  </div>
+                  {gpu.utilizationSupported ? <div className="mt-3"><UsageBar value={gpu.utilizationPercent} /></div> : null}
+                  <dl className="mt-3 space-y-2 text-sm">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-500">{t("Memória de vídeo")}</dt>
+                      <dd className="text-slate-300">
+                        {gpu.memorySupported
+                          ? memoryTotal > 0
+                            ? `${formatBytes(memoryUsed)} / ${formatBytes(memoryTotal)}${memoryPercent !== undefined ? ` • ${formatPercent(memoryPercent)}` : ""}`
+                            : t("{size} usados (total não exposto)", { size: formatBytes(memoryUsed) })
+                          : t("Indisponível nesta plataforma")}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
+          </div>
+        )}
+        {gpus.some((gpu) => gpu.deviceType !== "npu" && gpu.utilizationSupported) ? (
+          <div className="mt-4">
+            <MetricChart label={t("Uso de GPU — amostras recentes")} metrics={metrics} selectValue={gpuUtilizationSelect} color="#34d399" />
+          </div>
+        ) : null}
+      </Card>
 
       <Card className="p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -254,12 +343,15 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
               const total = numericValue(usage?.totalBytes ?? disk.totalBytes);
               const free = numericValue(usage?.freeBytes ?? disk.freeBytes);
               const usedPercent = usage?.usedPercent ?? (total > 0 ? ((total - free) / total) * 100 : 0);
+              const mediaType = disk.mountPoint ? storageTypeByMount.get(disk.mountPoint) : undefined;
               return (
                 <div key={disk.mountPoint ?? disk.name} className="rounded-md border border-slate-800 bg-slate-950/50 p-4">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h3 className="font-medium text-slate-100">{disk.mountPoint ?? disk.name ?? t("Volume")}</h3>
-                      <p className="text-xs text-slate-500">{[disk.name, disk.fileSystem].filter(Boolean).join(" • ") || "—"}</p>
+                      <p className="text-xs text-slate-500">
+                        {[disk.name, disk.fileSystem, mediaType ? t(storageMediaTypeLabelKey(mediaType)) : undefined].filter(Boolean).join(" • ") || "—"}
+                      </p>
                     </div>
                     <span className="text-sm text-slate-300">{formatBytes(total - free)} / {formatBytes(total)} • {formatPercent(usedPercent)}</span>
                   </div>
@@ -270,6 +362,38 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
             })}
           </div>
         )}
+        {(inventory?.storageDevices?.length ?? 0) > 0 ? (
+          <div className="mt-6">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t("Dispositivos físicos")}</h3>
+            <div className="mt-3">
+              <DataTable minWidth="40rem">
+                <TableHead>
+                  <tr>
+                    <Th>{t("Dispositivo")}</Th>
+                    <Th>{t("Tipo")}</Th>
+                    <Th>{t("Barramento")}</Th>
+                    <Th>{t("Capacidade")}</Th>
+                    <Th>{t("Volumes")}</Th>
+                  </tr>
+                </TableHead>
+                <tbody className="divide-y divide-slate-800">
+                  {inventory?.storageDevices?.map((storageDevice, index) => (
+                    <TableRow key={`${storageDevice.devicePath ?? "device"}-${index}`}>
+                      <Td className="break-words font-medium text-slate-100">
+                        {storageDevice.name || t("Dispositivo desconhecido")}
+                        <span className="block font-mono text-xs font-normal text-slate-500">{storageDevice.devicePath || "—"}</span>
+                      </Td>
+                      <Td className="whitespace-nowrap text-slate-300">{t(storageMediaTypeLabelKey(storageDevice.mediaType))}</Td>
+                      <Td className="whitespace-nowrap uppercase text-xs text-slate-400">{storageDevice.busType && storageDevice.busType !== "unknown" ? storageDevice.busType : "—"}</Td>
+                      <Td className="whitespace-nowrap text-slate-300">{numericValue(storageDevice.sizeBytes) > 0 ? formatBytes(storageDevice.sizeBytes) : "—"}</Td>
+                      <Td className="break-words text-xs text-slate-400">{(storageDevice.mountPoints ?? []).length > 0 ? storageDevice.mountPoints?.join(", ") : "—"}</Td>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+          </div>
+        ) : null}
       </Card>
 
       <Card className="p-5">

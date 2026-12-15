@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-15 — GPU/NPU, tipo de armazenamento e boot no Monitor de recursos 0.2.11
+
+- O Monitor de recursos passou a exibir painel de GPUs e aceleradores com utilização percentual, memória de vídeo e gráfico de amostras recentes, indicando explicitamente quando a plataforma não expõe alguma medida em vez de simular valores.
+- Agentes Windows passaram a medir utilização de GPU pelos contadores PDH do WDDM agrupados por adaptador físico e a usar `nvidia-smi` quando presente; agentes Linux passaram a usar contadores de DRM em sysfs e `nvidia-smi`. NPUs/aceleradores de IA passaram a ser detectados de melhor esforço no Windows, incluindo Intel AI Boost na classe ComputeAccelerator.
+- O inventário passou a incluir dispositivos físicos de armazenamento com tipo de mídia — HDD, SSD, NVMe, eMMC ou desconhecido —, barramento, capacidade e mapeamento para volumes montados, exibidos em tabela própria e como rótulo nos volumes do Monitor.
+- O cartão de sistema passou a mostrar tempo ligado e data/hora em que o dispositivo foi ligado pela última vez, derivados do uptime já coletado.
+- Validação concluída por `go vet`/`go test` completos, 19/19 testes do console administrativo, typecheck/build e verificação em hardware real Windows 11 com Intel Arc 140V e NPU Intel AI Boost reportando nome, fabricante, utilização e suporte corretos.
+
 ## 2026-12-14 — Painel administrativo interno mínimo implementado e implantado na 0.2.3
 
 - O portal ganhou uma área interna `#/admin` separada da conta do cliente, com usuários/sessões próprios em PostgreSQL, cookie `portal_internal_session`, expiração de oito horas, MFA TOTP obrigatório e papéis `viewer`/`operator` para menor privilégio.

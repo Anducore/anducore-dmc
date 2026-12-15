@@ -4,6 +4,47 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.11] — 2026-12-15 — GPU/NPU, tipo de armazenamento e boot no monitoramento
+
+### Adicionado
+
+- Coleta de métricas de GPU nos agentes Windows e Linux 0.2.11 ou superior, com nome, fabricante, utilização e memória de vídeo quando a plataforma os expõe. Windows enumera adaptadores pela classe de dispositivos de vídeo do registro e mede utilização pelos contadores PDH do WDDM agrupados por adaptador físico; adaptadores NVIDIA usam o `nvidia-smi` com dados precisos por GPU quando disponível. Linux usa o `nvidia-smi` para adaptadores NVIDIA e os contadores de DRM em sysfs (`gpu_busy_percent`, `mem_info_vram_*`) para demais adaptadores conforme suporte do driver.
+- Detecção de melhor esforço de NPUs/aceleradores de IA no Windows pelas classes ComputeAccelerator e de dispositivos de sistema (ex.: Intel AI Boost), reportados sem métricas de utilização porque o Windows não expõe contadores uniformes.
+- Mensagens protobuf `GpuMetrics` em `MetricsReport` e `StorageDeviceInventory` em `InventoryReport`, documentadas no contrato OpenAPI do servidor.
+- Inventário de dispositivos físicos de armazenamento com modelo, caminho, tipo de mídia (HDD, SSD, NVMe, eMMC ou desconhecido), barramento, capacidade e mapeamento de melhor esforço para volumes montados. Windows usa `IOCTL_STORAGE_QUERY_PROPERTY` (tipo de barramento e seek penalty), `IOCTL_DISK_GET_LENGTH_INFO` e `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`; Linux lê `/sys/block` com classificação por `rotational` e nome do dispositivo.
+- Painel **GPUs e aceleradores** no Monitor de recursos, com barras de utilização, memória de vídeo usada/total e indicação explícita quando utilização ou memória não são expostas pela plataforma, além de gráfico de amostras recentes de GPU.
+- Tabela **Dispositivos físicos** na seção de discos do Monitor de recursos e rótulo de tipo de armazenamento em cada volume cujo mapeamento ao dispositivo físico foi identificado.
+- Campos **Tempo ligado** e **Ligado desde** no cartão de sistema do Monitor de recursos, derivados do uptime já coletado e do carimbo do inventário.
+
+### Alterado
+
+- A telemetria de métricas dos agentes passa a incluir o retrato de GPUs/aceleradores junto às amostras periódicas já existentes, sem custo adicional em plataformas sem suporte.
+- A especificação técnica, o roadmap executivo, o contrato OpenAPI e a página pública `#/evolucao` passam a refletir os novos recursos.
+
+### Privacidade e segurança
+
+- Em Windows, a leitura de dispositivos físicos depende de acesso a `\.\PhysicalDriveN`, disponível no contexto de serviço do agente; execuções sem privilégio simplesmente não reportam os dispositivos, sem escalonamento ou contornos.
+- A utilização de GPU em Windows é uma aproximação da soma dos motores por adaptador físico nos contadores do WDDM; em adaptadores integrados que usam memória compartilhada, o total de memória de vídeo frequentemente não é exposto e a interface informa a limitação em vez de simular valores.
+- Nenhum dado de GPU ou armazenamento é enviado ao portal comercial; o retrato permanece no servidor self-hosted do cliente.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo novos testes de parsing/classificação de mídia, mapeamento de partições Linux, detecção de NPU sem falso positivo de "Input Device" e CSV do `nvidia-smi`.
+- `npm run test` passou com 19/19 testes no console administrativo, incluindo cobertura das chaves traduzíveis de tipo de mídia; `npm run typecheck` e `npm run build` passaram.
+- Em Windows 11 real com Intel Arc 140V, a coleta reportou nome/fabricante corretos, utilização percentual em uso e detecção da NPU Intel AI Boost na classe ComputeAccelerator; a memória de vídeo dedicada foi reportada como suportada sem total exposto, comportamento esperado de adaptador integrado.
+- O documento OpenAPI 3.1 do servidor foi parseado como YAML válido.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.11 foram gerados. `dmc-server.exe -version` responde `0.2.11`; os dois MSIs reportam `ProductVersion=0.2.11`.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `ee10bcc0516a1d952cb5090171ea859d4fe3e17a2298544b85dd3e591d72c04c`, agente Windows `cdfed375ada3c9fae7a44d1c7906a3c7c3b6c28d48e836853796f1f0f7877f51`, servidor Linux amd64 `63f359d9cb58746750e0dfffa9528221d19af693966bbad335c9afb9f9153ef0`, servidor Linux arm64 `b189806f21226794e64ad6feaa40e19cb147cc9a7aca2d066c6db1308a655642`, agente Linux amd64 `6bad9d5017011c2caab3b36a14b9c4bab7ed947515d00062cd1598840812c5f9`, agente Linux arm64 `803eef63d5ee81eb19a8a65031f730b4d2e2cf35c3ec000c3aad7d3c208bfe24`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.11 íntegras; o pacote `dist/portal-artifacts-0.2.11.tar.gz` foi gerado com SHA-256 `12c36a48d2481de21c1ae9e8be12262e0c43d843b7d1c2c858d72ac425934752` para publicação operacional.
+
+### Limitações conhecidas
+
+- A correspondência entre instâncias PDH `phys_N` e os adaptadores do registro é posicional de melhor esforço em sistemas Windows com múltiplas GPUs; sistemas com adaptador único, o caso mais comum, não são afetados.
+- Em GPUs integradas, a memória exibida refere-se à memória dedicada reportada pelo WDDM e frequentemente é próxima de zero por uso de memória compartilhada; o total compartilhado não é exposto.
+- NPUs são detectadas apenas por nome de dispositivo e não possuem métricas de utilização/memória nesta versão.
+- Em Linux, a classificação de mídia depende de `rotational` e do nome do dispositivo; barramentos incomuns ou dispositivos virtuais podem permanecer desconhecidos, e volumes ZFS/RAID podem não mapear ao dispositivo físico correto.
+- macOS, Android e iOS não possuem coleta equivalente nesta versão.
+
 ## [0.2.10] — 2026-12-15 — usuários e sessões no monitoramento
 
 ### Adicionado

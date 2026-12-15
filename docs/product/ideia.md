@@ -223,6 +223,9 @@ Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e rec
 | Teste de velocidade de internet | Criar teste sob demanda, explícito e controlado, para medir download/upload/latência do dispositivo remoto com endpoints configuráveis e documentados. |
 | Teste de velocidade dispositivo–servidor DMC | Criar teste sob demanda da largura de banda e latência entre agente e servidor, útil para diagnosticar terminal, arquivos e desktop remoto. |
 | Usuários logados no Monitor de recursos | Exibir usuário atualmente logado e demais sessões existentes, inclusive sessões desconectadas, quando o sistema operacional fornecer essa informação. |
+| Tempo ligado e último boot no Monitor de recursos | Exibir há quanto tempo o dispositivo está ligado (uptime) e/ou a data e hora em que ele foi ligado pela última vez, quando o sistema operacional expuser essa informação. |
+| Tipo de armazenamento por dispositivo | No Monitor de recursos, identificar para cada dispositivo de armazenamento de dados o tipo de mídia/tecnologia — disco rígido (HDD), SSD, NVMe, eMMC ou outro — quando o sistema operacional expuser essa informação. |
+| Telas conectadas no Monitor de recursos | Exibir para cada tela/monitor conectado a resolução e a taxa de atualização padrão configurada, quando o sistema operacional expuser essa informação. |
 | Último usuário logado na lista de dispositivos | Incluir coluna com o último usuário conhecido que fez login no sistema, quando essa informação estiver disponível no inventário. |
 | Gerenciamento de programas de inicialização | Criar módulo para listar, incluir, remover, habilitar e desabilitar programas que iniciam com o sistema ou com a sessão, conforme mecanismos e permissões de cada plataforma. |
 | Visualização de eventos do sistema | Exibir eventos do Event Viewer no Windows e equivalentes em Linux/macOS, como journald/logs do sistema, com filtros e limites de privacidade. |
@@ -376,7 +379,9 @@ Indicadores desejados:
 - Consumo e tráfego de rede.
 - Processos em execução.
 - Serviços do sistema operacional.
-- Tempo de atividade.
+- Tempo de atividade (uptime) e data/hora do último boot.
+- Tipo de armazenamento de cada dispositivo de dados (disco rígido, SSD, NVMe, eMMC etc.), quando disponível.
+- Telas conectadas, com resolução e taxa de atualização padrão de cada uma, quando disponíveis.
 - Estado geral do dispositivo.
 - Endereços IPv4 e IPv6 associados a cada interface de rede.
 - Usuários logados e sessões desconectadas, quando disponíveis.

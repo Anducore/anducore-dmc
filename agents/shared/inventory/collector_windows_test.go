@@ -79,3 +79,60 @@ func TestWindowsCollector(t *testing.T) {
 		}
 	}
 }
+
+func TestPhysIndexFromInstance(t *testing.T) {
+	index, ok := physIndexFromInstance("pid_1234_luid_0x00000000_0x0001372C_phys_2_eng_0_engtype_3D")
+	if !ok || index != 2 {
+		t.Fatalf("índice físico incorreto: %d %v", index, ok)
+	}
+	if _, ok := physIndexFromInstance("sem_indice"); ok {
+		t.Fatal("instância sem phys não deveria ser aceita")
+	}
+}
+
+func TestVendorFromHardwareID(t *testing.T) {
+	cases := map[string]string{
+		`pci\ven_10de&dev_1234`: "NVIDIA",
+		`pci\ven_1002&dev_1234`: "AMD",
+		`pci\ven_8086&dev_1234`: "Intel",
+		`pci\ven_9999&dev_1234`: "",
+	}
+	for input, expected := range cases {
+		if got := vendorFromHardwareID(input); got != expected {
+			t.Errorf("vendorFromHardwareID(%q) = %q, esperado %q", input, got, expected)
+		}
+	}
+}
+
+func TestNpuLikeName(t *testing.T) {
+	if !npuLikeName("Intel(R) AI Boost") {
+		t.Error("AI Boost deveria ser detectado como NPU")
+	}
+	if !npuLikeName("Movidius VPU") {
+		t.Error("VPU deveria ser detectado como NPU")
+	}
+	if npuLikeName("USB Input Device") {
+		t.Error("Input Device não deveria ser detectado como NPU")
+	}
+	if npuLikeName("Microsoft Input Configuration Device") {
+		t.Error("Input Configuration Device não deveria ser detectado como NPU")
+	}
+}
+
+func TestWindowsMediaType(t *testing.T) {
+	if got := windowsMediaType(busTypeNvme, false, false); got != "nvme" {
+		t.Errorf("nvme esperado, obtido %q", got)
+	}
+	if got := windowsMediaType(busTypeMmc, false, false); got != "emmc" {
+		t.Errorf("emmc esperado, obtido %q", got)
+	}
+	if got := windowsMediaType(busTypeSata, true, true); got != "hdd" {
+		t.Errorf("hdd esperado, obtido %q", got)
+	}
+	if got := windowsMediaType(busTypeSata, true, false); got != "ssd" {
+		t.Errorf("ssd esperado, obtido %q", got)
+	}
+	if got := windowsMediaType(busTypeUsb, false, false); got != "unknown" {
+		t.Errorf("unknown esperado sem seek penalty em usb, obtido %q", got)
+	}
+}

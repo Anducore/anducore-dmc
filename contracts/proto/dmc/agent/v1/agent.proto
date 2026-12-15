@@ -89,6 +89,37 @@ message InventoryReport {
   uint64 uptime_seconds = 6;
   repeated DiskInventory disks = 7;
   repeated NetworkInterfaceInventory network_interfaces = 8;
+  repeated StorageDeviceInventory storage_devices = 9;
+}
+
+// StorageDeviceInventory descreve um dispositivo físico de armazenamento de
+// dados. media_type usa hdd, ssd, nvme, emmc, other ou unknown conforme o que o
+// sistema operacional expõe; unknown indica que a plataforma não permitiu
+// classificar. bus_type usa valores como sata, nvme, usb, mmc, scsi ou unknown.
+// mount_points faz o mapeamento de melhor esforço para os volumes reportados
+// em disks; pode estar vazio quando o sistema não expõe a relação.
+message StorageDeviceInventory {
+  string name = 1;
+  string device_path = 2;
+  string media_type = 3;
+  string bus_type = 4;
+  uint64 size_bytes = 5;
+  repeated string mount_points = 6;
+}
+
+// GpuMetrics é o retrato dinâmico de uma GPU, NPU ou acelerador. device_type
+// usa gpu ou npu. utilization_supported e memory_supported indicam se a
+// plataforma expôs cada medida; quando false, os campos correspondentes não
+// devem ser interpretados como zero real nem como ausência de uso.
+message GpuMetrics {
+  string name = 1;
+  string vendor = 2;
+  string device_type = 3;
+  double utilization_percent = 4;
+  bool utilization_supported = 5;
+  uint64 memory_total_bytes = 6;
+  uint64 memory_used_bytes = 7;
+  bool memory_supported = 8;
 }
 
 message DiskInventory {
@@ -118,6 +149,7 @@ message MetricsReport {
   repeated DiskUsageMetrics disks = 6;
   uint64 network_rx_bytes_per_sec = 7;
   uint64 network_tx_bytes_per_sec = 8;
+  repeated GpuMetrics gpus = 9;
 }
 
 message DiskUsageMetrics {

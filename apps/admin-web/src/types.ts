@@ -158,6 +158,15 @@ export interface DeviceNetworkInterface {
   ipv6Addresses?: string[];
 }
 
+export interface DeviceStorageDevice {
+  name?: string;
+  devicePath?: string;
+  mediaType?: "hdd" | "ssd" | "nvme" | "emmc" | "other" | "unknown" | string;
+  busType?: string;
+  sizeBytes?: UInt64JSON;
+  mountPoints?: string[];
+}
+
 export interface DeviceInventory {
   timestampMs?: UInt64JSON;
   architecture?: string;
@@ -167,6 +176,7 @@ export interface DeviceInventory {
   uptimeSeconds?: UInt64JSON;
   disks?: DeviceInventoryDisk[];
   networkInterfaces?: DeviceNetworkInterface[];
+  storageDevices?: DeviceStorageDevice[];
 }
 
 export interface DeviceDiskUsage {
@@ -174,6 +184,17 @@ export interface DeviceDiskUsage {
   totalBytes?: UInt64JSON;
   freeBytes?: UInt64JSON;
   usedPercent?: number;
+}
+
+export interface DeviceGpuMetrics {
+  name?: string;
+  vendor?: string;
+  deviceType?: "gpu" | "npu" | string;
+  utilizationPercent?: number;
+  utilizationSupported?: boolean;
+  memoryTotalBytes?: UInt64JSON;
+  memoryUsedBytes?: UInt64JSON;
+  memorySupported?: boolean;
 }
 
 export interface DeviceMetrics {
@@ -185,6 +206,7 @@ export interface DeviceMetrics {
   disks?: DeviceDiskUsage[];
   networkRxBytesPerSec?: UInt64JSON;
   networkTxBytesPerSec?: UInt64JSON;
+  gpus?: DeviceGpuMetrics[];
 }
 
 export interface DeviceUserSession {

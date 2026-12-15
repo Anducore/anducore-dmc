@@ -34,10 +34,11 @@ type linuxCollector struct {
 	hasCPU      bool
 	lastNetwork linuxNetworkCounters
 	hasNetwork  bool
+	gpu         *linuxGpuCollector
 }
 
 func NewCollector() Collector {
-	collector := &linuxCollector{}
+	collector := &linuxCollector{gpu: newLinuxGpuCollector()}
 	if sample, err := readLinuxCPUTimes(); err == nil {
 		collector.lastCPU = sample
 		collector.hasCPU = true
@@ -333,6 +334,7 @@ func (c *linuxCollector) CollectInventory(context.Context) (*agentv1.InventoryRe
 	return &agentv1.InventoryReport{
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: linuxCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memoryTotal, UptimeSeconds: readLinuxUptimeSeconds(), Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(),
+		StorageDevices: collectLinuxStorageDevices(),
 	}, nil
 }
 
@@ -382,6 +384,6 @@ func (c *linuxCollector) CollectMetrics(context.Context) (*agentv1.MetricsReport
 	return &agentv1.MetricsReport{
 		TimestampMs: now.UnixMilli(), CpuUsagePercent: cpuUsage, MemoryTotalBytes: memoryTotal, MemoryUsedBytes: memoryUsed,
 		MemoryUsedPercent: linuxPercent(memoryUsed, memoryTotal), Disks: metricDisks,
-		NetworkRxBytesPerSec: rxRate, NetworkTxBytesPerSec: txRate,
+		NetworkRxBytesPerSec: rxRate, NetworkTxBytesPerSec: txRate, Gpus: c.gpu.sample(),
 	}, nil
 }

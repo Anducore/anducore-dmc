@@ -96,3 +96,58 @@ func TestParseLinuxUserSessions(t *testing.T) {
 		t.Fatalf("último usuário=%q, esperado ubuntu", last)
 	}
 }
+
+func TestLinuxBlockParent(t *testing.T) {
+	cases := map[string]string{
+		"/dev/sda1":      "sda",
+		"/dev/sda":       "sda",
+		"/dev/nvme0n1p2": "nvme0n1",
+		"/dev/nvme0n1":   "nvme0n1",
+		"/dev/mmcblk0p1": "mmcblk0",
+		"/dev/mmcblk0":   "mmcblk0",
+		"/dev/vda1":      "vda",
+	}
+	for source, expected := range cases {
+		if got := linuxBlockParent(source); got != expected {
+			t.Errorf("linuxBlockParent(%q) = %q, esperado %q", source, got, expected)
+		}
+	}
+}
+
+func TestLinuxStorageMediaType(t *testing.T) {
+	if got := linuxStorageMediaType("nvme0n1", "0", "nvme"); got != "nvme" {
+		t.Errorf("nvme esperado, obtido %q", got)
+	}
+	if got := linuxStorageMediaType("mmcblk0", "0", "mmc"); got != "emmc" {
+		t.Errorf("emmc esperado, obtido %q", got)
+	}
+	if got := linuxStorageMediaType("sda", "0", "sata"); got != "ssd" {
+		t.Errorf("ssd esperado para rotational=0, obtido %q", got)
+	}
+	if got := linuxStorageMediaType("sda", "1", "sata"); got != "hdd" {
+		t.Errorf("hdd esperado para rotational=1, obtido %q", got)
+	}
+	if got := linuxStorageMediaType("sda", "", "unknown"); got != "unknown" {
+		t.Errorf("unknown esperado sem rotational, obtido %q", got)
+	}
+	if got := linuxStorageMediaType("sdb", "0", "usb"); got != "other" {
+		t.Errorf("other esperado para usb, obtido %q", got)
+	}
+}
+
+func TestParseNvidiaSmiCSVLinux(t *testing.T) {
+	samples := parseNvidiaSmiCSV("NVIDIA GeForce RTX 3060, 12, 12288, 1024\n")
+	if len(samples) != 1 {
+		t.Fatalf("amostras incorretas: %#v", samples)
+	}
+	sample := samples[0]
+	if sample.name != "NVIDIA GeForce RTX 3060" || !sample.hasUtilization || sample.utilization != 12 {
+		t.Fatalf("amostra incorreta: %#v", sample)
+	}
+	if sample.memoryTotalBytes != 12288*1024*1024 || sample.memoryUsedBytes != 1024*1024*1024 {
+		t.Fatalf("memória incorreta: %#v", sample)
+	}
+	if len(parseNvidiaSmiCSV("")) != 0 {
+		t.Fatal("saída vazia deveria produzir zero amostras")
+	}
+}

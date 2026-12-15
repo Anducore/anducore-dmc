@@ -295,6 +295,9 @@ Legenda:
 | Monitoramento GPU/memória de GPU/NPU | P2/L | P2/L | P4/L | L/P5 | L/P5 |
 | Endereços IPv4/IPv6 por interface | P1 | P1 | P4 | L/P5 | L/P5 |
 | Usuários/sessões logadas | P2 | P2/L | P4/L | L | N/L |
+| Tempo ligado/data-hora do último boot | P2 | P2 | P4 | L/P5 | L/P5 |
+| Tipo de armazenamento por dispositivo (HDD/SSD/NVMe/eMMC) | P2/L | P2/L | P4/L | L/P5 | L/P5 |
+| Telas conectadas: resolução e taxa de atualização | P2/L | P2/L | P4/L | L | L |
 | Testes de velocidade sob demanda | P2 | P2 | P4/L | L/F | L/F |
 | Análise visual de uso de disco | P2/L | P2/L | P4/L | N/L | N/L |
 | Processos: visualizar/gerenciar | P1/P2 | P1/P2 | P4 | L | N |
@@ -918,9 +921,12 @@ Métricas iniciais:
 - NPU/aceleradores, quando disponíveis;
 - endereços IPv4 e IPv6 por interface;
 - usuários logados, sessões ativas e sessões desconectadas;
-- último usuário interativo conhecido, quando o sistema operacional expuser essa informação com confiabilidade.
+- último usuário interativo conhecido, quando o sistema operacional expuser essa informação com confiabilidade;
+- tempo ligado (uptime) e data/hora do último boot;
+- tipo de armazenamento de cada dispositivo de dados (HDD, SSD, NVMe, eMMC etc.), quando exposto pelo sistema operacional;
+- telas conectadas, com resolução e taxa de atualização padrão de cada monitor, quando expostos pelo sistema operacional.
 
-Implementação atual da telemetria de fundo: CPU, memória, discos, rede, uptime/inventário básico e, desde a versão 0.2.10, usuários/sessões interativas e último usuário conhecido em Windows/Linux. Processos, serviços, GPU/NPU e demais dados continuam planejados conforme matriz de capacidades.
+Implementação atual da telemetria de fundo: CPU, memória, discos, rede, uptime/inventário básico e, desde a versão 0.2.10, usuários/sessões interativas e último usuário conhecido em Windows/Linux. Desde a versão 0.2.11, o inventário inclui dispositivos físicos de armazenamento com tipo de mídia (HDD/SSD/NVMe/eMMC) e mapeamento de melhor esforço para volumes, e as métricas incluem GPUs com utilização/memória quando expostas — Windows usa contadores PDH do WDDM e `nvidia-smi` quando presente, Linux usa DRM em sysfs e `nvidia-smi` — além de detecção de melhor esforço de NPUs por nome de dispositivo, sem métricas uniformes. Processos, serviços, telas conectadas e demais dados continuam planejados conforme matriz de capacidades.
 
 Frequência inicial sugerida:
 
