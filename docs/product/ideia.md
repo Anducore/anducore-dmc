@@ -220,7 +220,7 @@ Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e rec
 | Seleção múltipla de arquivos | Permitir seleção individual múltipla com Ctrl e seleção por intervalo com Shift para copiar ou excluir arquivos. |
 | Análise visual de uso de disco | Criar visualização sob demanda do que ocupa espaço nas unidades, com gráficos hierárquicos/treemap semelhantes em finalidade a WinDirStat ou WizTree, quando o sistema remoto permitir. |
 | Métricas de GPU, memória de GPU e NPU | Acrescentar utilização de GPU, memória de GPU e NPU quando disponíveis e acessíveis pelas APIs do sistema/hardware. |
-| Teste de velocidade de internet | Criar teste sob demanda, explícito e controlado, para medir download/upload/latência do dispositivo remoto com endpoints configuráveis e documentados. |
+| Teste de velocidade de internet | Suspenso por decisão de produto em 2026-12-15 por não ser necessário à ferramenta neste momento. Se for reativado futuramente, deve ser um teste sob demanda, explícito e controlado, medindo download/upload/latência do dispositivo remoto com endpoints configuráveis e documentados. |
 | Teste de velocidade dispositivo–servidor DMC | Criar teste sob demanda da largura de banda e latência entre agente e servidor, útil para diagnosticar terminal, arquivos e desktop remoto. |
 | Usuários logados no Monitor de recursos | Exibir usuário atualmente logado e demais sessões existentes, inclusive sessões desconectadas, quando o sistema operacional fornecer essa informação. |
 | Tempo ligado e último boot no Monitor de recursos | Exibir há quanto tempo o dispositivo está ligado (uptime) e/ou a data e hora em que ele foi ligado pela última vez, quando o sistema operacional expuser essa informação. |

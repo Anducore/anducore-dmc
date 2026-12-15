@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-15 — SQL enviado a `docker exec` sem `-i` não chega ao PostgreSQL
+
+**Problema:** durante a validação machine-to-machine da publicação 0.2.13, uma primeira tentativa de criar conta/instalação temporárias por `sudo docker exec anducore-portal-postgres psql ... <<SQL` aparentou executar sem erro, mas nenhuma linha foi inserida. A chamada ao portal retornou 401 porque a credencial nunca existiu no banco. A causa foi operacional: sem a opção `-i`, o `docker exec` não conecta a entrada padrão ao processo; o SQL do here-doc não chegou ao `psql`.
+
+**Solução:** a validação foi repetida usando `docker exec -i` para os comandos alimentados por stdin, com `psql -v ON_ERROR_STOP=1` e confirmação explícita de que a instalação temporária existia antes de chamar o endpoint. A limpeza por `DELETE ... -c` removeu a conta temporária ao final; a credencial em si não foi registrada em logs nem documentação.
+
+**Direção registrada:** ao operar PostgreSQL ou outro comando interativo dentro de container, usar `docker exec -i` sempre que a entrada padrão carregar comandos e, em procedimentos delicados, comprovar a mutação esperada antes de prosseguir. Não interpretar ausência de erro como evidência de que SQL enviado por stdin foi executado.
+
 ## 2026-12-15 — Build Windows podia escolher o bash do WSL para empacotar DEBs
 
 **Problema:** a geração dos pacotes Linux 0.2.13 falhou em uma estação Windows com `go: command not found` dentro de `agents/linux/packaging/build-deb.sh`. O script PowerShell localizava genericamente `bash`; em computadores com WSL instalado, `C:\Windows\System32\bash.exe` tem precedência e inicia um ambiente Linux. Nesse ambiente o Go Windows existe apenas como `go.exe` em `/mnt/c/...`, não como comando `go`, além de o empacotamento depender de paths/ferramentas Windows.

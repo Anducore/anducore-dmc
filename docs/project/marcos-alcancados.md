@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.13 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.13 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os seis artefatos 0.2.13 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho, SHA-256, versão e assinaturas de atualização: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- O health interno/externo passou a responder versão 0.2.13, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.13 da evolução.
+- A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.13; faixas protegidas HTTP 206 dos três downloads retornaram nome e checksum esperados.
+- Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.13 pelo portal operacional.
+
 ## 2026-12-15 — Teste de velocidade dispositivo–servidor 0.2.13
 
 - O Monitor de recursos passou a oferecer teste explícito de velocidade entre dispositivo e servidor DMC para agentes Windows/Linux 0.2.13 ou superior, com confirmação do administrador, escolha de duração/limite, progresso por direção, cancelamento e resultado com latência estimada, download, upload, volumes e durações medidos.
