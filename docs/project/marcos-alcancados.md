@@ -758,3 +758,11 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A lista de dispositivos ganhou a coluna **Último usuário** com pesquisa/ordenação, e o Monitor de recursos ganhou o painel **Usuários e sessões** com estado da coleta, sessões ativas/desconectadas, tipo e horário de logon quando disponíveis.
 - A interface representa limitações sem simulação: campos indisponíveis ficam desconhecidos, coleta parcial/indisponível é sinalizada e Linux declara explicitamente não expor sessões desconectadas de forma uniforme.
 - A validação executada incluiu suíte completa Go, integração websocket de telemetria, testes de parsing/coleta Windows/Linux, 17/17 testes do frontend, typecheck/builds dos frontends e validação YAML do OpenAPI. Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.10 foram gerados, manifestos Ed25519 dos seis pacotes foram verificados criptograficamente e o catálogo local do portal foi exportado com seis artefatos íntegros.
+
+## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.10 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.10 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os seis artefatos 0.2.10 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho e SHA-256: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- O health interno/externo passou a responder versão 0.2.10, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.10 sobre usuários e sessões no monitoramento.
+- A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.10; faixas protegidas HTTP 206 dos três downloads retornaram nome e checksum esperados.
+- Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.10 pelo portal operacional.
