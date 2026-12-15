@@ -167,6 +167,22 @@ export interface DeviceStorageDevice {
   mountPoints?: string[];
 }
 
+export interface DeviceDisplay {
+  name?: string;
+  resolutionWidth?: number;
+  resolutionHeight?: number;
+  refreshRateMillihertz?: number;
+  primary?: boolean;
+  state?: string;
+}
+
+export interface DeviceService {
+  name?: string;
+  displayName?: string;
+  state?: string;
+  startType?: string;
+}
+
 export interface DeviceInventory {
   timestampMs?: UInt64JSON;
   architecture?: string;
@@ -177,6 +193,8 @@ export interface DeviceInventory {
   disks?: DeviceInventoryDisk[];
   networkInterfaces?: DeviceNetworkInterface[];
   storageDevices?: DeviceStorageDevice[];
+  displays?: DeviceDisplay[];
+  services?: DeviceService[];
 }
 
 export interface DeviceDiskUsage {
@@ -197,6 +215,19 @@ export interface DeviceGpuMetrics {
   memorySupported?: boolean;
 }
 
+export interface DeviceProcessMetrics {
+  pid?: number;
+  name?: string;
+  cpuPercent?: number;
+  memoryBytes?: UInt64JSON;
+  username?: string;
+}
+
+export interface DeviceThermalZone {
+  name?: string;
+  temperatureMillicelsius?: UInt64JSON | number;
+}
+
 export interface DeviceMetrics {
   timestampMs?: UInt64JSON;
   cpuUsagePercent?: number;
@@ -207,6 +238,8 @@ export interface DeviceMetrics {
   networkRxBytesPerSec?: UInt64JSON;
   networkTxBytesPerSec?: UInt64JSON;
   gpus?: DeviceGpuMetrics[];
+  topProcesses?: DeviceProcessMetrics[];
+  thermalZones?: DeviceThermalZone[];
 }
 
 export interface DeviceUserSession {

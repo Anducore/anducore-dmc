@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-15 — Processos, serviços, telas e temperaturas no Monitor de recursos 0.2.12
+
+- O Monitor de recursos passou a exibir os processos de maior consumo de CPU e memória no intervalo mais recente, coletados por Toolhelp32 com deltas de tempo de kernel/usuário no Windows e por `/proc` no Linux.
+- O inventário passou a incluir serviços do sistema com estado e tipo de inicialização — Gerenciador de Controle de Serviços no Windows e systemd no Linux — exibidos em painel com contagem, filtro textual e estados traduzidos.
+- O inventário passou a incluir telas conectadas com nome, resolução e taxa de atualização, coletadas pelas APIs GDI/`EnumDisplaySettings` no Windows e pelos conectores DRM de sysfs no Linux, com indicação da tela principal.
+- Agentes Linux passaram a reportar zonas de temperatura de hwmon em sysfs; o Windows não expõe sensores de forma confiável sem drivers do fabricante, e a interface informa essa limitação em vez de simular valores.
+- Validação concluída por `go vet`/`go test` completos, testes do console administrativo, typecheck/build e verificação em hardware real Windows 11 com processos reportando CPU/memória corretos e duas telas (2880×1920 interna e 3840×2160 externa, ambas a 60 Hz) detectadas com resolução e taxa corretas.
+
 ## 2026-12-15 — GPU/NPU, tipo de armazenamento e boot no Monitor de recursos 0.2.11
 
 - O Monitor de recursos passou a exibir painel de GPUs e aceleradores com utilização percentual, memória de vídeo e gráfico de amostras recentes, indicando explicitamente quando a plataforma não expõe alguma medida em vez de simular valores.

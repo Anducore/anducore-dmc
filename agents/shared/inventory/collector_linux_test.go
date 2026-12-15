@@ -151,3 +151,74 @@ func TestParseNvidiaSmiCSVLinux(t *testing.T) {
 		t.Fatal("saída vazia deveria produzir zero amostras")
 	}
 }
+
+func TestParseSystemctlServices(t *testing.T) {
+	output := `ssh.service loaded active running OpenBSD Secure Shell server
+cron.service loaded active running Regular background program processing daemon
+apache2.service loaded failed failed The Apache HTTP Server
+bluetooth.service loaded inactive dead Bluetooth service
+`
+	services := parseSystemctlServices(output)
+	if len(services) != 4 {
+		t.Fatalf("esperava 4 serviços, obteve %d", len(services))
+	}
+	if services[0].Name != "ssh" || services[0].State != "running" || services[0].DisplayName != "OpenBSD Secure Shell server" {
+		t.Errorf("ssh incorreto: %+v", services[0])
+	}
+	if services[2].State != "failed" {
+		t.Errorf("apache2 deveria ser failed: %+v", services[2])
+	}
+	if services[3].State == "running" {
+		t.Errorf("bluetooth não deveria ser running: %+v", services[3])
+	}
+}
+
+func TestParseProcStatProcess(t *testing.T) {
+	line := "1234 (python3 test) S 1 1234 1234 0 -1 4194304 500 0 0 0 120 30 0 0 20 0 1 0 100 25000000 1000 18446744073709551615 1 1 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0"
+	name, utime, stime, rss, ok := parseProcStatLine(line)
+	if !ok {
+		t.Fatal("parse falhou")
+	}
+	if name != "python3 test" {
+		t.Errorf("nome incorreto: %q", name)
+	}
+	if utime != 120 || stime != 30 {
+		t.Errorf("tempos incorretos: %d %d", utime, stime)
+	}
+	if rss != 1000 {
+		t.Errorf("rss incorreto: %d", rss)
+	}
+}
+
+func TestParseHwmonLabel(t *testing.T) {
+	if got := hwmonZoneName("coretemp", "Package id 0"); got != "coretemp: Package id 0" {
+		t.Errorf("rótulo inesperado: %q", got)
+	}
+}
+
+func TestParseLinuxProcStat(t *testing.T) {
+	name, utime, stime, ok := parseLinuxProcStat("1234 (python3 worker) S 1 1234 1234 0 -1 4194304 500 0 0 0 120 30 0 0")
+	if !ok || name != "python3 worker" || utime != 120 || stime != 30 {
+		t.Errorf("parse incorreto: %q %d %d %v", name, utime, stime, ok)
+	}
+	if _, _, _, ok := parseLinuxProcStat("lixo"); ok {
+		t.Error("entrada inválida não deveria ser aceita")
+	}
+}
+
+func TestParseLinuxProcStatus(t *testing.T) {
+	rss := parseLinuxProcStatus("Name:\tbash\nVmRSS:\t    4096 kB\n")
+	if rss != 4096*1024 {
+		t.Errorf("rss incorreto: %d", rss)
+	}
+}
+
+func TestParseLinuxModeLine(t *testing.T) {
+	w, h, ok := parseLinuxModeLine("1920x1080")
+	if !ok || w != 1920 || h != 1080 {
+		t.Errorf("modo incorreto: %dx%d %v", w, h, ok)
+	}
+	if _, _, ok := parseLinuxModeLine(""); ok {
+		t.Error("linha vazia não deveria ser modo")
+	}
+}

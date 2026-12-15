@@ -90,6 +90,32 @@ message InventoryReport {
   repeated DiskInventory disks = 7;
   repeated NetworkInterfaceInventory network_interfaces = 8;
   repeated StorageDeviceInventory storage_devices = 9;
+  repeated DisplayInventory displays = 10;
+  repeated ServiceInventory services = 11;
+}
+
+// DisplayInventory descreve uma tela/monitor conectado. refresh_rate_millihertz
+// é a taxa de atualização padrão em mili-hertz (60000 = 60 Hz); zero indica que
+// a plataforma não a expôs. resolution_width/height são os pixels do modo
+// atual ou preferido; state usa connected, disconnected ou unknown.
+message DisplayInventory {
+  string name = 1;
+  uint32 resolution_width = 2;
+  uint32 resolution_height = 3;
+  uint32 refresh_rate_millihertz = 4;
+  bool primary = 5;
+  string state = 6;
+}
+
+// ServiceInventory é um retrato de serviço do sistema operacional. state usa
+// valores como running, stopped, paused, failed, exited ou unknown conforme a
+// plataforma; start_type usa valores como automatic, manual, disabled, enabled,
+// disabled, static ou unknown conforme a plataforma.
+message ServiceInventory {
+  string name = 1;
+  string display_name = 2;
+  string state = 3;
+  string start_type = 4;
 }
 
 // StorageDeviceInventory descreve um dispositivo físico de armazenamento de
@@ -150,6 +176,29 @@ message MetricsReport {
   uint64 network_rx_bytes_per_sec = 7;
   uint64 network_tx_bytes_per_sec = 8;
   repeated GpuMetrics gpus = 9;
+  repeated ProcessMetrics top_processes = 10;
+  repeated ThermalZoneMetrics thermal_zones = 11;
+}
+
+// ProcessMetrics descreve um processo no retrato dos maiores consumidores. A
+// lista é limitada aos processos com maior uso de CPU ou memória no intervalo
+// de coleta; cpu_percent pode passar de 100 em sistemas com múltiplos núcleos
+// conforme a contagem de núcleos lógicos. A primeira amostra após o início do
+// agente pode ter cpu_percent zero porque o cálculo depende de duas leituras.
+message ProcessMetrics {
+  uint32 pid = 1;
+  string name = 2;
+  double cpu_percent = 3;
+  uint64 memory_bytes = 4;
+  string username = 5;
+}
+
+// ThermalZoneMetrics é uma leitura de temperatura exposta pelo sistema.
+// temperature_millicelsius usa milésimos de grau Celsius (42000 = 42 °C);
+// zero com available=false indica leitura indisponível.
+message ThermalZoneMetrics {
+  string name = 1;
+  int64 temperature_millicelsius = 2;
 }
 
 message DiskUsageMetrics {

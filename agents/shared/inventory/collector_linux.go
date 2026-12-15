@@ -35,10 +35,11 @@ type linuxCollector struct {
 	lastNetwork linuxNetworkCounters
 	hasNetwork  bool
 	gpu         *linuxGpuCollector
+	processes   *linuxProcessCollector
 }
 
 func NewCollector() Collector {
-	collector := &linuxCollector{gpu: newLinuxGpuCollector()}
+	collector := &linuxCollector{gpu: newLinuxGpuCollector(), processes: newLinuxProcessCollector()}
 	if sample, err := readLinuxCPUTimes(); err == nil {
 		collector.lastCPU = sample
 		collector.hasCPU = true
@@ -335,6 +336,8 @@ func (c *linuxCollector) CollectInventory(context.Context) (*agentv1.InventoryRe
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: linuxCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memoryTotal, UptimeSeconds: readLinuxUptimeSeconds(), Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(),
 		StorageDevices: collectLinuxStorageDevices(),
+		Displays:       collectLinuxDisplays(),
+		Services:       collectLinuxServices(),
 	}, nil
 }
 
@@ -385,5 +388,6 @@ func (c *linuxCollector) CollectMetrics(context.Context) (*agentv1.MetricsReport
 		TimestampMs: now.UnixMilli(), CpuUsagePercent: cpuUsage, MemoryTotalBytes: memoryTotal, MemoryUsedBytes: memoryUsed,
 		MemoryUsedPercent: linuxPercent(memoryUsed, memoryTotal), Disks: metricDisks,
 		NetworkRxBytesPerSec: rxRate, NetworkTxBytesPerSec: txRate, Gpus: c.gpu.sample(),
+		TopProcesses: c.processes.sample(), ThermalZones: collectLinuxThermalZones(),
 	}, nil
 }

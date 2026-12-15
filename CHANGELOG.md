@@ -4,6 +4,47 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.12] — 2026-12-15 — processos, serviços, telas e temperaturas no monitoramento
+
+### Adicionado
+
+- Coleta dos processos de maior consumo de CPU e memória nos agentes Windows e Linux 0.2.12 ou superior. Windows usa snapshot Toolhelp32 com deltas de tempo de kernel/usuário entre amostras; Linux lê `/proc/<pid>/stat` e `/proc/<pid>/status`. Apenas os maiores consumidores são reportados, limitando o volume de telemetria.
+- Inventário de serviços do sistema com nome, nome de exibição, estado e tipo de inicialização. Windows usa o Gerenciador de Controle de Serviços (SCM); Linux usa `systemctl` quando systemd está presente. Sistemas sem systemd simplesmente não reportam serviços.
+- Inventário de telas conectadas com nome, resolução, taxa de atualização e indicação de tela principal. Windows usa `EnumDisplayDevices`/`EnumDisplaySettings` das APIs GDI; Linux lê os modos dos conectores DRM em sysfs. Sessões headless ou sem monitor físico simplesmente não reportam telas.
+- Coleta de zonas de temperatura em Linux por hwmon em sysfs (`/sys/class/hwmon`), com nome do chip e do sensor. O Windows não expõe sensores de temperatura de forma confiável sem drivers específicos do fabricante; a interface informa essa limitação em vez de simular valores.
+- Mensagens protobuf `ProcessMetrics` e `ThermalZoneMetrics` em `MetricsReport`, e `ServiceInventory` e `DisplayInventory` em `InventoryReport`.
+- Painel **Processos** no Monitor de recursos, com tabela dos maiores consumidores, barras de CPU e memória formatada.
+- Painel **Serviços do sistema** no Monitor de recursos, com contagem de serviços em execução, filtro textual, estados e tipos de inicialização traduzidos e limitação de exibição aos primeiros 200 resultados filtrados.
+- Painel **Telas conectadas** no Monitor de recursos, com resolução, taxa de atualização em hertz e indicação da tela principal.
+- Painel **Temperaturas** no Monitor de recursos, com leituras em graus Celsius por sensor quando reportadas.
+
+### Alterado
+
+- A telemetria de métricas passa a incluir os processos de maior consumo e as zonas de temperatura junto às amostras periódicas já existentes.
+- A especificação técnica, o roadmap executivo e a página pública `#/evolucao` passam a refletir os novos recursos.
+
+### Privacidade e segurança
+
+- Apenas nome, PID, consumo de CPU e memória dos processos são coletados — linhas de comando e argumentos, que podem conter dados sensíveis, não são reportados.
+- A enumeração de serviços no Windows exige contexto de serviço; execuções sem privilégio simplesmente não reportam serviços, sem escalonamento ou contornos.
+- Nenhum dado de processos, serviços, telas ou temperaturas é enviado ao portal comercial; o retrato permanece no servidor self-hosted do cliente.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo novos testes de parsing de `systemctl`, `/proc/<pid>/stat`, `/proc/<pid>/status` e linhas de modo DRM.
+- `npm run test` passou no console administrativo; `npm run typecheck` e `npm run build` passaram.
+- Em Windows 11 real, a coleta de processos reportou nomes, PIDs, CPU e memória corretos, e as telas foram detectadas com resolução e taxa corretas (painel interno 2880×1920 e monitor externo 3840×2160, ambos a 60 Hz).
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.12 foram gerados. `dmc-server.exe -version` responde `0.2.12`; os dois MSIs reportam `ProductVersion=0.2.12`.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `8ac071b63c849e9f52eb8cab3e204ed28bbab6b2ba6d29d8b0659a167ffef898`, agente Windows `377314bae5e6e1e881911dd0f6b9e2cfb2d65ae3114b0eee15674b5b945a431d`, servidor Linux amd64 `50e04d34d0c0887ca970537d79d2461bb838816c3e704ae5f327027cdb2a5f58`, servidor Linux arm64 `0de189ac095924914b3059eb4cc6b78e662d76f6e64ca3a22c005189b2a98167`, agente Linux amd64 `5f5acecb265b657fd9cb4e29871fa1f06f217ea604f401c58382e034aedd420c`, agente Linux arm64 `dada6138bb4cbbd76eb3e43932680454c01dbde8e62c28438c1b87c06a3d596d`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.12 íntegras; o pacote `dist/portal-artifacts-0.2.12.tar.gz` foi gerado com SHA-256 `679cdeb52e0bf42e286265a5cc8a5b3c314947f826b6de99dbd486c99583401b` para publicação operacional.
+
+### Limitações conhecidas
+
+- O Windows não possui fonte confiável e uniforme de temperaturas sem drivers do fabricante; sensores não são reportados nessa plataforma nesta versão.
+- Em Linux, a taxa de atualização das telas nem sempre é exposta pelos conectores DRM em sysfs e pode aparecer como indisponível; temperaturas dependem dos drivers hwmon presentes.
+- O consumo de CPU por processo é calculado por deltas entre amostras e a primeira amostra após o início do agente pode reportar zero.
+- macOS, Android e iOS não possuem coleta equivalente nesta versão.
+
 ## [0.2.11] — 2026-12-15 — GPU/NPU, tipo de armazenamento e boot no monitoramento
 
 ### Adicionado

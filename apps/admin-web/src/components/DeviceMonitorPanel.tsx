@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { formatBytes, formatOperatingSystem, formatPercent, formatRate, formatTimestamp, formatUptime } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
 import { userSessionCollectionStateLabelKey, userSessionDisplayName, userSessionStateLabelKey, userSessionTypeLabel } from "../lib/user-sessions";
@@ -155,6 +155,21 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
       return Math.max(...supported.map((gpu) => gpu.utilizationPercent ?? 0));
     };
   }, []);
+  const topProcesses = useMemo(() => latestMetrics?.topProcesses ?? [], [latestMetrics]);
+  const thermalZones = useMemo(() => latestMetrics?.thermalZones ?? [], [latestMetrics]);
+  const displays = useMemo(() => inventory?.displays ?? [], [inventory]);
+  const allServices = useMemo(() => inventory?.services ?? [], [inventory]);
+  const [serviceFilter, setServiceFilter] = useState("");
+  const filteredServices = useMemo(() => {
+    const query = serviceFilter.trim().toLowerCase();
+    if (!query) {
+      return allServices;
+    }
+    return allServices.filter((service) =>
+      (service.name ?? "").toLowerCase().includes(query) || (service.displayName ?? "").toLowerCase().includes(query)
+    );
+  }, [allServices, serviceFilter]);
+  const runningServiceCount = useMemo(() => allServices.filter((service) => service.state === "running").length, [allServices]);
 
   return (
     <div className="space-y-4 p-4 sm:p-5">
@@ -260,6 +275,141 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
             <MetricChart label={t("Uso de GPU — amostras recentes")} metrics={metrics} selectValue={gpuUtilizationSelect} color="#34d399" />
           </div>
         ) : null}
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Telas conectadas")}</h2>
+          {displays.length === 0 ? (
+            <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhuma tela foi reportada ainda. Agentes mais antigos não coletam essa informação e sistemas sem monitor físico não a expõem.")}</p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {displays.map((display, index) => (
+                <div key={`${display.name ?? "display"}-${index}`} className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-950/50 px-4 py-3">
+                  <div className="min-w-0">
+                    <h3 className="break-words text-sm font-medium text-slate-100">
+                      {display.name || t("Tela desconhecida")}
+                      {display.primary ? <span className="ml-2 text-xs text-cyan-300">{t("principal")}</span> : null}
+                    </h3>
+                  </div>
+                  <div className="text-right text-sm text-slate-300">
+                    <span className="whitespace-nowrap">
+                      {display.resolutionWidth && display.resolutionHeight ? `${display.resolutionWidth}×${display.resolutionHeight}` : t("Resolução desconhecida")}
+                    </span>
+                    <span className="block text-xs text-slate-500">
+                      {display.refreshRateMillihertz ? `${(numericValue(display.refreshRateMillihertz) / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 })} Hz` : t("Taxa de atualização indisponível")}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Temperaturas")}</h2>
+          {thermalZones.length === 0 ? (
+            <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhum sensor de temperatura foi reportado. O Windows não expõe sensores de forma confiável sem drivers do fabricante; no Linux a leitura depende do hwmon.")}</p>
+          ) : (
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              {thermalZones.map((zone, index) => (
+                <div key={`${zone.name ?? "zone"}-${index}`} className="flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-slate-950/50 px-4 py-3">
+                  <dt className="break-words text-sm text-slate-400">{zone.name || t("Sensor desconhecido")}</dt>
+                  <dd className="whitespace-nowrap text-sm font-semibold text-slate-100">{(numericValue(zone.temperatureMillicelsius) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} °C</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </Card>
+      </div>
+
+      <Card className="p-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Processos")}</h2>
+            <p className="mt-1 text-sm text-slate-400">{t("Maiores consumidores de CPU e memória no intervalo mais recente.")}</p>
+          </div>
+          {latestMetrics?.timestampMs ? <p className="text-xs text-slate-500">{t("Métricas em {time}", { time: formatTimestamp(numericValue(latestMetrics.timestampMs)) })}</p> : null}
+        </div>
+        {topProcesses.length === 0 ? (
+          <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhum processo foi reportado ainda. Agentes mais antigos não coletam essa informação.")}</p>
+        ) : (
+          <div className="mt-5">
+            <DataTable minWidth="40rem">
+              <TableHead>
+                <tr>
+                  <Th>{t("Processo")}</Th>
+                  <Th>PID</Th>
+                  <Th>{t("CPU")}</Th>
+                  <Th>{t("Memória")}</Th>
+                </tr>
+              </TableHead>
+              <tbody className="divide-y divide-slate-800">
+                {topProcesses.map((process) => (
+                  <TableRow key={process.pid}>
+                    <Td className="break-words font-medium text-slate-100">{process.name || "—"}</Td>
+                    <Td className="font-mono text-xs text-slate-400">{process.pid}</Td>
+                    <Td className="whitespace-nowrap text-slate-300">
+                      <span className="mr-2 inline-block w-16 align-middle"><UsageBar value={process.cpuPercent} /></span>
+                      {formatPercent(process.cpuPercent)}
+                    </Td>
+                    <Td className="whitespace-nowrap text-slate-300">{formatBytes(process.memoryBytes)}</Td>
+                  </TableRow>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+        )}
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Serviços do sistema")}</h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {allServices.length > 0
+                ? t("{running} em execução de {total} serviços reportados", { running: runningServiceCount, total: allServices.length })
+                : t("Serviços reportados pelo agente no inventário periódico.")}
+            </p>
+          </div>
+          {allServices.length > 0 ? (
+            <input
+              type="search"
+              value={serviceFilter}
+              onChange={(event) => setServiceFilter(event.target.value)}
+              placeholder={t("Filtrar serviços...")}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 placeholder-slate-500 focus:border-cyan-500 focus:outline-none sm:w-56"
+            />
+          ) : null}
+        </div>
+        {allServices.length === 0 ? (
+          <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">{t("Nenhum serviço foi reportado ainda. Agentes mais antigos não coletam essa informação e sistemas Linux sem systemd não a expõem.")}</p>
+        ) : (
+          <div className="mt-5 max-h-96 overflow-y-auto">
+            <DataTable minWidth="40rem">
+              <TableHead>
+                <tr>
+                  <Th>{t("Serviço")}</Th>
+                  <Th>{t("Estado")}</Th>
+                  <Th>{t("Inicialização")}</Th>
+                </tr>
+              </TableHead>
+              <tbody className="divide-y divide-slate-800">
+                {filteredServices.slice(0, 200).map((service) => (
+                  <TableRow key={service.name}>
+                    <Td className="break-words">
+                      <span className="font-medium text-slate-100">{service.displayName || service.name}</span>
+                      {service.displayName && service.displayName !== service.name ? <span className="block font-mono text-xs text-slate-500">{service.name}</span> : null}
+                    </Td>
+                    <Td><StatusBadge tone={service.state === "running" ? "success" : service.state === "failed" ? "error" : "neutral"}>{serviceStateLabel(service.state, t)}</StatusBadge></Td>
+                    <Td className="whitespace-nowrap text-xs text-slate-400">{serviceStartTypeLabel(service.startType, t)}</Td>
+                  </TableRow>
+                ))}
+              </tbody>
+            </DataTable>
+            {filteredServices.length > 200 ? <p className="mt-2 text-xs text-slate-500">{t("Mostrando os primeiros 200 de {count} serviços filtrados.", { count: filteredServices.length })}</p> : null}
+          </div>
+        )}
       </Card>
 
       <Card className="p-5">
@@ -436,4 +586,40 @@ export default function DeviceMonitorPanel({ detail }: { detail: DeviceDetailRes
       </Card>
     </div>
   );
+}
+
+function serviceStateLabel(state: string | undefined, t: (message: string, replacements?: Record<string, string | number>) => string) {
+  switch (state) {
+    case "running":
+      return t("Em execução");
+    case "stopped":
+      return t("Parado");
+    case "paused":
+      return t("Pausado");
+    case "starting":
+      return t("Iniciando");
+    case "stopping":
+      return t("Parando");
+    case "failed":
+      return t("Com falha");
+    case "exited":
+      return t("Finalizado");
+    default:
+      return t("Desconhecido");
+  }
+}
+
+function serviceStartTypeLabel(startType: string | undefined, t: (message: string, replacements?: Record<string, string | number>) => string) {
+  switch (startType) {
+    case "automatic":
+      return t("Automática");
+    case "manual":
+      return t("Manual");
+    case "disabled":
+      return t("Desabilitado");
+    case "system":
+      return t("Sistema");
+    default:
+      return "—";
+  }
 }
