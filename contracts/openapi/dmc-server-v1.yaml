@@ -1817,6 +1817,169 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/disk-scans:
+    post:
+      tags: [devices]
+      summary: Inicia análise assíncrona de uso de disco em um diretório do agente
+      description: Disponível para administradores e para papéis operator/viewer com concessão de leitura de arquivos aplicável ao dispositivo/caminho; exige agente 0.2.6 ou superior. A varredura é somente leitura de metadados, não lê conteúdo de arquivos e não segue symlinks. Ela é executada de forma assíncrona com progresso e cancelamento cooperativo, usando limites de profundidade, quantidade de entradas e filhos visíveis por pasta para proteger agente, canal e interface. Somente uma análise ativa é permitida por dispositivo. O resultado é mantido em memória do servidor para consulta imediata/histórico curto e não é durável; reinício ou desconexão do agente interrompe a análise. Totais podem ser parciais quando `truncated` for verdadeiro ou quando erros de leitura forem contabilizados.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDiskScanRequest'
+      responses:
+        '202':
+          description: Análise aceita e iniciada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiskScanResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo, plataforma incompatível ou já existe análise ativa no dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Não foi possível entregar a solicitação ao agente conectado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [devices]
+      summary: Lista análises de uso de disco recentes de um dispositivo
+      description: Retorna o histórico curto em memória, sem a árvore de nós. Administradores veem todas as análises recentes do dispositivo; operator/viewer veem somente análises criadas pelo próprio usuário.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lista de análises recentes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiskScansResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/disk-scans/{scanId}:
+    get:
+      tags: [devices]
+      summary: Consulta progresso e resultado detalhado de uma análise de uso de disco
+      description: Retorna o estado atual e, quando disponível, a árvore hierárquica agregada. Nós de diretório incluem totais completos medidos e campos `other_*` com a parte omitida da visualização por limites de profundidade, orçamento ou quantidade de filhos. Administradores podem consultar qualquer análise; operator/viewer somente análises criadas pelo próprio usuário.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: scanId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado da análise
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiskScanResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Análise ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/disk-scans/{scanId}/cancel:
+    post:
+      tags: [devices]
+      summary: Solicita cancelamento cooperativo de uma análise de uso de disco
+      description: O cancelamento é propagado ao agente e interrompe a varredura entre entradas. Como a operação não modifica arquivos, não há estado parcial destrutivo; contadores já medidos podem permanecer visíveis no resultado cancelado.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: scanId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '202':
+          description: Cancelamento solicitado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiskScanResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Análise ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Análise já terminou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do cancelamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /file-transfers:
     post:
       tags: [devices]
@@ -3743,6 +3906,165 @@ components:
           enum: [fail, overwrite, rename]
           default: fail
           description: fail rejeita destino existente; overwrite substitui arquivos existentes; rename mantém ambos usando sufixo automático no destino.
+    CreateDiskScanRequest:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Caminho completo do diretório raiz da varredura.
+        max_depth:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+          default: 3
+          description: Profundidade máxima preservada na árvore visual; valores maiores são limitados a 5.
+        max_entries:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 250000
+          default: 100000
+          description: Orçamento máximo de entradas varridas; ao ser atingido, os totais passam a ser parciais e `truncated` é verdadeiro.
+        max_children:
+          type: integer
+          format: int32
+          minimum: 4
+          maximum: 48
+          default: 24
+          description: Quantidade máxima de maiores filhos preservada por diretório; demais filhos são agregados em `other_*`.
+    DiskScanNode:
+      type: object
+      required: [path, name, is_dir, size_bytes, file_count, dir_count, error_count, children_truncated, other_size_bytes, other_file_count, other_dir_count, other_error_count]
+      properties:
+        path:
+          type: string
+        name:
+          type: string
+        is_dir:
+          type: boolean
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tamanho total medido do arquivo ou do diretório, incluindo todos os descendentes medidos, mesmo os agregados visualmente.
+        file_count:
+          type: integer
+          format: int64
+          minimum: 0
+        dir_count:
+          type: integer
+          format: int64
+          minimum: 0
+        error_count:
+          type: integer
+          format: int64
+          minimum: 0
+        children_truncated:
+          type: boolean
+        other_size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Tamanho dos filhos/descendentes omitidos da visualização e agregados neste nó.
+        other_file_count:
+          type: integer
+          format: int64
+          minimum: 0
+        other_dir_count:
+          type: integer
+          format: int64
+          minimum: 0
+        other_error_count:
+          type: integer
+          format: int64
+          minimum: 0
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiskScanNode'
+    DiskScan:
+      type: object
+      required: [id, device_id, path, state, max_depth, max_entries, max_children, entries_scanned, bytes_scanned, scan_errors, total_size_bytes, total_files, total_dirs, truncated, created_at, started_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        path:
+          type: string
+        state:
+          type: string
+          enum: [running, cancelling, completed, failed, cancelled]
+        error:
+          type: string
+        current_path:
+          type: string
+        max_depth:
+          type: integer
+          format: int32
+        max_entries:
+          type: integer
+          format: int32
+        max_children:
+          type: integer
+          format: int32
+        entries_scanned:
+          type: integer
+          format: int64
+          minimum: 0
+        bytes_scanned:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes de arquivos regulares já encontrados conforme o último progresso recebido; o total final está em `total_size_bytes`.
+        scan_errors:
+          type: integer
+          format: int64
+          minimum: 0
+        total_size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        total_files:
+          type: integer
+          format: int64
+          minimum: 0
+        total_dirs:
+          type: integer
+          format: int64
+          minimum: 0
+        truncated:
+          type: boolean
+          description: Verdadeiro quando a varredura foi interrompida pelo orçamento de entradas ou cancelada antes de completar; nesse caso totais são parciais.
+        root:
+          $ref: '#/components/schemas/DiskScanNode'
+        created_at:
+          type: integer
+          format: int64
+        started_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    DiskScanResponse:
+      type: object
+      required: [scan]
+      properties:
+        scan:
+          $ref: '#/components/schemas/DiskScan'
+    DiskScansResponse:
+      type: object
+      required: [scans]
+      properties:
+        scans:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiskScan'
     FileTransfer:
       type: object
       required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, collision_strategy, state, stage, size_bytes, transferred_bytes, created_at, started_at]

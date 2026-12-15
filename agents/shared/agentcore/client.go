@@ -331,6 +331,34 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 				}
 				continue
 			}
+			if scanRequest := envelope.GetFileScan(); scanRequest != nil {
+				if operations.Files == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileScanResult{
+						FileScanResult: &agentv1.FileScanResult{RequestId: scanRequest.RequestId, State: "unsupported", Error: "este agente não suporta análise de uso de disco"},
+					}})
+					continue
+				}
+				go func(request *agentv1.FileScanRequest) {
+					watchDone := make(chan struct{})
+					defer close(watchDone)
+					go func() {
+						select {
+						case <-connectionCtx.Done():
+							operations.Files.CancelOperation(request.RequestId)
+						case <-watchDone:
+						}
+					}()
+					result := operations.Files.ScanDisk(request, func(progress *agentv1.FileScanProgress) {
+						_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileScanProgress{
+							FileScanProgress: progress,
+						}})
+					})
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileScanResult{
+						FileScanResult: result,
+					}})
+				}(scanRequest)
+				continue
+			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {
 				if operations.Files == nil {
 					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_FileReadChunk{

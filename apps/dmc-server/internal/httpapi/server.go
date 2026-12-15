@@ -26,6 +26,7 @@ type Server struct {
 	version              string
 	agents               *agentHub
 	remoteOps            *remoteOperations
+	diskScanOps          *diskScanOperations
 	backupImportMu       sync.Mutex
 	fileTransferQueueMu  sync.Mutex
 	fileCopyJobMu        sync.Mutex
@@ -51,7 +52,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
 		emailSender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -149,6 +150,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/devices/{id}/files/download", s.handleDownloadDeviceFile)
 			r.Post("/devices/{id}/files/upload", s.handleUploadDeviceFile)
 			r.Post("/devices/{id}/files/operations", s.handleDeviceFileOperation)
+			r.Post("/devices/{id}/disk-scans", s.handleCreateDiskScan)
+			r.Get("/devices/{id}/disk-scans", s.handleListDiskScans)
+			r.Get("/devices/{id}/disk-scans/{scanId}", s.handleGetDiskScan)
+			r.Post("/devices/{id}/disk-scans/{scanId}/cancel", s.handleCancelDiskScan)
 			r.Post("/file-transfers", s.handleCreateFileTransfer)
 			r.Get("/file-transfers", s.handleListFileTransfers)
 			r.Get("/file-transfers/{id}", s.handleGetFileTransfer)

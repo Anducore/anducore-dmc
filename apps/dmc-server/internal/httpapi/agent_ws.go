@@ -153,7 +153,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	conn.SetReadLimit(1024 * 1024)
+	conn.SetReadLimit(4 * 1024 * 1024)
 	helloEnvelope, err := readClientEnvelope(conn)
 	if err != nil {
 		writeAuthFailure(conn, "invalid_hello", "falha ao ler identificação inicial do agente")
@@ -226,6 +226,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer s.closeTerminalsForDevice(device.ID, "agent_disconnected")
 	defer s.failCommandExecutionsForDevice(device.ID, "agente desconectado durante a execução")
 	defer s.failFileOperationsForDevice(device.ID, "agente desconectado durante a operação de arquivos")
+	defer s.failDiskScansForDevice(device.ID, "agente desconectado durante a análise de uso de disco")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
@@ -270,6 +271,14 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if fileOperationProgress := envelope.GetFileOperationProgress(); fileOperationProgress != nil {
 			s.recordFileOperationProgress(device.ID, fileOperationProgress)
+			continue
+		}
+		if fileScanProgress := envelope.GetFileScanProgress(); fileScanProgress != nil {
+			s.recordDiskScanProgress(device.ID, fileScanProgress)
+			continue
+		}
+		if fileScanResult := envelope.GetFileScanResult(); fileScanResult != nil {
+			s.completeDiskScanResult(device.ID, fileScanResult)
 			continue
 		}
 		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {

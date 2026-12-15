@@ -333,6 +333,53 @@ export interface DeviceFileAccessGrantResponse {
   grant: DeviceFileAccessGrant;
 }
 
+export interface DiskScanNode {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size_bytes: number;
+  file_count: number;
+  dir_count: number;
+  error_count: number;
+  other_size_bytes?: number;
+  other_file_count?: number;
+  other_dir_count?: number;
+  other_error_count?: number;
+  children_truncated?: boolean;
+  children?: DiskScanNode[];
+}
+
+export interface DiskScan {
+  id: string;
+  device_id: string;
+  path: string;
+  state: "running" | "cancelling" | "completed" | "failed" | "cancelled" | string;
+  error?: string;
+  current_path?: string;
+  max_depth: number;
+  max_entries: number;
+  max_children: number;
+  entries_scanned: number;
+  bytes_scanned: number;
+  scan_errors: number;
+  total_size_bytes: number;
+  total_files: number;
+  total_dirs: number;
+  truncated: boolean;
+  created_at: number;
+  started_at: number;
+  completed_at?: number;
+  root?: DiskScanNode;
+}
+
+export interface DiskScanResponse {
+  scan: DiskScan;
+}
+
+export interface DiskScansResponse {
+  scans: DiskScan[];
+}
+
 export interface BrowserFileUploadResponse {
   state: "ok";
   path: string;

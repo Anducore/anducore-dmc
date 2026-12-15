@@ -15,6 +15,8 @@ import type {
   DeviceFileListResponse,
   DeviceFileOperationResponse,
   DeviceFilePolicyMode,
+  DiskScan,
+  DiskScanResponse,
   DeviceFilePolicyResponse,
   DevicesResponse,
   FileCopyJob,
@@ -28,6 +30,7 @@ import type {
   FileTransfersResponse,
 } from "../types";
 import { Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, Panel, PromptDialog, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
+import { DiskUsagePanel } from "../components/DiskUsagePanel";
 
 type PaneSide = "left" | "right";
 
@@ -124,6 +127,10 @@ function fileOperationCompatible(device?: Device) {
 
 function recursiveFileDeleteCompatible(device?: Device) {
   return Boolean(device && versionAtLeast(device.agent_version, 0, 2, 4));
+}
+
+function diskScanCompatible(device?: Device) {
+  return Boolean(device && versionAtLeast(device.agent_version, 0, 2, 6));
 }
 
 function selectedFileEntries(pane: PaneState): SelectedPaneEntry[] {
@@ -812,6 +819,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
   const overwrite = collisionStrategy === "overwrite";
   const [fileOperationDialog, setFileOperationDialog] = useState<FileOperationDialogState | null>(null);
   const [browserTransfers, setBrowserTransfers] = useState<BrowserTransferItem[]>([]);
+  const [diskScanSession, setDiskScanSession] = useState<{ device: Device; scan: DiskScan; requestedPath: string } | null>(null);
   const [policyEditorOpen, setPolicyEditorOpen] = useState<Record<PaneSide, boolean>>({ left: false, right: false });
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
@@ -1486,6 +1494,26 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     browserTransferCancelsRef.current.get(transfer.id)?.();
   }
 
+  async function openDiskScan(side: PaneSide) {
+    const pane = panesRef.current[side];
+    const device = deviceById.get(pane.deviceId);
+    if (!device || !pane.path || !diskScanCompatible(device)) {
+      return;
+    }
+    updatePane(side, { operating: true, error: "" });
+    try {
+      const response = await api<DiskScanResponse>(`/devices/${encodeURIComponent(device.id)}/disk-scans`, {
+        method: "POST",
+        body: { path: pane.path },
+      });
+      setDiskScanSession({ device, scan: response.scan, requestedPath: pane.path });
+    } catch (cause) {
+      updatePane(side, { error: cause instanceof Error ? cause.message : t("Não foi possível iniciar a análise de uso de disco.") });
+    } finally {
+      updatePane(side, { operating: false });
+    }
+  }
+
   function deviceOptionsForPane(pane: PaneState) {
     const current = deviceById.get(pane.deviceId);
     if (current && !onlineDevices.some((device) => device.id === current.id)) {
@@ -1498,6 +1526,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     const pane = panes[side];
     const device = deviceById.get(pane.deviceId);
     const compatible = fileOperationCompatible(device);
+    const diskCompatible = diskScanCompatible(device);
     const selected = pane.selectedEntry;
     const selectedFiles = selectedFileEntries(pane);
     const files = pane.entries.filter((entry) => !entry.is_dir);
@@ -1515,6 +1544,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
             <Button size="sm" variant="danger" type="button" onClick={() => requestFileOperation(side, "delete")} disabled={!compatible || !selected || pane.loading || pane.operating}>{t("Excluir")}</Button>
             <Button size="sm" variant="secondary" type="button" onClick={() => startBrowserDownload(side)} disabled={!compatible || !selected || selected.isDir || selectedFiles.length !== 1 || pane.loading || pane.operating}>{t("Baixar")}</Button>
             <Button size="sm" variant="secondary" type="button" onClick={() => chooseBrowserUpload(side)} disabled={!compatible || !pane.path || pane.loading || pane.operating}>{t("Enviar arquivo")}</Button>
+            <Button size="sm" variant="secondary" type="button" onClick={() => void openDiskScan(side)} disabled={!diskCompatible || !pane.path || pane.loading || pane.operating} title={diskCompatible ? t("Analisar visualmente o uso de disco da pasta atual") : t("A análise de uso de disco requer agente 0.2.6 ou superior")}>{t("Uso de disco")}</Button>
           </>
         )}
         className="min-w-0"
@@ -1729,6 +1759,16 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
         </div>
         {renderPane("right", t("Outro dispositivo"))}
       </div>
+
+      {diskScanSession ? (
+        <DiskUsagePanel
+          key={`${diskScanSession.device.id}-${diskScanSession.scan.id}`}
+          device={diskScanSession.device}
+          initialScan={diskScanSession.scan}
+          requestedPath={diskScanSession.requestedPath}
+          onClose={() => setDiskScanSession(null)}
+        />
+      ) : null}
 
       {browserTransfers.length > 0 ? (
         <Card className="p-5">

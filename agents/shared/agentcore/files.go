@@ -53,7 +53,7 @@ type fileWriteState struct {
 	collisionStrategy string
 }
 
-type recursiveDeleteState struct {
+type cancellableOperationState struct {
 	cancel     chan struct{}
 	cancelOnce sync.Once
 }
@@ -62,19 +62,19 @@ type recursiveDeleteState struct {
 // servidor continua responsável pela autorização; este módulo aplica limites de
 // tamanho, escrita temporária atômica e verificação criptográfica de conteúdo.
 type FileManager struct {
-	mu                        sync.Mutex
-	readers                   map[string]*fileReadState
-	writers                   map[string]*fileWriteState
-	recursiveDeletes          map[string]*recursiveDeleteState
-	cancelledRecursiveDeletes map[string]bool
+	mu                    sync.Mutex
+	readers               map[string]*fileReadState
+	writers               map[string]*fileWriteState
+	cancellableOperations map[string]*cancellableOperationState
+	cancelledOperations   map[string]bool
 }
 
 func NewFileManager() *FileManager {
 	return &FileManager{
-		readers:                   map[string]*fileReadState{},
-		writers:                   map[string]*fileWriteState{},
-		recursiveDeletes:          map[string]*recursiveDeleteState{},
-		cancelledRecursiveDeletes: map[string]bool{},
+		readers:               map[string]*fileReadState{},
+		writers:               map[string]*fileWriteState{},
+		cancellableOperations: map[string]*cancellableOperationState{},
+		cancelledOperations:   map[string]bool{},
 	}
 }
 
@@ -198,25 +198,25 @@ func validateRecursiveDeleteTarget(path string) error {
 
 var errRecursiveDeleteCancelled = errors.New("exclusão recursiva cancelada pelo administrador")
 
-func (m *FileManager) registerRecursiveDelete(requestID string) (*recursiveDeleteState, error) {
+func (m *FileManager) registerCancellableOperation(requestID string) (*cancellableOperationState, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, exists := m.recursiveDeletes[requestID]; exists {
-		return nil, errors.New("já existe uma exclusão recursiva com este identificador")
+	if _, exists := m.cancellableOperations[requestID]; exists {
+		return nil, errors.New("já existe uma operação de arquivos cancelável com este identificador")
 	}
-	state := &recursiveDeleteState{cancel: make(chan struct{})}
-	m.recursiveDeletes[requestID] = state
-	if m.cancelledRecursiveDeletes[requestID] {
-		delete(m.cancelledRecursiveDeletes, requestID)
+	state := &cancellableOperationState{cancel: make(chan struct{})}
+	m.cancellableOperations[requestID] = state
+	if m.cancelledOperations[requestID] {
+		delete(m.cancelledOperations, requestID)
 		state.cancelOnce.Do(func() { close(state.cancel) })
 	}
 	return state, nil
 }
 
-func (m *FileManager) unregisterRecursiveDelete(requestID string) {
+func (m *FileManager) unregisterCancellableOperation(requestID string) {
 	m.mu.Lock()
-	delete(m.recursiveDeletes, requestID)
-	delete(m.cancelledRecursiveDeletes, requestID)
+	delete(m.cancellableOperations, requestID)
+	delete(m.cancelledOperations, requestID)
 	m.mu.Unlock()
 }
 
@@ -229,14 +229,14 @@ func (m *FileManager) CancelOperation(requestID string) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if state := m.recursiveDeletes[requestID]; state != nil {
+	if state := m.cancellableOperations[requestID]; state != nil {
 		state.cancelOnce.Do(func() { close(state.cancel) })
 		return
 	}
-	m.cancelledRecursiveDeletes[requestID] = true
+	m.cancelledOperations[requestID] = true
 }
 
-func recursiveDeleteIsCancelled(state *recursiveDeleteState) bool {
+func fileOperationIsCancelled(state *cancellableOperationState) bool {
 	select {
 	case <-state.cancel:
 		return true
@@ -265,8 +265,8 @@ func (progress *recursiveDeleteProgress) addProcessed(currentPath string) {
 	}
 }
 
-func deleteRecursiveRootEntry(root *os.Root, relativePath string, state *recursiveDeleteState, progress *recursiveDeleteProgress) error {
-	if recursiveDeleteIsCancelled(state) {
+func deleteRecursiveRootEntry(root *os.Root, relativePath string, state *cancellableOperationState, progress *recursiveDeleteProgress) error {
+	if fileOperationIsCancelled(state) {
 		return errRecursiveDeleteCancelled
 	}
 	info, err := root.Lstat(relativePath)
@@ -295,7 +295,7 @@ func deleteRecursiveRootEntry(root *os.Root, relativePath string, state *recursi
 
 	var firstErr error
 	for _, name := range names {
-		if recursiveDeleteIsCancelled(state) {
+		if fileOperationIsCancelled(state) {
 			return errRecursiveDeleteCancelled
 		}
 		childErr := deleteRecursiveRootEntry(root, filepath.Join(relativePath, name), state, progress)
@@ -306,7 +306,7 @@ func deleteRecursiveRootEntry(root *os.Root, relativePath string, state *recursi
 			firstErr = childErr
 		}
 	}
-	if recursiveDeleteIsCancelled(state) {
+	if fileOperationIsCancelled(state) {
 		return errRecursiveDeleteCancelled
 	}
 	if relativePath == "." {
@@ -325,11 +325,11 @@ func (m *FileManager) recursiveDelete(path string, requestID string, emitProgres
 	if err != nil {
 		return err
 	}
-	state, err := m.registerRecursiveDelete(requestID)
+	state, err := m.registerCancellableOperation(requestID)
 	if err != nil {
 		return err
 	}
-	defer m.unregisterRecursiveDelete(requestID)
+	defer m.unregisterCancellableOperation(requestID)
 
 	var lastProgress time.Time
 	progress := &recursiveDeleteProgress{discovered: 1}
@@ -379,7 +379,7 @@ func (m *FileManager) recursiveDelete(path string, requestID string, emitProgres
 	if closeErr != nil {
 		return closeErr
 	}
-	if recursiveDeleteIsCancelled(state) {
+	if fileOperationIsCancelled(state) {
 		return errRecursiveDeleteCancelled
 	}
 

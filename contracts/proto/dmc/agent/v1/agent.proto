@@ -21,6 +21,8 @@ message ClientEnvelope {
     FileReadChunk file_read_chunk = 12;
     FileWriteAck file_write_ack = 13;
     FileOperationProgress file_operation_progress = 14;
+    FileScanProgress file_scan_progress = 15;
+    FileScanResult file_scan_result = 16;
   }
 }
 
@@ -42,6 +44,7 @@ message ServerEnvelope {
     FileWriteChunk file_write = 13;
     FileTransferAbort file_transfer_abort = 14;
     FileOperationCancel file_operation_cancel = 15;
+    FileScanRequest file_scan = 16;
   }
 }
 
@@ -296,6 +299,69 @@ message FileOperationProgress {
 message FileOperationCancel {
   string request_id = 1;
   string reason = 2;
+}
+
+// FileScanRequest inicia uma varredura sob demanda de uso de disco. O agente
+// lê somente metadados de nome/tipo/tamanho, não segue symlinks, controla o
+// impacto de I/O sequencialmente e honra cancelamento cooperativo por
+// FileOperationCancel com o mesmo request_id. Os limites são valores máximos;
+// o agente pode reduzi-los para proteger memória e o canal.
+message FileScanRequest {
+  string request_id = 1;
+  string path = 2;
+  uint32 max_depth = 3;
+  uint32 max_entries = 4;
+  uint32 max_children = 5;
+}
+
+// FileScanProgress informa avanço da varredura. entries_scanned inclui arquivos,
+// diretórios e entradas que falharam por permissão/indisponibilidade.
+message FileScanProgress {
+  string request_id = 1;
+  string path = 2;
+  string current_path = 3;
+  uint64 entries_scanned = 4;
+  uint64 bytes_scanned = 5;
+  uint64 error_count = 6;
+  int64 timestamp_ms = 7;
+}
+
+// FileScanNode representa um recorte agregado e hierárquico da árvore. Totais
+// de um diretório incluem todos os descendentes medidos, mesmo quando parte da
+// visualização é agregada nos campos other_* por limite de profundidade,
+// quantidade de filhos ou orçamento de nós.
+message FileScanNode {
+  string path = 1;
+  string name = 2;
+  bool is_dir = 3;
+  uint64 size_bytes = 4;
+  uint64 file_count = 5;
+  uint64 dir_count = 6;
+  uint64 error_count = 7;
+  repeated FileScanNode children = 8;
+  bool children_truncated = 9;
+  uint64 other_size_bytes = 10;
+  uint64 other_file_count = 11;
+  uint64 other_dir_count = 12;
+  uint64 other_error_count = 13;
+}
+
+// FileScanResult é correlacionado pelo request_id. States: ok, failed,
+// cancelled e unsupported. truncated indica que a varredura atingiu limite de
+// entradas/segurança e que os totais são parciais; children_truncated nos nós
+// também pode indicar somente recorte de visualização com totais completos.
+message FileScanResult {
+  string request_id = 1;
+  string state = 2;
+  string error = 3;
+  string path = 4;
+  uint64 total_size_bytes = 5;
+  uint64 total_files = 6;
+  uint64 total_dirs = 7;
+  uint64 entries_scanned = 8;
+  uint64 error_count = 9;
+  bool truncated = 10;
+  FileScanNode root = 11;
 }
 
 // FileReadRequest solicita um chunk sequencial de um arquivo regular. O agente
