@@ -782,6 +782,19 @@ A implantação da versão 0.2.3 na VPS Oracle foi concluída em 2026-12-14 com 
 - a conclusão do MFA no aplicativo autenticador é ação manual imediata do operador no primeiro acesso a `https://portal.anducore.com/#/admin`; até essa conclusão, os endpoints operacionais do painel permanecem bloqueados pela aplicação;
 - o monitoramento registrou falhas transitórias esperadas de containers/API externa/TLS durante a recriação e divergência intencional de segredos pela adição/remoção do bootstrap; após renovação da linha de base de integridade, a rodada manual final reportou 15/15 verificações `ok` (`containers`, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação), com e-mails de recuperação enviados pelo canal operacional.
 
+### 6.11.6 Implantação operacional do portal 0.2.6
+
+A publicação dos artefatos 0.2.6 e a atualização do portal comercial na VPS Oracle foram concluídas em 2026-12-15 com este registro operacional:
+
+- backup manual pré-deploy concluído com sucesso em `portal-20261215T022114Z.pgdump.age` (53.262 bytes) antes de qualquer alteração;
+- pacote fonte do commit `9166ab00f8c04f3ccf0c9056bab05fce85dadd27` transferido com SHA-256 `f38743ee7df48a886e1e108b1159144156c935d15592acd524f85ce802778565`; a cópia anterior do repositório ficou em `/opt/anducore-dmc-backup-pre-0.2.6-20261215T022401Z` e a configuração operacional anterior em `/opt/anducore-portal/config-backup-pre-0.2.6-20261215T022401Z`;
+- pacote `portal-artifacts-0.2.6.tar.gz` transferido com SHA-256 `5448a06b36ead54cc0f300693d4414721b489d870c37ae5805ee2dd54bf1da4a`; o catálogo anterior ficou em `/opt/anducore-portal/artifacts-backup-pre-0.2.6-20261215T022236Z`; os quatro novos artefatos foram copiados no lugar com `root:10001`/`0640`, o manifesto novo foi validado contra presença, tamanho e SHA-256 antes do rename atômico e os arquivos de versões anteriores foram preservados fora do manifesto ativo;
+- `.env` atualizado para `PORTAL_VERSION=0.2.6`; imagens ARM64 `anducore/portal-api:0.2.6`, `anducore/portal-web:0.2.6`, `anducore/portal-backup:0.2.6` e `anducore/portal-monitor:0.2.6` construídas nativamente na VPS e todos os containers ficaram ativos, com os serviços healthchecked saudáveis;
+- health interno e externo passaram a responder `{"status":"ok","version":"0.2.6"}`; `http://anducore.com/` terminou em `https://portal.anducore.com/` com HTTP 200; a raiz respondeu HTML com `Cache-Control: no-cache` e o asset versionado respondeu com cache imutável; o bundle público foi verificado contendo a entrada `0.2.6` e o texto “Análise visual de uso de disco” da página `#/evolucao`;
+- o endpoint `/api/v1/downloads` continuou exigindo autenticação interativa com HTTP 401 para acesso anônimo; dentro do container `portal-api`, os quatro arquivos 0.2.6 foram lidos e seus SHA-256 conferiram com o manifesto;
+- consulta e download machine-to-machine foram exercitados com uma conta/instalação/credencial controladas, temporárias e removidas ao final: `/server-updates/latest` selecionou `server-windows-x64-0-2-6` versão 0.2.6 com SHA-256 e assinatura esperados, e uma faixa inicial do download retornou `Content-Disposition` e `X-Checksum-Sha256` corretos; nenhuma credencial temporária foi registrada em logs ou documentação;
+- backup pós-recriação concluído com sucesso em `portal-20261215T022551Z.pgdump.age` (53.262 bytes); a rodada manual final do monitoramento reportou 15/15 verificações `ok` (`containers`, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação).
+
 ### 6.12 Configurar o servidor DMC para usar o portal
 
 No servidor DMC, configure preferencialmente o endereço HTTPS operacional:

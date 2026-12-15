@@ -693,3 +693,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Um túnel SSH reverso expôs o servidor DMC 0.2.6 temporário da estação Windows ao agente Linux somente pelo loopback da VPS; bootstrap/MFA, enrollment, aprovação e conexão websocket foram concluídos contra um banco descartável com licença laboratorial assinada.
 - A árvore de teste contendo arquivo vazio, nome Unicode e subpastas retornou totais exatos de 180.000 bytes, 4 arquivos e 3 diretórios; uma varredura de `/usr` foi cancelada em execução após 2.774 entradas e terminou como `cancelled`; a auditoria confirmou `device.disk_scan_requested`, `device.disk_scan_cancel_requested` e `device.disk_scan_finished`.
 - Ao final, o processo temporário foi encerrado, binário/configuração/log/árvore de teste foram removidos da VPS e uma verificação posterior confirmou ausência de artefatos e de processo temporário. Com isso, a análise de uso de disco 0.2.6 possui validação operacional em Windows e Linux reais.
+
+## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.6 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.6 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os quatro artefatos 0.2.6 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho e SHA-256; o catálogo anterior foi preservado em backup.
+- O health interno/externo passou a responder versão 0.2.6, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada “Análise visual de uso de disco” da página `#/evolucao`.
+- A seleção machine-to-machine de autoatualização e uma faixa real de download do MSI do servidor foram validadas com credencial controlada temporária removida ao final; a rodada final do monitoramento reportou 15/15 verificações `ok` e backup pós-deploy bem-sucedido.
