@@ -9,7 +9,7 @@ if [ "$1" = "configure" ]; then
         useradd --system --gid dmc-server --home-dir /var/lib/dmc-server --no-create-home --shell /usr/sbin/nologin --comment "Anducore DMC Server" dmc-server
     fi
 
-    mkdir -p /etc/dmc-server /var/lib/dmc-server
+    mkdir -p /etc/dmc-server /var/lib/dmc-server /var/lib/dmc-server/server-updates /var/lib/dmc-server-update-helper
     chown root:dmc-server /etc/dmc-server
     chmod 750 /etc/dmc-server
     if [ ! -f /etc/dmc-server/dmc-server.json ]; then
@@ -17,12 +17,17 @@ if [ "$1" = "configure" ]; then
     fi
     chown root:dmc-server /etc/dmc-server/dmc-server.json
     chmod 640 /etc/dmc-server/dmc-server.json
-    chown dmc-server:dmc-server /var/lib/dmc-server
+    chown dmc-server:dmc-server /var/lib/dmc-server /var/lib/dmc-server/server-updates
     chmod 750 /var/lib/dmc-server
+    chmod 700 /var/lib/dmc-server/server-updates
+    chown root:root /var/lib/dmc-server-update-helper
+    chmod 700 /var/lib/dmc-server-update-helper
 
     if command -v systemctl >/dev/null 2>&1; then
         systemctl daemon-reload || true
         systemctl enable dmc-server.service || true
+        systemctl enable dmc-server-update-helper.path || true
+        systemctl restart dmc-server-update-helper.path || true
         systemctl restart dmc-server.service || true
     fi
 fi

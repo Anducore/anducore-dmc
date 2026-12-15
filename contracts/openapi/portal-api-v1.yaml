@@ -1767,13 +1767,19 @@ components:
           format: date-time
     ServerUpdateArtifact:
       type: object
-      required: [schema, artifact_id, version, file_name, size_bytes, sha256, signature, download_path]
+      required: [schema, artifact_id, os_type, arch, version, file_name, size_bytes, sha256, signature, download_path]
       properties:
         schema:
           type: string
           enum: [dmc.server.update/v1]
         artifact_id:
           type: string
+        os_type:
+          type: string
+          description: Sistema operacional do artefato assinado, como windows ou linux.
+        arch:
+          type: string
+          description: Arquitetura do artefato assinado, como x64, amd64 ou arm64.
         version:
           type: string
         file_name:

@@ -40,6 +40,8 @@ export interface ServerSettingsResponse {
 export interface ServerUpdateInfo {
   schema: string;
   artifact_id: string;
+  os_type: string;
+  arch: string;
   version: string;
   file_name: string;
   size_bytes: number;
@@ -53,6 +55,8 @@ export interface ServerUpdateState {
   status: "unknown" | "current" | "available" | "downloading" | "installing" | "failed" | "unsupported";
   supported: boolean;
   current_version: string;
+  platform_os?: string;
+  platform_arch?: string;
   last_checked_at?: number;
   last_error?: string;
   update?: ServerUpdateInfo;

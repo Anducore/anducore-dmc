@@ -37,10 +37,14 @@ func run() int {
 	restoreBackupPath := flag.String("restore-backup", "", "restaurar arquivo .dmcbackup no banco configurado e encerrar")
 	restoreKeyFile := flag.String("restore-key-file", "", "arquivo contendo a senha do backup informado em -restore-backup")
 	restoreConfirm := flag.String("restore-confirm", "", "confirmação textual obrigatória para restauração manual; use RESTAURAR")
+	applyServerUpdateHelper := flag.String("apply-server-update-helper", "", "modo interno do helper systemd de atualização do servidor Linux")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return 0
+	}
+	if handled, code := runMaybeServerUpdateHelper(*configPath, *applyServerUpdateHelper); handled {
+		return code
 	}
 	if *restoreBackupPath != "" {
 		return runBackupRestore(*configPath, *restoreBackupPath, *restoreKeyFile, *restoreConfirm)

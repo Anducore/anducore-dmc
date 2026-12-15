@@ -50,27 +50,35 @@ func signedServerUpdateForTest(t *testing.T, version string) (serverUpdateInfo, 
 	if err != nil {
 		t.Fatalf("gerar chave de atualização: %v", err)
 	}
-	contentHash := sha256.Sum256([]byte("msi de teste"))
+	osType, arch := serverupdate.PortalPlatform()
+	contentHash := sha256.Sum256([]byte("pacote de teste"))
 	fileName := "Anducore-DMC-Server-" + version + "-x64.msi"
+	artifactID := "server-windows-x64-test"
+	if osType == "linux" {
+		fileName = "dmc-server_" + version + "_" + arch + ".deb"
+		artifactID = "server-linux-" + arch + "-test"
+	}
 	manifest := updatemeta.Manifest{
 		Schema:    updatemeta.ServerSchema,
-		OSType:    "windows",
-		Arch:      "x64",
+		OSType:    osType,
+		Arch:      arch,
 		Version:   version,
 		FileName:  fileName,
-		SizeBytes: uint64(len("msi de teste")),
+		SizeBytes: uint64(len("pacote de teste")),
 		SHA256:    hex.EncodeToString(contentHash[:]),
 	}
 	manifest.Signature = base64.RawURLEncoding.EncodeToString(ed25519.Sign(privateKey, updatemeta.CanonicalPayloadForSchema(manifest)))
 	return serverUpdateInfo{
 		Schema:       manifest.Schema,
-		ArtifactID:   "server-windows-x64-test",
+		ArtifactID:   artifactID,
+		OSType:       manifest.OSType,
+		Arch:         manifest.Arch,
 		Version:      manifest.Version,
 		FileName:     manifest.FileName,
 		SizeBytes:    manifest.SizeBytes,
 		SHA256:       manifest.SHA256,
 		Signature:    manifest.Signature,
-		DownloadPath: "/api/v1/server-updates/artifacts/server-windows-x64-test/download",
+		DownloadPath: "/api/v1/server-updates/artifacts/" + artifactID + "/download",
 	}, base64.RawURLEncoding.EncodeToString(publicKey)
 }
 
@@ -86,7 +94,8 @@ func TestPerformServerUpdateCheckAcceptsSignedNewerVersion(t *testing.T) {
 			return
 		}
 		authorizationSeen = r.Header.Get("Authorization")
-		if r.URL.Query().Get("os") != "windows" || r.URL.Query().Get("arch") != "x64" || r.URL.Query().Get("current_version") != "0.1.28" {
+		expectedOS, expectedArch := serverupdate.PortalPlatform()
+		if r.URL.Query().Get("os") != expectedOS || r.URL.Query().Get("arch") != expectedArch || r.URL.Query().Get("current_version") != "0.1.28" {
 			http.Error(w, "consulta inválida", http.StatusBadRequest)
 			return
 		}
@@ -149,7 +158,7 @@ func TestStartServerUpdateReturnsBeforeBackgroundDownloadFinishes(t *testing.T) 
 func TestDownloadServerUpdatePackageVerifiesHashAndSize(t *testing.T) {
 	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
 	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/server-updates/artifacts/server-windows-x64-test/download" {
+		if r.URL.Path != update.DownloadPath {
 			http.NotFound(w, r)
 			return
 		}
@@ -157,7 +166,7 @@ func TestDownloadServerUpdatePackageVerifiesHashAndSize(t *testing.T) {
 			http.Error(w, "sem credencial", http.StatusUnauthorized)
 			return
 		}
-		_, _ = w.Write([]byte("msi de teste"))
+		_, _ = w.Write([]byte("pacote de teste"))
 	}))
 	defer portal.Close()
 
@@ -183,7 +192,7 @@ func TestDownloadServerUpdatePackageVerifiesHashAndSize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ler pacote baixado: %v", err)
 	}
-	if string(content) != "msi de teste" {
+	if string(content) != "pacote de teste" {
 		t.Fatalf("conteúdo=%q", string(content))
 	}
 }

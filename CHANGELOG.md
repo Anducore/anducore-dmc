@@ -4,6 +4,47 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.8] — 2026-12-15 — atualização assistida do servidor Linux
+
+### Adicionado
+
+- Autoatualização assistida do servidor DMC Linux `amd64`/`arm64` com o mesmo comportamento já disponível no Windows: a instalação ativada detecta versões estáveis no portal comercial, avisa o administrador na interface e aplica a atualização somente após confirmação explícita da versão exata.
+- Helper systemd `dmc-server-update-helper.path`/`dmc-server-update-helper.service` executado como root apenas sob demanda. O servidor principal continua não privilegiado e grava apenas uma solicitação atômica; o helper revalida os metadados assinados e instala o DEB de forma não interativa.
+- Metadados `os_type` e `arch` na resposta machine-to-machine do portal e no estado exibido pelo console administrativo, permitindo seleção e apresentação corretas de Windows x64, Linux amd64 e Linux arm64.
+- Orientações específicas de falha para o log do Windows Installer ou para o journald/logs do helper systemd Linux, conforme a plataforma da instalação.
+
+### Alterado
+
+- O portal comercial passa a considerar Linux `amd64`/`arm64` como plataformas suportadas na seleção machine-to-machine de atualização do servidor, escolhendo o artefato `server` estável assinado mais novo da plataforma consultada.
+- O servidor passa a persistir a plataforma no estado de atualização e a validar que o artefato anunciado corresponde exatamente ao sistema/arquitetura local antes de iniciar download ou instalação.
+- Os DEBs do servidor passam a instalar, habilitar e remover corretamente as unidades do helper de atualização. A configuração e os dados continuam preservados em upgrades.
+- A página pública `#/evolucao`, os contratos OpenAPI, a especificação técnica e os runbooks operacionais passam a refletir a paridade de atualização assistida em Linux.
+
+### Segurança
+
+- O helper root não executa comandos arbitrários nem atua como daemon permanente: ele é acionado somente pela existência de uma solicitação, revalida assinatura Ed25519 `dmc.server.update/v1`, anti-rollback, sistema/arquitetura, nome do arquivo, tamanho e SHA-256 antes de qualquer instalação.
+- O pacote validado é copiado para `/var/lib/dmc-server-update-helper` restrito a root antes do `dpkg`, reduzindo a janela de corrida/troca do arquivo depois da verificação.
+- Os metadados `Package`, `Version` e `Architecture` dentro do DEB precisam corresponder ao manifesto assinado; assinatura inválida, rollback, plataforma incorreta e pacote adulterado são rejeitados antes da execução do `dpkg`.
+- Falhas anteriores à substituição do serviço são gravadas em `apply-result.json` e consumidas na reconciliação; logs do helper ficam em journald e em `/var/lib/dmc-server-update-helper/logs/` com permissões restritas.
+- A confirmação do administrador continua obrigatória; não há anéis, agendamento, janela de manutenção nem aplicação sem interação nesta etapa.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes Linux do helper para geração atômica da solicitação, assinatura inválida, rollback, plataforma incorreta, pacote adulterado, consumo de resultado e parsing dos campos retornados por `dpkg-deb -f`.
+- `npm run test:admin` passou com 13/13 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck, permanecendo apenas o aviso existente de bundle grande no console administrativo.
+- Os contratos OpenAPI do servidor e do portal foram parseados como YAML válido; o catálogo local exportado contém seis artefatos 0.2.8 com os três artefatos de servidor contendo `update_signature`.
+- O fluxo real foi validado em WSL Ubuntu amd64 usando portal de teste local e credencial laboratorial: uma instalação 0.2.8 detectou a versão 0.2.9, baixou o DEB assinado, criou backup criptografado de contingência com permissões restritas, acionou o helper systemd, executou `dpkg`, reiniciou e reconciliou o estado como `current` em 0.2.9 preservando banco, login e configuração. Uma falha real da primeira tentativa expôs o prefixo `Campo: valor` do `dpkg-deb -f`; o parser foi corrigido e coberto por teste antes da repetição bem-sucedida.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.8 foram gerados. `dmc-server.exe -version` responde `0.2.8`; o binário extraído do DEB amd64 responde `0.2.8`; os binários dos DEBs foram identificados como ELF estático x86-64 e ARM aarch64 conforme a arquitetura. As unidades `dmc-server-update-helper.service` e `.path` foram confirmadas nos pacotes amd64/arm64.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor foram verificados criptograficamente com a chave pública de release e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `2628d167037418692bf9006823e2cb0a9c35d32d615a80d4ad50e161af5d8119`, agente Windows `8c611d73026659e30d6b818e950ebe96bcebc5b6e314cb602fe7048266af173c`, servidor Linux amd64 `0a797e05e5e5c7cbf42316a5d1dc7f46bbd700e18147acbb0b855625f4513c3f`, servidor Linux arm64 `f6c503b0606051f0291012619bbeae6b5dbc8a3b79fa191c5ecb3c0a412791da`, agente Linux amd64 `ac89a66b40f299708b061e14dc847ada081c2b5b75f98d99d5505108caf56a7e`, agente Linux arm64 `d01a754a7f7e5d097c7675d3afcc04919f5cd66ca22af1cbd0b7db25b0700870`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.8 íntegras; o pacote `dist/portal-artifacts-0.2.8.tar.gz` foi gerado com SHA-256 `baa9919ecccd64b6f879bf98e6bcf8f5e7a40cc931f9ec43e657582159ddec39` para publicação operacional.
+
+### Limitações conhecidas
+
+- Servidores Linux 0.2.7 não possuem o helper e precisam executar uma última migração manual para 0.2.8 ou superior antes de receber atualizações assistidas futuras.
+- Não há repositório APT, assinatura de repositório, anéis, agendamento, janela de manutenção ou aplicação sem confirmação do administrador nesta etapa.
+- Não há rollback automático garantido se o `dpkg` falhar parcialmente ou se a nova versão não iniciar; o backup local de contingência e a restauração offline documentada são o mecanismo de recuperação.
+- A implantação remota de agentes Windows por SMB/RPC continua exclusiva de servidores DMC executando em Windows.
+
 ## [0.2.7] — 2026-12-15 — servidor DMC para Linux em pacote DEB
 
 ### Adicionado

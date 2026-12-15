@@ -445,7 +445,7 @@ O comando valida senha, autenticidade, checksums e integridade do SQLite, aplica
 
 Limitações iniciais:
 
-- somente Windows x64 é suportado; outras plataformas continuam exigindo atualização manual quando existirem;
+- este runbook cobre Windows x64; Linux `amd64`/`arm64` possui fluxo equivalente por helper systemd a partir da versão 0.2.8, documentado em `docs/runbooks/instalacao-servidor-linux.md`; demais plataformas continuam sem suporte;
 - não há anéis, agendamento, janela de manutenção nem aplicação sem confirmação do administrador;
 - não há rollback automático garantido se o Windows Installer falhar parcialmente; o backup de contingência é o mecanismo de recuperação manual;
 - o servidor instalado precisa ter a chave pública de assinatura de atualização embutida/configurada e credencial de instalação válida;

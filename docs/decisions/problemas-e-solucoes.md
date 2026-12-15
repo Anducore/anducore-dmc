@@ -897,3 +897,17 @@ O `systemctl disable dmc-server.service` foi movido para o `prerm`, ainda no pon
 ### Direção registrada
 
 Em pacotes DEB com unidades systemd mantidas manualmente, ações que dependem do arquivo da unidade devem ocorrer antes da remoção dos dados do pacote. Scripts de mantenedor precisam ser validados tanto no caminho de instalação/upgrade quanto em remoção/purge, inclusive observando mensagens benignas que possam gerar alarme operacional.
+
+## 2026-12-15 — `dpkg-deb -f` com múltiplos campos inclui os nomes dos campos
+
+### Problema
+
+Na primeira validação real da atualização assistida Linux 0.2.8→0.2.9 no WSL, o helper root rejeitou corretamente a operação antes de executar a instalação, mas por uma validação excessivamente literal dos metadados do DEB: o código esperava linhas apenas com `dmc-server`, `0.2.9` e `amd64`, enquanto `dpkg-deb -f pacote Package Version Architecture` retornou `Package: dmc-server`, `Version: 0.2.9` e `Architecture: amd64`.
+
+### Solução aplicada
+
+O helper passou a aceitar explicitamente o formato com prefixo produzido pelo `dpkg-deb`, sem afrouxar os valores esperados: os prefixos são removidos somente do campo correspondente e os valores finais continuam precisando ser exatamente `dmc-server`, a versão assinada e a arquitetura assinada. Um teste unitário cobre os formatos com e sem prefixo. A falha real também serviu como validação do caminho de erro: o resultado foi gravado pelo helper, consumido pelo servidor e exibido como falha antes de qualquer execução do `dpkg`.
+
+### Direção registrada
+
+Formatos de ferramentas de sistema precisam ser validados no alvo real, mesmo quando parecem óbvios. Ao interpretar saída de `dpkg-deb` ou comandos equivalentes, o parser deve ser explícito quanto ao formato esperado, mas nunca relaxar a comparação dos valores de segurança depois da normalização.

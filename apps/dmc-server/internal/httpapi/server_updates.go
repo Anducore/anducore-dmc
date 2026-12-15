@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -35,6 +36,8 @@ const (
 type serverUpdateInfo struct {
 	Schema       string `json:"schema"`
 	ArtifactID   string `json:"artifact_id"`
+	OSType       string `json:"os_type"`
+	Arch         string `json:"arch"`
 	Version      string `json:"version"`
 	FileName     string `json:"file_name"`
 	SizeBytes    uint64 `json:"size_bytes"`
@@ -48,6 +51,8 @@ type serverUpdateState struct {
 	Status               string            `json:"status"`
 	Supported            bool              `json:"supported"`
 	CurrentVersion       string            `json:"current_version"`
+	PlatformOS           string            `json:"platform_os"`
+	PlatformArch         string            `json:"platform_arch"`
 	LastCheckedAt        int64             `json:"last_checked_at,omitempty"`
 	LastError            string            `json:"last_error,omitempty"`
 	Update               *serverUpdateInfo `json:"update,omitempty"`
@@ -66,7 +71,8 @@ type portalServerUpdateResponse struct {
 }
 
 func defaultServerUpdateState(version string) serverUpdateState {
-	return serverUpdateState{Status: "unknown", Supported: serverupdate.Supported(), CurrentVersion: version}
+	platformOS, platformArch := serverupdate.PortalPlatform()
+	return serverUpdateState{Status: "unknown", Supported: serverupdate.Supported(), CurrentVersion: version, PlatformOS: platformOS, PlatformArch: platformArch}
 }
 
 func (s *Server) readServerUpdateState(ctx context.Context) serverUpdateState {
@@ -85,12 +91,14 @@ func (s *Server) readServerUpdateState(ctx context.Context) serverUpdateState {
 	}
 	state.CurrentVersion = s.version
 	state.Supported = serverupdate.Supported()
+	state.PlatformOS, state.PlatformArch = serverupdate.PortalPlatform()
 	return state
 }
 
 func (s *Server) writeServerUpdateState(ctx context.Context, state serverUpdateState) {
 	state.CurrentVersion = s.version
 	state.Supported = serverupdate.Supported()
+	state.PlatformOS, state.PlatformArch = serverupdate.PortalPlatform()
 	encoded, err := json.Marshal(state)
 	if err != nil {
 		s.logger.Error("serializar estado de atualização do servidor", "error", err)
@@ -147,6 +155,19 @@ func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateSta
 		s.audit(ctx, sql.NullString{}, "server.update_failed", "server", "local", map[string]any{"target_version": failedVersion, "error": state.LastError}, "")
 		return state
 	}
+	if state.Status == "installing" {
+		if installerFailure, found := serverupdate.ConsumeLinuxUpdateResultFailure(s.serverUpdateWorkDir(), state.Update.Version); found {
+			failedVersion := state.Update.Version
+			state.Status = "failed"
+			state.StartedAt = 0
+			state.OperationInstance = ""
+			state.LastError = installerFailure
+			clearServerUpdateProgress(&state)
+			s.writeServerUpdateState(ctx, state)
+			s.audit(ctx, sql.NullString{}, "server.update_failed", "server", "local", map[string]any{"target_version": failedVersion, "error": state.LastError}, "")
+			return state
+		}
+	}
 	if state.StartedAt > 0 && now-state.StartedAt > staleTimeout.Milliseconds() {
 		failedVersion := state.Update.Version
 		state.Status = "failed"
@@ -155,7 +176,7 @@ func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateSta
 		if wasDownloading {
 			state.LastError = "o servidor reiniciou durante o download ou a preparação da atualização; verifique novamente antes de tentar aplicar"
 		} else {
-			state.LastError = "o servidor reiniciou sem concluir a atualização; revise o log do Windows Installer e o backup local de contingência anterior à atualização"
+			state.LastError = serverUpdateInstallInterruptedMessage()
 		}
 		clearServerUpdateProgress(&state)
 		s.writeServerUpdateState(ctx, state)
@@ -167,8 +188,8 @@ func (s *Server) reconcileServerUpdateState(ctx context.Context) serverUpdateSta
 func serverUpdateManifest(info serverUpdateInfo) updatemeta.Manifest {
 	return updatemeta.Manifest{
 		Schema:    info.Schema,
-		OSType:    "windows",
-		Arch:      "x64",
+		OSType:    strings.ToLower(info.OSType),
+		Arch:      strings.ToLower(info.Arch),
 		Version:   info.Version,
 		FileName:  info.FileName,
 		SizeBytes: info.SizeBytes,
@@ -183,6 +204,10 @@ func validateServerUpdateInfo(info serverUpdateInfo) error {
 	}
 	if !strings.HasPrefix(info.DownloadPath, "/api/v1/server-updates/artifacts/") || !strings.HasSuffix(info.DownloadPath, "/download") || strings.ContainsAny(info.DownloadPath, "\\?#") {
 		return errors.New("caminho de download da atualização inválido")
+	}
+	platformOS, platformArch := serverupdate.PortalPlatform()
+	if !strings.EqualFold(info.OSType, platformOS) || !strings.EqualFold(info.Arch, platformArch) {
+		return fmt.Errorf("pacote de atualização para plataforma incompatível (%s/%s)", info.OSType, info.Arch)
 	}
 	manifest := serverUpdateManifest(info)
 	if err := updatemeta.ValidateServerUnsigned(manifest); err != nil {
@@ -261,7 +286,7 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 	state.Supported = serverupdate.Supported()
 	if !state.Supported {
 		state.Status = "unsupported"
-		state.LastError = "a autoatualização do servidor está disponível inicialmente apenas para Windows x64"
+		state.LastError = "a autoatualização do servidor não é suportada nesta plataforma"
 		state.Update = nil
 		s.writeServerUpdateState(ctx, state)
 		return state, errors.New(state.LastError)
@@ -342,10 +367,18 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 }
 
 func (s *Server) serverUpdateWorkDir() string {
+	fallback := filepath.Join(filepath.Dir(s.cfg.DatabasePath), "server-updates")
 	if s.cfg.DatabasePath == ":memory:" {
-		return filepath.Join(os.TempDir(), "dmc-server-updates")
+		fallback = filepath.Join(os.TempDir(), "dmc-server-updates")
 	}
-	return filepath.Join(filepath.Dir(s.cfg.DatabasePath), "server-updates")
+	return serverupdate.UpdateWorkDir(fallback)
+}
+
+func serverUpdateInstallInterruptedMessage() string {
+	if runtime.GOOS == "linux" {
+		return "o servidor reiniciou sem concluir a atualização; revise o log do helper systemd de atualização e o backup local de contingência anterior à atualização"
+	}
+	return "o servidor reiniciou sem concluir a atualização; revise o log do Windows Installer e o backup local de contingência anterior à atualização"
 }
 
 func (s *Server) updateServerUpdateProgress(ctx context.Context, info serverUpdateInfo, stage string, downloadedBytes uint64) {
@@ -607,6 +640,10 @@ func (s *Server) finishServerUpdate(ctx context.Context, info serverUpdateInfo, 
 		return
 	}
 	logPath := filepath.Join(logDir, fmt.Sprintf("server-update-%s-%s.log", strings.ReplaceAll(info.Version, ".", "-"), time.Now().UTC().Format("20060102T150405Z")))
+	if err := serverupdate.WriteInstallerMetadata(packagePath, serverUpdateManifest(info)); err != nil {
+		s.failServerUpdateOperation(ctx, "prepare_installer", info, actorUserID, ip, err)
+		return
+	}
 	if err := serverupdate.StartInstaller(packagePath, logPath); err != nil {
 		s.failServerUpdateOperation(ctx, "start_installer", info, actorUserID, ip, err)
 		return

@@ -6,7 +6,10 @@ import (
 )
 
 func Supported() bool {
-	return runtime.GOOS == "windows" && runtime.GOARCH == "amd64"
+	if runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
+		return true
+	}
+	return runtime.GOOS == "linux" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64")
 }
 
 func PortalPlatform() (string, string) {

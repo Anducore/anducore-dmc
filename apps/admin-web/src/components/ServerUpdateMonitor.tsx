@@ -228,7 +228,9 @@ export default function ServerUpdateMonitor() {
           </h2>
           <p className="mt-2 text-sm leading-6 text-red-100">{failureMessage}</p>
           <p className="mt-3 text-xs leading-5 text-slate-400">
-            {t("Revise o erro em Configurações antes de tentar novamente. Se a falha ocorreu durante a instalação, verifique o log do Windows Installer e o backup local de contingência.")}
+            {updateState?.platform_os === "linux"
+              ? t("Revise o erro em Configurações antes de tentar novamente. Se a falha ocorreu durante a instalação, verifique o log do helper systemd de atualização e o backup local de contingência.")
+              : t("Revise o erro em Configurações antes de tentar novamente. Se a falha ocorreu durante a instalação, verifique o log do Windows Installer e o backup local de contingência.")}
           </p>
           <Button type="button" variant="secondary" className="mt-5 w-full" onClick={dismissFailure}>
             {t("Fechar aviso")}

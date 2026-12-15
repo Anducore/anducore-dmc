@@ -23,19 +23,32 @@ import (
 
 func writeServerUpdateArtifact(t *testing.T, artifactDir, id, version string, content []byte, signed bool) artifacts.Artifact {
 	t.Helper()
+	return writeServerUpdateArtifactForPlatform(t, artifactDir, id, version, content, signed, "windows", "x64")
+}
+
+func writeServerUpdateArtifactForPlatform(t *testing.T, artifactDir, id, version string, content []byte, signed bool, osType, arch string) artifacts.Artifact {
+	t.Helper()
 	sum := sha256.Sum256(content)
+	extension := "msi"
+	fileName := "Anducore-DMC-Server-" + version + "-x64.msi"
+	contentType := "application/x-msi"
+	if osType == "linux" {
+		extension = "deb"
+		fileName = "dmc-server_" + version + "_" + arch + ".deb"
+		contentType = "application/vnd.debian.binary-package"
+	}
 	artifact := artifacts.Artifact{
 		ID:          id,
 		Product:     "server",
 		Name:        "Servidor DMC",
 		Description: "Instalador de teste",
 		Version:     version,
-		OS:          "windows",
-		Arch:        "x64",
+		OS:          osType,
+		Arch:        arch,
 		Channel:     "stable",
-		File:        "files/" + id + ".msi",
-		FileName:    "Anducore-DMC-Server-" + version + "-x64.msi",
-		ContentType: "application/x-msi",
+		File:        "files/" + id + "." + extension,
+		FileName:    fileName,
+		ContentType: contentType,
 		SizeBytes:   int64(len(content)),
 		SHA256:      hex.EncodeToString(sum[:]),
 		ReleasedAt:  time.Now().UTC().Format(time.RFC3339Nano),
@@ -58,7 +71,8 @@ func newServerUpdateTestHandler(t *testing.T) (http.Handler, string) {
 	older := writeServerUpdateArtifact(t, artifactDir, "server-windows-x64-0-1-28", "0.1.28", []byte("msi antigo"), true)
 	newer := writeServerUpdateArtifact(t, artifactDir, "server-windows-x64-0-1-29", "0.1.29", []byte("msi novo"), true)
 	unsigned := writeServerUpdateArtifact(t, artifactDir, "server-windows-x64-0-1-30", "0.1.30", []byte("msi sem assinatura"), false)
-	manifest := artifacts.Manifest{SchemaVersion: 1, GeneratedAt: time.Now().UTC().Format(time.RFC3339Nano), Artifacts: []artifacts.Artifact{older, newer, unsigned}}
+	linux := writeServerUpdateArtifactForPlatform(t, artifactDir, "server-linux-amd64-0-1-29", "0.1.29", []byte("deb novo"), true, "linux", "amd64")
+	manifest := artifacts.Manifest{SchemaVersion: 1, GeneratedAt: time.Now().UTC().Format(time.RFC3339Nano), Artifacts: []artifacts.Artifact{older, newer, unsigned, linux}}
 	data, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatalf("serializar manifesto: %v", err)
@@ -121,8 +135,28 @@ func TestServerUpdateLatestUsesInstallationCredentialAndSelectsNewestSignedArtif
 	if update["artifact_id"] != "server-windows-x64-0-1-29" || update["version"] != "0.1.29" {
 		t.Fatalf("artefato selecionado inválido: %#v", update)
 	}
-	if update["signature"] == "" || update["download_path"] == "" {
+	if update["signature"] == "" || update["download_path"] == "" || update["os_type"] != "windows" || update["arch"] != "x64" {
 		t.Fatalf("metadados incompletos: %#v", update)
+	}
+}
+
+func TestServerUpdateLatestSupportsLinuxAmd64AndArm64(t *testing.T) {
+	handler, credential := newServerUpdateTestHandler(t)
+	for _, arch := range []string{"amd64", "arm64"} {
+		response := portalJSONRequest(t, handler, http.MethodGet, "/api/v1/server-updates/latest?os=linux&arch="+arch+"&current_version=0.1.28", nil, nil, map[string]string{"Authorization": "Bearer " + credential})
+		if response.Code != http.StatusOK {
+			t.Fatalf("latest linux/%s status=%d body=%s", arch, response.Code, response.Body.String())
+		}
+		decoded := portalDecode(t, response)
+		if decoded["supported"] != true {
+			t.Fatalf("linux/%s supported=%v", arch, decoded["supported"])
+		}
+		if arch == "amd64" {
+			update, ok := decoded["update"].(map[string]any)
+			if !ok || update["artifact_id"] != "server-linux-amd64-0-1-29" || update["os_type"] != "linux" || update["arch"] != "amd64" {
+				t.Fatalf("artefato linux inválido: %#v", decoded["update"])
+			}
+		}
 	}
 }
 

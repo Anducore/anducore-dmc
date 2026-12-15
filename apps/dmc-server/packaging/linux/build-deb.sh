@@ -56,12 +56,16 @@ cp -a "$PAYLOAD_DIR/web/." "$STAGING/opt/anducore/dmc-server/web/"
 cp -a "$PAYLOAD_DIR/updates/." "$STAGING/opt/anducore/dmc-server/updates/"
 rm -f "$STAGING/opt/anducore/dmc-server/web/.gitkeep"
 cp "$SCRIPT_DIR/systemd/dmc-server.service" "$STAGING/lib/systemd/system/dmc-server.service"
+cp "$SCRIPT_DIR/systemd/dmc-server-update-helper.service" "$STAGING/lib/systemd/system/dmc-server-update-helper.service"
+cp "$SCRIPT_DIR/systemd/dmc-server-update-helper.path" "$STAGING/lib/systemd/system/dmc-server-update-helper.path"
 cp "$SCRIPT_DIR/dmc-server.json.example" "$STAGING/usr/share/doc/dmc-server/dmc-server.json.example"
 
 chmod 755 "$STAGING/opt/anducore/dmc-server/dmc-server"
 find "$STAGING/opt/anducore/dmc-server" -type d -exec chmod 755 {} +
 find "$STAGING/opt/anducore/dmc-server" -type f ! -name dmc-server -exec chmod 644 {} +
 chmod 644 "$STAGING/lib/systemd/system/dmc-server.service"
+chmod 644 "$STAGING/lib/systemd/system/dmc-server-update-helper.service"
+chmod 644 "$STAGING/lib/systemd/system/dmc-server-update-helper.path"
 chmod 644 "$STAGING/usr/share/doc/dmc-server/dmc-server.json.example"
 
 sed -e "s/^Version:.*/Version: $VERSION/" -e "s/^Architecture:.*/Architecture: $DEB_ARCH/" "$SCRIPT_DIR/debian/control" > "$STAGING/DEBIAN/control"
@@ -76,6 +80,8 @@ sed -i 's/\r$//' \
     "$STAGING/DEBIAN/prerm" \
     "$STAGING/DEBIAN/postrm" \
     "$STAGING/lib/systemd/system/dmc-server.service" \
+    "$STAGING/lib/systemd/system/dmc-server-update-helper.service" \
+    "$STAGING/lib/systemd/system/dmc-server-update-helper.path" \
     "$STAGING/usr/share/doc/dmc-server/dmc-server.json.example"
 chmod 755 "$STAGING/DEBIAN/postinst" "$STAGING/DEBIAN/prerm" "$STAGING/DEBIAN/postrm"
 chmod 644 "$STAGING/DEBIAN/control"

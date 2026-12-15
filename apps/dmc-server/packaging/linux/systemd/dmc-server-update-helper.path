@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Anducore DMC Server update requests
+Documentation=https://www.anducore.com
+
+[Path]
+PathExists=/var/lib/dmc-server/server-updates/apply-request.json
+Unit=dmc-server-update-helper.service
+
+[Install]
+WantedBy=multi-user.target

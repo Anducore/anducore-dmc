@@ -8,7 +8,7 @@ Este runbook descreve como instalar, validar, atualizar e remover o servidor DMC
 - O artefato `amd64` é a plataforma Linux principal nesta etapa. O artefato `arm64` é gerado para validação e uso controlado em laboratório/VPS ARM64.
 - O servidor executa com o usuário de sistema dedicado `dmc-server`, sem privilégio root. O console web, a API, o banco SQLite e os pacotes de atualização de agentes ficam disponíveis sem depender de sessão interativa.
 - Não há repositório APT nem assinatura de repositório nesta etapa. Antes de instalar manualmente, verifique o SHA-256 publicado no portal ou no arquivo `.sha256` correspondente.
-- A autoatualização assistida do servidor continua disponível somente em Windows x64. No servidor Linux, o upgrade desta etapa é manual: baixe, verifique e instale um DEB mais novo. Os manifestos `.update.json` assinados dos DEBs são gerados como metadados de integridade/autenticidade e preparação para evolução futura, mas o `dpkg` não os valida automaticamente.
+- A partir da versão 0.2.8, a autoatualização assistida do servidor também é suportada em Linux `amd64`/`arm64`: o servidor detecta a versão estável, avisa na interface e um administrador precisa confirmar a aplicação. Não há instalação sem intervenção humana, agendamento ou anéis nesta etapa. Servidores Linux 0.2.7 precisam fazer uma última migração manual para 0.2.8 ou superior; depois disso passam a ter o helper systemd de atualização. O upgrade manual por DEB verificado continua documentado como caminho de contingência e migração inicial.
 - A implantação remota de agentes Windows por **SMB/RPC** continua exclusiva de servidores DMC executando em Windows. Em um servidor Linux, use WinRM para agentes Windows quando disponível e SSH para agentes Linux; valide o acesso de rede/credenciais do ambiente.
 - O pacote não configura TLS nem firewall automaticamente. Em produção, coloque o serviço atrás de HTTPS/reverse proxy validado e ajuste `secure_cookies`, `public_url` e regras de firewall conforme a instalação.
 
@@ -57,7 +57,8 @@ O `postinst`:
 - cria `/etc/dmc-server` e `/var/lib/dmc-server`;
 - copia a configuração inicial para `/etc/dmc-server/dmc-server.json` somente se ela ainda não existir;
 - aplica propriedade/permissões restritas;
-- habilita e reinicia `dmc-server.service`.
+- habilita e reinicia `dmc-server.service`;
+- habilita e reinicia `dmc-server-update-helper.path`, que monitora solicitações de atualização e executa `dmc-server-update-helper.service` somente quando uma atualização confirmada precisa ser aplicada.
 
 Layout instalado:
 
@@ -68,7 +69,11 @@ Layout instalado:
 | `/opt/anducore/dmc-server/updates/` | pacotes e manifestos de agentes distribuídos pelo servidor |
 | `/etc/dmc-server/dmc-server.json` | configuração efetiva, preservada em upgrades |
 | `/var/lib/dmc-server/` | banco SQLite, estado operacional e dados graváveis |
-| `/lib/systemd/system/dmc-server.service` | unidade systemd |
+| `/lib/systemd/system/dmc-server.service` | unidade systemd principal |
+| `/lib/systemd/system/dmc-server-update-helper.service` | helper root `oneshot` que valida novamente e instala o DEB assinado |
+| `/lib/systemd/system/dmc-server-update-helper.path` | monitor systemd da solicitação de atualização |
+| `/var/lib/dmc-server/server-updates/` | pacote baixado, backup local de contingência e resultado do helper; modo `0700` do usuário do serviço |
+| `/var/lib/dmc-server-update-helper/` | área staging restrita a root usada somente durante a instalação |
 
 Permissões esperadas:
 
@@ -143,7 +148,38 @@ No primeiro acesso ao console:
 4. confirme capacidade disponível;
 5. somente então instale/implante agentes e aprove dispositivos manualmente.
 
-## 6. Upgrade manual
+## 6. Atualização assistida e upgrade manual
+
+### Atualização assistida pela interface
+
+Em servidores 0.2.8 ou superior, a instalação ativada consulta o portal comercial após a inicialização e periodicamente usando a credencial machine-to-machine da instalação. Quando há DEB estável mais novo para `linux/amd64` ou `linux/arm64`, o dashboard e **Configurações** avisam o administrador. A atualização não é aplicada sozinha: um administrador precisa revisar a versão e confirmar.
+
+Na confirmação, o fluxo executado é:
+
+1. o servidor baixa o DEB pelo endpoint autenticado do portal;
+2. valida anti-rollback, esquema `dmc.server.update/v1`, assinatura Ed25519, SHA-256, tamanho e plataforma antes da instalação;
+3. cria um backup `.dmcbackup` criptografado de contingência em `/var/lib/dmc-server/server-updates/rollback/`, com arquivo `.key` local restrito;
+4. grava uma solicitação atômica em `/var/lib/dmc-server/server-updates/apply-request.json`;
+5. `dmc-server-update-helper.path` aciona `dmc-server-update-helper.service`, que executa como root somente durante a operação;
+6. o helper valida novamente assinatura, anti-rollback, plataforma, tamanho/SHA-256 e metadados do próprio DEB, copia o pacote para `/var/lib/dmc-server-update-helper/` em área restrita a root e executa `dpkg -i` de forma não interativa;
+7. o `postinst` reinicia `dmc-server.service`; ao responder na versão-alvo, o servidor reconcilia o estado como atualizado e a interface pede recarregamento.
+
+Comandos úteis durante a investigação:
+
+```bash
+systemctl is-enabled dmc-server-update-helper.path
+systemctl is-active dmc-server-update-helper.path
+systemctl status dmc-server-update-helper.service --no-pager
+journalctl -u dmc-server-update-helper.service -n 120 --no-pager
+sudo ls -la /var/lib/dmc-server/server-updates /var/lib/dmc-server-update-helper
+sudo ls -la /var/lib/dmc-server/server-updates/rollback /var/lib/dmc-server-update-helper/logs
+```
+
+Se a instalação falhar antes de substituir o serviço, o helper grava `apply-result.json` e a interface passa a exibir a falha. Se o serviço não voltar, use o backup de contingência e a restauração offline documentada abaixo. Não inicie uma segunda tentativa antes de revisar `journalctl -u dmc-server-update-helper.service` e o estado do `dpkg`.
+
+Servidores Linux 0.2.7 não possuem esse helper. Eles precisam receber uma vez o DEB 0.2.8 ou superior pelo procedimento manual abaixo; somente a partir dessa versão a atualização assistida passa a existir.
+
+### Upgrade manual ou migração inicial
 
 Baixe o DEB mais novo, verifique o SHA-256 e instale sobre a versão anterior:
 
@@ -155,9 +191,7 @@ systemctl status dmc-server.service --no-pager
 curl http://127.0.0.1:8080/api/v1/health
 ```
 
-O upgrade substitui binário, console e pacotes de agentes, reiniciando o serviço no `postinst`. `/etc/dmc-server/dmc-server.json` e `/var/lib/dmc-server/` são preservados. Antes de upgrades em ambiente relevante, exporte um backup criptografado pela interface administrativa.
-
-A página de atualização do console continuará informando que a autoatualização do servidor não é suportada fora de Windows x64; isso é esperado nesta etapa e não impede o funcionamento do servidor Linux.
+O upgrade substitui binário, console, pacotes de agentes e unidades do helper, reiniciando o serviço no `postinst`. `/etc/dmc-server/dmc-server.json` e `/var/lib/dmc-server/` são preservados. Antes de upgrades em ambiente relevante, exporte um backup criptografado pela interface administrativa.
 
 ## 7. Backup, restauração e diagnóstico
 
@@ -193,7 +227,7 @@ Para remover o pacote preservando configuração, banco e identidade da instala�
 sudo dpkg -r dmc-server
 ```
 
-A remoção para e desabilita o serviço, mas não apaga `/etc/dmc-server/` nem `/var/lib/dmc-server/`. Essa preservação é intencional para permitir reinstalação ou recuperação. Apagar esses diretórios é uma operação destrutiva e só deve ser feita manualmente depois de backup confirmado e decisão explícita do administrador.
+A remoção para e desabilita o serviço principal e as unidades do helper de atualização, mas não apaga `/etc/dmc-server/`, `/var/lib/dmc-server/` nem `/var/lib/dmc-server-update-helper/`. Essa preservação é intencional para permitir reinstalação ou recuperação. Apagar esses diretórios é uma operação destrutiva e só deve ser feita manualmente depois de backup confirmado e decisão explícita do administrador.
 
 ## 9. Problemas comuns
 
@@ -202,4 +236,5 @@ A remoção para e desabilita o serviço, mas não apaga `/etc/dmc-server/` nem 
 - **console não aparece para outros computadores**: revise bind `http_address`, firewall, rede/WSL e `public_url`.
 - **licenciamento falha por chave ausente em build manual**: use os pacotes do build completo operacional ou configure explicitamente a chave pública de licenciamento apropriada ao ambiente.
 - **SMB/RPC indisponível**: comportamento esperado quando o servidor DMC executa em Linux; use WinRM para Windows ou SSH para Linux nesta etapa.
-- **atualização do servidor não oferecida**: esperado em Linux; execute upgrade manual por DEB verificado.
+- **atualização do servidor não oferecida em Linux 0.2.7**: esperado; execute uma vez o upgrade manual para 0.2.8 ou superior. Em 0.2.8+, verifique licenciamento/ativação, canal publicado no portal e `dmc-server-update-helper.path`.
+- **falha durante aplicação assistida**: revise `journalctl -u dmc-server-update-helper.service`, os logs em `/var/lib/dmc-server-update-helper/logs/` e o resultado em `/var/lib/dmc-server/server-updates/apply-result.json`; confirme também se não há outra operação `dpkg` em andamento.

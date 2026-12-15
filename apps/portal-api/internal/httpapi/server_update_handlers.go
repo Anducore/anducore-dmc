@@ -17,6 +17,8 @@ import (
 type serverUpdateInfoResponse struct {
 	Schema       string `json:"schema"`
 	ArtifactID   string `json:"artifact_id"`
+	OSType       string `json:"os_type"`
+	Arch         string `json:"arch"`
 	Version      string `json:"version"`
 	FileName     string `json:"file_name"`
 	SizeBytes    int64  `json:"size_bytes"`
@@ -54,6 +56,8 @@ func serverUpdateResponse(artifact artifacts.Artifact) serverUpdateInfoResponse 
 	return serverUpdateInfoResponse{
 		Schema:       updatemeta.ServerSchema,
 		ArtifactID:   artifact.ID,
+		OSType:       artifact.OS,
+		Arch:         artifact.Arch,
 		Version:      artifact.Version,
 		FileName:     artifact.FileName,
 		SizeBytes:    artifact.SizeBytes,
@@ -101,7 +105,7 @@ func (s *Server) handleLatestServerUpdate(w http.ResponseWriter, r *http.Request
 	}
 	_ = s.store.TouchInstallation(r.Context(), installation.ID, currentVersion, time.Now().UnixMilli())
 
-	supported := osType == "windows" && arch == "x64"
+	supported := (osType == "windows" && arch == "x64") || (osType == "linux" && (arch == "amd64" || arch == "arm64"))
 	if !supported {
 		writeJSON(w, http.StatusOK, map[string]any{"supported": false, "update": nil})
 		return

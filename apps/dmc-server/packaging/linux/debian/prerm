@@ -3,8 +3,8 @@ set -eu
 
 if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
     if command -v systemctl >/dev/null 2>&1; then
-        systemctl stop dmc-server.service || true
-        systemctl disable dmc-server.service || true
+        systemctl stop dmc-server-update-helper.path dmc-server-update-helper.service dmc-server.service || true
+        systemctl disable dmc-server.service dmc-server-update-helper.path || true
     fi
 fi
 

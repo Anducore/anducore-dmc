@@ -8,6 +8,18 @@ import { usePreferences } from "../lib/preferences";
 import type { ServerSettings, ServerSettingsResponse, ServerUpdateResponse, ServerUpdateState, UserInterfacePreferencesResponse } from "../types";
 import { Alert, Button, ConfirmDialog, PageHeader, Panel, SelectField, StatusBadge } from "../components/ui";
 
+function serverUpdatePlatformText(state: ServerUpdateState) {
+  const osType = state.platform_os || state.update?.os_type || "";
+  const arch = state.platform_arch || state.update?.arch || "";
+  if (osType === "windows" && arch === "x64") {
+    return "Windows x64";
+  }
+  if (osType === "linux" && (arch === "amd64" || arch === "arm64")) {
+    return `Linux ${arch}`;
+  }
+  return [osType, arch].filter(Boolean).join(" ") || "plataforma desconhecida";
+}
+
 function updateStatusTone(status: ServerUpdateState["status"]) {
   switch (status) {
     case "available":
@@ -305,7 +317,7 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
                     </div>
                     <div className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2.5">
                       <dt className="text-[11px] uppercase tracking-wide text-slate-500">{t("Canal")}</dt>
-                      <dd className="mt-1 font-medium text-slate-100">stable • Windows x64</dd>
+                      <dd className="mt-1 font-medium text-slate-100">stable • {serverUpdatePlatformText(serverUpdate)}</dd>
                     </div>
                   </dl>
 
@@ -320,7 +332,7 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
                     </Alert>
                   ) : null}
                   {(serverUpdate.status === "failed" || serverUpdate.status === "available") && serverUpdate.last_error ? <Alert variant="error">{serverUpdate.last_error}</Alert> : null}
-                  {serverUpdate.status === "unsupported" ? <Alert variant="info">{serverUpdate.last_error || t("A autoatualização do servidor está disponível inicialmente apenas para Windows x64.")}</Alert> : null}
+                  {serverUpdate.status === "unsupported" ? <Alert variant="info">{serverUpdate.last_error || t("A autoatualização do servidor não é suportada nesta plataforma.")}</Alert> : null}
                   {serverUpdate.last_completed_version ? (
                     <p className="text-xs text-emerald-300">
                       {t("Última atualização concluída: {version} em {date}.", { version: serverUpdate.last_completed_version, date: serverUpdate.last_completed_at ? formatTimestamp(serverUpdate.last_completed_at) : t("data desconhecida") })}
