@@ -672,3 +672,10 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A árvore de resultado preserva totais medidos por diretório e agrega em `other_*` a parte omitida por profundidade, quantidade de filhos ou orçamento de visualização; o orçamento também limita o tamanho aproximado da resposta Protobuf para proteger canal e memória.
 - O explorador de arquivos ganhou a ação **Uso de disco**, com início sob demanda, progresso de entradas/bytes/erros, cancelamento, treemap proporcional, drilldown visual dentro do resultado, lista de maiores itens e opção de iniciar nova análise em uma subpasta.
 - A validação executada incluiu testes unitários de agregação/limite/cancelamento/orçamento no agente, integração Go com agente real em websocket concluindo uma varredura com árvore e auditoria, rejeição de agente 0.2.5, proteção contra resultado de dispositivo incorreto, suíte Go completa, testes/typecheck/build do frontend e validação YAML/referências do contrato OpenAPI.
+
+## 2026-12-15 — Versão 0.2.6 empacotada com análise visual de uso de disco
+
+- A versão 0.2.6 consolidou a varredura sob demanda de uso de disco implementada após a 0.2.5: agentes Windows/Linux compatíveis percorrem somente metadados, sem ler conteúdo nem seguir symlinks; o servidor aplica concessões/políticas, progresso, cancelamento, limites e retenção curta em memória; o explorador apresenta treemap proporcional e maiores consumidores de espaço.
+- Instaladores Windows de servidor/agente e pacotes DEB Linux amd64/arm64 0.2.6 foram gerados; os MSIs reportam `ProductVersion=0.2.6`, `dmc-server.exe -version` responde `0.2.6`, os DEBs reportam `Version: 0.2.6` e os manifestos Ed25519 de atualização foram verificados criptograficamente com tamanho/SHA-256 dos pacotes.
+- O catálogo local de artefatos do portal foi exportado com quatro entradas da versão e validado por presença, versão, tamanho e SHA-256; a página pública `#/evolucao` e o `CHANGELOG.md` registram a versão, e o pacote `portal-artifacts-0.2.6.tar.gz` foi gerado para publicação operacional.
+- A validação operacional em agentes Windows e Linux reais permanece pendente no roadmap 0.2.x.

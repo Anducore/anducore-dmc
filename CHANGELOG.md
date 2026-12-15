@@ -4,6 +4,46 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.6] — 2026-12-15 — análise visual de uso de disco
+
+### Adicionado
+
+- Varredura sob demanda de unidades/pastas para análise visual de uso de disco em agentes Windows e Linux 0.2.6 ou superior, acionada pelo botão **Uso de disco** do explorador ou pelos endpoints `/devices/{id}/disk-scans`.
+- Mensagens Protobuf `FileScanRequest`, `FileScanProgress`, `FileScanNode` e `FileScanResult`, com progresso de entradas/bytes/erros, cancelamento cooperativo e árvore agregada de resultado; agentes antigos respondem explicitamente como não compatíveis.
+- Endpoints autenticados para criar, listar, consultar e cancelar análises de disco, com uma varredura ativa por dispositivo, tempo limite de 20 minutos, retenção curta de até 50 resultados somente em memória e falha automática quando o agente desconecta.
+- Painel visual no explorador com treemap proporcional, drilldown dentro do resultado coletado, lista dos maiores itens, contadores de erros/omissões, aviso de totais parciais e opção de iniciar uma nova análise em uma subpasta.
+- Limites operacionais configuráveis dentro de tetos seguros: profundidade padrão 3/máximo 5, até 100.000 entradas por padrão/máximo 250.000, até 24 filhos visíveis por padrão/máximo 48 e orçamento de aproximadamente 2.000 nós/1,5 MiB para a árvore de visualização.
+
+### Alterado
+
+- O servidor passa a exigir agente 0.2.6 ou superior para análise de uso de disco, retornando erro explícito `disk_scan_unsupported` em versões anteriores.
+- O canal websocket do agente passa a aceitar mensagens de até 4 MiB para acomodar árvores de varredura dentro do orçamento limitado, sem alterar o comportamento dos demais comandos.
+- O resultado preserva os totais medidos por diretório mesmo quando a visualização é truncada: a parte omitida é agregada nos campos `other_*` do nó pai em vez de ser silenciosamente descartada.
+- A página pública `#/evolucao` do portal registra a versão 0.2.6.
+
+### Segurança
+
+- A varredura lê somente metadados de nomes, tipos e tamanhos; ela não lê conteúdo de arquivos, não segue links simbólicos e usa abertura enraizada do caminho inicial para reduzir risco de escape por troca de componentes do caminho.
+- A criação de análises aplica a mesma concessão de leitura do módulo de arquivos e as políticas de diretório do dispositivo; usuários não administradores só visualizam/cancelam as próprias análises.
+- Pedidos e términos são auditados como `device.disk_scan_requested` e `device.disk_scan_finished`; solicitações de cancelamento são auditadas como `device.disk_scan_cancel_requested`. Resultados não viram inventário persistente e são descartados ao reiniciar o servidor.
+- A varredura é sequencial, envia progresso de forma limitada e introduz pequenos pontos de ritmo/cooperatividade para reduzir impacto de I/O e permitir cancelamento entre entradas.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes unitários de limites, agregação `other_*`, cancelamento e orçamento no agente, além de integração com agente real em websocket cobrindo conclusão com árvore/auditoria, rejeição de agente 0.2.5 e proteção contra resultado de dispositivo incorreto.
+- `npm run test:admin` passou com 13/13 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck, permanecendo apenas o aviso existente de bundle grande no console administrativo.
+- Contrato OpenAPI do servidor foi parseado como YAML válido, com 87 referências locais resolvidas e os três endpoints de análise de disco presentes.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.6 foram gerados. `dmc-server.exe -version` responde `0.2.6`; ambos os MSIs reportam `ProductVersion=0.2.6`; ambos os DEBs reportam `Version: 0.2.6` nas arquiteturas corretas; manifestos Ed25519 de atualização do servidor/agentes foram verificados criptograficamente e por tamanho/SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `3ba59572f72483fe49aab487ee8c1161330629dfb97d7b53144ccfdf3b5e8880`, agente Windows `f4b6903ed85948557cd7b4a12d96040c8a521626bcff8e19eb2be0fd88fcd67b`, agente Linux amd64 `e3b91cb9acb7464cafcd766784be4021bfa1b57b767101d7a9040f6027be1087`, agente Linux arm64 `aad4dd36799f82e8dec317d785fcbaa1e37381c8d3d7ec0645f40d525e9094db`.
+- O catálogo local de artefatos do portal foi exportado em `dist/portal-artifacts/` com quatro entradas 0.2.6; presença, versão, tamanho e SHA-256 de todos os arquivos referenciados foram conferidos, incluindo assinatura de atualização no artefato do servidor Windows; o pacote `dist/portal-artifacts-0.2.6.tar.gz` foi gerado com SHA-256 `5448a06b36ead54cc0f300693d4414721b489d870c37ae5805ee2dd54bf1da4a` para publicação operacional.
+
+### Limitações conhecidas
+
+- A análise é uma varredura operacional sob demanda, não inventário contínuo nem índice durável: resultados ficam apenas na memória do servidor por retenção curta e são perdidos em reinício.
+- Totais podem ser parciais quando permissões, erros de sistema ou o limite de entradas impedirem parte da leitura; a interface avisa essa condição, mas não pode inferir dados não acessíveis.
+- A visualização é propositalmente truncada pelos limites de profundidade, filhos e orçamento de nós/bytes, embora os totais já medidos sejam agregados em `other_*`.
+- A varredura é ritmada, mas ainda pode gerar I/O relevante em árvores grandes; deve ser iniciada conscientemente pelo operador.
+- A validação operacional em agentes Windows e Linux reais permanece pendente no roadmap 0.2.x.
+
 ## [0.2.5] — 2026-12-14 — controle de acesso a arquivos e fidelidade de cópia
 
 ### Adicionado
