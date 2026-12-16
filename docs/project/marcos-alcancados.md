@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Portal comercial atualizado e artefatos 0.2.14 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.14 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os seis artefatos 0.2.14 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho, SHA-256, versão e assinaturas de atualização: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- O health interno/externo passou a responder versão 0.2.14, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.14 da evolução.
+- A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.14 com assinaturas Ed25519 presentes; faixa protegida HTTP 206 do download retornou nome e checksum esperados.
+- Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.14 pelo portal operacional.
+
 ## 2026-12-15 — Inventário ampliado de hardware interno e externo 0.2.14
 
 - Agentes Windows e Linux passaram a enviar inventário detalhado de componentes internos e periféricos usando estrutura comum de categoria, identificação, estado, conexão e propriedades técnicas flexíveis.
