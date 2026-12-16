@@ -1050,3 +1050,18 @@ O agente Windows passou a tratar a enumeração WTS como fonte autoritativa, fil
 ### Direção registrada
 
 Ações que afetam a área de trabalho interativa no Windows precisam ser projetadas por sessão, não como se o serviço SYSTEM compartilhasse o desktop do usuário. APIs de sessão devem ser enumeradas e validadas no alvo real; atalhos baseados somente no console ativo podem omitir sessões remotas/conectadas e não devem substituir a enumeração explícita.
+
+
+## 2026-12-16 — Staging de código fonte não deve herdar permissão restrita do `mktemp`
+
+### Problema
+
+Na publicação operacional da 0.2.19, a árvore fonte foi extraída primeiro em um diretório criado por `mktemp -d` e depois movida para `/opt/anducore-dmc`. Como `mktemp` cria o diretório inicial com modo `0700`, a raiz da árvore operacional ficou mais restrita que o padrão anterior `0775`. A divergência foi identificada na conferência pós-implantação; ela não afetou os containers já em execução nem o build executado com privilégio, mas poderia atrapalhar operações cooperativas futuras e fugir do layout esperado.
+
+### Solução aplicada
+
+A permissão da raiz foi corrigida explicitamente para `0775` imediatamente após a verificação, sem alterar dono nem conteúdo. O registro operacional da implantação passou a incluir essa conferência.
+
+### Direção registrada
+
+Quando uma árvore operacional for montada em staging e movida para seu caminho definitivo, a permissão do diretório raiz precisa ser definida explicitamente após a movimentação ou o staging precisa ser criado já com o modo desejado. Não se deve presumir que metadados do diretório temporário correspondem ao layout operacional final.
