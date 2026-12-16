@@ -10,10 +10,11 @@ import NetworkSection from "./monitor/sections/NetworkSection";
 import PerformanceSection from "./monitor/sections/PerformanceSection";
 import ServicesSection from "./monitor/sections/ServicesSection";
 import SessionsSection from "./monitor/sections/SessionsSection";
+import StartupProgramsSection from "./monitor/sections/StartupProgramsSection";
 import StorageSection from "./monitor/sections/StorageSection";
 import SystemSection from "./monitor/sections/SystemSection";
 
-type DashboardSectionId = "performance" | "storage" | "network" | "system" | "hardware" | "sessions" | "services";
+type DashboardSectionId = "performance" | "storage" | "network" | "system" | "hardware" | "sessions" | "services" | "startup";
 
 function SummaryMetric({ label, value, tone = "neutral" }: { label: string; value: string; tone?: DashboardTone }) {
   const toneClass = {
@@ -76,6 +77,9 @@ export default function DeviceMonitorPanel({ detail, isAdmin = false }: { detail
   const hardwareStatus = model.hardware.collectionState === "partial" ? t("Coleta parcial") : undefined;
   const sessionsStatus = model.sessions.collectionState === "partial" ? t("Coleta parcial") : undefined;
   const servicesStatus = model.services.failed > 0 ? t("{count} com falha", { count: model.services.failed }) : undefined;
+  const startupItems = inventory?.startupPrograms?.items ?? [];
+  const startupEnabledCount = startupItems.filter((item) => item.enabled).length;
+  const startupStatus = inventory?.startupPrograms?.collectionState === "partial" ? t("Coleta parcial") : undefined;
 
   return (
     <div className="space-y-4 p-4 sm:p-5">
@@ -286,6 +290,30 @@ export default function DeviceMonitorPanel({ detail, isAdmin = false }: { detail
           onToggle={() => toggleSection("services")}
         >
           <ServicesSection inventory={inventory} />
+        </DashboardCard>
+
+        <DashboardCard
+          id="device-startup-programs"
+          title={t("Inicialização")}
+          icon="command"
+          tone={inventory?.startupPrograms?.collectionState === "partial" ? "warning" : "neutral"}
+          status={startupStatus}
+          summary={inventory?.startupPrograms ? (
+            <>
+              <div className="flex items-end gap-2">
+                <span className="text-2xl font-semibold tabular-nums text-slate-100">{startupEnabledCount}</span>
+                <span className="pb-1 text-xs text-slate-500">{t("de {total} habilitados", { total: startupItems.length })}</span>
+              </div>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full rounded-full bg-cyan-400 transition-all duration-500" style={{ width: `${Math.min(100, (startupEnabledCount / Math.max(1, startupItems.length)) * 100)}%` }} />
+              </div>
+              <p className="mt-2 text-xs text-slate-500">{t("Alterações reversíveis exigem administrador e agente 0.2.16+")}</p>
+            </>
+          ) : <EmptySummary>{t("Nenhum inventário de inicialização foi reportado ainda.")}</EmptySummary>}
+          expanded={expandedSection === "startup"}
+          onToggle={() => toggleSection("startup")}
+        >
+          <StartupProgramsSection device={device} inventory={inventory} isAdmin={isAdmin} />
         </DashboardCard>
       </div>
     </div>

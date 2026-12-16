@@ -148,6 +148,7 @@ Validações esperadas:
 - status online após aprovação;
 - sistema `linux` e arquitetura (`amd64`/`arm64`) corretos na lista/detalhe do dispositivo;
 - inventário com CPU, memória, uptime, discos e interfaces de rede; em agentes 0.2.14 ou superior, também inventário ampliado de hardware por sysfs/DMI, PCI/USB, input, ALSA, power_supply e TPM conforme exposição da plataforma;
+- em agentes 0.2.16 ou superior, cartão **Inicialização** com arquivos XDG autostart por escopo sistema/usuário; administradores podem alternar arquivos regulares por `Hidden`/metadados XDG, enquanto symlinks, units systemd e scripts de sessão permanecem somente leitura/não cobertos;
 - métricas periódicas de CPU, memória, disco e rede;
 - comando remoto com shell `bash`, por exemplo `uname -a && df -h`;
 - terminal remoto na guia interna da área de trabalho do dispositivo com `bash` ou `sh` — a rota/janela dedicada legada também continua compatível;

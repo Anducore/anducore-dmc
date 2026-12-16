@@ -134,6 +134,8 @@ test("possui traduções em inglês para o dashboard expansível do dispositivo"
     "Hardware e periféricos",
     "Usuários e sessões",
     "Serviços",
+    "Inicialização",
+    "Programas de inicialização",
     "Volume mais crítico",
     "{count} volumes",
     "{active}/{total} interfaces ativas",

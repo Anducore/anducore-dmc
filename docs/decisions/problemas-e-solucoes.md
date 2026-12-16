@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-16 — Limpar subchave de inicialização desabilitada poderia apagar outras entradas preservadas
+
+**Problema:** a implementação inicial da reabilitação de programas de inicialização no Windows tentava remover a subchave controlada `AnducoreDMC-Disabled` depois de mover um valor de volta para `Run`/`RunOnce`. A API `RegDeleteKey` remove a chave **e seus valores**, não apenas a chave vazia; se outros programas continuassem desabilitados na mesma subchave, seus comandos preservados seriam apagados, convertendo uma operação reversível em perda de configuração.
+
+**Solução:** antes de fechar a versão 0.2.16, a remoção passou a ocorrer somente quando a subchave não contém mais valores; quando outros itens permanecem desabilitados, a subchave é preservada. Testes nativos de Registro cobrem tanto a preservação de outras entradas desabilitadas quanto a recusa de sobrescrever uma colisão diferente no destino.
+
+**Direção registrada:** mecanismos reversíveis de administração devem ser tratados como dados do usuário/administrador, não como cache descartável do DMC. Qualquer limpeza de chave, arquivo ou diretório de controle precisa primeiro provar que está vazia e nunca deve apagar entradas preservadas de outras operações.
+
 ## 2026-12-16 — CSS fora de camadas vencia utilitários do Tailwind v4 e duplicava espaçamentos
 
 **Problema:** o site comercial apresentava espaçamento vertical excessivo entre a barra superior e o conteúdo e entre vários elementos internos. A medição em navegador mostrou que seções marcadas com overrides utilitários como `pt-0`, `pb-0` ou `pt-4` renderizavam o padding completo de `.marketing-section` (5,5rem em cima e embaixo). A causa raiz era de cascata CSS: o Tailwind v4 emite utilitários em `@layer utilities`, enquanto o CSS customizado do portal-web era escrito fora de qualquer camada — e CSS não-envelopado em camadas tem prioridade sobre CSS em camadas independentemente da ordem ou especificidade aparente. Os utilitários nunca chegavam a vencer as classes customizadas quando ambos definiam a mesma propriedade, sem nenhum aviso de build.

@@ -336,10 +336,11 @@ func (c *linuxCollector) CollectInventory(ctx context.Context) (*agentv1.Invento
 	return &agentv1.InventoryReport{
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: linuxCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memoryTotal, UptimeSeconds: readLinuxUptimeSeconds(), Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(),
-		StorageDevices: collectLinuxStorageDevices(),
-		Displays:       collectLinuxDisplays(),
-		Services:       collectLinuxServices(),
-		Hardware:       c.hardware.collect(ctx),
+		StorageDevices:  collectLinuxStorageDevices(),
+		Displays:        collectLinuxDisplays(),
+		Services:        collectLinuxServices(),
+		Hardware:        c.hardware.collect(ctx),
+		StartupPrograms: collectLinuxStartupPrograms(),
 	}, nil
 }
 

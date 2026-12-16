@@ -115,6 +115,9 @@ func runAgent(ctx context.Context, configPath string) error {
 	telemetryCollector := inventory.NewCollector()
 	terminalManager := terminal.NewManager()
 	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager()}
+	if startupPrograms, ok := telemetryCollector.(agentcore.StartupProgramHandler); ok {
+		operationHandlers.StartupPrograms = startupPrograms
+	}
 	if _, err := agentcore.ValidateServerURL(cfg.ServerURL, cfg.AllowInsecureHTTP); err != nil {
 		return err
 	}

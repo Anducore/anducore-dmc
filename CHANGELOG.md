@@ -4,6 +4,49 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.16] — 2026-12-16 — gerenciamento inicial de programas de inicialização
+
+### Adicionado
+
+- Inventário de programas de inicialização nos agentes Windows e Linux 0.2.16 ou superior. Cada item recebe identificador opaco estável e carrega nome, comando, escopo `system`/`user`, mecanismo, localização, usuário quando aplicável, estado habilitado e indicação de alteração reversível suportada.
+- Cobertura inicial Windows de valores `Run`/`RunOnce` em HKLM e hives de usuários carregados em HKU, incluindo variantes WOW6432Node. Desabilitar move o valor para a subchave controlada `AnducoreDMC-Disabled` sem apagar comando nem tipo do Registro; reabilitar reverte a movimentação e recusa colisões diferentes em vez de sobrescrever dados.
+- Cobertura inicial Linux de arquivos `.desktop` regulares em `/etc/xdg/autostart` e `~/.config/autostart` de usuários locais. A alteração usa `Hidden` e, quando já presente, `X-GNOME-Autostart-enabled`, com escrita atômica preservando proprietário/permissões; symlinks permanecem somente leitura e arquivos não regulares são ignorados por segurança.
+- Mensagens protobuf de inventário/operação de programas de inicialização e endpoints `POST /devices/{id}/startup-program-operations` e `GET /devices/{id}/startup-program-operations/{operationId}`, ambos restritos a administradores.
+- Mediação do servidor com validação de dispositivo aprovado/online, plataforma Windows/Linux, versão mínima 0.2.16, inventário persistido, capacidade reversível do item e limite de quatro operações simultâneas por dispositivo. Resultados operacionais ficam em memória por até dez minutos e operações ativas falham se o agente desconectar.
+- Cartão **Inicialização** no dashboard expansível do dispositivo, com contagem de itens habilitados, filtro, escopo, mecanismo, origem, usuário, estado, cobertura ausente e ações de habilitar/desabilitar com confirmação e acompanhamento assíncrono.
+- Auditoria `device.startup_program_operation_requested` e `device.startup_program_operation_finished`, contendo identificadores, nome, escopo, mecanismo, usuário alvo, estado, erro e duração, sem registrar a linha de comando.
+
+### Alterado
+
+- O detalhe do dispositivo passa a omitir linhas de comando de programas de inicialização para `operator`/`viewer`, porque argumentos podem conter dados sensíveis; administradores continuam vendo o comando necessário à administração.
+- Após uma operação bem-sucedida, o inventário persistido é corrigido com o estado retornado pelo agente, evitando espera pelo próximo ciclo periódico de inventário.
+- O contrato OpenAPI, a especificação técnica, os runbooks Windows/Linux/servidor, o roadmap executivo, a visão de produto e a página pública `#/evolucao` passam a refletir a cobertura e as limitações da implementação inicial.
+
+### Privacidade e segurança
+
+- A coleta é limitada a metadados de inicialização e comandos configurados; nenhum conteúdo de documento, arquivo de usuário ou credencial é lido intencionalmente. Como comandos podem conter argumentos sensíveis, eles são redigidos pelo servidor para operadores/visualizadores e não entram em auditoria.
+- Somente administradores podem alterar entradas e somente itens declarados pelo agente como reversíveis. Não há inclusão de novos programas, exclusão permanente, alteração de serviços, tarefas agendadas ou mecanismos não reversíveis nesta etapa.
+- Em Windows, valores existentes diferentes com o mesmo nome no destino não são sobrescritos; a operação falha para intervenção manual. Em Linux, symlinks não são alterados e arquivos são substituídos por rename atômico no mesmo diretório.
+- Nenhum dado novo é enviado ao portal comercial; o inventário permanece no servidor self-hosted do cliente.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo pipeline ponta a ponta servidor–agente com correção do inventário, validação de entrada, redação de comandos para viewer, testes nativos Windows de preservação de outras entradas desabilitadas e recusa de colisão, além de testes Linux de preservação de arquivo `.desktop` e symlink somente leitura.
+- `npm run test:admin` passou com 26/26 testes; `npm run build:admin`, `npm run build:portal` e `npm run typecheck` passaram. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- O documento OpenAPI 3.1 foi parseado como YAML válido, todas as referências locais foram resolvidas e os novos endpoints/schemas da versão foram confirmados.
+- A compilação cruzada Linux amd64/arm64 de agente/servidor passou; o teste compilado do pacote de inventário Linux também foi executado em ambiente Linux/WSL com sucesso.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.16 foram gerados. `dmc-server.exe -version` responde `0.2.16`; os dois MSIs reportam `ProductVersion=0.2.16`.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.16`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. Todos os arquivos `.sha256` conferiram.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por versão, nome, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `cb978dde9c7427da43bb6258d53aaa30bae251473c45da9f64cebe42bed078b4`, agente Windows `375ea04fe15ef0ca4b24b1513ddf01227736ebcc4b3ba8e3a4188837f618451c`, servidor Linux amd64 `f719d3c5b4a4e90260e22bb173688dfad075854c55a7180814beba4fd5a275ba`, servidor Linux arm64 `f1037f691f33090daab1d86316fb332b5ad159b34b4a63ab872c478cc3fa3220`, agente Linux amd64 `702cc27a2c372335df4f41a41595d83cdeec47cd660c5abe648c69bbb8ad6878`, agente Linux arm64 `48a8e98ff154d68230aefac05cdd846b85325c4872e4066dd90c4b62ea059a73`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.16 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.16.tar.gz` foi gerado com SHA-256 `f6aace9b1cf796ae3a4ab777c35b578d7aa2a1a77865c357c2a5891ece2be97a` para publicação operacional.
+
+### Limitações conhecidas
+
+- A cobertura inicial não inclui pastas Startup, tarefas agendadas, hives offline de usuários Windows, units systemd, scripts de sessão, serviços nem todos os mecanismos específicos de ambientes gráficos. Fontes conhecidas não cobertas são declaradas no inventário/interface em vez de simuladas.
+- Não é possível incluir novos programas nem remover entradas permanentemente nesta versão; apenas habilitar/desabilitar reversivelmente itens cobertos e marcados como alteráveis.
+- Resultados de operações são operacionais e ficam somente em memória por até dez minutos; reinício do servidor descarta o histórico curto, embora a alteração aplicada no sistema operacional permaneça.
+- macOS, Android e iOS não possuem implementação equivalente nesta versão.
+
 ## [0.2.15] — 2026-12-15 — dashboard expansível do dispositivo
 
 ### Adicionado

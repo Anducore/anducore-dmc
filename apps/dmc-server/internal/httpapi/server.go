@@ -28,6 +28,7 @@ type Server struct {
 	remoteOps            *remoteOperations
 	diskScanOps          *diskScanOperations
 	speedTestOps         *speedTestOperations
+	startupOps           *startupProgramOperations
 	backupImportMu       sync.Mutex
 	fileTransferQueueMu  sync.Mutex
 	fileCopyJobMu        sync.Mutex
@@ -53,7 +54,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
 		emailSender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -163,6 +164,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/devices/{id}/speed-tests", s.handleListSpeedTests)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/speed-tests/{testId}", s.handleGetSpeedTest)
 			r.With(s.requireRole("admin")).Post("/devices/{id}/speed-tests/{testId}/cancel", s.handleCancelSpeedTest)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/startup-program-operations", s.handleCreateStartupProgramOperation)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/startup-program-operations/{operationId}", s.handleGetStartupProgramOperation)
 			r.Post("/file-transfers", s.handleCreateFileTransfer)
 			r.Get("/file-transfers", s.handleListFileTransfers)
 			r.Get("/file-transfers/{id}", s.handleGetFileTransfer)

@@ -2291,6 +2291,92 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/startup-program-operations:
+    post:
+      tags: [devices]
+      summary: Habilita ou desabilita reversivelmente um programa de inicialização
+      description: Disponível somente para administradores e exige agente Windows/Linux 0.2.16 ou superior. O servidor valida o item no inventário atual, limita concorrência por dispositivo e audita a solicitação e o resultado sem registrar a linha de comando do programa. Nesta etapa o contrato cobre mecanismos reversíveis declarados pelo agente, como entradas Run/RunOnce do Registro do Windows e arquivos XDG autostart do Linux; exclusão permanente, tarefas agendadas, pastas de inicialização e mecanismos não reversíveis não são alterados. A resposta é assíncrona e deve ser consultada pelo endpoint da operação.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStartupProgramOperationRequest'
+      responses:
+        '202':
+          description: Operação aceita e enviada ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartupProgramOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo, inventário ausente/desatualizado, item somente leitura ou plataforma incompatível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Limite de operações simultâneas atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/startup-program-operations/{operationId}:
+    get:
+      tags: [devices]
+      summary: Consulta resultado de uma operação em programa de inicialização
+      description: Disponível somente para administradores. Resultados ficam em memória por até dez minutos. Quando o agente retorna o item atualizado, o servidor também corrige o inventário persistido sem aguardar o próximo ciclo periódico.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartupProgramOperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Operação ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /file-transfers:
     post:
       tags: [devices]
@@ -2733,7 +2819,7 @@ paths:
     get:
       tags: [devices]
       summary: Retorna detalhes, inventário atual, métricas recentes e sessões de usuário de um dispositivo
-      description: Inventário, métricas e sessões são enviados pelo agente somente após aprovação do dispositivo. Campos inteiros de 64 bits originados do protocolo protobuf são representados como strings JSON para evitar perda de precisão. As amostras são retornadas da mais recente para a mais antiga e retidas inicialmente por até 24 horas; sessões de usuário são o retrato mais recente reportado pelo agente.
+      description: Inventário, métricas e sessões são enviados pelo agente somente após aprovação do dispositivo. Campos inteiros de 64 bits originados do protocolo protobuf são representados como strings JSON para evitar perda de precisão. As amostras são retornadas da mais recente para a mais antiga e retidas inicialmente por até 24 horas; sessões de usuário são o retrato mais recente reportado pelo agente. A linha de comando de programas de inicialização pode conter argumentos sensíveis e é omitida para usuários sem papel admin; nome, escopo, mecanismo e estado permanecem visíveis conforme a política de leitura do dispositivo.
       security:
         - sessionCookie: []
       parameters:
@@ -3869,6 +3955,46 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceHardwareComponent'
+    DeviceStartupProgram:
+      type: object
+      description: Programa configurado para iniciar automaticamente. scope usa system ou user; mechanism usa valores como registry_run, registry_runonce ou xdg_autostart. canToggle indica alteração reversível suportada pelo agente.
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        command:
+          type: string
+        scope:
+          type: string
+          enum: [system, user]
+        mechanism:
+          type: string
+        location:
+          type: string
+        user:
+          type: string
+        enabled:
+          type: boolean
+        canToggle:
+          type: boolean
+    DeviceStartupProgramInventory:
+      type: object
+      description: Inventário de programas de inicialização. collectionState usa ok, partial, unavailable ou unsupported; missingSources declara mecanismos/fontes ainda não cobertos ou indisponíveis.
+      properties:
+        collectedAtMs:
+          $ref: '#/components/schemas/Int64JSON'
+        collectionState:
+          type: string
+          enum: [ok, partial, unavailable, unsupported]
+        missingSources:
+          type: array
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceStartupProgram'
     DeviceDisplay:
       type: object
       description: Tela/monitor reportado pelo agente. refreshRateMillihertz usa mili-hertz (60000 = 60 Hz); zero indica não exposto.
@@ -3935,6 +4061,8 @@ components:
             $ref: '#/components/schemas/DeviceService'
         hardware:
           $ref: '#/components/schemas/DeviceHardwareInventory'
+        startupPrograms:
+          $ref: '#/components/schemas/DeviceStartupProgramInventory'
     DeviceStorageDevice:
       type: object
       description: Dispositivo físico de armazenamento reportado pelo agente. mediaType usa hdd, ssd, nvme, emmc, other ou unknown; mountPoints é o mapeamento de melhor esforço para volumes do inventário.
@@ -4716,6 +4844,51 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SpeedTest'
+    CreateStartupProgramOperationRequest:
+      type: object
+      required: [program_id, operation]
+      properties:
+        program_id:
+          type: string
+          minLength: 16
+          maxLength: 96
+          description: Identificador opaco e estável do item reportado no inventário do agente.
+        operation:
+          type: string
+          enum: [enable, disable]
+    StartupProgramOperation:
+      type: object
+      required: [id, state, program_id, operation, created_at]
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum: [running, completed, failed, unsupported]
+        program_id:
+          type: string
+        operation:
+          type: string
+          enum: [enable, disable]
+        error:
+          type: string
+        program:
+          $ref: '#/components/schemas/DeviceStartupProgram'
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+        timestamp_ms:
+          type: integer
+          format: int64
+    StartupProgramOperationResponse:
+      type: object
+      required: [operation]
+      properties:
+        operation:
+          $ref: '#/components/schemas/StartupProgramOperation'
     FileTransfer:
       type: object
       required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, collision_strategy, state, stage, size_bytes, transferred_bytes, created_at, started_at]

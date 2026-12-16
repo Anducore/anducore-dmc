@@ -35,6 +35,9 @@ func (s *Server) handleGetDeviceDetail(w http.ResponseWriter, r *http.Request) {
 	inventoryRow, err := s.queries.GetDeviceInventory(r.Context(), deviceID)
 	if err == nil {
 		inventory = jsonOrNull(inventoryRow.ReportJson)
+		if current, ok := currentAuth(r); ok && current.User.Role != "admin" {
+			inventory = redactStartupProgramCommands(inventoryRow.ReportJson)
+		}
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		s.logger.Error("consultar inventário do dispositivo", "device_id", deviceID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")

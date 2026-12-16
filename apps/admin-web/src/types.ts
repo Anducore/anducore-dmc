@@ -202,6 +202,25 @@ export interface DeviceHardwareInventory {
   components?: DeviceHardwareComponent[];
 }
 
+export interface DeviceStartupProgram {
+  id?: string;
+  name?: string;
+  command?: string;
+  scope?: string;
+  mechanism?: string;
+  location?: string;
+  user?: string;
+  enabled?: boolean;
+  canToggle?: boolean;
+}
+
+export interface DeviceStartupProgramInventory {
+  collectedAtMs?: UInt64JSON;
+  collectionState?: "ok" | "partial" | "unavailable" | "unsupported" | string;
+  missingSources?: string[];
+  items?: DeviceStartupProgram[];
+}
+
 export interface DeviceInventory {
   timestampMs?: UInt64JSON;
   architecture?: string;
@@ -215,6 +234,23 @@ export interface DeviceInventory {
   displays?: DeviceDisplay[];
   services?: DeviceService[];
   hardware?: DeviceHardwareInventory;
+  startupPrograms?: DeviceStartupProgramInventory;
+}
+
+export interface StartupProgramOperation {
+  id: string;
+  state: "running" | "completed" | "failed" | "unsupported" | string;
+  program_id: string;
+  operation: "enable" | "disable" | string;
+  error?: string;
+  program?: DeviceStartupProgram;
+  created_at?: number;
+  completed_at?: number;
+  timestamp_ms?: number;
+}
+
+export interface StartupProgramOperationResponse {
+  operation: StartupProgramOperation;
 }
 
 export interface DeviceDiskUsage {

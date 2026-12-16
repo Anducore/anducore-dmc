@@ -274,7 +274,7 @@ func (c *windowsCollector) CollectInventory(ctx context.Context) (*agentv1.Inven
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: windowsCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memory.TotalPhys, UptimeSeconds: getTickCount64() / 1000,
 		Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(), StorageDevices: collectWindowsStorageDevices(),
-		Displays: collectWindowsDisplays(), Services: collectWindowsServices(), Hardware: c.hardware.collect(ctx),
+		Displays: collectWindowsDisplays(), Services: collectWindowsServices(), Hardware: c.hardware.collect(ctx), StartupPrograms: collectWindowsStartupPrograms(),
 	}, nil
 }
 

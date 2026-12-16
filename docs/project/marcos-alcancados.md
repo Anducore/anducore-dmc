@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Gerenciamento inicial reversível de programas de inicialização 0.2.16
+
+- Agentes Windows e Linux passaram a inventariar programas de inicialização com identificador opaco estável, nome, comando, escopo sistema/usuário, mecanismo, origem, usuário quando aplicável, estado e capacidade de alteração reversível.
+- Windows passou a cobrir valores `Run`/`RunOnce` de HKLM e hives carregados de usuários, incluindo variantes WOW6432Node; a desativação preserva o valor em subchave controlada pelo DMC e a reabilitação reverte a movimentação com proteção contra sobrescrita de colisões. Linux passou a cobrir arquivos XDG autostart regulares em escopo sistema/usuário, alternando metadados padrão por escrita atômica e mantendo symlinks como somente leitura.
+- O servidor passou a mediar operações assíncronas de habilitação/desabilitação somente para administradores, validando plataforma, versão mínima 0.2.16, inventário persistido, dispositivo online/aprovado, capacidade reversível e concorrência por dispositivo. Resultados curtos ficam em memória, desconexão falha operações ativas e solicitação/resultado são auditados sem linha de comando.
+- O dashboard do dispositivo ganhou o cartão **Inicialização**, com resumo, filtro, origem/escopo/usuário/estado, fontes não cobertas e confirmação operacional. Linhas de comando ficam disponíveis apenas para administradores; operadores/visualizadores recebem os demais metadados com o comando redigido pelo servidor.
+- Validação concluída por suíte Go completa, testes ponta a ponta de operação/inventário/redação, testes nativos de Registro Windows, testes Linux compilados/executados em ambiente Linux, testes/typecheck/builds do console e portal, parse/resolução do OpenAPI e compilação cruzada Linux amd64/arm64.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.16.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, tamanho e SHA-256.
+
 ## 2026-12-16 — Dashboard expansível do dispositivo 0.2.15
 
 - O Monitor de recursos passou a abrir como uma visão geral operacional do dispositivo, substituindo a sequência longa de painéis por cartões resumidos de desempenho, armazenamento, rede, sistema, hardware/periféricos, usuários/sessões e serviços.

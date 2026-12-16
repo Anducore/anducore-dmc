@@ -126,11 +126,17 @@ type ExecuteCommandReporter func(result *agentv1.ExecuteCommandResult) error
 // ExecuteCommandHandler executa um comando não interativo da plataforma.
 type ExecuteCommandHandler func(ctx context.Context, request *agentv1.ExecuteCommandRequest, report ExecuteCommandReporter)
 
+// StartupProgramHandler aplica operações reversíveis em programas de inicialização.
+type StartupProgramHandler interface {
+	ApplyStartupProgramOperation(ctx context.Context, request *agentv1.StartupProgramOperationRequest) *agentv1.StartupProgramOperationResult
+}
+
 // OperationHandlers reúne capacidades operacionais dependentes de plataforma.
 type OperationHandlers struct {
-	Terminal       TerminalHandler
-	ExecuteCommand ExecuteCommandHandler
-	Files          *FileManager
+	Terminal        TerminalHandler
+	ExecuteCommand  ExecuteCommandHandler
+	Files           *FileManager
+	StartupPrograms StartupProgramHandler
 }
 
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
@@ -378,6 +384,25 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 			}
 			if speedTestCancel := envelope.GetSpeedTestCancel(); speedTestCancel != nil {
 				speedTests.cancel(speedTestCancel)
+				continue
+			}
+			if startupRequest := envelope.GetStartupProgramOperation(); startupRequest != nil {
+				reporter := func(result *agentv1.StartupProgramOperationResult) error {
+					result.RequestId = startupRequest.RequestId
+					if result.TimestampMs == 0 {
+						result.TimestampMs = time.Now().UnixMilli()
+					}
+					return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_StartupProgramOperationResult{
+						StartupProgramOperationResult: result,
+					}})
+				}
+				if operations.StartupPrograms == nil {
+					_ = reporter(&agentv1.StartupProgramOperationResult{State: "unsupported", Error: "este agente não suporta gerenciamento de programas de inicialização"})
+					continue
+				}
+				go func(request *agentv1.StartupProgramOperationRequest) {
+					_ = reporter(operations.StartupPrograms.ApplyStartupProgramOperation(connectionCtx, request))
+				}(startupRequest)
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

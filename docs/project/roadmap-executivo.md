@@ -6,7 +6,7 @@ Este documento transforma a fila conceitual de recursos em uma proposta de relea
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.2.15**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco, anotações operacionais do dispositivo, incrementos de produtividade/segurança do explorador de arquivos, monitoramento ampliado de hardware/sistema, teste de velocidade dispositivo–servidor, inventário ampliado de hardware interno/externo e dashboard expansível do dispositivo.
+- Linha de base atual: **0.2.16**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco, anotações operacionais do dispositivo, incrementos de produtividade/segurança do explorador de arquivos, monitoramento ampliado de hardware/sistema, teste de velocidade dispositivo–servidor, inventário ampliado de hardware interno/externo, dashboard expansível do dispositivo e gerenciamento inicial reversível de programas de inicialização.
 - Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
 - Como o projeto ainda está na linha `0.2.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
 - O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.
@@ -158,14 +158,18 @@ A análise visual de uso de disco foi liberada na versão 0.2.6: agentes 0.2.6+ 
 
 | Item | Prioridade | Dependências e observações |
 |---|---:|---|
-| Gerenciamento de programas de inicialização | R1 | Deve distinguir escopo sistema/usuário e mecanismos diferentes de cada plataforma. |
+| **Implementação inicial concluída na 0.2.16:** gerenciamento de programas de inicialização | R1 | Cobertura inicial reversível em entradas Run/RunOnce do Registro do Windows e arquivos XDG autostart do Linux, distinguindo escopo sistema/usuário e declarando fontes ainda não cobertas. Inclusão, exclusão permanente, tarefas agendadas, pastas Startup e units systemd permanecem fora desta etapa. |
 | Visualização de Event Viewer no Windows e journald/logs equivalentes | R1 | Logs podem conter dados sensíveis; exige permissão separada, filtros e minimização. |
 | Bloqueio/desbloqueio remoto básico do uso do dispositivo | R1 | Inicialmente limitado a mecanismos legítimos e reversíveis da plataforma; não é solução anti-roubo completa. |
 | Autorização granular por usuário/técnico em três níveis | R2 | Depende de grupos de dispositivos e matriz RBAC configurável. A política base por papel já implementada para arquivos é o nível menos prioritário; depois vêm exceções por grupos de computadores por técnico e, por fim, exceções por computador individual por técnico, com precedência individual > grupo > papel. Administradores sempre terão acesso completo. Deve cobrir inicialmente arquivos e depois terminal/comandos/desktop; consentimento local será reavaliado nesse desenho ou na fundação do desktop remoto. |
 
+### Situação parcial do escopo
+
+Na versão 0.2.16, o primeiro item R1 foi implementado de forma deliberadamente conservadora: agentes Windows/Linux coletam entradas de inicialização no inventário periódico e administradores podem habilitar/desabilitar apenas mecanismos reversíveis declarados pelo agente. No Windows, entradas Run/RunOnce são preservadas em uma subchave controlada pelo DMC ao serem desativadas; no Linux, arquivos XDG autostart regulares são alternados por metadados padrão sem seguir symlinks. O console apresenta origem, escopo, usuário, estado e limitações de cobertura dentro do cartão de inicialização do dashboard do dispositivo. Pastas Startup, tarefas agendadas, hives offline, units systemd, scripts de sessão, inclusão de novos itens e exclusão permanente continuam pendentes e devem ser tratados como endurecimento/ampliação posterior, não como regressão da 0.2.16.
+
 ### Critérios de saída da versão 0.3.0
 
-- Programas de inicialização podem ser listados com origem/escopo e alterados apenas onde suportado.
+- Programas de inicialização podem ser listados com origem/escopo e alterados apenas onde suportado; a implementação inicial da 0.2.16 atende esse critério para os mecanismos reversíveis cobertos e declara explicitamente as fontes ainda não cobertas.
 - Eventos podem ser filtrados por período, fonte, severidade e texto sem transferir volumes desnecessários.
 - Bloqueio/desbloqueio tem confirmação, permissão específica, auditoria e comportamento documentado por plataforma.
 - Documentação deixa claro que desbloquear credenciais do usuário ou contornar segurança local não faz parte do recurso.

@@ -27,6 +27,7 @@ message ClientEnvelope {
     SpeedTestReady speed_test_ready = 18;
     SpeedTestUploadChunk speed_test_upload_chunk = 19;
     SpeedTestResult speed_test_result = 20;
+    StartupProgramOperationResult startup_program_operation_result = 21;
   }
 }
 
@@ -53,6 +54,7 @@ message ServerEnvelope {
     SpeedTestDownloadChunk speed_test_download_chunk = 18;
     SpeedTestStartUpload speed_test_start_upload = 19;
     SpeedTestCancel speed_test_cancel = 20;
+    StartupProgramOperationRequest startup_program_operation = 21;
   }
 }
 
@@ -100,6 +102,58 @@ message InventoryReport {
   repeated DisplayInventory displays = 10;
   repeated ServiceInventory services = 11;
   HardwareInventory hardware = 12;
+  StartupProgramInventory startup_programs = 13;
+}
+
+// StartupProgramInventory é o retrato de programas configurados para iniciar
+// automaticamente com o sistema ou com a sessão de um usuário. A cobertura varia
+// por plataforma e é declarada explicitamente em collection_state/missing_sources;
+// mecanismos não inventariados não devem ser simulados.
+message StartupProgramInventory {
+  int64 collected_at_ms = 1;
+  string collection_state = 2;
+  repeated string missing_sources = 3;
+  repeated StartupProgram items = 4;
+}
+
+// StartupProgram representa uma entrada reversível de inicialização automática.
+// id é opaco e estável para o mesmo mecanismo/escopo/local/nome, permitindo que o
+// servidor correlate operações sem interpretar caminhos específicos da plataforma.
+// scope usa system ou user; mechanism usa valores como registry_run,
+// registry_runonce ou xdg_autostart. can_toggle indica se o agente consegue
+// alternar enabled de forma reversível nesta versão.
+message StartupProgram {
+  string id = 1;
+  string name = 2;
+  string command = 3;
+  string scope = 4;
+  string mechanism = 5;
+  string location = 6;
+  string user = 7;
+  bool enabled = 8;
+  bool can_toggle = 9;
+}
+
+// StartupProgramOperationRequest altera uma entrada de inicialização. Operations
+// iniciais: enable e disable. A operação deve ser reversível pelo mecanismo da
+// plataforma; exclusão permanente e desativação de componentes críticos do sistema
+// operacional não fazem parte deste contrato inicial.
+message StartupProgramOperationRequest {
+  string request_id = 1;
+  string program_id = 2;
+  string operation = 3;
+}
+
+// StartupProgramOperationResult é correlacionado pelo request_id. States: ok,
+// failed e unsupported. program carrega o estado observado após a operação quando
+// disponível, permitindo que o servidor atualize o inventário persistido sem
+// aguardar o próximo ciclo periódico.
+message StartupProgramOperationResult {
+  string request_id = 1;
+  string state = 2;
+  string error = 3;
+  StartupProgram program = 4;
+  int64 timestamp_ms = 5;
 }
 
 // HardwareInventory é o inventário ampliado de componentes internos e externos.
