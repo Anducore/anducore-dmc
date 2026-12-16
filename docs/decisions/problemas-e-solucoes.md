@@ -1021,3 +1021,17 @@ O agente mantém a consulta de horário de logon como informação complementar 
 ### Direção registrada
 
 APIs de sessão do Windows variam por edição, papel e versão. Campos complementares precisam ter degradação explícita e individual; indisponibilidade de um campo não deve invalidar o retrato inteiro nem ser representada na interface como um horário real.
+
+## 2026-12-16 — Rotinas operacionais na VPS precisam preservar privilégio, stdin e higiene de cache
+
+### Problema
+
+Na publicação operacional da 0.2.18, três armadilhas apareceram sem comprometer o serviço: a primeira validação de `manifest.json.new` falhou por executar como usuário sem leitura em arquivo `root:10001` modo `0640`; um teste `[ -d ]` sem privilégio dentro de `/opt/anducore-portal` retornou falso por falta de travessia e fez uma repetição de `cp -a` criar uma cópia aninhada redundante do catálogo; e a primeira inserção SQL da credencial temporária machine-to-machine não ocorreu porque o heredoc foi passado a `docker exec` sem a opção `-i`, fazendo o endpoint retornar HTTP 401 até a causa ser identificada. Em paralelo, o alerta de tendência de disco foi explicado principalmente por 9.366 GB de cache reconstruível do Docker acumulado por builds nativos repetidos.
+
+### Solução aplicada
+
+A validação do manifesto foi repetida com privilégio antes de qualquer rename atômico; o backup direto original foi confirmado e somente a cópia aninhada recém-criada foi removida. A validação machine-to-machine passou a usar `docker exec -i` para entregar o heredoc ao `psql`, confirmou inserção/remoção da conta temporária e concluiu consultas/downloads nas três plataformas. O cache de build foi removido com `docker builder prune -af`, reduzindo o uso observado de disco de 59% para 42% e recuperando a verificação de tendência sem relaxar limiares. As orientações foram incorporadas ao runbook operacional do portal.
+
+### Direção registrada
+
+Scripts operacionais que misturam usuário comum, diretórios root-only e Docker precisam executar validações/testes de existência com o mesmo privilégio esperado das operações; `docker exec` só recebe stdin de heredoc quando chamado com `-i`; e investigação de capacidade deve distinguir dados duráveis/backups de caches reconstruíveis antes de qualquer limpeza. Falhas operacionais desse tipo devem ser corrigidas antes da ação irreversível ou atômica correspondente, não contornadas depois dela.
