@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-16 — Consulta do Event Viewer exigia orçamento global, nível 0 e codificação explícita
+
+**Problema:** o endurecimento da consulta remota de logs da versão 0.2.18 encontrou três armadilhas específicas do Windows. Primeiro, aplicar o orçamento de varredura independentemente por canal multiplicaria o trabalho total pelo número de canais solicitados, enfraquecendo o limite operacional da consulta. Segundo, muitos eventos exibidos como “Informações” usam `Level` 0 (`LogAlways`) em vez do nível 4; filtrar somente os níveis 1–5 omitiria eventos informativos reais. Terceiro, a saída de um script PowerShell redirecionado não deve ser tratada implicitamente como UTF-8, sob risco de corromper acentuação e mensagens localizadas antes do parsing JSON.
+
+**Solução:** o coletor passou a descontar o orçamento de varredura globalmente entre todos os canais da mesma consulta e a registrar aviso de truncamento quando ele é consumido. O mapeamento normalizado passou a tratar nível 0 como `information` e a incluir esse nível quando o filtro de informações é solicitado. O script enviado ao PowerShell passou a configurar explicitamente a saída do console como UTF-8 e a transportar os filtros como payload JSON em Base64; a coleta real foi revalidada em Windows com retorno de eventos, contagem de varredura e aviso de limite.
+
+**Direção registrada:** limites de custo de operações que atravessam múltiplas fontes devem ser globais à operação, não renovados silenciosamente por fonte. Ao lidar com severidades do Event Viewer, não assumir que “Information” corresponde apenas ao nível 4; e ao executar processos externos com texto localizado, fixar entrada/saída e codificação em vez de depender de padrões do console.
+
 ## 2026-12-16 — Resumo persistente do dashboard duplicava dados na expansão
 
 **Problema:** no dashboard expansível do dispositivo, o resumo compacto permanecia visível quando um cartão era aberto. No cartão de desempenho, CPU, memória e GPU apareciam no resumo e novamente no bloco detalhado; contagens/estados de serviços, sessões, inicialização, armazenamento e outros cartões também podiam se repetir, produzindo ruído visual e sensação de interface inconsistente.

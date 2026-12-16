@@ -96,11 +96,19 @@ func TestStartupProgramOperationPipelineAndInventoryPatch(t *testing.T) {
 		t.Fatalf("programa retornado não reflete desativação: %#v", operation["program"])
 	}
 
-	row, err := queries.GetDeviceInventory(context.Background(), deviceID)
-	if err != nil {
-		t.Fatal(err)
+	deadline = time.Now().Add(2 * time.Second)
+	var patched *agentv1.StartupProgram
+	for time.Now().Before(deadline) {
+		row, err := queries.GetDeviceInventory(context.Background(), deviceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		patched = startupProgramFromInventory(row.ReportJson, program.Id)
+		if patched != nil && !patched.GetEnabled() {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	patched := startupProgramFromInventory(row.ReportJson, program.Id)
 	if patched == nil || patched.GetEnabled() {
 		t.Fatalf("inventário persistido não foi corrigido: %#v", patched)
 	}

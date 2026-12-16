@@ -10,11 +10,12 @@ import NetworkSection from "./monitor/sections/NetworkSection";
 import PerformanceSection from "./monitor/sections/PerformanceSection";
 import ServicesSection from "./monitor/sections/ServicesSection";
 import SessionsSection from "./monitor/sections/SessionsSection";
+import LogsSection from "./monitor/sections/LogsSection";
 import StartupProgramsSection from "./monitor/sections/StartupProgramsSection";
 import StorageSection from "./monitor/sections/StorageSection";
 import SystemSection from "./monitor/sections/SystemSection";
 
-type DashboardSectionId = "performance" | "storage" | "network" | "system" | "hardware" | "sessions" | "services" | "startup";
+type DashboardSectionId = "performance" | "storage" | "network" | "system" | "hardware" | "sessions" | "services" | "startup" | "logs";
 
 function SummaryMetric({ label, value, tone = "neutral" }: { label: string; value: string; tone?: DashboardTone }) {
   const toneClass = {
@@ -315,6 +316,25 @@ export default function DeviceMonitorPanel({ detail, isAdmin = false }: { detail
         >
           <StartupProgramsSection device={device} inventory={inventory} isAdmin={isAdmin} />
         </DashboardCard>
+
+        {isAdmin ? (
+          <DashboardCard
+            id="device-logs"
+            title={t("Logs do sistema")}
+            icon="audit"
+            tone="neutral"
+            summary={(
+              <>
+                <div className="text-2xl font-semibold text-slate-100">{t("Sob demanda")}</div>
+                <p className="mt-2 text-xs leading-5 text-slate-500">{t("Consulte Event Viewer ou journald com filtros, sem persistir o conteúdo no banco. Requer agente 0.2.18+.")}</p>
+              </>
+            )}
+            expanded={expandedSection === "logs"}
+            onToggle={() => toggleSection("logs")}
+          >
+            <LogsSection device={device} />
+          </DashboardCard>
+        ) : null}
       </div>
     </div>
   );

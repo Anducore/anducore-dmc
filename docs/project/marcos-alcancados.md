@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Consulta remota de logs do Windows/Linux 0.2.18
+
+- Administradores passaram a consultar logs do sistema sob demanda pelo dashboard do dispositivo, sem ativar coleta contínua. Em Windows, agentes 0.2.18 ou superior leem o Event Viewer por `Get-WinEvent`; em Linux, leem o journald por `journalctl` em JSON.
+- As consultas aceitam filtros de período, canal, severidade, fonte e texto, retornam metadados/mensagens truncadas com indicação de truncamento e expõem contagem de eventos varridos, avisos e indisponibilidade sem simular dados.
+- O servidor passou a mediar a operação com validação de dispositivo online/aprovado, plataforma e versão mínima, limite de duas consultas ativas por dispositivo e doze globais, timeout e retenção somente em memória por até dez minutos. O conteúdo não é persistido no SQLite nem enviado ao portal comercial.
+- Auditoria de solicitação/término passou a registrar metadados, quantidades, truncamento, erro e duração sem gravar o conteúdo dos filtros livres de fonte/texto. Como a autorização granular ainda não existe, o acesso inicial ficou restrito a administradores.
+- Validação concluída por suíte Go completa, testes ponta a ponta de servidor/agente, testes de parsing/coleta Windows/Linux, validação em Windows real e Linux/WSL, 29/29 testes do console, typecheck/builds, parse/resolução do OpenAPI e inspeção dos pacotes.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.18.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, console embutido, tamanho e SHA-256.
+
 ## 2026-12-16 — Cartões expansíveis sem duplicação visual 0.2.17
 
 - O dashboard do dispositivo passou a tratar o resumo compacto como conteúdo exclusivo do estado recolhido. Ao expandir qualquer cartão, esse resumo é recolhido com transição e sai da árvore de acessibilidade, impedindo duplicação persistente de CPU/memória/GPU, contagens de serviços/sessões/inicialização, volume crítico e demais indicadores já representados no detalhamento.

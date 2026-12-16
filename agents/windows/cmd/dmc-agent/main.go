@@ -14,6 +14,7 @@ import (
 
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
+	"github.com/superard/anducore-dmc/agents/shared/logs"
 	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
 	"github.com/superard/anducore-dmc/agents/windows/agent/terminal"
 )
@@ -114,7 +115,7 @@ func runAgent(ctx context.Context, configPath string) error {
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
 	terminalManager := terminal.NewManager()
-	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager()}
+	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier()}
 	if startupPrograms, ok := telemetryCollector.(agentcore.StartupProgramHandler); ok {
 		operationHandlers.StartupPrograms = startupPrograms
 	}

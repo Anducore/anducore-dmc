@@ -4,6 +4,44 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.18] — 2026-12-16 — consulta remota de logs do Windows/Linux
+
+### Adicionado
+
+- Consulta remota sob demanda de logs do sistema em dispositivos Windows e Linux com agente 0.2.18 ou superior. O recurso não coleta logs continuamente: cada execução é solicitada explicitamente por um administrador, transmitida pelo canal WebSocket/Protobuf já autenticado e encerrada por timeout, conclusão ou desconexão.
+- Novo contrato Protobuf `LogQueryRequest`, `LogQueryResult` e `LogEntry`, além dos endpoints `POST /devices/{id}/log-queries`, `GET /devices/{id}/log-queries` e `GET /devices/{id}/log-queries/{queryId}` no contrato OpenAPI e no servidor.
+- Coleta Windows pelo Event Viewer usando PowerShell/`Get-WinEvent`. Quando nenhum canal é informado, `Application` e `System` são consultados; filtros nativos de período e nível são aplicados antes da correspondência de fonte/texto no agente. Eventos retornam canal, provedor, identificador, severidade, timestamp, computador, categoria, registro, processo e mensagem.
+- Coleta Linux por `journalctl --output=json`, com mapeamento das prioridades syslog para severidades comuns e uso de `SYSLOG_IDENTIFIER`, unit/comando, hostname, cursor e PID como metadados. Sistemas sem `journalctl` respondem explicitamente como não suportados; fontes não journald são declaradas como aviso em vez de simuladas.
+- Mediação do servidor com validação de dispositivo aprovado/online, plataforma Windows/Linux e versão mínima 0.2.18; janela padrão de 24 horas e máxima de 7 dias; até oito canais; severidades `critical`, `error`, `warning`, `information` e `verbose`; filtros de fonte/texto limitados a 200/300 caracteres; no máximo duas consultas ativas por dispositivo e doze globais.
+- Cartão **Logs do sistema** no dashboard expansível do dispositivo, visível somente a administradores, com seleção de período, canais, severidades, fonte, texto e máximo de entradas; acompanhamento assíncrono; avisos/indisponibilidade; contagem de eventos varridos; indicação de truncamento; tabela filtrada e detalhes expansíveis da mensagem/metadados.
+
+### Privacidade e segurança
+
+- Resultados de consulta ficam somente em memória do servidor por até dez minutos e não são persistidos no SQLite, incluídos em backup ou enviados ao portal comercial. Reiniciar o servidor descarta o histórico curto.
+- Cada consulta retorna no máximo 200 entradas, mensagens são truncadas em 2048 caracteres e caracteres de controle/formato são removidos ou saneados. O servidor revalida e sanitiza novamente o resultado recebido antes de expô-lo à API.
+- O orçamento operacional de varredura enviado pelo servidor é 2000 eventos por consulta; o agente mantém limite defensivo próprio de até 5000 eventos e timeout de 20 segundos, enquanto o servidor encerra consultas sem resposta após 25 segundos. A desconexão do agente falha consultas ativas.
+- Como logs podem conter dados pessoais, caminhos, identificadores ou segredos acidentais, o acesso inicial é restrito a administradores. A permissão granular separada continua dependendo da matriz RBAC planejada; operadores e visualizadores não recebem o cartão nem os endpoints.
+- Auditoria `device.log_query_requested` e `device.log_query_finished` registra período, canais, severidades, limites, estado, quantidades, truncamento, erro e duração. Para reduzir vazamento acidental, a auditoria grava apenas os comprimentos dos filtros livres de fonte/texto, não o texto informado; a resposta da API também omite esses textos ao representar execuções recentes.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes ponta a ponta de validação, autorização, concorrência, timeout/desconexão, sanitização, auditoria sem filtros livres, parsing Windows/Linux e limites de coleta.
+- `npm run test:admin` passou com 29/29 testes, incluindo cobertura das traduções inglesas da consulta remota de logs; `npm run build:admin`, `npm run build:portal` e `npm run typecheck` passaram. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- O documento OpenAPI 3.1 foi parseado como YAML válido, todas as referências locais foram resolvidas e os endpoints/schemas `log-queries` foram confirmados.
+- A coleta Windows foi validada em Windows real com retorno de eventos do Event Viewer; a coleta Linux foi validada com binário compilado para Linux executado em ambiente Linux/WSL, incluindo parsing JSON do journald.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.18 foram gerados. `dmc-server.exe -version` e `dmc-agent.exe --version` respondem `0.2.18`; os dois MSIs reportam `ProductVersion=0.2.18`.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.18`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. Todos os arquivos `.sha256` conferiram. O asset do console embutido nos DEBs do servidor é idêntico ao build administrativo que contém o cartão de logs.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por versão, nome, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `55c71d77a805d7ac666fd31500ba9036bddb5d408539e0e4fc7ac4f55bac5f32`, agente Windows `427c51880d00467c674b27b829549eb938d8e1aff0cb980c3fc6b3eb2bf6a065`, servidor Linux amd64 `88781622f2c94673642b4cc942402c86c7ef9558bd25d7e87ec6b0d5981f840c`, servidor Linux arm64 `a3489e11e8719a2362143bc51628de6b4827513985f34c9da1e68a3a38fa4e48`, agente Linux amd64 `9eff33a74e1c9a624e8f72df5b4b5e7155c08c309df29f49affb042101ef9eb8`, agente Linux arm64 `c0a18e62c2bd41c4b2a7fd9fbdfb8108edbfd0c538f632b8fc20ec122188cc3b`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.18 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.18.tar.gz` foi gerado com SHA-256 `de2013c44bb57d0affa17867a28ccb553b1aed78e25fce4cc0e807440b7b14b5` para publicação operacional. O bundle público do portal contém a entrada 0.2.18 da página `#/evolucao`.
+
+### Limitações conhecidas
+
+- Não há coleta contínua, streaming, retenção histórica, centralização de logs, alertas baseados em eventos ou correlação entre dispositivos nesta etapa.
+- Linux cobre somente o journald/systemd journal; arquivos texto em `/var/log`, formatos fora do journald e fontes específicas de aplicações não são lidos. Windows depende de PowerShell/`Get-WinEvent` e dos canais/permissões acessíveis ao serviço.
+- A correspondência de fonte/texto é por substring simples sem linguagem avançada de consulta; severidades são normalizadas para categorias comuns e podem perder nuances específicas de cada plataforma.
+- Não há cancelamento dedicado de uma consulta já enviada; o encerramento ocorre por conclusão, timeout ou desconexão do agente.
+- macOS, Android e iOS não possuem implementação equivalente nesta versão.
+
 ## [0.2.17] — 2026-12-16 — deduplicação visual dos cartões expansíveis
 
 ### Corrigido

@@ -187,6 +187,9 @@ Endpoints iniciais:
 - `POST /devices/{id}/speed-tests/{testId}/cancel` — solicita cancelamento cooperativo de um teste de velocidade ativo, restrito a administradores;
 - `POST /devices/{id}/startup-program-operations` — solicita habilitação/desabilitação reversível de uma entrada de inicialização presente no inventário atual de agente Windows/Linux 0.2.16 ou superior, restrito a administradores;
 - `GET /devices/{id}/startup-program-operations/{operationId}` — consulta estado/resultado em memória de uma operação de inicialização por até dez minutos, restrito a administradores;
+- `POST /devices/{id}/log-queries` — solicita consulta sob demanda de logs em agente Windows/Linux 0.2.18 ou superior, restrita a administradores;
+- `GET /devices/{id}/log-queries` — lista execuções e resultados curtos de consultas de logs mantidos somente em memória por até dez minutos, restrito a administradores;
+- `GET /devices/{id}/log-queries/{queryId}` — consulta estado e entradas sanitizadas de uma consulta de logs, restrito a administradores;
 - `GET /devices/{id}/file-policy` — consulta a política de diretórios de leitura/escrita do dispositivo, retornando o padrão irrestrito quando não houver configuração persistida, restrito a administradores;
 - `PUT /devices/{id}/file-policy` — cria ou substitui a política com modos `unrestricted`/`allowlist`/`denylist` e até 32 raízes absolutas por regra, restrito a administradores;
 - `DELETE /devices/{id}/file-policy` — remove a configuração persistida e restaura o acesso irrestrito do módulo de arquivos, restrito a administradores;
@@ -233,6 +236,12 @@ Agentes Windows e Linux 0.2.10 ou superior também enviam um retrato de usuário
 Dispositivos pendentes não enviam inventário, métricas nem sessões. Quando um dispositivo conectado é aprovado, o servidor envia o aviso `device_approved` pelo canal do agente para habilitar a telemetria sem aguardar reinício ou nova conexão. Agentes de versões anteriores continuam funcionando, mas não enviam esses dados até serem atualizados.
 
 O servidor persiste apenas o inventário atual, o retrato atual de sessões em `device_user_sessions` e amostras de métricas das últimas 24 horas neste marco. O último usuário conhecido também é denormalizado em `devices.last_logged_in_user` para listagem eficiente. Como proteção inicial contra abuso ou reconexões em excesso, atualizações de inventário mais frequentes que 5 minutos e amostras de métricas ou retratos de sessões mais frequentes que 30 segundos são descartadas pelo servidor; cada dispositivo também fica limitado às 2880 amostras de métricas mais recentes. A página de detalhes do dispositivo retorna no máximo 120 amostras por padrão e até 480 por requisição por meio do parâmetro `limit`.
+
+### Consulta remota de logs do sistema
+
+Agentes Windows e Linux 0.2.18 ou superior aceitam `LogQueryRequest` pelo canal WebSocket/Protobuf e retornam `LogQueryResult` somente em memória. Em Windows, a coleta usa PowerShell/`Get-WinEvent`; quando nenhum canal é informado, são consultados `Application` e `System`. Em Linux, a coleta usa `journalctl --output=json`; sistemas sem `journalctl` respondem explicitamente como não suportados. Cada consulta tem timeout de 20 segundos no agente e 25 segundos no servidor, no máximo 200 entradas, mensagens truncadas em 2048 caracteres e orçamento de varredura operacional de 2000 eventos; o agente mantém teto defensivo próprio de 5000. A API devolve período, canais e severidades da execução, mas omite os textos livres de fonte/conteúdo pesquisado para reduzir exposição a outros administradores.
+
+O servidor aceita somente administradores, exige dispositivo aprovado/online, valida plataforma/versão, período máximo de sete dias — padrão de 24 horas —, até oito canais e severidades `critical`, `error`, `warning`, `information` e `verbose`. Há no máximo duas consultas ativas por dispositivo e doze globais. O conteúdo retornado é sanitizado novamente no servidor e permanece apenas em memória por até dez minutos; não é persistido no SQLite nem enviado ao portal. A auditoria `device.log_query_requested`/`device.log_query_finished` registra metadados, contagens, truncamento e duração, mas grava somente os comprimentos dos filtros livres de fonte/texto. Coleta contínua, histórico, cancelamento dedicado, macOS e permissão granular separada não fazem parte da implementação inicial.
 
 ### Anotações operacionais do dispositivo
 

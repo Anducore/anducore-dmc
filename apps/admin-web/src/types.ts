@@ -253,6 +253,49 @@ export interface StartupProgramOperationResponse {
   operation: StartupProgramOperation;
 }
 
+export interface LogQueryFilters {
+  since_ms: number;
+  until_ms: number;
+  channels: string[];
+  severities: string[];
+  max_entries: number;
+}
+
+export interface LogQueryEntry {
+  channel: string;
+  source: string;
+  severity: string;
+  timestamp_ms: number;
+  message: string;
+  event_id?: string;
+  category?: string;
+  computer?: string;
+  record_id?: string;
+  process_id?: string;
+}
+
+export interface LogQuery {
+  id: string;
+  device_id: string;
+  state: "running" | "completed" | "failed" | "unsupported" | string;
+  error?: string;
+  filters: LogQueryFilters;
+  entries?: LogQueryEntry[];
+  truncated: boolean;
+  scanned_entries: number;
+  warnings?: string[];
+  created_at: number;
+  completed_at?: number;
+}
+
+export interface LogQueryResponse {
+  query: LogQuery;
+}
+
+export interface LogQueriesResponse {
+  queries: LogQuery[];
+}
+
 export interface DeviceDiskUsage {
   mountPoint?: string;
   totalBytes?: UInt64JSON;

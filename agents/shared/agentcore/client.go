@@ -131,12 +131,18 @@ type StartupProgramHandler interface {
 	ApplyStartupProgramOperation(ctx context.Context, request *agentv1.StartupProgramOperationRequest) *agentv1.StartupProgramOperationResult
 }
 
+// LogQueryHandler consulta logs/eventos do sistema operacional sob demanda.
+type LogQueryHandler interface {
+	QueryLogs(ctx context.Context, request *agentv1.LogQueryRequest) *agentv1.LogQueryResult
+}
+
 // OperationHandlers reúne capacidades operacionais dependentes de plataforma.
 type OperationHandlers struct {
 	Terminal        TerminalHandler
 	ExecuteCommand  ExecuteCommandHandler
 	Files           *FileManager
 	StartupPrograms StartupProgramHandler
+	Logs            LogQueryHandler
 }
 
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
@@ -403,6 +409,25 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 				go func(request *agentv1.StartupProgramOperationRequest) {
 					_ = reporter(operations.StartupPrograms.ApplyStartupProgramOperation(connectionCtx, request))
 				}(startupRequest)
+				continue
+			}
+			if logRequest := envelope.GetLogQuery(); logRequest != nil {
+				reporter := func(result *agentv1.LogQueryResult) error {
+					result.RequestId = logRequest.RequestId
+					if result.TimestampMs == 0 {
+						result.TimestampMs = time.Now().UnixMilli()
+					}
+					return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_LogQueryResult{
+						LogQueryResult: result,
+					}})
+				}
+				if operations.Logs == nil {
+					_ = reporter(&agentv1.LogQueryResult{State: "unsupported", Error: "este agente não suporta consulta remota de logs"})
+					continue
+				}
+				go func(request *agentv1.LogQueryRequest) {
+					_ = reporter(operations.Logs.QueryLogs(connectionCtx, request))
+				}(logRequest)
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

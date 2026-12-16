@@ -2377,6 +2377,121 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/log-queries:
+    post:
+      tags: [devices]
+      summary: Executa consulta assíncrona de logs do sistema em um agente
+      description: Disponível somente para administradores e exige agente Windows/Linux 0.2.18 ou superior online. O servidor valida e limita os filtros, medeia a consulta pelo canal autenticado do agente e audita a solicitação/resultado com metadados minimizados, sem persistir conteúdo de eventos no banco. No Windows, Application e System são usados por padrão; Security e canais personalizados precisam ser informados explicitamente. No Linux, o canal padrão é o journald. A resposta é assíncrona e deve ser consultada pelo endpoint da consulta.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLogQueryRequest'
+      responses:
+        '202':
+          description: Consulta aceita e enviada ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogQueryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo ou plataforma incompatível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Limite de consultas simultâneas atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do envio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [devices]
+      summary: Lista consultas recentes de logs de um dispositivo
+      description: Disponível somente para administradores. Lista metadados e filtros estruturais das consultas ainda retidas em memória, sem incluir as entradas de log nem os textos livres pesquisados. Resultados expiram após até dez minutos e não sobrevivem a reinício do servidor.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Consultas recentes do dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogQueriesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices/{id}/log-queries/{queryId}:
+    get:
+      tags: [devices]
+      summary: Consulta estado e entradas retornadas por uma consulta de logs
+      description: Disponível somente para administradores. Entradas são mantidas somente em memória por até dez minutos, com limite máximo de 200 eventos e truncamento de mensagens pelo agente/servidor. A auditoria registra quantidades, filtros estruturais e resultado, mas não o texto pesquisado nem o conteúdo das mensagens.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: queryId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado da consulta e entradas retidas temporariamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogQueryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Consulta não encontrada ou expirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /file-transfers:
     post:
       tags: [devices]
@@ -4889,6 +5004,142 @@ components:
       properties:
         operation:
           $ref: '#/components/schemas/StartupProgramOperation'
+    CreateLogQueryRequest:
+      type: object
+      properties:
+        since_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Início do período em milissegundos Unix. Zero usa as últimas 24 horas até until_ms.
+        until_ms:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Fim do período em milissegundos Unix. Zero usa o horário atual do servidor.
+        channels:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+          description: Canais explícitos. Vazio usa Application/System no Windows ou journal no Linux.
+        severities:
+          type: array
+          items:
+            type: string
+            enum: [critical, error, warning, information, verbose]
+        source:
+          type: string
+          maxLength: 200
+          description: Texto contido no provedor/fonte/unit do evento, sem diferenciação de maiúsculas.
+        text:
+          type: string
+          maxLength: 300
+          description: Texto contido na mensagem do evento, sem diferenciação de maiúsculas.
+        max_entries:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 200
+          default: 100
+    LogQueryFilters:
+      type: object
+      required: [since_ms, until_ms, channels, severities, max_entries]
+      properties:
+        since_ms:
+          type: integer
+          format: int64
+        until_ms:
+          type: integer
+          format: int64
+        channels:
+          type: array
+          items:
+            type: string
+        severities:
+          type: array
+          items:
+            type: string
+        max_entries:
+          type: integer
+          format: int32
+    LogQueryEntry:
+      type: object
+      required: [channel, source, severity, timestamp_ms, message]
+      properties:
+        channel:
+          type: string
+        source:
+          type: string
+        severity:
+          type: string
+          enum: [critical, error, warning, information, verbose]
+        timestamp_ms:
+          type: integer
+          format: int64
+        message:
+          type: string
+          description: Mensagem sanitizada e truncada pelo agente/servidor. Pode conter dados sensíveis e não é persistida.
+        event_id:
+          type: string
+        category:
+          type: string
+        computer:
+          type: string
+        record_id:
+          type: string
+        process_id:
+          type: string
+    LogQuery:
+      type: object
+      required: [id, device_id, state, filters, truncated, scanned_entries, created_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [running, completed, failed, unsupported]
+        error:
+          type: string
+        filters:
+          $ref: '#/components/schemas/LogQueryFilters'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogQueryEntry'
+        truncated:
+          type: boolean
+        scanned_entries:
+          type: integer
+          format: int64
+        warnings:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    LogQueryResponse:
+      type: object
+      required: [query]
+      properties:
+        query:
+          $ref: '#/components/schemas/LogQuery'
+    LogQueriesResponse:
+      type: object
+      required: [queries]
+      properties:
+        queries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LogQuery'
     FileTransfer:
       type: object
       required: [id, source_device_id, target_device_id, source_path, target_path, overwrite, collision_strategy, state, stage, size_bytes, transferred_bytes, created_at, started_at]
