@@ -899,6 +899,16 @@ A publicação dos seis artefatos 0.2.15 e a atualização do portal comercial n
 - consulta e download machine-to-machine foram exercitados com uma conta/instalação/credencial controladas, temporárias e removidas ao final: `/server-updates/latest` selecionou `server-windows-x64-0-2-15` para Windows x64, `server-linux-amd64-0-2-15` para Linux amd64 e `server-linux-arm64-0-2-15` para Linux arm64, todos versão 0.2.15 com SHA-256 e assinatura Ed25519 presentes; uma faixa inicial do download Windows retornou HTTP 206 com `Content-Disposition` e `X-Checksum-Sha256` corretos; nenhuma credencial temporária foi registrada em logs ou documentação;
 - backup pós-recriação concluído com sucesso em `portal-20261216T090214Z.pgdump.age` (54.635 bytes); a rodada manual final do monitoramento reportou 15/15 verificações `ok` (containers, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação), com e-mails de recuperação enviados pelo canal operacional após as falhas transitórias esperadas da recriação. Arquivos temporários de transferência foram removidos da VPS.
 
+### 6.11.15 Implantação operacional do aviso de fase Beta no site comercial
+
+A atualização de conteúdo do portal-web comunicando a fase Beta foi implantada na VPS Oracle em 2026-12-16 com este registro operacional. Por ser uma correção exclusivamente de conteúdo estático do frontend, sem alteração de API, banco, artefatos ou versão de produto, a implantação manteve a versão `0.2.15` e recriou somente o serviço `caddy` (imagem `anducore/portal-web`):
+
+- backup manual pré-deploy concluído com sucesso em `portal-20261216T110122Z.pgdump.age` (54.668 bytes) antes de qualquer alteração;
+- pacote fonte do commit `6a49312` transferido com SHA-256 `74aeb18267ebe4265313997b0b39efe07c7e6fecd304049b6c2f97d086c43b7a` e conferido na VPS; a árvore anterior ficou em `/opt/anducore-dmc-backup-pre-beta-notice-20261216T110122Z`;
+- imagem ARM64 `anducore/portal-web:0.2.15` reconstruída nativamente na VPS a partir da nova árvore e o container `anducore-portal-caddy` recriado com `--no-deps`, sem tocar em `portal-api`, `postgres`, `portal-backup` ou `portal-monitor`;
+- health externo continuou respondendo `{"status":"ok","version":"0.2.15"}`; a raiz respondeu HTTP 200 com `Cache-Control: no-cache`; o bundle público foi verificado contendo os textos “Produto em fase de testes”, “Indisponível no Beta” e “Versão Beta — Device Management Center self-hosted”, e o CSS público foi verificado contendo a classe `marketing-beta-banner`;
+- a rodada manual final do monitoramento reportou 15/15 verificações `ok` (containers, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação). Arquivos temporários de transferência foram removidos da VPS.
+
 ### 6.12 Configurar o servidor DMC para usar o portal
 
 No servidor DMC, configure preferencialmente o endereço HTTPS operacional:
