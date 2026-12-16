@@ -49,6 +49,7 @@ export default function DashboardCard({ id, title, icon, tone, status, summary, 
   const [hasOpened, setHasOpened] = useState(expanded);
   const toneClass = toneClasses[tone];
   const contentId = `${id}-content`;
+  const summaryId = `${id}-summary`;
 
   useEffect(() => {
     if (expanded) {
@@ -85,7 +86,18 @@ export default function DashboardCard({ id, title, icon, tone, status, summary, 
               <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>
               {status ? <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${toneClass.badge}`}>{status}</span> : null}
             </div>
-            <div id={`${id}-summary`} className="mt-3">{summary}</div>
+            <div className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${expanded ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}>
+              <div className="min-h-0 overflow-hidden">
+                <div
+                  id={summaryId}
+                  aria-hidden={expanded}
+                  inert={expanded}
+                  className={`pt-3 transition-opacity duration-200 motion-reduce:transition-none ${expanded ? "opacity-0" : "opacity-100 delay-100"}`}
+                >
+                  {summary}
+                </div>
+              </div>
+            </div>
           </div>
           <span className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-950/70 text-slate-400 transition duration-300 group-hover/card:text-cyan-200 ${expanded ? "rotate-90 border-cyan-500/30 text-cyan-300" : ""}`}>
             <Icon name="chevron-right" size={14} />
@@ -96,7 +108,7 @@ export default function DashboardCard({ id, title, icon, tone, status, summary, 
           className="absolute inset-0 z-10 cursor-pointer rounded-t-xl outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/70"
           aria-expanded={expanded}
           aria-controls={contentId}
-          aria-describedby={`${id}-summary`}
+          aria-describedby={expanded ? undefined : summaryId}
           aria-label={`${expanded ? t("Recolher") : t("Expandir")}: ${title}${status ? `, ${status}` : ""}`}
           onClick={onToggle}
         />

@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.17] — 2026-12-16 — deduplicação visual dos cartões expansíveis
+
+### Corrigido
+
+- Ao expandir um cartão do dashboard do dispositivo, o resumo próprio do estado recolhido passa a ser recolhido visualmente em vez de permanecer acima do detalhamento. Isso elimina a repetição persistente de CPU/memória/GPU no cartão de desempenho e de contagens, valores e estados equivalentes nos demais cartões.
+- O resumo oculto também sai da árvore de acessibilidade enquanto o cartão estiver aberto e o botão de expansão deixa de referenciá-lo como descrição; ao recolher, o resumo volta a ser visível e anunciado normalmente.
+- Não houve alteração de coleta, telemetria, protocolo, API, permissões ou persistência; a correção é exclusivamente de apresentação no console administrativo.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram.
+- `npm run test:admin` passou com 28/28 testes, incluindo regressão de renderização do cartão recolhido/expandido por SSR: resumo acessível quando recolhido, detalhe presente quando expandido, resumo oculto visual/semanticamente e ausência de `aria-describedby` para o resumo oculto.
+- `npm run build:admin`, `npm run build:portal` e `npm run typecheck` passaram. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- Validação visual interativa em navegador com o componente real confirmou que, após a expansão, o cabeçalho exibe apenas título/controle e o detalhamento; a árvore de acessibilidade remove o resumo no estado aberto e o restaura com `aria-describedby` ao recolher.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.17 foram gerados. `dmc-server.exe -version` responde `0.2.17`; os dois MSIs reportam `ProductVersion=0.2.17`.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.17`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. Todos os arquivos `.sha256` conferiram. O asset do console embutido nos DEBs do servidor é idêntico ao build administrativo que contém a correção.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por versão, nome, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `05df86b949c874610eb89062f5680f43dbbc3aab55085bacd4339beb1a8c7860`, agente Windows `154bbf46838bf4eb13161c04e731cb15a945023dce096d1a1b68fad4ab0865a7`, servidor Linux amd64 `ce5def1c5823a0ed1cd9dab42597cb601aa2ba5bfe0b69d3f8e00735bedc8a2d`, servidor Linux arm64 `97477b3c17f5c6b19ac661c5965bc3c7a75e2f5befd61d84152ff0f590eabe43`, agente Linux amd64 `683e10f1d8712506ec38198b86572f669227c0dc4d429e7c6dfb3aa530e321dc`, agente Linux arm64 `f1e9820756fa5a6dd05e83b9aa24b2e132a08eee4c97d18923fde1ef3072227c`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.17 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.17.tar.gz` foi gerado com SHA-256 `d703972d091144dfdf18bd0ea72dbac946eb048948dd040ff39fa5cd47ee426c` para publicação operacional.
+
 ## [0.2.16] — 2026-12-16 — gerenciamento inicial de programas de inicialização
 
 ### Adicionado

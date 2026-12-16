@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Cartões expansíveis sem duplicação visual 0.2.17
+
+- O dashboard do dispositivo passou a tratar o resumo compacto como conteúdo exclusivo do estado recolhido. Ao expandir qualquer cartão, esse resumo é recolhido com transição e sai da árvore de acessibilidade, impedindo duplicação persistente de CPU/memória/GPU, contagens de serviços/sessões/inicialização, volume crítico e demais indicadores já representados no detalhamento.
+- A correção foi implementada no componente compartilhado de cartão expansível, valendo uniformemente para desempenho, armazenamento, rede, sistema, hardware, sessões, serviços e inicialização sem depender de exceções por cartão.
+- Testes de renderização SSR passaram a cobrir os dois estados: resumo acessível e referenciado quando recolhido; detalhe disponível, resumo oculto semanticamente e ausência da referência de descrição quando expandido. A validação visual interativa em navegador confirmou o comportamento final e a restauração do resumo ao recolher.
+- A alteração é exclusivamente visual e de acessibilidade no console administrativo, sem mudança de coleta, protocolo, API, permissões ou persistência.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.17.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, console embutido, tamanho e SHA-256.
+
 ## 2026-12-16 — Gerenciamento inicial reversível de programas de inicialização 0.2.16
 
 - Agentes Windows e Linux passaram a inventariar programas de inicialização com identificador opaco estável, nome, comando, escopo sistema/usuário, mecanismo, origem, usuário quando aplicável, estado e capacidade de alteração reversível.

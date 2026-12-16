@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-16 — Resumo persistente do dashboard duplicava dados na expansão
+
+**Problema:** no dashboard expansível do dispositivo, o resumo compacto permanecia visível quando um cartão era aberto. No cartão de desempenho, CPU, memória e GPU apareciam no resumo e novamente no bloco detalhado; contagens/estados de serviços, sessões, inicialização, armazenamento e outros cartões também podiam se repetir, produzindo ruído visual e sensação de interface inconsistente.
+
+**Solução:** o componente compartilhado `DashboardCard` passou a tratar o resumo como conteúdo exclusivo do estado recolhido. Ao expandir, o resumo é recolhido com transição, recebe `aria-hidden`/`inert` e deixa de ser referenciado por `aria-describedby`; ao recolher, ele retorna normalmente. A implementação é centralizada, portanto vale para todos os cartões sem depender de correções individuais. Testes SSR de regressão verificam a presença/ausência correta da referência de acessibilidade e o detalhe expandido.
+
+**Direção registrada:** resumo e detalhamento não devem competir visualmente no mesmo estado. No dashboard, o resumo existe para triagem quando o cartão está fechado; quando aberto, o conteúdo detalhado passa a ser a fonte única de leitura, ainda que alguns valores essenciais apareçam ali como parte do detalhe.
+
 ## 2026-12-16 — Acúmulo de artefatos antigos no catálogo operacional disparou projeção de disco
 
 **Problema:** o diretório ativo `/opt/anducore-portal/artifacts/files` acumulava todos os instaladores publicados desde as versões iniciais, mesmo quando o manifesto ativo passava a referenciar somente a versão mais nova. Como cada implantação também copiava o catálogo inteiro para um backup pré-release, versões antigas ficavam duplicadas no diretório ativo e nos backups. Na publicação da 0.2.16, o monitoramento projetou que o disco da VPS atingiria 85% em aproximadamente 43,1 horas, com uso atual de 60% e inclinação de 0,58 ponto percentual/hora; era um alerta operacional real de capacidade, não uma falha da aplicação.
