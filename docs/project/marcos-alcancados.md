@@ -11,6 +11,15 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Validação concluída por suíte Go completa, testes ponta a ponta de operação/inventário/redação, testes nativos de Registro Windows, testes Linux compilados/executados em ambiente Linux, testes/typecheck/builds do console e portal, parse/resolução do OpenAPI e compilação cruzada Linux amd64/arm64.
 - Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.16.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, tamanho e SHA-256.
 
+## 2026-12-16 — Portal comercial atualizado e artefatos 0.2.16 publicados
+
+- A VPS Oracle de produção foi atualizada para o portal 0.2.16 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.
+- Os seis artefatos 0.2.16 foram publicados no catálogo operacional por cópia no lugar e ativação atômica do manifesto somente após validação de presença, tamanho, SHA-256, versão e assinaturas de atualização: servidor Windows, servidores Linux amd64/arm64, agente Windows e agentes Linux amd64/arm64.
+- O health interno/externo passou a responder versão 0.2.16, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.16 da evolução com o texto “Gerenciamento inicial de programas de inicialização”.
+- A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.16 com assinaturas Ed25519 presentes; faixas protegidas HTTP 206 dos três downloads retornaram nome e checksum esperados.
+- Após a validação, 88 artefatos antigos não referenciados pelo manifesto foram removidos do diretório operacional somente depois de confirmação individual de tamanho/SHA-256 no backup do catálogo, liberando 1,25 GB e revertendo um alerta real de projeção de disco; as cópias de backup permaneceram preservadas fora do diretório ativo.
+- Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.16 pelo portal operacional.
+
 ## 2026-12-16 — Dashboard expansível do dispositivo 0.2.15
 
 - O Monitor de recursos passou a abrir como uma visão geral operacional do dispositivo, substituindo a sequência longa de painéis por cartões resumidos de desempenho, armazenamento, rede, sistema, hardware/periféricos, usuários/sessões e serviços.

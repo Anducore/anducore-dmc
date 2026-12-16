@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-16 — Acúmulo de artefatos antigos no catálogo operacional disparou projeção de disco
+
+**Problema:** o diretório ativo `/opt/anducore-portal/artifacts/files` acumulava todos os instaladores publicados desde as versões iniciais, mesmo quando o manifesto ativo passava a referenciar somente a versão mais nova. Como cada implantação também copiava o catálogo inteiro para um backup pré-release, versões antigas ficavam duplicadas no diretório ativo e nos backups. Na publicação da 0.2.16, o monitoramento projetou que o disco da VPS atingiria 85% em aproximadamente 43,1 horas, com uso atual de 60% e inclinação de 0,58 ponto percentual/hora; era um alerta operacional real de capacidade, não uma falha da aplicação.
+
+**Solução:** depois da validação machine-to-machine, os 88 arquivos presentes no diretório ativo mas não referenciados pelo manifesto 0.2.16 foram removidos somente após cada um ter sido confirmado no backup `/opt/anducore-portal/artifacts-backup-pre-0.2.16-20261216T133149Z` com o mesmo tamanho e SHA-256. A limpeza liberou 1.257.310.738 bytes, reduziu o uso observado de 60% para 57% e manteve somente os seis artefatos ativos no catálogo montado pelo container. Nenhuma versão foi perdida porque as cópias de backup permaneceram fora do diretório ativo; a rodada seguinte do monitoramento recuperou `disco-tendencia` e terminou com 15/15 verificações `ok`.
+
+**Direção registrada:** o catálogo ativo não deve ser tratado como arquivo histórico de versões. Arquivos não referenciados pelo manifesto precisam sair do diretório montado depois da validação operacional e de confirmação de cópia íntegra em backup; a retenção/limpeza dos backups de catálogo, que crescem centenas de megabytes por release, exige política operacional explícita antes que a projeção de capacidade reapareça. Não se deve silenciar esse tipo de alerta relaxando limiares do monitoramento.
+
 ## 2026-12-16 — Limpar subchave de inicialização desabilitada poderia apagar outras entradas preservadas
 
 **Problema:** a implementação inicial da reabilitação de programas de inicialização no Windows tentava remover a subchave controlada `AnducoreDMC-Disabled` depois de mover um valor de volta para `Run`/`RunOnce`. A API `RegDeleteKey` remove a chave **e seus valores**, não apenas a chave vazia; se outros programas continuassem desabilitados na mesma subchave, seus comandos preservados seriam apagados, convertendo uma operação reversível em perda de configuração.
