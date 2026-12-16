@@ -49,7 +49,7 @@ function HomePage() {
           <div>
             <div className="marketing-hero-badge">
               <span className="h-2 w-2 rounded-full bg-cyan-500 shadow-[0_0_18px_rgb(6_182_212/0.8)]" />
-              Device Management Center self-hosted
+              Versão Beta — Device Management Center self-hosted
             </div>
             <h1 className="mt-7 max-w-4xl text-5xl font-bold tracking-[-0.055em] text-slate-950 sm:text-6xl lg:text-7xl">
               Gerencie dispositivos com o controle na sua infraestrutura.
@@ -75,6 +75,17 @@ function HomePage() {
             </div>
           </div>
           <ProductVisual />
+        </div>
+      </section>
+
+      <section className="marketing-section pt-4 pb-0">
+        <div className="marketing-container">
+          <div className="marketing-beta-banner">
+            <span className="marketing-beta-pill marketing-beta-banner-tag">Beta</span>
+            <div>
+              <strong>Produto em fase de testes.</strong> O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase, <strong>somente a franquia gratuita de até 5 dispositivos</strong> está disponível para quem quiser testar o produto — a compra de licenças pagas ainda não está liberada, e os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.
+            </div>
+          </div>
         </div>
       </section>
 
@@ -564,6 +575,7 @@ function PricingPage() {
       features: ["Capacidade somada à franquia gratuita quando aplicável", "Licenças individuais e pacotes", "Gestão comercial pelo portal", "Pacote 10 por USD 9/mês, Pacote 50 por USD 40/mês e Pacote 100 por USD 75/mês", "Assinatura anual com 20% de desconto sobre doze meses"],
       action: "Entrar para contratar",
       href: "#/conta/assinaturas",
+      badge: "Indisponível no Beta",
       featured: true,
     },
     {
@@ -574,6 +586,7 @@ function PricingPage() {
       features: ["Capacidade ilimitada na instalação contratada", "Substitui as demais assinaturas da mesma instalação, canceladas ao fim do período já pago", "Assinaturas de outras instalações não são afetadas", "Anual com 20% de desconto sobre doze meses", "Gestão comercial pelo portal"],
       action: "Entrar para contratar",
       href: "#/conta/assinaturas",
+      badge: "Indisponível no Beta",
     },
     {
       name: "Enterprise",
@@ -590,7 +603,7 @@ function PricingPage() {
       <PageHero
         eyebrow="Planos e preços"
         title="Capacidade por dispositivo, licença verificável e portal de gestão."
-        description="O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. A franquia gratuita já está operacional e a capacidade adicional é contratada por assinatura mensal ou anual no portal."
+        description="O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. Durante a fase Beta, somente a franquia gratuita de até 5 dispositivos está disponível para testes — a contratação de capacidade adicional ainda não está liberada, e os preços abaixo são indicativos e podem ser ajustados antes do lançamento comercial."
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
@@ -601,7 +614,7 @@ function PricingPage() {
                   <h2 className="text-2xl font-bold tracking-tight text-slate-950">{plan.name}</h2>
                   <p className="mt-1 text-sm font-medium text-cyan-700">{plan.highlight}</p>
                 </div>
-                {plan.featured ? <span className="marketing-version-pill">assinatura</span> : null}
+                {plan.badge ? <span className="marketing-beta-pill">{plan.badge}</span> : plan.featured ? <span className="marketing-version-pill">assinatura</span> : null}
               </div>
               <div className="mt-7 border-y border-cyan-100 py-6">
                 <div className="text-sm uppercase tracking-[0.16em] text-slate-400">Preço</div>
@@ -650,7 +663,7 @@ function PricingPage() {
 
         <div className="mt-10">
           <div className="rounded-2xl border border-cyan-100 bg-white/80 p-5 text-sm leading-7 text-slate-600 shadow-sm">
-            <strong className="text-slate-950">Contratação:</strong> a franquia gratuita e as assinaturas pagas são gerenciadas na área do cliente. A disponibilidade efetiva do checkout depende da configuração/aprovação operacional do Paddle no ambiente; condições jurídicas e fiscais definitivas continuam sujeitas à revisão antes da abertura comercial ampla.
+            <strong className="text-slate-950">Contratação durante o Beta:</strong> nesta fase, somente a franquia gratuita de até 5 dispositivos está disponível, gerenciada na área do cliente. A compra de licenças pagas ainda não está liberada — os planos pagos serão disponibilizados no lançamento comercial — e os preços anunciados são indicativos e podem ser ajustados até lá. Condições jurídicas e fiscais definitivas também continuam sujeitas à revisão antes da abertura comercial ampla.
           </div>
         </div>
       </section>

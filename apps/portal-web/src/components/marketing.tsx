@@ -45,8 +45,9 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
       <div className="marketing-ambient" aria-hidden="true" />
       <header className="marketing-header">
         <div className="marketing-container flex h-18 items-center justify-between gap-4">
-          <a href="#/" className="text-slate-950 transition hover:opacity-85" aria-label="Anducore DMC — página inicial">
+          <a href="#/" className="flex items-center gap-2.5 text-slate-950 transition hover:opacity-85" aria-label="Anducore DMC — página inicial">
             <BrandLockup />
+            <span className="marketing-beta-pill">Beta</span>
           </a>
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Navegação principal">
             {navigation.map((item) => (

@@ -532,6 +532,44 @@ body {
   text-transform: uppercase;
 }
 
+.marketing-beta-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  border: 1px solid rgb(251 191 36 / 0.7);
+  border-radius: 999px;
+  background: #fffbeb;
+  padding: 0.22rem 0.6rem;
+  color: #92400e;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.marketing-beta-banner {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-start;
+  border: 1px solid rgb(251 191 36 / 0.55);
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #fffbeb, rgb(255 255 255 / 0.94));
+  padding: 1.05rem 1.25rem;
+  color: #78350f;
+  font-size: 0.875rem;
+  line-height: 1.75;
+  box-shadow: 0 12px 40px rgb(146 64 14 / 0.07);
+}
+
+.marketing-beta-banner strong {
+  color: #451a03;
+}
+
+.marketing-beta-banner-tag {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+
 .marketing-support-panel {
   display: flex;
   align-items: center;
