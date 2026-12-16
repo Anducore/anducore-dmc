@@ -231,6 +231,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer s.failSpeedTestsForDevice(device.ID, "agente desconectado durante o teste de velocidade")
 	defer s.failStartupProgramOperationsForDevice(device.ID, "agente desconectado durante a operação de inicialização")
 	defer s.failLogQueriesForDevice(device.ID, "agente desconectado durante a consulta de logs")
+	defer s.failDeviceLocksForDevice(device.ID, "agente desconectado durante a operação de bloqueio/desbloqueio")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
@@ -307,6 +308,10 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if logQueryResult := envelope.GetLogQueryResult(); logQueryResult != nil {
 			s.completeLogQuery(device.ID, logQueryResult)
+			continue
+		}
+		if deviceLockResult := envelope.GetDeviceLockResult(); deviceLockResult != nil {
+			s.completeDeviceLock(device.ID, deviceLockResult)
 			continue
 		}
 		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {

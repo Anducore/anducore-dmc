@@ -4,6 +4,42 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.19] — 2026-12-16 — bloqueio/desbloqueio remoto básico de sessões
+
+### Adicionado
+
+- Bloqueio remoto básico sob demanda de sessões gráficas em dispositivos Windows e Linux com agente 0.2.19 ou superior, sempre iniciado explicitamente por um administrador no console e transmitido pelo canal WebSocket/Protobuf autenticado.
+- Novo contrato Protobuf `DeviceLockRequest`/`DeviceLockResult` e endpoints `POST /devices/{id}/lock-operations` e `GET /devices/{id}/lock-operations/{operationId}` no servidor e no contrato OpenAPI.
+- Implementação Windows que enumera sessões interativas com usuário pelas APIs WTS, duplica o token da sessão e executa um helper oculto do próprio agente dentro da sessão para chamar `LockWorkStation`. Aplicativos e trabalho não salvo não são encerrados; o usuário pode desbloquear localmente com suas credenciais. O servidor rejeita desbloqueio Windows antes do envio porque não existe mecanismo legítimo equivalente sem credenciais.
+- Implementação Linux por `loginctl`: o agente verifica disponibilidade do systemd-logind, inspeciona sessões que declaram `CanLock` e executa `lock-sessions` ou `unlock-sessions`. A efetividade depende do ambiente de área de trabalho e do gerenciador de tela de bloqueio; sistemas sem logind ou sem sessão compatível respondem explicitamente como não suportados.
+- Cartão **Bloqueio remoto** no dashboard do dispositivo, visível somente a administradores, com confirmação sensível, aviso de que o recurso não é anti-roubo nem contorno de credenciais, bloqueio/desbloqueio conforme plataforma, acompanhamento assíncrono, mecanismo utilizado e quantidades de sessões alvo/afetadas.
+
+### Segurança e privacidade
+
+- Os endpoints são restritos a administradores nesta etapa porque ainda não existe concessão granular separada por ação/dispositivo. A futura matriz RBAC deverá atribuir permissão própria a essa operação.
+- O servidor exige dispositivo aprovado/online, plataforma Windows/Linux e agente mínimo 0.2.19; permite somente uma operação ativa por dispositivo e até oito globais; aplica timeout de 15 segundos; falha operações ativas quando o agente desconecta; sanitiza textos/contadores recebidos e mantém resultados somente em memória por até dez minutos.
+- Auditoria `device.lock_operation_requested` e `device.lock_operation_finished` registra ação, estado, mecanismo, quantidades de sessões, erro e duração. Nenhuma credencial, conteúdo de tela ou segredo é transportado.
+- O recurso executa uma ação pontual e reversível do sistema operacional. Ele não é solução anti-roubo, não mantém bloqueio contínuo, não impede desbloqueio/reinício local e não deve ser usado para contornar credenciais ou segurança local.
+
+### Validação
+
+- `go vet ./...` e `go test ./... -count=1` passaram, incluindo testes ponta a ponta de pipeline, validação, rejeição de desbloqueio Windows antes do envio, agente antigo, restrição de papéis, concorrência por dispositivo, falha por desconexão e testes unitários Windows/Linux dos controladores.
+- `npm run test:admin` passou com 33/33 testes, incluindo renderização do cartão de bloqueio, indisponibilidade de desbloqueio no Windows, disponibilidade em Linux e traduções inglesas; `npm run typecheck`, `npm run build:admin` e `npm run build:portal` passaram. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- Os bindings Protobuf foram regenerados e permaneceram byte a byte idênticos ao arquivo versionado. O documento OpenAPI 3.1 foi parseado como YAML válido, com 573 referências locais resolvidas e os endpoints/schemas `lock-operations` confirmados.
+- A enumeração real de sessões Windows foi validada em máquina Windows de desenvolvimento; a operação de bloqueio em si é coberta por testes unitários/integração e deve ser exercida manualmente primeiro em laboratório ou com usuário avisado, pois altera imediatamente a tela interativa.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.19 foram gerados. `dmc-server.exe -version` e `dmc-agent.exe --version` respondem `0.2.19`; os dois MSIs reportam `ProductVersion=0.2.19` e todos os arquivos `.sha256` conferiram.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.19`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. O console embutido nos DEBs do servidor contém o cartão de bloqueio remoto e os três pacotes de agente embutidos conferem por SHA-256.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por versão, nome, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `06590c5983d62754b0c0f750f808ad9a03de1eeebbacf9123781cc9162e8118f`, agente Windows `2fc2a09e461ef4e0be9e41f7c632f4b3fb42e4fdad46abda65d0b838a982fba0`, servidor Linux amd64 `9fadc884bffaee4471b7db122e7b04238c2caa5885aaeccb64f266ae105f49da`, servidor Linux arm64 `df45fccda8a1b0bddb8f8462ae86f2ea4d65a87d67a49dabb701c3255fa03c8d`, agente Linux amd64 `cc0efeeaec7423db0d405d64e84f8c652e0b140b3e33708b94680fc2d41f7bdd`, agente Linux arm64 `160cd2d469d2c7ee812a6cb8a3e898c855c1469eec7d2513951ee7794c8da75f`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.19 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.19.tar.gz` foi gerado com SHA-256 `5a4ee2ccf9e1cf3a82cb10aa7a3e756ab6d9f5adc79e2dad59c96e909c12a64d` para publicação operacional. O bundle público do portal contém a entrada 0.2.19 da página `#/evolucao`.
+
+### Limitações conhecidas
+
+- Não há bloqueio contínuo, reaplicação periódica, quarentena, contenção anti-roubo, integração MDM ou bloqueio de entrada/local nesta etapa.
+- Windows não oferece desbloqueio remoto legítimo sem credenciais; o desbloqueio precisa ser feito localmente pelo usuário.
+- Em Linux, lock/unlock são sinais do systemd-logind para sessões que declaram suporte; ambientes gráficos podem ignorar, exigir interação adicional ou não expor integração equivalente. Sessões remotas/headless e ambientes sem logind não são cobertos uniformemente.
+- macOS, Android e iOS não possuem implementação equivalente nesta versão.
+- Permissão granular própria por usuário, grupo de dispositivos ou dispositivo individual continua pendente com a matriz RBAC planejada.
+
 ## [0.2.18] — 2026-12-16 — consulta remota de logs do Windows/Linux
 
 ### Adicionado

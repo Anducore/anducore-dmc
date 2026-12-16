@@ -1035,3 +1035,18 @@ A validação do manifesto foi repetida com privilégio antes de qualquer rename
 ### Direção registrada
 
 Scripts operacionais que misturam usuário comum, diretórios root-only e Docker precisam executar validações/testes de existência com o mesmo privilégio esperado das operações; `docker exec` só recebe stdin de heredoc quando chamado com `-i`; e investigação de capacidade deve distinguir dados duráveis/backups de caches reconstruíveis antes de qualquer limpeza. Falhas operacionais desse tipo devem ser corrigidas antes da ação irreversível ou atômica correspondente, não contornadas depois dela.
+
+
+## 2026-12-16 — Bloqueio Windows exige execução dentro da sessão interativa
+
+### Problema
+
+Na implementação do bloqueio remoto, chamar `LockWorkStation` diretamente do processo do agente não seria suficiente: o serviço executa na sessão 0, isolada da área de trabalho interativa do usuário. A validação local também mostrou que uma estratégia baseada apenas em `WTSGetActiveConsoleSessionId` era inadequada para a finalidade: a sessão de console ativa não representa todas as sessões interativas conectadas, e a resolução inicial dessa API falhou no teste da máquina de desenvolvimento antes de a abordagem ser corrigida.
+
+### Solução aplicada
+
+O agente Windows passou a tratar a enumeração WTS como fonte autoritativa, filtrando sessões ativas/conectadas que tenham usuário associado. Para cada alvo, o serviço obtém o token da sessão, duplica para token primário e inicia uma cópia oculta do próprio executável com o argumento interno `lock-workstation-helper` por `CreateProcessAsUser`, no desktop `winsta0\default`; somente esse helper chama `LockWorkStation`. O processo é aguardado por até três segundos e falhas por sessão são reportadas individualmente, com limite defensivo de dezesseis alvos. O desbloqueio Windows continua rejeitado porque não há mecanismo legítimo equivalente sem credenciais.
+
+### Direção registrada
+
+Ações que afetam a área de trabalho interativa no Windows precisam ser projetadas por sessão, não como se o serviço SYSTEM compartilhasse o desktop do usuário. APIs de sessão devem ser enumeradas e validadas no alvo real; atalhos baseados somente no console ativo podem omitir sessões remotas/conectadas e não devem substituir a enumeração explícita.

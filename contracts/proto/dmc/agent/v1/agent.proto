@@ -29,6 +29,7 @@ message ClientEnvelope {
     SpeedTestResult speed_test_result = 20;
     StartupProgramOperationResult startup_program_operation_result = 21;
     LogQueryResult log_query_result = 22;
+    DeviceLockResult device_lock_result = 23;
   }
 }
 
@@ -57,6 +58,7 @@ message ServerEnvelope {
     SpeedTestCancel speed_test_cancel = 20;
     StartupProgramOperationRequest startup_program_operation = 21;
     LogQueryRequest log_query = 22;
+    DeviceLockRequest device_lock = 23;
   }
 }
 
@@ -156,6 +158,37 @@ message StartupProgramOperationResult {
   string error = 3;
   StartupProgram program = 4;
   int64 timestamp_ms = 5;
+}
+
+// DeviceLockRequest solicita uma operação básica e não persistente de
+// bloqueio/desbloqueio de tela das sessões interativas. action usa lock ou
+// unlock. A operação não transporta credenciais, não deve tentar autenticar o
+// usuário nem contornar mecanismos locais de segurança; quando a plataforma
+// não oferecer uma ação legítima, o agente deve responder unsupported. O
+// bloqueio é uma proteção operacional reversível e não uma contenção
+// anti-roubo: o usuário pode continuar desbloqueando localmente conforme as
+// regras da plataforma.
+message DeviceLockRequest {
+  string request_id = 1;
+  string action = 2;
+}
+
+// DeviceLockResult é correlacionado pelo request_id. States: ok, partial,
+// failed e unsupported. mechanism identifica a API/serviço legítimo usado,
+// como wts_create_process_as_user ou loginctl. targeted_sessions conta sessões
+// interativas elegíveis encontradas; affected_sessions conta sessões para as
+// quais o agente conseguiu emitir a ação. detail traz explicação operacional
+// curta, sem dados de credenciais ou conteúdo de tela.
+message DeviceLockResult {
+  string request_id = 1;
+  string action = 2;
+  string state = 3;
+  string error = 4;
+  string detail = 5;
+  string mechanism = 6;
+  uint32 targeted_sessions = 7;
+  uint32 affected_sessions = 8;
+  int64 timestamp_ms = 9;
 }
 
 // LogQueryRequest consulta eventos/logs do sistema operacional sob demanda.

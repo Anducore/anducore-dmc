@@ -253,6 +253,24 @@ export interface StartupProgramOperationResponse {
   operation: StartupProgramOperation;
 }
 
+export interface DeviceLockOperation {
+  id: string;
+  device_id: string;
+  state: "running" | "completed" | "partial" | "failed" | "unsupported" | string;
+  action: "lock" | "unlock" | string;
+  error?: string;
+  detail?: string;
+  mechanism?: string;
+  targeted_sessions: number;
+  affected_sessions: number;
+  created_at: number;
+  completed_at?: number;
+}
+
+export interface DeviceLockOperationResponse {
+  operation: DeviceLockOperation;
+}
+
 export interface LogQueryFilters {
   since_ms: number;
   until_ms: number;

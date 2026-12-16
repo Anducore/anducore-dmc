@@ -2,6 +2,16 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Bloqueio/desbloqueio remoto básico de sessões 0.2.19
+
+- Administradores passaram a solicitar pelo dashboard do dispositivo uma ação confirmada e auditada de bloqueio de sessões gráficas em Windows/Linux, com desbloqueio remoto disponível somente no Linux quando o systemd-logind e as sessões gráficas o suportarem.
+- Windows passou a usar o mecanismo legítimo `LockWorkStation` dentro de sessões interativas ativas/conectadas, sem encerrar aplicativos ou trabalho não salvo; o desbloqueio Windows é recusado antes do envio porque o usuário deve desbloquear localmente com credenciais.
+- Linux passou a usar `loginctl` para identificar sessões que declaram `CanLock` e enviar `lock-sessions`/`unlock-sessions`, declarando explicitamente indisponibilidade quando logind ou sessões compatíveis não existem.
+- O servidor passou a mediar a operação somente para administradores, exigindo dispositivo aprovado/online e agente 0.2.19 ou superior, com uma operação ativa por dispositivo, limite global, timeout, falha em desconexão, sanitização e retenção somente em memória por até dez minutos.
+- O console passou a deixar explícito que o recurso não é anti-roubo, não mantém contenção contínua e não contorna credenciais locais, além de exibir mecanismo, sessões alvo/afetadas e resultado assíncrono.
+- Validação concluída por suíte Go completa, testes ponta a ponta de servidor/agente/papéis/concorrência/desconexão, controladores Windows/Linux, enumeração real de sessões Windows, 33/33 testes do console, typecheck/builds, regeneração Protobuf byte a byte estável e parse/resolução do OpenAPI.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.19.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, console embutido, pacotes de agente incorporados, tamanho e SHA-256.
+
 ## 2026-12-16 — Consulta remota de logs do Windows/Linux 0.2.18
 
 - Administradores passaram a consultar logs do sistema sob demanda pelo dashboard do dispositivo, sem ativar coleta contínua. Em Windows, agentes 0.2.18 ou superior leem o Event Viewer por `Get-WinEvent`; em Linux, leem o journald por `journalctl` em JSON.

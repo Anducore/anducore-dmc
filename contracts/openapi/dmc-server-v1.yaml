@@ -2377,6 +2377,98 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/lock-operations:
+    post:
+      tags: [devices]
+      summary: Solicita bloqueio ou desbloqueio remoto básico de sessões gráficas
+      description: Disponível somente para administradores e exige agente Windows/Linux 0.2.19 ou superior online. O servidor valida a plataforma, medeia uma única operação assíncrona por dispositivo e audita solicitação/resultado. Em Windows, `lock` usa o mecanismo legítimo de bloqueio de estação de trabalho das sessões interativas; `unlock` é rejeitado antes do envio porque não existe mecanismo equivalente sem credenciais e o usuário deve desbloquear localmente. Em Linux, `lock`/`unlock` pedem ao systemd-logind que sinalize sessões que declarem suporte a bloqueio; a efetividade depende do ambiente gráfico. O recurso não é anti-roubo, não mantém estado persistente de bloqueio e não deve ser usado para contornar credenciais locais.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeviceLockOperationRequest'
+      responses:
+        '202':
+          description: Operação aceita e enviada ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceLockOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo, plataforma incompatível ou desbloqueio Windows não suportado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Já existe operação ativa no dispositivo ou limite global atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do envio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/lock-operations/{operationId}:
+    get:
+      tags: [devices]
+      summary: Consulta resultado de uma operação de bloqueio/desbloqueio
+      description: Disponível somente para administradores. Resultados ficam somente em memória por até dez minutos e expiram em reinício do servidor. Operações ativas são marcadas como falha se o agente desconectar ou exceder o timeout.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceLockOperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Operação não encontrada ou expirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/log-queries:
     post:
       tags: [devices]
@@ -5004,6 +5096,55 @@ components:
       properties:
         operation:
           $ref: '#/components/schemas/StartupProgramOperation'
+    CreateDeviceLockOperationRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [lock, unlock]
+          description: lock bloqueia sessões compatíveis; unlock só é aceito para Linux nesta etapa.
+    DeviceLockOperation:
+      type: object
+      required: [id, device_id, state, action, targeted_sessions, affected_sessions, created_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [running, completed, partial, failed, unsupported]
+        action:
+          type: string
+          enum: [lock, unlock]
+        error:
+          type: string
+        detail:
+          type: string
+        mechanism:
+          type: string
+          description: Mecanismo legítimo usado pelo agente, por exemplo windows_workstation_lock ou logind_lock_sessions.
+        targeted_sessions:
+          type: integer
+          format: int32
+          minimum: 0
+        affected_sessions:
+          type: integer
+          format: int32
+          minimum: 0
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    DeviceLockOperationResponse:
+      type: object
+      required: [operation]
+      properties:
+        operation:
+          $ref: '#/components/schemas/DeviceLockOperation'
     CreateLogQueryRequest:
       type: object
       properties:

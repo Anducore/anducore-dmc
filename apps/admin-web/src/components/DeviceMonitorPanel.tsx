@@ -3,6 +3,7 @@ import { formatBytes, formatOperatingSystem, formatPercent, formatRate, formatTi
 import { usePreferences } from "../lib/preferences";
 import type { DeviceDetailResponse, DeviceMetrics } from "../types";
 import DashboardCard from "./monitor/DashboardCard";
+import DeviceLockSection from "./monitor/sections/DeviceLockSection";
 import { Sparkline, UsageBar } from "./monitor/charts";
 import { buildDeviceDashboardModel, type DashboardTone } from "./monitor/model";
 import HardwareSection from "./monitor/sections/HardwareSection";
@@ -15,7 +16,7 @@ import StartupProgramsSection from "./monitor/sections/StartupProgramsSection";
 import StorageSection from "./monitor/sections/StorageSection";
 import SystemSection from "./monitor/sections/SystemSection";
 
-type DashboardSectionId = "performance" | "storage" | "network" | "system" | "hardware" | "sessions" | "services" | "startup" | "logs";
+type DashboardSectionId = "performance" | "storage" | "network" | "system" | "hardware" | "sessions" | "services" | "startup" | "logs" | "lock";
 
 function SummaryMetric({ label, value, tone = "neutral" }: { label: string; value: string; tone?: DashboardTone }) {
   const toneClass = {
@@ -316,6 +317,25 @@ export default function DeviceMonitorPanel({ detail, isAdmin = false }: { detail
         >
           <StartupProgramsSection device={device} inventory={inventory} isAdmin={isAdmin} />
         </DashboardCard>
+
+        {isAdmin ? (
+          <DashboardCard
+            id="device-lock"
+            title={t("Bloqueio remoto")}
+            icon="lock"
+            tone="neutral"
+            summary={(
+              <>
+                <div className="text-2xl font-semibold text-slate-100">{t("Ação controlada")}</div>
+                <p className="mt-2 text-xs leading-5 text-slate-500">{t("Solicite bloqueio ou desbloqueio legítimo de sessões gráficas, com confirmação e auditoria. Requer agente 0.2.19+.")}</p>
+              </>
+            )}
+            expanded={expandedSection === "lock"}
+            onToggle={() => toggleSection("lock")}
+          >
+            <DeviceLockSection device={device} />
+          </DashboardCard>
+        ) : null}
 
         {isAdmin ? (
           <DashboardCard

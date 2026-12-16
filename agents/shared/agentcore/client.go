@@ -136,6 +136,12 @@ type LogQueryHandler interface {
 	QueryLogs(ctx context.Context, request *agentv1.LogQueryRequest) *agentv1.LogQueryResult
 }
 
+// DeviceLockHandler aplica ações básicas e reversíveis de bloqueio/desbloqueio
+// de tela usando somente mecanismos legítimos da plataforma.
+type DeviceLockHandler interface {
+	ApplyDeviceLock(ctx context.Context, request *agentv1.DeviceLockRequest) *agentv1.DeviceLockResult
+}
+
 // OperationHandlers reúne capacidades operacionais dependentes de plataforma.
 type OperationHandlers struct {
 	Terminal        TerminalHandler
@@ -143,6 +149,7 @@ type OperationHandlers struct {
 	Files           *FileManager
 	StartupPrograms StartupProgramHandler
 	Logs            LogQueryHandler
+	DeviceLock      DeviceLockHandler
 }
 
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
@@ -428,6 +435,28 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 				go func(request *agentv1.LogQueryRequest) {
 					_ = reporter(operations.Logs.QueryLogs(connectionCtx, request))
 				}(logRequest)
+				continue
+			}
+			if deviceLockRequest := envelope.GetDeviceLock(); deviceLockRequest != nil {
+				reporter := func(result *agentv1.DeviceLockResult) error {
+					result.RequestId = deviceLockRequest.RequestId
+					if result.Action == "" {
+						result.Action = deviceLockRequest.Action
+					}
+					if result.TimestampMs == 0 {
+						result.TimestampMs = time.Now().UnixMilli()
+					}
+					return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DeviceLockResult{
+						DeviceLockResult: result,
+					}})
+				}
+				if operations.DeviceLock == nil {
+					_ = reporter(&agentv1.DeviceLockResult{State: "unsupported", Error: "este agente não suporta bloqueio remoto de sessão"})
+					continue
+				}
+				go func(request *agentv1.DeviceLockRequest) {
+					_ = reporter(operations.DeviceLock.ApplyDeviceLock(connectionCtx, request))
+				}(deviceLockRequest)
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

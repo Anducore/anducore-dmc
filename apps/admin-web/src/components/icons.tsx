@@ -15,6 +15,7 @@ export type IconName =
   | "hard-drive"
   | "key"
   | "license"
+  | "lock"
   | "logout"
   | "menu"
   | "monitor"
@@ -105,6 +106,13 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="M8 12h8" />
       <path d="M8 16h4" />
       <path d="m15.5 17.5 1.2 1.2 2.3-2.7" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="10" rx="2" />
+      <path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7" />
+      <path d="M12 15v2" />
     </>
   ),
   logout: (

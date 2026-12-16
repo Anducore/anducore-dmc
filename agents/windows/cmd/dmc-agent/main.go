@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/superard/anducore-dmc/agents/shared/devicelock"
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
 	"github.com/superard/anducore-dmc/agents/shared/logs"
 	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
@@ -23,6 +24,9 @@ var version = "0.1.0-dev"
 var updatePublicKey = ""
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "lock-workstation-helper" {
+		os.Exit(devicelock.RunSessionLockHelper())
+	}
 	if handled, code := runMaybeWindowsService(); handled {
 		os.Exit(code)
 	}
@@ -115,7 +119,7 @@ func runAgent(ctx context.Context, configPath string) error {
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
 	terminalManager := terminal.NewManager()
-	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier()}
+	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier(), DeviceLock: devicelock.NewController()}
 	if startupPrograms, ok := telemetryCollector.(agentcore.StartupProgramHandler); ok {
 		operationHandlers.StartupPrograms = startupPrograms
 	}
