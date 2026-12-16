@@ -26,6 +26,10 @@ func (staticTelemetryCollector) CollectInventory(context.Context) (*agentv1.Inve
 		MemoryTotalBytes: 17179869184, UptimeSeconds: 3600,
 		Disks:             []*agentv1.DiskInventory{{Name: "Sistema", MountPoint: `C:\`, FileSystem: "NTFS", TotalBytes: 1000, FreeBytes: 400}},
 		NetworkInterfaces: []*agentv1.NetworkInterfaceInventory{{Name: "Ethernet", MacAddress: "00:11:22:33:44:55", Mtu: 1500, IsUp: true, Addresses: []string{"192.168.1.10/24"}}},
+		Hardware: &agentv1.HardwareInventory{
+			CollectedAtMs: 1770000000000, CollectionState: "partial", MissingSources: []string{"fonte_teste_indisponivel"},
+			Components: []*agentv1.HardwareComponent{{Category: "cpu", Name: "CPU de teste", Manufacturer: "Fabricante", Model: "Modelo X", Location: "CPU0", Connection: "internal", Properties: map[string]string{"physical_cores": "4", "logical_cores": "8"}}},
+		},
 	}, nil
 }
 
@@ -160,6 +164,25 @@ func TestDeviceTelemetryPipelineAndDetailEndpoint(t *testing.T) {
 	inventory, ok := detail["inventory"].(map[string]any)
 	if !ok || inventory["cpuModel"] != "CPU de teste" {
 		t.Fatalf("inventário retornado incorreto: %#v", detail["inventory"])
+	}
+	hardware, ok := inventory["hardware"].(map[string]any)
+	if !ok || hardware["collectionState"] != "partial" || hardware["collectedAtMs"] != "1770000000000" {
+		t.Fatalf("inventário de hardware retornado incorreto: %#v", inventory["hardware"])
+	}
+	if missing, ok := hardware["missingSources"].([]any); !ok || len(missing) != 1 || missing[0] != "fonte_teste_indisponivel" {
+		t.Fatalf("fontes ausentes de hardware retornadas incorretamente: %#v", hardware["missingSources"])
+	}
+	components, ok := hardware["components"].([]any)
+	if !ok || len(components) != 1 {
+		t.Fatalf("componentes de hardware retornados incorretamente: %#v", hardware["components"])
+	}
+	component, ok := components[0].(map[string]any)
+	if !ok || component["category"] != "cpu" || component["manufacturer"] != "Fabricante" {
+		t.Fatalf("componente de hardware retornado incorreto: %#v", components[0])
+	}
+	properties, ok := component["properties"].(map[string]any)
+	if !ok || properties["physical_cores"] != "4" || properties["logical_cores"] != "8" {
+		t.Fatalf("propriedades de hardware retornadas incorretamente: %#v", component["properties"])
 	}
 	latestMetrics, ok := detail["latest_metrics"].(map[string]any)
 	if !ok || latestMetrics["cpuUsagePercent"] != 25.5 {

@@ -4,6 +4,7 @@ import { usePreferences } from "../lib/preferences";
 import { userSessionCollectionStateLabelKey, userSessionDisplayName, userSessionStateLabelKey, userSessionTypeLabel } from "../lib/user-sessions";
 import { storageMediaTypeLabelKey } from "../lib/storage-media";
 import type { DeviceDetailResponse, DeviceMetrics, DeviceNetworkInterface, DeviceUserSession } from "../types";
+import HardwareInventoryPanel from "./HardwareInventoryPanel";
 import SpeedTestPanel from "./SpeedTestPanel";
 import { Card, DataTable, StatusBadge, TableHead, TableRow, Td, Th } from "./ui";
 
@@ -189,6 +190,8 @@ export default function DeviceMonitorPanel({ detail, isAdmin = false }: { detail
           <Field label={t("Último contato")} value={formatTimestamp(device.last_seen_at)} />
         </dl>
       </Card>
+
+      <HardwareInventoryPanel hardware={inventory?.hardware ?? null} />
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="p-5">

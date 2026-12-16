@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-15 — Inventário ampliado de hardware interno e externo 0.2.14
+
+- Agentes Windows e Linux passaram a enviar inventário detalhado de componentes internos e periféricos usando estrutura comum de categoria, identificação, estado, conexão e propriedades técnicas flexíveis.
+- Windows passou a coletar sistema, chassi, BIOS/UEFI, placa-mãe, CPU, memória, GPU/NPU, armazenamento, rede física, monitores, USB, entrada, áudio, impressoras, câmeras, Bluetooth, biometria, smart cards, modems, bateria, sensores, TPM, firmware e dispositivos PnP classificáveis; Linux passou a usar sysfs/DMI, `/proc/cpuinfo`, `dmidecode`, PCI/USB, DRM, input, ALSA, power_supply e TPM conforme disponibilidade.
+- O servidor passou a persistir e expor o retrato atual sem migração de banco, o OpenAPI ganhou schemas de hardware e o Monitor de recursos ganhou painel pesquisável/expansível com estado de coleta, fontes ausentes e detalhes técnicos formatados.
+- A coleta passou a declarar explicitamente `ok`/`partial`/`unavailable`/`unsupported`, fontes indisponíveis e truncamento defensivo, sem simular atributos não expostos; a consulta Windows foi otimizada com projeção válida de propriedades WMI e validada em hardware real com 225 componentes.
+- Validação concluída por `go vet`/`go test` completos, testes unitários Windows/Linux, pipeline ponta a ponta inventário→servidor→API, typecheck/build das interfaces, 21/21 testes do console administrativo, regeneração Protobuf sem divergência e resolução das 103 referências locais únicas do OpenAPI.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.14.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, tamanho e SHA-256.
+
 ## 2026-12-15 — Portal comercial atualizado e artefatos 0.2.13 publicados
 
 - A VPS Oracle de produção foi atualizada para o portal 0.2.13 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.

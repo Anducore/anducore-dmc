@@ -164,3 +164,25 @@ func selectTopProcessesLinux(entries []*agentv1.ProcessMetrics) []*agentv1.Proce
 	sort.Slice(result, func(i, j int) bool { return result[i].CpuPercent > result[j].CpuPercent })
 	return result
 }
+
+func parseProcStatLine(data string) (name string, utime, stime, rssPages uint64, ok bool) {
+	open := strings.Index(data, "(")
+	close := strings.LastIndex(data, ")")
+	if open < 0 || close <= open {
+		return "", 0, 0, 0, false
+	}
+	name = data[open+1 : close]
+	fields := strings.Fields(data[close+1:])
+	// fields[0] é state (campo 3); rss é campo 24 → índice 21.
+	if len(fields) < 22 {
+		return "", 0, 0, 0, false
+	}
+	var errU, errS, errR error
+	utime, errU = strconv.ParseUint(fields[11], 10, 64)
+	stime, errS = strconv.ParseUint(fields[12], 10, 64)
+	rssPages, errR = strconv.ParseUint(fields[21], 10, 64)
+	if errU != nil || errS != nil || errR != nil {
+		return "", 0, 0, 0, false
+	}
+	return name, utime, stime, rssPages, true
+}

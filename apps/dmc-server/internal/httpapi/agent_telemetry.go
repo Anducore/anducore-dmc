@@ -50,6 +50,7 @@ func (s *Server) storeAgentInventory(ctx context.Context, deviceID string, repor
 		s.audit(context.Background(), nullString(""), "device.inventory_received", "device", deviceID, map[string]any{
 			"architecture": report.Architecture, "cpu_model": report.CpuModel, "cpu_logical_cores": report.CpuLogicalCores,
 			"memory_total_bytes": report.MemoryTotalBytes, "disk_count": len(report.Disks), "network_interface_count": len(report.NetworkInterfaces),
+			"hardware_component_count": len(report.GetHardware().GetComponents()), "hardware_collection_state": report.GetHardware().GetCollectionState(),
 		}, "")
 	}
 }

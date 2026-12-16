@@ -3828,6 +3828,76 @@ components:
           type: array
           items:
             type: string
+    DeviceHardwareComponent:
+      type: object
+      description: Componente físico ou lógico diretamente associado a hardware. category usa valores controlados pelo agente; properties preserva atributos específicos de plataforma/fabricante.
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        manufacturer:
+          type: string
+        model:
+          type: string
+        serialNumber:
+          type: string
+        location:
+          type: string
+        status:
+          type: string
+        connection:
+          type: string
+        properties:
+          type: object
+          additionalProperties:
+            type: string
+    DeviceHardwareInventory:
+      type: object
+      description: Inventário ampliado de hardware interno e externo. collectionState usa ok, partial, unavailable ou unsupported; missingSources registra fontes não expostas ou indisponíveis sem simulação de valores.
+      properties:
+        collectedAtMs:
+          $ref: '#/components/schemas/Int64JSON'
+        collectionState:
+          type: string
+          enum: [ok, partial, unavailable, unsupported]
+        missingSources:
+          type: array
+          items:
+            type: string
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceHardwareComponent'
+    DeviceDisplay:
+      type: object
+      description: Tela/monitor reportado pelo agente. refreshRateMillihertz usa mili-hertz (60000 = 60 Hz); zero indica não exposto.
+      properties:
+        name:
+          type: string
+        resolutionWidth:
+          type: integer
+        resolutionHeight:
+          type: integer
+        refreshRateMillihertz:
+          type: integer
+        primary:
+          type: boolean
+        state:
+          type: string
+          enum: [connected, disconnected, unknown]
+    DeviceService:
+      type: object
+      description: Serviço do sistema operacional reportado no inventário periódico. Estados e tipos de inicialização variam conforme Windows/Linux.
+      properties:
+        name:
+          type: string
+        displayName:
+          type: string
+        state:
+          type: string
+        startType:
+          type: string
     DeviceInventory:
       type: object
       properties:
@@ -3855,6 +3925,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceStorageDevice'
+        displays:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceDisplay'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceService'
+        hardware:
+          $ref: '#/components/schemas/DeviceHardwareInventory'
     DeviceStorageDevice:
       type: object
       description: Dispositivo físico de armazenamento reportado pelo agente. mediaType usa hdd, ssd, nvme, emmc, other ou unknown; mountPoints é o mapeamento de melhor esforço para volumes do inventário.

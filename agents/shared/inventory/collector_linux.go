@@ -36,10 +36,11 @@ type linuxCollector struct {
 	hasNetwork  bool
 	gpu         *linuxGpuCollector
 	processes   *linuxProcessCollector
+	hardware    *linuxHardwareCache
 }
 
 func NewCollector() Collector {
-	collector := &linuxCollector{gpu: newLinuxGpuCollector(), processes: newLinuxProcessCollector()}
+	collector := &linuxCollector{gpu: newLinuxGpuCollector(), processes: newLinuxProcessCollector(), hardware: &linuxHardwareCache{}}
 	if sample, err := readLinuxCPUTimes(); err == nil {
 		collector.lastCPU = sample
 		collector.hasCPU = true
@@ -317,7 +318,7 @@ func linuxCPUModel() string {
 	return ""
 }
 
-func (c *linuxCollector) CollectInventory(context.Context) (*agentv1.InventoryReport, error) {
+func (c *linuxCollector) CollectInventory(ctx context.Context) (*agentv1.InventoryReport, error) {
 	memoryTotal, _, err := readLinuxMemInfo()
 	if err != nil {
 		return nil, fmt.Errorf("consultar memória: %w", err)
@@ -338,6 +339,7 @@ func (c *linuxCollector) CollectInventory(context.Context) (*agentv1.InventoryRe
 		StorageDevices: collectLinuxStorageDevices(),
 		Displays:       collectLinuxDisplays(),
 		Services:       collectLinuxServices(),
+		Hardware:       c.hardware.collect(ctx),
 	}, nil
 }
 

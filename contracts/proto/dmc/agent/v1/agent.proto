@@ -99,6 +99,39 @@ message InventoryReport {
   repeated StorageDeviceInventory storage_devices = 9;
   repeated DisplayInventory displays = 10;
   repeated ServiceInventory services = 11;
+  HardwareInventory hardware = 12;
+}
+
+// HardwareInventory é o inventário ampliado de componentes internos e externos.
+// collection_state usa ok, partial, unavailable ou unsupported. As fontes
+// variam por hardware/plataforma; missing_sources registra de forma compacta
+// capacidades não expostas ou ferramentas indisponíveis, sem simular valores.
+message HardwareInventory {
+  int64 collected_at_ms = 1;
+  string collection_state = 2;
+  repeated string missing_sources = 3;
+  repeated HardwareComponent components = 4;
+}
+
+// HardwareComponent representa um componente físico ou lógico diretamente
+// associado a hardware. category usa valores controlados pelo agente, como
+// system, chassis, bios, baseboard, cpu, memory_module, gpu, npu,
+// storage_device, network_adapter, usb_device, input_device, audio_device,
+// printer, camera, bluetooth_device, battery, tpm, firmware ou other_hardware.
+// Os campos comuns são preenchidos quando existem; properties preserva atributos
+// específicos de plataforma/fabricante sem exigir revisão do protocolo a cada
+// variante de hardware. Valores sensíveis expostos pelo próprio sistema, como
+// números de série, permanecem restritos ao servidor self-hosted do cliente.
+message HardwareComponent {
+  string category = 1;
+  string name = 2;
+  string manufacturer = 3;
+  string model = 4;
+  string serial_number = 5;
+  string location = 6;
+  string status = 7;
+  string connection = 8;
+  map<string, string> properties = 9;
 }
 
 // DisplayInventory descreve uma tela/monitor conectado. refresh_rate_millihertz

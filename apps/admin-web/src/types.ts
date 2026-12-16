@@ -183,6 +183,25 @@ export interface DeviceService {
   startType?: string;
 }
 
+export interface DeviceHardwareComponent {
+  category?: string;
+  name?: string;
+  manufacturer?: string;
+  model?: string;
+  serialNumber?: string;
+  location?: string;
+  status?: string;
+  connection?: string;
+  properties?: Record<string, string>;
+}
+
+export interface DeviceHardwareInventory {
+  collectedAtMs?: UInt64JSON;
+  collectionState?: "ok" | "partial" | "unavailable" | "unsupported" | string;
+  missingSources?: string[];
+  components?: DeviceHardwareComponent[];
+}
+
 export interface DeviceInventory {
   timestampMs?: UInt64JSON;
   architecture?: string;
@@ -195,6 +214,7 @@ export interface DeviceInventory {
   storageDevices?: DeviceStorageDevice[];
   displays?: DeviceDisplay[];
   services?: DeviceService[];
+  hardware?: DeviceHardwareInventory;
 }
 
 export interface DeviceDiskUsage {

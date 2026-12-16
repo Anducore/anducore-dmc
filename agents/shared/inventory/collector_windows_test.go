@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 func TestCalculateCPUUsage(t *testing.T) {
@@ -34,6 +36,10 @@ func TestWindowsSessionHelpers(t *testing.T) {
 
 func TestWindowsCollector(t *testing.T) {
 	collector := NewCollector()
+	if windowsCollector, ok := collector.(*windowsCollector); ok {
+		windowsCollector.hardware.report = &agentv1.HardwareInventory{CollectionState: "ok", CollectedAtMs: time.Now().UnixMilli()}
+		windowsCollector.hardware.collectedAt = time.Now()
+	}
 	inventory, err := collector.CollectInventory(context.Background())
 	if err != nil {
 		t.Fatalf("coletar inventário: %v", err)

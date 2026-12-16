@@ -4,6 +4,32 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-15 — Projeção WMI não pode assumir propriedades opcionais inexistentes
+
+**Problema:** a otimização da coleta ampliada de hardware tentou projetar somente propriedades usadas nas consultas `Get-CimInstance -Property`. Em algumas classes WMI, campos aparentemente úteis não fazem parte do esquema instalado — `Family` em `Win32_ComputerSystemProduct`, `Manufacturer` em `Win32_Battery`/`Win32_PortableBattery` e `LocationInformation` em `Win32_PnPEntity` no Windows avaliado. Como o CIM rejeita a consulta inteira quando uma propriedade projetada não existe, fontes importantes chegaram a desaparecer com erro `Consulta inválida` antes da correção.
+
+**Solução:** a projeção foi mantida somente com propriedades válidas das classes consultadas, removendo esses campos opcionais das listas projetadas; valores equivalentes simplesmente ficam ausentes quando o sistema não os expõe. A consulta também ganhou margem de timeout de 20 segundos porque máquinas com muitos dispositivos PnP podem levar vários segundos mesmo com projeção. A validação final em Windows real reportou 225 componentes, incluindo câmera e sensores, com somente a fonte WMI específica de TPM ausente no contexto de teste.
+
+**Direção registrada:** otimizações de consulta WMI/CIM neste projeto devem respeitar o esquema real da classe e nunca sacrificar cobertura para reduzir custo; propriedades não padronizadas precisam ser omitidas da projeção ou consultadas separadamente de forma tolerante. Ao alterar inventário depois de artefatos de release já gerados, os pacotes precisam ser regenerados e revalidados antes do fechamento da versão.
+
+
+## 2026-12-15 — Classe PnP real `Camera` ficou fora da classificação inicial
+
+**Problema:** a primeira validação em Windows real reportou 222 componentes, mas a estação possuía uma câmera enumerada por `Win32_PnPEntity` com `PNPClass` igual a `Camera`. A classificação inicial cobria apenas `Image` e nomes de câmera dentro da classe `Media`, portanto o dispositivo real era silenciosamente omitido apesar de a documentação da versão mencionar câmeras. A mesma revisão mostrou dispositivos das classes `Sensor` e `Proximity` sem categoria.
+
+**Solução:** antes da regeneração final dos pacotes 0.2.14, o classificador passou a mapear `Camera`/`Image` para `camera` e `Sensor`/`Proximity` para `sensor`; o painel ganhou rótulo/tradução de sensores e o teste de inventário Windows passou a cobrir essas classes. A validação final no mesmo hardware reportou 225 componentes, incluindo uma câmera e dois sensores.
+
+**Direção registrada:** classificadores baseados em classes de dispositivo devem ser confrontados com as classes realmente presentes em hardware representativo, não apenas com nomes amigáveis ou documentação aproximada. Ao prometer uma categoria de inventário, a versão precisa ter evidência de coleta ou uma limitação explícita.
+
+
+## 2026-12-15 — Identidade PCI de rede não pode vir do primeiro ancestral do caminho sysfs
+
+**Problema:** a revisão final da deduplicação Linux mostrou que `/sys/class/net/<iface>/device` resolve para um caminho que pode conter pontes/controladoras PCI ancestrais antes do dispositivo final. A implementação inicial escolhia o primeiro componente com formato de slot PCI no caminho completo; uma placa de rede podia ser mesclada com sua ponte PCI e um adaptador de rede USB podia herdar indevidamente a identidade da controladora USB PCI.
+
+**Solução:** a identidade forte `pci:<slot>` passou a ser derivada somente quando o próprio componente final resolvido em sysfs tem formato exato de slot PCI. Adaptadores USB ou outros barramentos continuam identificados pelo caminho sysfs próprio, sem herdar o ancestral PCI. O teste unitário cobre tanto a escolha do endpoint final quanto a rejeição do ancestral em caminho USB.
+
+**Direção registrada:** identificadores usados para deduplicação forte devem representar o dispositivo final, nunca apenas um ancestral no caminho de barramento; ao inspecionar sysfs/udev, o código precisa distinguir topology path de device identity.
+
 ## 2026-12-15 — SQL enviado a `docker exec` sem `-i` não chega ao PostgreSQL
 
 **Problema:** durante a validação machine-to-machine da publicação 0.2.13, uma primeira tentativa de criar conta/instalação temporárias por `sudo docker exec anducore-portal-postgres psql ... <<SQL` aparentou executar sem erro, mas nenhuma linha foi inserida. A chamada ao portal retornou 401 porque a credencial nunca existiu no banco. A causa foi operacional: sem a opção `-i`, o `docker exec` não conecta a entrada padrão ao processo; o SQL do here-doc não chegou ao `psql`.

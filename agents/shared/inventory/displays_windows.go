@@ -16,9 +16,9 @@ var (
 )
 
 const (
-	displayDeviceActive = 0x1
+	displayDeviceActive  = 0x1
 	displayDevicePrimary = 0x4
-	enumCurrentSettings = 0xFFFFFFFF
+	enumCurrentSettings  = 0xFFFFFFFF
 )
 
 type displayDevice struct {
@@ -114,12 +114,12 @@ func collectWindowsDisplays() []*agentv1.DisplayInventory {
 			}
 		}
 		displays = append(displays, &agentv1.DisplayInventory{
-			Name:                 name,
-			ResolutionWidth:      width,
-			ResolutionHeight:     height,
+			Name:                  name,
+			ResolutionWidth:       width,
+			ResolutionHeight:      height,
 			RefreshRateMillihertz: frequency * 1000,
-			Primary:              adapter.StateFlags&displayDevicePrimary != 0,
-			State:                "connected",
+			Primary:               adapter.StateFlags&displayDevicePrimary != 0,
+			State:                 "connected",
 		})
 	}
 	return displays

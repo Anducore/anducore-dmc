@@ -1070,6 +1070,7 @@ type InventoryReport struct {
 	StorageDevices    []*StorageDeviceInventory    `protobuf:"bytes,9,rep,name=storage_devices,json=storageDevices,proto3" json:"storage_devices,omitempty"`
 	Displays          []*DisplayInventory          `protobuf:"bytes,10,rep,name=displays,proto3" json:"displays,omitempty"`
 	Services          []*ServiceInventory          `protobuf:"bytes,11,rep,name=services,proto3" json:"services,omitempty"`
+	Hardware          *HardwareInventory           `protobuf:"bytes,12,opt,name=hardware,proto3" json:"hardware,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -1181,6 +1182,202 @@ func (x *InventoryReport) GetServices() []*ServiceInventory {
 	return nil
 }
 
+func (x *InventoryReport) GetHardware() *HardwareInventory {
+	if x != nil {
+		return x.Hardware
+	}
+	return nil
+}
+
+// HardwareInventory é o inventário ampliado de componentes internos e externos.
+// collection_state usa ok, partial, unavailable ou unsupported. As fontes
+// variam por hardware/plataforma; missing_sources registra de forma compacta
+// capacidades não expostas ou ferramentas indisponíveis, sem simular valores.
+type HardwareInventory struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	CollectedAtMs   int64                  `protobuf:"varint,1,opt,name=collected_at_ms,json=collectedAtMs,proto3" json:"collected_at_ms,omitempty"`
+	CollectionState string                 `protobuf:"bytes,2,opt,name=collection_state,json=collectionState,proto3" json:"collection_state,omitempty"`
+	MissingSources  []string               `protobuf:"bytes,3,rep,name=missing_sources,json=missingSources,proto3" json:"missing_sources,omitempty"`
+	Components      []*HardwareComponent   `protobuf:"bytes,4,rep,name=components,proto3" json:"components,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HardwareInventory) Reset() {
+	*x = HardwareInventory{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HardwareInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HardwareInventory) ProtoMessage() {}
+
+func (x *HardwareInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HardwareInventory.ProtoReflect.Descriptor instead.
+func (*HardwareInventory) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *HardwareInventory) GetCollectedAtMs() int64 {
+	if x != nil {
+		return x.CollectedAtMs
+	}
+	return 0
+}
+
+func (x *HardwareInventory) GetCollectionState() string {
+	if x != nil {
+		return x.CollectionState
+	}
+	return ""
+}
+
+func (x *HardwareInventory) GetMissingSources() []string {
+	if x != nil {
+		return x.MissingSources
+	}
+	return nil
+}
+
+func (x *HardwareInventory) GetComponents() []*HardwareComponent {
+	if x != nil {
+		return x.Components
+	}
+	return nil
+}
+
+// HardwareComponent representa um componente físico ou lógico diretamente
+// associado a hardware. category usa valores controlados pelo agente, como
+// system, chassis, bios, baseboard, cpu, memory_module, gpu, npu,
+// storage_device, network_adapter, usb_device, input_device, audio_device,
+// printer, camera, bluetooth_device, battery, tpm, firmware ou other_hardware.
+// Os campos comuns são preenchidos quando existem; properties preserva atributos
+// específicos de plataforma/fabricante sem exigir revisão do protocolo a cada
+// variante de hardware. Valores sensíveis expostos pelo próprio sistema, como
+// números de série, permanecem restritos ao servidor self-hosted do cliente.
+type HardwareComponent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Category      string                 `protobuf:"bytes,1,opt,name=category,proto3" json:"category,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Manufacturer  string                 `protobuf:"bytes,3,opt,name=manufacturer,proto3" json:"manufacturer,omitempty"`
+	Model         string                 `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	SerialNumber  string                 `protobuf:"bytes,5,opt,name=serial_number,json=serialNumber,proto3" json:"serial_number,omitempty"`
+	Location      string                 `protobuf:"bytes,6,opt,name=location,proto3" json:"location,omitempty"`
+	Status        string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`
+	Connection    string                 `protobuf:"bytes,8,opt,name=connection,proto3" json:"connection,omitempty"`
+	Properties    map[string]string      `protobuf:"bytes,9,rep,name=properties,proto3" json:"properties,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HardwareComponent) Reset() {
+	*x = HardwareComponent{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HardwareComponent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HardwareComponent) ProtoMessage() {}
+
+func (x *HardwareComponent) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HardwareComponent.ProtoReflect.Descriptor instead.
+func (*HardwareComponent) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *HardwareComponent) GetCategory() string {
+	if x != nil {
+		return x.Category
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetManufacturer() string {
+	if x != nil {
+		return x.Manufacturer
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetSerialNumber() string {
+	if x != nil {
+		return x.SerialNumber
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetLocation() string {
+	if x != nil {
+		return x.Location
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetConnection() string {
+	if x != nil {
+		return x.Connection
+	}
+	return ""
+}
+
+func (x *HardwareComponent) GetProperties() map[string]string {
+	if x != nil {
+		return x.Properties
+	}
+	return nil
+}
+
 // DisplayInventory descreve uma tela/monitor conectado. refresh_rate_millihertz
 // é a taxa de atualização padrão em mili-hertz (60000 = 60 Hz); zero indica que
 // a plataforma não a expôs. resolution_width/height são os pixels do modo
@@ -1199,7 +1396,7 @@ type DisplayInventory struct {
 
 func (x *DisplayInventory) Reset() {
 	*x = DisplayInventory{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1211,7 +1408,7 @@ func (x *DisplayInventory) String() string {
 func (*DisplayInventory) ProtoMessage() {}
 
 func (x *DisplayInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[8]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1224,7 +1421,7 @@ func (x *DisplayInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisplayInventory.ProtoReflect.Descriptor instead.
 func (*DisplayInventory) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DisplayInventory) GetName() string {
@@ -1285,7 +1482,7 @@ type ServiceInventory struct {
 
 func (x *ServiceInventory) Reset() {
 	*x = ServiceInventory{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1297,7 +1494,7 @@ func (x *ServiceInventory) String() string {
 func (*ServiceInventory) ProtoMessage() {}
 
 func (x *ServiceInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[9]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1310,7 +1507,7 @@ func (x *ServiceInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceInventory.ProtoReflect.Descriptor instead.
 func (*ServiceInventory) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ServiceInventory) GetName() string {
@@ -1361,7 +1558,7 @@ type StorageDeviceInventory struct {
 
 func (x *StorageDeviceInventory) Reset() {
 	*x = StorageDeviceInventory{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +1570,7 @@ func (x *StorageDeviceInventory) String() string {
 func (*StorageDeviceInventory) ProtoMessage() {}
 
 func (x *StorageDeviceInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[10]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1386,7 +1583,7 @@ func (x *StorageDeviceInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageDeviceInventory.ProtoReflect.Descriptor instead.
 func (*StorageDeviceInventory) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StorageDeviceInventory) GetName() string {
@@ -1451,7 +1648,7 @@ type GpuMetrics struct {
 
 func (x *GpuMetrics) Reset() {
 	*x = GpuMetrics{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1660,7 @@ func (x *GpuMetrics) String() string {
 func (*GpuMetrics) ProtoMessage() {}
 
 func (x *GpuMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[11]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1476,7 +1673,7 @@ func (x *GpuMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GpuMetrics.ProtoReflect.Descriptor instead.
 func (*GpuMetrics) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GpuMetrics) GetName() string {
@@ -1548,7 +1745,7 @@ type DiskInventory struct {
 
 func (x *DiskInventory) Reset() {
 	*x = DiskInventory{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1560,7 +1757,7 @@ func (x *DiskInventory) String() string {
 func (*DiskInventory) ProtoMessage() {}
 
 func (x *DiskInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1573,7 +1770,7 @@ func (x *DiskInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskInventory.ProtoReflect.Descriptor instead.
 func (*DiskInventory) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DiskInventory) GetName() string {
@@ -1626,7 +1823,7 @@ type NetworkInterfaceInventory struct {
 
 func (x *NetworkInterfaceInventory) Reset() {
 	*x = NetworkInterfaceInventory{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1638,7 +1835,7 @@ func (x *NetworkInterfaceInventory) String() string {
 func (*NetworkInterfaceInventory) ProtoMessage() {}
 
 func (x *NetworkInterfaceInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1651,7 +1848,7 @@ func (x *NetworkInterfaceInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkInterfaceInventory.ProtoReflect.Descriptor instead.
 func (*NetworkInterfaceInventory) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *NetworkInterfaceInventory) GetName() string {
@@ -1722,7 +1919,7 @@ type MetricsReport struct {
 
 func (x *MetricsReport) Reset() {
 	*x = MetricsReport{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1734,7 +1931,7 @@ func (x *MetricsReport) String() string {
 func (*MetricsReport) ProtoMessage() {}
 
 func (x *MetricsReport) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1747,7 +1944,7 @@ func (x *MetricsReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsReport.ProtoReflect.Descriptor instead.
 func (*MetricsReport) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *MetricsReport) GetTimestampMs() int64 {
@@ -1845,7 +2042,7 @@ type ProcessMetrics struct {
 
 func (x *ProcessMetrics) Reset() {
 	*x = ProcessMetrics{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1857,7 +2054,7 @@ func (x *ProcessMetrics) String() string {
 func (*ProcessMetrics) ProtoMessage() {}
 
 func (x *ProcessMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1870,7 +2067,7 @@ func (x *ProcessMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessMetrics.ProtoReflect.Descriptor instead.
 func (*ProcessMetrics) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ProcessMetrics) GetPid() uint32 {
@@ -1921,7 +2118,7 @@ type ThermalZoneMetrics struct {
 
 func (x *ThermalZoneMetrics) Reset() {
 	*x = ThermalZoneMetrics{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1933,7 +2130,7 @@ func (x *ThermalZoneMetrics) String() string {
 func (*ThermalZoneMetrics) ProtoMessage() {}
 
 func (x *ThermalZoneMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1946,7 +2143,7 @@ func (x *ThermalZoneMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThermalZoneMetrics.ProtoReflect.Descriptor instead.
 func (*ThermalZoneMetrics) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ThermalZoneMetrics) GetName() string {
@@ -1975,7 +2172,7 @@ type DiskUsageMetrics struct {
 
 func (x *DiskUsageMetrics) Reset() {
 	*x = DiskUsageMetrics{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1987,7 +2184,7 @@ func (x *DiskUsageMetrics) String() string {
 func (*DiskUsageMetrics) ProtoMessage() {}
 
 func (x *DiskUsageMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2000,7 +2197,7 @@ func (x *DiskUsageMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskUsageMetrics.ProtoReflect.Descriptor instead.
 func (*DiskUsageMetrics) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DiskUsageMetrics) GetMountPoint() string {
@@ -2047,7 +2244,7 @@ type UserSessionsReport struct {
 
 func (x *UserSessionsReport) Reset() {
 	*x = UserSessionsReport{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2059,7 +2256,7 @@ func (x *UserSessionsReport) String() string {
 func (*UserSessionsReport) ProtoMessage() {}
 
 func (x *UserSessionsReport) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2072,7 +2269,7 @@ func (x *UserSessionsReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserSessionsReport.ProtoReflect.Descriptor instead.
 func (*UserSessionsReport) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UserSessionsReport) GetTimestampMs() int64 {
@@ -2124,7 +2321,7 @@ type DeviceUserSession struct {
 
 func (x *DeviceUserSession) Reset() {
 	*x = DeviceUserSession{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2136,7 +2333,7 @@ func (x *DeviceUserSession) String() string {
 func (*DeviceUserSession) ProtoMessage() {}
 
 func (x *DeviceUserSession) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2149,7 +2346,7 @@ func (x *DeviceUserSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceUserSession.ProtoReflect.Descriptor instead.
 func (*DeviceUserSession) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeviceUserSession) GetUsername() string {
@@ -2210,7 +2407,7 @@ type UpdateAgentCommand struct {
 
 func (x *UpdateAgentCommand) Reset() {
 	*x = UpdateAgentCommand{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2222,7 +2419,7 @@ func (x *UpdateAgentCommand) String() string {
 func (*UpdateAgentCommand) ProtoMessage() {}
 
 func (x *UpdateAgentCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2235,7 +2432,7 @@ func (x *UpdateAgentCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentCommand.ProtoReflect.Descriptor instead.
 func (*UpdateAgentCommand) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateAgentCommand) GetVersion() string {
@@ -2306,7 +2503,7 @@ type UpdateAgentStatus struct {
 
 func (x *UpdateAgentStatus) Reset() {
 	*x = UpdateAgentStatus{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2318,7 +2515,7 @@ func (x *UpdateAgentStatus) String() string {
 func (*UpdateAgentStatus) ProtoMessage() {}
 
 func (x *UpdateAgentStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2331,7 +2528,7 @@ func (x *UpdateAgentStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentStatus.ProtoReflect.Descriptor instead.
 func (*UpdateAgentStatus) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UpdateAgentStatus) GetState() string {
@@ -2373,7 +2570,7 @@ type ServerNotice struct {
 
 func (x *ServerNotice) Reset() {
 	*x = ServerNotice{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2385,7 +2582,7 @@ func (x *ServerNotice) String() string {
 func (*ServerNotice) ProtoMessage() {}
 
 func (x *ServerNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2398,7 +2595,7 @@ func (x *ServerNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerNotice.ProtoReflect.Descriptor instead.
 func (*ServerNotice) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ServerNotice) GetSeverity() string {
@@ -2442,7 +2639,7 @@ type TerminalOpenRequest struct {
 
 func (x *TerminalOpenRequest) Reset() {
 	*x = TerminalOpenRequest{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2454,7 +2651,7 @@ func (x *TerminalOpenRequest) String() string {
 func (*TerminalOpenRequest) ProtoMessage() {}
 
 func (x *TerminalOpenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2467,7 +2664,7 @@ func (x *TerminalOpenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOpenRequest.ProtoReflect.Descriptor instead.
 func (*TerminalOpenRequest) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TerminalOpenRequest) GetSessionId() string {
@@ -2529,7 +2726,7 @@ type TerminalInput struct {
 
 func (x *TerminalInput) Reset() {
 	*x = TerminalInput{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2541,7 +2738,7 @@ func (x *TerminalInput) String() string {
 func (*TerminalInput) ProtoMessage() {}
 
 func (x *TerminalInput) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2554,7 +2751,7 @@ func (x *TerminalInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInput.ProtoReflect.Descriptor instead.
 func (*TerminalInput) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TerminalInput) GetSessionId() string {
@@ -2582,7 +2779,7 @@ type TerminalResize struct {
 
 func (x *TerminalResize) Reset() {
 	*x = TerminalResize{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2594,7 +2791,7 @@ func (x *TerminalResize) String() string {
 func (*TerminalResize) ProtoMessage() {}
 
 func (x *TerminalResize) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2607,7 +2804,7 @@ func (x *TerminalResize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalResize.ProtoReflect.Descriptor instead.
 func (*TerminalResize) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{25}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TerminalResize) GetSessionId() string {
@@ -2641,7 +2838,7 @@ type TerminalClose struct {
 
 func (x *TerminalClose) Reset() {
 	*x = TerminalClose{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2653,7 +2850,7 @@ func (x *TerminalClose) String() string {
 func (*TerminalClose) ProtoMessage() {}
 
 func (x *TerminalClose) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2666,7 +2863,7 @@ func (x *TerminalClose) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalClose.ProtoReflect.Descriptor instead.
 func (*TerminalClose) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{26}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *TerminalClose) GetSessionId() string {
@@ -2696,7 +2893,7 @@ type TerminalOutput struct {
 
 func (x *TerminalOutput) Reset() {
 	*x = TerminalOutput{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2708,7 +2905,7 @@ func (x *TerminalOutput) String() string {
 func (*TerminalOutput) ProtoMessage() {}
 
 func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2721,7 +2918,7 @@ func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOutput.ProtoReflect.Descriptor instead.
 func (*TerminalOutput) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *TerminalOutput) GetSessionId() string {
@@ -2760,7 +2957,7 @@ type TerminalState struct {
 
 func (x *TerminalState) Reset() {
 	*x = TerminalState{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2772,7 +2969,7 @@ func (x *TerminalState) String() string {
 func (*TerminalState) ProtoMessage() {}
 
 func (x *TerminalState) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2785,7 +2982,7 @@ func (x *TerminalState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalState.ProtoReflect.Descriptor instead.
 func (*TerminalState) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TerminalState) GetSessionId() string {
@@ -2837,7 +3034,7 @@ type ExecuteCommandRequest struct {
 
 func (x *ExecuteCommandRequest) Reset() {
 	*x = ExecuteCommandRequest{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2849,7 +3046,7 @@ func (x *ExecuteCommandRequest) String() string {
 func (*ExecuteCommandRequest) ProtoMessage() {}
 
 func (x *ExecuteCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2862,7 +3059,7 @@ func (x *ExecuteCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteCommandRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteCommandRequest) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ExecuteCommandRequest) GetCommandId() string {
@@ -2913,7 +3110,7 @@ type ExecuteCommandResult struct {
 
 func (x *ExecuteCommandResult) Reset() {
 	*x = ExecuteCommandResult{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2925,7 +3122,7 @@ func (x *ExecuteCommandResult) String() string {
 func (*ExecuteCommandResult) ProtoMessage() {}
 
 func (x *ExecuteCommandResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2938,7 +3135,7 @@ func (x *ExecuteCommandResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteCommandResult.ProtoReflect.Descriptor instead.
 func (*ExecuteCommandResult) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ExecuteCommandResult) GetCommandId() string {
@@ -3030,7 +3227,7 @@ type SpeedTestStart struct {
 
 func (x *SpeedTestStart) Reset() {
 	*x = SpeedTestStart{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[31]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3042,7 +3239,7 @@ func (x *SpeedTestStart) String() string {
 func (*SpeedTestStart) ProtoMessage() {}
 
 func (x *SpeedTestStart) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[31]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3055,7 +3252,7 @@ func (x *SpeedTestStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestStart.ProtoReflect.Descriptor instead.
 func (*SpeedTestStart) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{31}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SpeedTestStart) GetTestId() string {
@@ -3113,7 +3310,7 @@ type SpeedTestReady struct {
 
 func (x *SpeedTestReady) Reset() {
 	*x = SpeedTestReady{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[32]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3125,7 +3322,7 @@ func (x *SpeedTestReady) String() string {
 func (*SpeedTestReady) ProtoMessage() {}
 
 func (x *SpeedTestReady) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[32]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3138,7 +3335,7 @@ func (x *SpeedTestReady) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestReady.ProtoReflect.Descriptor instead.
 func (*SpeedTestReady) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{32}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SpeedTestReady) GetTestId() string {
@@ -3170,7 +3367,7 @@ type SpeedTestDownloadChunk struct {
 
 func (x *SpeedTestDownloadChunk) Reset() {
 	*x = SpeedTestDownloadChunk{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[33]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3182,7 +3379,7 @@ func (x *SpeedTestDownloadChunk) String() string {
 func (*SpeedTestDownloadChunk) ProtoMessage() {}
 
 func (x *SpeedTestDownloadChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[33]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3195,7 +3392,7 @@ func (x *SpeedTestDownloadChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestDownloadChunk.ProtoReflect.Descriptor instead.
 func (*SpeedTestDownloadChunk) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{33}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SpeedTestDownloadChunk) GetTestId() string {
@@ -3237,7 +3434,7 @@ type SpeedTestStartUpload struct {
 
 func (x *SpeedTestStartUpload) Reset() {
 	*x = SpeedTestStartUpload{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[34]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3249,7 +3446,7 @@ func (x *SpeedTestStartUpload) String() string {
 func (*SpeedTestStartUpload) ProtoMessage() {}
 
 func (x *SpeedTestStartUpload) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[34]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3262,7 +3459,7 @@ func (x *SpeedTestStartUpload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestStartUpload.ProtoReflect.Descriptor instead.
 func (*SpeedTestStartUpload) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{34}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SpeedTestStartUpload) GetTestId() string {
@@ -3287,7 +3484,7 @@ type SpeedTestUploadChunk struct {
 
 func (x *SpeedTestUploadChunk) Reset() {
 	*x = SpeedTestUploadChunk{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[35]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3299,7 +3496,7 @@ func (x *SpeedTestUploadChunk) String() string {
 func (*SpeedTestUploadChunk) ProtoMessage() {}
 
 func (x *SpeedTestUploadChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[35]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3312,7 +3509,7 @@ func (x *SpeedTestUploadChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestUploadChunk.ProtoReflect.Descriptor instead.
 func (*SpeedTestUploadChunk) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{35}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SpeedTestUploadChunk) GetTestId() string {
@@ -3356,7 +3553,7 @@ type SpeedTestCancel struct {
 
 func (x *SpeedTestCancel) Reset() {
 	*x = SpeedTestCancel{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[36]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3368,7 +3565,7 @@ func (x *SpeedTestCancel) String() string {
 func (*SpeedTestCancel) ProtoMessage() {}
 
 func (x *SpeedTestCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[36]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3381,7 +3578,7 @@ func (x *SpeedTestCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestCancel.ProtoReflect.Descriptor instead.
 func (*SpeedTestCancel) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{36}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SpeedTestCancel) GetTestId() string {
@@ -3418,7 +3615,7 @@ type SpeedTestResult struct {
 
 func (x *SpeedTestResult) Reset() {
 	*x = SpeedTestResult{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[37]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3430,7 +3627,7 @@ func (x *SpeedTestResult) String() string {
 func (*SpeedTestResult) ProtoMessage() {}
 
 func (x *SpeedTestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[37]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3443,7 +3640,7 @@ func (x *SpeedTestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeedTestResult.ProtoReflect.Descriptor instead.
 func (*SpeedTestResult) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{37}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SpeedTestResult) GetTestId() string {
@@ -3523,7 +3720,7 @@ type FileEntry struct {
 
 func (x *FileEntry) Reset() {
 	*x = FileEntry{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[38]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3535,7 +3732,7 @@ func (x *FileEntry) String() string {
 func (*FileEntry) ProtoMessage() {}
 
 func (x *FileEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[38]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3548,7 +3745,7 @@ func (x *FileEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
 func (*FileEntry) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{38}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *FileEntry) GetName() string {
@@ -3620,7 +3817,7 @@ type FileListRequest struct {
 
 func (x *FileListRequest) Reset() {
 	*x = FileListRequest{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3632,7 +3829,7 @@ func (x *FileListRequest) String() string {
 func (*FileListRequest) ProtoMessage() {}
 
 func (x *FileListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3645,7 +3842,7 @@ func (x *FileListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileListRequest.ProtoReflect.Descriptor instead.
 func (*FileListRequest) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *FileListRequest) GetRequestId() string {
@@ -3679,7 +3876,7 @@ type FileListResult struct {
 
 func (x *FileListResult) Reset() {
 	*x = FileListResult{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[40]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3691,7 +3888,7 @@ func (x *FileListResult) String() string {
 func (*FileListResult) ProtoMessage() {}
 
 func (x *FileListResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[40]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3704,7 +3901,7 @@ func (x *FileListResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileListResult.ProtoReflect.Descriptor instead.
 func (*FileListResult) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{40}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *FileListResult) GetRequestId() string {
@@ -3774,7 +3971,7 @@ type FileOperationRequest struct {
 
 func (x *FileOperationRequest) Reset() {
 	*x = FileOperationRequest{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[41]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3786,7 +3983,7 @@ func (x *FileOperationRequest) String() string {
 func (*FileOperationRequest) ProtoMessage() {}
 
 func (x *FileOperationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[41]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3799,7 +3996,7 @@ func (x *FileOperationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOperationRequest.ProtoReflect.Descriptor instead.
 func (*FileOperationRequest) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{41}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *FileOperationRequest) GetRequestId() string {
@@ -3851,7 +4048,7 @@ type FileOperationResult struct {
 
 func (x *FileOperationResult) Reset() {
 	*x = FileOperationResult{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[42]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3863,7 +4060,7 @@ func (x *FileOperationResult) String() string {
 func (*FileOperationResult) ProtoMessage() {}
 
 func (x *FileOperationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[42]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3876,7 +4073,7 @@ func (x *FileOperationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOperationResult.ProtoReflect.Descriptor instead.
 func (*FileOperationResult) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{42}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *FileOperationResult) GetRequestId() string {
@@ -3924,7 +4121,7 @@ type FileOperationProgress struct {
 
 func (x *FileOperationProgress) Reset() {
 	*x = FileOperationProgress{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[43]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3936,7 +4133,7 @@ func (x *FileOperationProgress) String() string {
 func (*FileOperationProgress) ProtoMessage() {}
 
 func (x *FileOperationProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[43]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3949,7 +4146,7 @@ func (x *FileOperationProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOperationProgress.ProtoReflect.Descriptor instead.
 func (*FileOperationProgress) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{43}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *FileOperationProgress) GetRequestId() string {
@@ -4007,7 +4204,7 @@ type FileOperationCancel struct {
 
 func (x *FileOperationCancel) Reset() {
 	*x = FileOperationCancel{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[44]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4019,7 +4216,7 @@ func (x *FileOperationCancel) String() string {
 func (*FileOperationCancel) ProtoMessage() {}
 
 func (x *FileOperationCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[44]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4032,7 +4229,7 @@ func (x *FileOperationCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOperationCancel.ProtoReflect.Descriptor instead.
 func (*FileOperationCancel) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{44}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *FileOperationCancel) GetRequestId() string {
@@ -4067,7 +4264,7 @@ type FileScanRequest struct {
 
 func (x *FileScanRequest) Reset() {
 	*x = FileScanRequest{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[45]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4079,7 +4276,7 @@ func (x *FileScanRequest) String() string {
 func (*FileScanRequest) ProtoMessage() {}
 
 func (x *FileScanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[45]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4092,7 +4289,7 @@ func (x *FileScanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileScanRequest.ProtoReflect.Descriptor instead.
 func (*FileScanRequest) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{45}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *FileScanRequest) GetRequestId() string {
@@ -4147,7 +4344,7 @@ type FileScanProgress struct {
 
 func (x *FileScanProgress) Reset() {
 	*x = FileScanProgress{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[46]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4159,7 +4356,7 @@ func (x *FileScanProgress) String() string {
 func (*FileScanProgress) ProtoMessage() {}
 
 func (x *FileScanProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[46]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4172,7 +4369,7 @@ func (x *FileScanProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileScanProgress.ProtoReflect.Descriptor instead.
 func (*FileScanProgress) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{46}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *FileScanProgress) GetRequestId() string {
@@ -4249,7 +4446,7 @@ type FileScanNode struct {
 
 func (x *FileScanNode) Reset() {
 	*x = FileScanNode{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[47]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4261,7 +4458,7 @@ func (x *FileScanNode) String() string {
 func (*FileScanNode) ProtoMessage() {}
 
 func (x *FileScanNode) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[47]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4274,7 +4471,7 @@ func (x *FileScanNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileScanNode.ProtoReflect.Descriptor instead.
 func (*FileScanNode) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{47}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *FileScanNode) GetPath() string {
@@ -4391,7 +4588,7 @@ type FileScanResult struct {
 
 func (x *FileScanResult) Reset() {
 	*x = FileScanResult{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[48]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4403,7 +4600,7 @@ func (x *FileScanResult) String() string {
 func (*FileScanResult) ProtoMessage() {}
 
 func (x *FileScanResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[48]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4416,7 +4613,7 @@ func (x *FileScanResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileScanResult.ProtoReflect.Descriptor instead.
 func (*FileScanResult) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{48}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *FileScanResult) GetRequestId() string {
@@ -4515,7 +4712,7 @@ type FileReadRequest struct {
 
 func (x *FileReadRequest) Reset() {
 	*x = FileReadRequest{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[49]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4527,7 +4724,7 @@ func (x *FileReadRequest) String() string {
 func (*FileReadRequest) ProtoMessage() {}
 
 func (x *FileReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[49]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4540,7 +4737,7 @@ func (x *FileReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileReadRequest.ProtoReflect.Descriptor instead.
 func (*FileReadRequest) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{49}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *FileReadRequest) GetTransferId() string {
@@ -4601,7 +4798,7 @@ type FileReadChunk struct {
 
 func (x *FileReadChunk) Reset() {
 	*x = FileReadChunk{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[50]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4613,7 +4810,7 @@ func (x *FileReadChunk) String() string {
 func (*FileReadChunk) ProtoMessage() {}
 
 func (x *FileReadChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[50]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4626,7 +4823,7 @@ func (x *FileReadChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileReadChunk.ProtoReflect.Descriptor instead.
 func (*FileReadChunk) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{50}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *FileReadChunk) GetTransferId() string {
@@ -4730,7 +4927,7 @@ type FileWriteChunk struct {
 
 func (x *FileWriteChunk) Reset() {
 	*x = FileWriteChunk{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[51]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4742,7 +4939,7 @@ func (x *FileWriteChunk) String() string {
 func (*FileWriteChunk) ProtoMessage() {}
 
 func (x *FileWriteChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[51]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4755,7 +4952,7 @@ func (x *FileWriteChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileWriteChunk.ProtoReflect.Descriptor instead.
 func (*FileWriteChunk) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{51}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *FileWriteChunk) GetTransferId() string {
@@ -4867,7 +5064,7 @@ type FileWriteAck struct {
 
 func (x *FileWriteAck) Reset() {
 	*x = FileWriteAck{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[52]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4879,7 +5076,7 @@ func (x *FileWriteAck) String() string {
 func (*FileWriteAck) ProtoMessage() {}
 
 func (x *FileWriteAck) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[52]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4892,7 +5089,7 @@ func (x *FileWriteAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileWriteAck.ProtoReflect.Descriptor instead.
 func (*FileWriteAck) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{52}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *FileWriteAck) GetTransferId() string {
@@ -4970,7 +5167,7 @@ type FileTransferAbort struct {
 
 func (x *FileTransferAbort) Reset() {
 	*x = FileTransferAbort{}
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[53]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4982,7 +5179,7 @@ func (x *FileTransferAbort) String() string {
 func (*FileTransferAbort) ProtoMessage() {}
 
 func (x *FileTransferAbort) ProtoReflect() protoreflect.Message {
-	mi := &file_dmc_agent_v1_agent_proto_msgTypes[53]
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4995,7 +5192,7 @@ func (x *FileTransferAbort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileTransferAbort.ProtoReflect.Descriptor instead.
 func (*FileTransferAbort) Descriptor() ([]byte, []int) {
-	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{53}
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *FileTransferAbort) GetTransferId() string {
@@ -5100,7 +5297,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12#\n" +
 	"\rdevice_status\x18\x04 \x01(\tR\fdeviceStatus\".\n" +
 	"\tHeartbeat\x12!\n" +
-	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\"\xc8\x04\n" +
+	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\"\x85\x05\n" +
 	"\x0fInventoryReport\x12!\n" +
 	"\ftimestamp_ms\x18\x01 \x01(\x03R\vtimestampMs\x12\"\n" +
 	"\farchitecture\x18\x02 \x01(\tR\farchitecture\x12\x1b\n" +
@@ -5113,7 +5310,32 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fstorage_devices\x18\t \x03(\v2$.dmc.agent.v1.StorageDeviceInventoryR\x0estorageDevices\x12:\n" +
 	"\bdisplays\x18\n" +
 	" \x03(\v2\x1e.dmc.agent.v1.DisplayInventoryR\bdisplays\x12:\n" +
-	"\bservices\x18\v \x03(\v2\x1e.dmc.agent.v1.ServiceInventoryR\bservices\"\xe6\x01\n" +
+	"\bservices\x18\v \x03(\v2\x1e.dmc.agent.v1.ServiceInventoryR\bservices\x12;\n" +
+	"\bhardware\x18\f \x01(\v2\x1f.dmc.agent.v1.HardwareInventoryR\bhardware\"\xd0\x01\n" +
+	"\x11HardwareInventory\x12&\n" +
+	"\x0fcollected_at_ms\x18\x01 \x01(\x03R\rcollectedAtMs\x12)\n" +
+	"\x10collection_state\x18\x02 \x01(\tR\x0fcollectionState\x12'\n" +
+	"\x0fmissing_sources\x18\x03 \x03(\tR\x0emissingSources\x12?\n" +
+	"\n" +
+	"components\x18\x04 \x03(\v2\x1f.dmc.agent.v1.HardwareComponentR\n" +
+	"components\"\x86\x03\n" +
+	"\x11HardwareComponent\x12\x1a\n" +
+	"\bcategory\x18\x01 \x01(\tR\bcategory\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\"\n" +
+	"\fmanufacturer\x18\x03 \x01(\tR\fmanufacturer\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12#\n" +
+	"\rserial_number\x18\x05 \x01(\tR\fserialNumber\x12\x1a\n" +
+	"\blocation\x18\x06 \x01(\tR\blocation\x12\x16\n" +
+	"\x06status\x18\a \x01(\tR\x06status\x12\x1e\n" +
+	"\n" +
+	"connection\x18\b \x01(\tR\n" +
+	"connection\x12O\n" +
+	"\n" +
+	"properties\x18\t \x03(\v2/.dmc.agent.v1.HardwareComponent.PropertiesEntryR\n" +
+	"properties\x1a=\n" +
+	"\x0fPropertiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe6\x01\n" +
 	"\x10DisplayInventory\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12)\n" +
 	"\x10resolution_width\x18\x02 \x01(\rR\x0fresolutionWidth\x12+\n" +
@@ -5493,7 +5715,7 @@ func file_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_dmc_agent_v1_agent_proto_rawDescData
 }
 
-var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 57)
 var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*ClientEnvelope)(nil),            // 0: dmc.agent.v1.ClientEnvelope
 	(*ServerEnvelope)(nil),            // 1: dmc.agent.v1.ServerEnvelope
@@ -5503,112 +5725,118 @@ var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*AuthResult)(nil),                // 5: dmc.agent.v1.AuthResult
 	(*Heartbeat)(nil),                 // 6: dmc.agent.v1.Heartbeat
 	(*InventoryReport)(nil),           // 7: dmc.agent.v1.InventoryReport
-	(*DisplayInventory)(nil),          // 8: dmc.agent.v1.DisplayInventory
-	(*ServiceInventory)(nil),          // 9: dmc.agent.v1.ServiceInventory
-	(*StorageDeviceInventory)(nil),    // 10: dmc.agent.v1.StorageDeviceInventory
-	(*GpuMetrics)(nil),                // 11: dmc.agent.v1.GpuMetrics
-	(*DiskInventory)(nil),             // 12: dmc.agent.v1.DiskInventory
-	(*NetworkInterfaceInventory)(nil), // 13: dmc.agent.v1.NetworkInterfaceInventory
-	(*MetricsReport)(nil),             // 14: dmc.agent.v1.MetricsReport
-	(*ProcessMetrics)(nil),            // 15: dmc.agent.v1.ProcessMetrics
-	(*ThermalZoneMetrics)(nil),        // 16: dmc.agent.v1.ThermalZoneMetrics
-	(*DiskUsageMetrics)(nil),          // 17: dmc.agent.v1.DiskUsageMetrics
-	(*UserSessionsReport)(nil),        // 18: dmc.agent.v1.UserSessionsReport
-	(*DeviceUserSession)(nil),         // 19: dmc.agent.v1.DeviceUserSession
-	(*UpdateAgentCommand)(nil),        // 20: dmc.agent.v1.UpdateAgentCommand
-	(*UpdateAgentStatus)(nil),         // 21: dmc.agent.v1.UpdateAgentStatus
-	(*ServerNotice)(nil),              // 22: dmc.agent.v1.ServerNotice
-	(*TerminalOpenRequest)(nil),       // 23: dmc.agent.v1.TerminalOpenRequest
-	(*TerminalInput)(nil),             // 24: dmc.agent.v1.TerminalInput
-	(*TerminalResize)(nil),            // 25: dmc.agent.v1.TerminalResize
-	(*TerminalClose)(nil),             // 26: dmc.agent.v1.TerminalClose
-	(*TerminalOutput)(nil),            // 27: dmc.agent.v1.TerminalOutput
-	(*TerminalState)(nil),             // 28: dmc.agent.v1.TerminalState
-	(*ExecuteCommandRequest)(nil),     // 29: dmc.agent.v1.ExecuteCommandRequest
-	(*ExecuteCommandResult)(nil),      // 30: dmc.agent.v1.ExecuteCommandResult
-	(*SpeedTestStart)(nil),            // 31: dmc.agent.v1.SpeedTestStart
-	(*SpeedTestReady)(nil),            // 32: dmc.agent.v1.SpeedTestReady
-	(*SpeedTestDownloadChunk)(nil),    // 33: dmc.agent.v1.SpeedTestDownloadChunk
-	(*SpeedTestStartUpload)(nil),      // 34: dmc.agent.v1.SpeedTestStartUpload
-	(*SpeedTestUploadChunk)(nil),      // 35: dmc.agent.v1.SpeedTestUploadChunk
-	(*SpeedTestCancel)(nil),           // 36: dmc.agent.v1.SpeedTestCancel
-	(*SpeedTestResult)(nil),           // 37: dmc.agent.v1.SpeedTestResult
-	(*FileEntry)(nil),                 // 38: dmc.agent.v1.FileEntry
-	(*FileListRequest)(nil),           // 39: dmc.agent.v1.FileListRequest
-	(*FileListResult)(nil),            // 40: dmc.agent.v1.FileListResult
-	(*FileOperationRequest)(nil),      // 41: dmc.agent.v1.FileOperationRequest
-	(*FileOperationResult)(nil),       // 42: dmc.agent.v1.FileOperationResult
-	(*FileOperationProgress)(nil),     // 43: dmc.agent.v1.FileOperationProgress
-	(*FileOperationCancel)(nil),       // 44: dmc.agent.v1.FileOperationCancel
-	(*FileScanRequest)(nil),           // 45: dmc.agent.v1.FileScanRequest
-	(*FileScanProgress)(nil),          // 46: dmc.agent.v1.FileScanProgress
-	(*FileScanNode)(nil),              // 47: dmc.agent.v1.FileScanNode
-	(*FileScanResult)(nil),            // 48: dmc.agent.v1.FileScanResult
-	(*FileReadRequest)(nil),           // 49: dmc.agent.v1.FileReadRequest
-	(*FileReadChunk)(nil),             // 50: dmc.agent.v1.FileReadChunk
-	(*FileWriteChunk)(nil),            // 51: dmc.agent.v1.FileWriteChunk
-	(*FileWriteAck)(nil),              // 52: dmc.agent.v1.FileWriteAck
-	(*FileTransferAbort)(nil),         // 53: dmc.agent.v1.FileTransferAbort
+	(*HardwareInventory)(nil),         // 8: dmc.agent.v1.HardwareInventory
+	(*HardwareComponent)(nil),         // 9: dmc.agent.v1.HardwareComponent
+	(*DisplayInventory)(nil),          // 10: dmc.agent.v1.DisplayInventory
+	(*ServiceInventory)(nil),          // 11: dmc.agent.v1.ServiceInventory
+	(*StorageDeviceInventory)(nil),    // 12: dmc.agent.v1.StorageDeviceInventory
+	(*GpuMetrics)(nil),                // 13: dmc.agent.v1.GpuMetrics
+	(*DiskInventory)(nil),             // 14: dmc.agent.v1.DiskInventory
+	(*NetworkInterfaceInventory)(nil), // 15: dmc.agent.v1.NetworkInterfaceInventory
+	(*MetricsReport)(nil),             // 16: dmc.agent.v1.MetricsReport
+	(*ProcessMetrics)(nil),            // 17: dmc.agent.v1.ProcessMetrics
+	(*ThermalZoneMetrics)(nil),        // 18: dmc.agent.v1.ThermalZoneMetrics
+	(*DiskUsageMetrics)(nil),          // 19: dmc.agent.v1.DiskUsageMetrics
+	(*UserSessionsReport)(nil),        // 20: dmc.agent.v1.UserSessionsReport
+	(*DeviceUserSession)(nil),         // 21: dmc.agent.v1.DeviceUserSession
+	(*UpdateAgentCommand)(nil),        // 22: dmc.agent.v1.UpdateAgentCommand
+	(*UpdateAgentStatus)(nil),         // 23: dmc.agent.v1.UpdateAgentStatus
+	(*ServerNotice)(nil),              // 24: dmc.agent.v1.ServerNotice
+	(*TerminalOpenRequest)(nil),       // 25: dmc.agent.v1.TerminalOpenRequest
+	(*TerminalInput)(nil),             // 26: dmc.agent.v1.TerminalInput
+	(*TerminalResize)(nil),            // 27: dmc.agent.v1.TerminalResize
+	(*TerminalClose)(nil),             // 28: dmc.agent.v1.TerminalClose
+	(*TerminalOutput)(nil),            // 29: dmc.agent.v1.TerminalOutput
+	(*TerminalState)(nil),             // 30: dmc.agent.v1.TerminalState
+	(*ExecuteCommandRequest)(nil),     // 31: dmc.agent.v1.ExecuteCommandRequest
+	(*ExecuteCommandResult)(nil),      // 32: dmc.agent.v1.ExecuteCommandResult
+	(*SpeedTestStart)(nil),            // 33: dmc.agent.v1.SpeedTestStart
+	(*SpeedTestReady)(nil),            // 34: dmc.agent.v1.SpeedTestReady
+	(*SpeedTestDownloadChunk)(nil),    // 35: dmc.agent.v1.SpeedTestDownloadChunk
+	(*SpeedTestStartUpload)(nil),      // 36: dmc.agent.v1.SpeedTestStartUpload
+	(*SpeedTestUploadChunk)(nil),      // 37: dmc.agent.v1.SpeedTestUploadChunk
+	(*SpeedTestCancel)(nil),           // 38: dmc.agent.v1.SpeedTestCancel
+	(*SpeedTestResult)(nil),           // 39: dmc.agent.v1.SpeedTestResult
+	(*FileEntry)(nil),                 // 40: dmc.agent.v1.FileEntry
+	(*FileListRequest)(nil),           // 41: dmc.agent.v1.FileListRequest
+	(*FileListResult)(nil),            // 42: dmc.agent.v1.FileListResult
+	(*FileOperationRequest)(nil),      // 43: dmc.agent.v1.FileOperationRequest
+	(*FileOperationResult)(nil),       // 44: dmc.agent.v1.FileOperationResult
+	(*FileOperationProgress)(nil),     // 45: dmc.agent.v1.FileOperationProgress
+	(*FileOperationCancel)(nil),       // 46: dmc.agent.v1.FileOperationCancel
+	(*FileScanRequest)(nil),           // 47: dmc.agent.v1.FileScanRequest
+	(*FileScanProgress)(nil),          // 48: dmc.agent.v1.FileScanProgress
+	(*FileScanNode)(nil),              // 49: dmc.agent.v1.FileScanNode
+	(*FileScanResult)(nil),            // 50: dmc.agent.v1.FileScanResult
+	(*FileReadRequest)(nil),           // 51: dmc.agent.v1.FileReadRequest
+	(*FileReadChunk)(nil),             // 52: dmc.agent.v1.FileReadChunk
+	(*FileWriteChunk)(nil),            // 53: dmc.agent.v1.FileWriteChunk
+	(*FileWriteAck)(nil),              // 54: dmc.agent.v1.FileWriteAck
+	(*FileTransferAbort)(nil),         // 55: dmc.agent.v1.FileTransferAbort
+	nil,                               // 56: dmc.agent.v1.HardwareComponent.PropertiesEntry
 }
 var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
 	4,  // 1: dmc.agent.v1.ClientEnvelope.auth_response:type_name -> dmc.agent.v1.AuthResponse
 	6,  // 2: dmc.agent.v1.ClientEnvelope.heartbeat:type_name -> dmc.agent.v1.Heartbeat
-	21, // 3: dmc.agent.v1.ClientEnvelope.update_agent_status:type_name -> dmc.agent.v1.UpdateAgentStatus
+	23, // 3: dmc.agent.v1.ClientEnvelope.update_agent_status:type_name -> dmc.agent.v1.UpdateAgentStatus
 	7,  // 4: dmc.agent.v1.ClientEnvelope.inventory_report:type_name -> dmc.agent.v1.InventoryReport
-	14, // 5: dmc.agent.v1.ClientEnvelope.metrics_report:type_name -> dmc.agent.v1.MetricsReport
-	27, // 6: dmc.agent.v1.ClientEnvelope.terminal_output:type_name -> dmc.agent.v1.TerminalOutput
-	28, // 7: dmc.agent.v1.ClientEnvelope.terminal_state:type_name -> dmc.agent.v1.TerminalState
-	30, // 8: dmc.agent.v1.ClientEnvelope.execute_command_result:type_name -> dmc.agent.v1.ExecuteCommandResult
-	40, // 9: dmc.agent.v1.ClientEnvelope.file_list_result:type_name -> dmc.agent.v1.FileListResult
-	42, // 10: dmc.agent.v1.ClientEnvelope.file_operation_result:type_name -> dmc.agent.v1.FileOperationResult
-	50, // 11: dmc.agent.v1.ClientEnvelope.file_read_chunk:type_name -> dmc.agent.v1.FileReadChunk
-	52, // 12: dmc.agent.v1.ClientEnvelope.file_write_ack:type_name -> dmc.agent.v1.FileWriteAck
-	43, // 13: dmc.agent.v1.ClientEnvelope.file_operation_progress:type_name -> dmc.agent.v1.FileOperationProgress
-	46, // 14: dmc.agent.v1.ClientEnvelope.file_scan_progress:type_name -> dmc.agent.v1.FileScanProgress
-	48, // 15: dmc.agent.v1.ClientEnvelope.file_scan_result:type_name -> dmc.agent.v1.FileScanResult
-	18, // 16: dmc.agent.v1.ClientEnvelope.user_sessions_report:type_name -> dmc.agent.v1.UserSessionsReport
-	32, // 17: dmc.agent.v1.ClientEnvelope.speed_test_ready:type_name -> dmc.agent.v1.SpeedTestReady
-	35, // 18: dmc.agent.v1.ClientEnvelope.speed_test_upload_chunk:type_name -> dmc.agent.v1.SpeedTestUploadChunk
-	37, // 19: dmc.agent.v1.ClientEnvelope.speed_test_result:type_name -> dmc.agent.v1.SpeedTestResult
+	16, // 5: dmc.agent.v1.ClientEnvelope.metrics_report:type_name -> dmc.agent.v1.MetricsReport
+	29, // 6: dmc.agent.v1.ClientEnvelope.terminal_output:type_name -> dmc.agent.v1.TerminalOutput
+	30, // 7: dmc.agent.v1.ClientEnvelope.terminal_state:type_name -> dmc.agent.v1.TerminalState
+	32, // 8: dmc.agent.v1.ClientEnvelope.execute_command_result:type_name -> dmc.agent.v1.ExecuteCommandResult
+	42, // 9: dmc.agent.v1.ClientEnvelope.file_list_result:type_name -> dmc.agent.v1.FileListResult
+	44, // 10: dmc.agent.v1.ClientEnvelope.file_operation_result:type_name -> dmc.agent.v1.FileOperationResult
+	52, // 11: dmc.agent.v1.ClientEnvelope.file_read_chunk:type_name -> dmc.agent.v1.FileReadChunk
+	54, // 12: dmc.agent.v1.ClientEnvelope.file_write_ack:type_name -> dmc.agent.v1.FileWriteAck
+	45, // 13: dmc.agent.v1.ClientEnvelope.file_operation_progress:type_name -> dmc.agent.v1.FileOperationProgress
+	48, // 14: dmc.agent.v1.ClientEnvelope.file_scan_progress:type_name -> dmc.agent.v1.FileScanProgress
+	50, // 15: dmc.agent.v1.ClientEnvelope.file_scan_result:type_name -> dmc.agent.v1.FileScanResult
+	20, // 16: dmc.agent.v1.ClientEnvelope.user_sessions_report:type_name -> dmc.agent.v1.UserSessionsReport
+	34, // 17: dmc.agent.v1.ClientEnvelope.speed_test_ready:type_name -> dmc.agent.v1.SpeedTestReady
+	37, // 18: dmc.agent.v1.ClientEnvelope.speed_test_upload_chunk:type_name -> dmc.agent.v1.SpeedTestUploadChunk
+	39, // 19: dmc.agent.v1.ClientEnvelope.speed_test_result:type_name -> dmc.agent.v1.SpeedTestResult
 	3,  // 20: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
 	5,  // 21: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
-	22, // 22: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
-	20, // 23: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
-	23, // 24: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
-	24, // 25: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
-	25, // 26: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
-	26, // 27: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
-	29, // 28: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
-	39, // 29: dmc.agent.v1.ServerEnvelope.file_list:type_name -> dmc.agent.v1.FileListRequest
-	41, // 30: dmc.agent.v1.ServerEnvelope.file_operation:type_name -> dmc.agent.v1.FileOperationRequest
-	49, // 31: dmc.agent.v1.ServerEnvelope.file_read:type_name -> dmc.agent.v1.FileReadRequest
-	51, // 32: dmc.agent.v1.ServerEnvelope.file_write:type_name -> dmc.agent.v1.FileWriteChunk
-	53, // 33: dmc.agent.v1.ServerEnvelope.file_transfer_abort:type_name -> dmc.agent.v1.FileTransferAbort
-	44, // 34: dmc.agent.v1.ServerEnvelope.file_operation_cancel:type_name -> dmc.agent.v1.FileOperationCancel
-	45, // 35: dmc.agent.v1.ServerEnvelope.file_scan:type_name -> dmc.agent.v1.FileScanRequest
-	31, // 36: dmc.agent.v1.ServerEnvelope.speed_test_start:type_name -> dmc.agent.v1.SpeedTestStart
-	33, // 37: dmc.agent.v1.ServerEnvelope.speed_test_download_chunk:type_name -> dmc.agent.v1.SpeedTestDownloadChunk
-	34, // 38: dmc.agent.v1.ServerEnvelope.speed_test_start_upload:type_name -> dmc.agent.v1.SpeedTestStartUpload
-	36, // 39: dmc.agent.v1.ServerEnvelope.speed_test_cancel:type_name -> dmc.agent.v1.SpeedTestCancel
-	12, // 40: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
-	13, // 41: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
-	10, // 42: dmc.agent.v1.InventoryReport.storage_devices:type_name -> dmc.agent.v1.StorageDeviceInventory
-	8,  // 43: dmc.agent.v1.InventoryReport.displays:type_name -> dmc.agent.v1.DisplayInventory
-	9,  // 44: dmc.agent.v1.InventoryReport.services:type_name -> dmc.agent.v1.ServiceInventory
-	17, // 45: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
-	11, // 46: dmc.agent.v1.MetricsReport.gpus:type_name -> dmc.agent.v1.GpuMetrics
-	15, // 47: dmc.agent.v1.MetricsReport.top_processes:type_name -> dmc.agent.v1.ProcessMetrics
-	16, // 48: dmc.agent.v1.MetricsReport.thermal_zones:type_name -> dmc.agent.v1.ThermalZoneMetrics
-	19, // 49: dmc.agent.v1.UserSessionsReport.sessions:type_name -> dmc.agent.v1.DeviceUserSession
-	38, // 50: dmc.agent.v1.FileListResult.entries:type_name -> dmc.agent.v1.FileEntry
-	47, // 51: dmc.agent.v1.FileScanNode.children:type_name -> dmc.agent.v1.FileScanNode
-	47, // 52: dmc.agent.v1.FileScanResult.root:type_name -> dmc.agent.v1.FileScanNode
-	53, // [53:53] is the sub-list for method output_type
-	53, // [53:53] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	24, // 22: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
+	22, // 23: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
+	25, // 24: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
+	26, // 25: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
+	27, // 26: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
+	28, // 27: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
+	31, // 28: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
+	41, // 29: dmc.agent.v1.ServerEnvelope.file_list:type_name -> dmc.agent.v1.FileListRequest
+	43, // 30: dmc.agent.v1.ServerEnvelope.file_operation:type_name -> dmc.agent.v1.FileOperationRequest
+	51, // 31: dmc.agent.v1.ServerEnvelope.file_read:type_name -> dmc.agent.v1.FileReadRequest
+	53, // 32: dmc.agent.v1.ServerEnvelope.file_write:type_name -> dmc.agent.v1.FileWriteChunk
+	55, // 33: dmc.agent.v1.ServerEnvelope.file_transfer_abort:type_name -> dmc.agent.v1.FileTransferAbort
+	46, // 34: dmc.agent.v1.ServerEnvelope.file_operation_cancel:type_name -> dmc.agent.v1.FileOperationCancel
+	47, // 35: dmc.agent.v1.ServerEnvelope.file_scan:type_name -> dmc.agent.v1.FileScanRequest
+	33, // 36: dmc.agent.v1.ServerEnvelope.speed_test_start:type_name -> dmc.agent.v1.SpeedTestStart
+	35, // 37: dmc.agent.v1.ServerEnvelope.speed_test_download_chunk:type_name -> dmc.agent.v1.SpeedTestDownloadChunk
+	36, // 38: dmc.agent.v1.ServerEnvelope.speed_test_start_upload:type_name -> dmc.agent.v1.SpeedTestStartUpload
+	38, // 39: dmc.agent.v1.ServerEnvelope.speed_test_cancel:type_name -> dmc.agent.v1.SpeedTestCancel
+	14, // 40: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
+	15, // 41: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
+	12, // 42: dmc.agent.v1.InventoryReport.storage_devices:type_name -> dmc.agent.v1.StorageDeviceInventory
+	10, // 43: dmc.agent.v1.InventoryReport.displays:type_name -> dmc.agent.v1.DisplayInventory
+	11, // 44: dmc.agent.v1.InventoryReport.services:type_name -> dmc.agent.v1.ServiceInventory
+	8,  // 45: dmc.agent.v1.InventoryReport.hardware:type_name -> dmc.agent.v1.HardwareInventory
+	9,  // 46: dmc.agent.v1.HardwareInventory.components:type_name -> dmc.agent.v1.HardwareComponent
+	56, // 47: dmc.agent.v1.HardwareComponent.properties:type_name -> dmc.agent.v1.HardwareComponent.PropertiesEntry
+	19, // 48: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
+	13, // 49: dmc.agent.v1.MetricsReport.gpus:type_name -> dmc.agent.v1.GpuMetrics
+	17, // 50: dmc.agent.v1.MetricsReport.top_processes:type_name -> dmc.agent.v1.ProcessMetrics
+	18, // 51: dmc.agent.v1.MetricsReport.thermal_zones:type_name -> dmc.agent.v1.ThermalZoneMetrics
+	21, // 52: dmc.agent.v1.UserSessionsReport.sessions:type_name -> dmc.agent.v1.DeviceUserSession
+	40, // 53: dmc.agent.v1.FileListResult.entries:type_name -> dmc.agent.v1.FileEntry
+	49, // 54: dmc.agent.v1.FileScanNode.children:type_name -> dmc.agent.v1.FileScanNode
+	49, // 55: dmc.agent.v1.FileScanResult.root:type_name -> dmc.agent.v1.FileScanNode
+	56, // [56:56] is the sub-list for method output_type
+	56, // [56:56] is the sub-list for method input_type
+	56, // [56:56] is the sub-list for extension type_name
+	56, // [56:56] is the sub-list for extension extendee
+	0,  // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_dmc_agent_v1_agent_proto_init() }
@@ -5666,7 +5894,7 @@ func file_dmc_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   54,
+			NumMessages:   57,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

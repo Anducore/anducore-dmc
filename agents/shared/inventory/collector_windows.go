@@ -65,10 +65,11 @@ type windowsCollector struct {
 	hasNetwork  bool
 	gpu         *windowsGpuCollector
 	processes   *windowsProcessCollector
+	hardware    *windowsHardwareCache
 }
 
 func NewCollector() Collector {
-	collector := &windowsCollector{gpu: newWindowsGpuCollector(), processes: newWindowsProcessCollector()}
+	collector := &windowsCollector{gpu: newWindowsGpuCollector(), processes: newWindowsProcessCollector(), hardware: &windowsHardwareCache{}}
 	if sample, err := readCPUTimes(); err == nil {
 		collector.lastCPU = sample
 		collector.hasCPU = true
@@ -254,7 +255,7 @@ func windowsCPUModel() string {
 	return strings.Join(strings.Fields(value), " ")
 }
 
-func (c *windowsCollector) CollectInventory(context.Context) (*agentv1.InventoryReport, error) {
+func (c *windowsCollector) CollectInventory(ctx context.Context) (*agentv1.InventoryReport, error) {
 	memory, err := readMemoryStatus()
 	if err != nil {
 		return nil, fmt.Errorf("consultar memória: %w", err)
@@ -273,7 +274,7 @@ func (c *windowsCollector) CollectInventory(context.Context) (*agentv1.Inventory
 		TimestampMs: time.Now().UnixMilli(), Architecture: runtime.GOARCH, CpuModel: windowsCPUModel(), CpuLogicalCores: uint32(runtime.NumCPU()),
 		MemoryTotalBytes: memory.TotalPhys, UptimeSeconds: getTickCount64() / 1000,
 		Disks: inventoryDisks, NetworkInterfaces: collectNetworkInterfaces(), StorageDevices: collectWindowsStorageDevices(),
-		Displays: collectWindowsDisplays(), Services: collectWindowsServices(),
+		Displays: collectWindowsDisplays(), Services: collectWindowsServices(), Hardware: c.hardware.collect(ctx),
 	}, nil
 }
 

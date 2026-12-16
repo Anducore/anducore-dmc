@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	procGetProcessTimes       = kernel32DLL.NewProc("GetProcessTimes")
+	procGetProcessTimes         = kernel32DLL.NewProc("GetProcessTimes")
 	procK32GetProcessMemoryInfo = kernel32DLL.NewProc("K32GetProcessMemoryInfo")
 )
 

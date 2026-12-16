@@ -4,6 +4,52 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.14] — 2026-12-15 — inventário ampliado de hardware interno e externo
+
+### Adicionado
+
+- Inventário detalhado de componentes de hardware nos agentes Windows e Linux 0.2.14 ou superior. O contrato Protobuf ganhou `HardwareInventory` e `HardwareComponent` em `InventoryReport`, com categoria, nome, fabricante, modelo, número de série, localização, estado, tipo de conexão e propriedades técnicas flexíveis por plataforma/fabricante.
+- Coleta Windows por WMI/CIM e `Win32_PnPEntity`, cobrindo sistema, chassi, BIOS/UEFI, placa-mãe, processadores, módulos de memória, GPU/NPU, armazenamento, adaptadores de rede físicos, monitores, dispositivos USB/entrada/áudio, impressoras, câmeras, Bluetooth, biometria, smart cards, modems, unidades ópticas, bateria, sensores, TPM, firmware e demais dispositivos de sistema classificáveis.
+- Coleta Linux por sysfs/DMI, `/proc/cpuinfo`, `dmidecode` quando disponível, PCI/sysfs com enriquecimento por `lspci`, USB/sysfs com enriquecimento por `lsusb`, conectores DRM, dispositivos de entrada, ALSA, `power_supply` e TPM. Em plataformas restritas ou sem ferramentas opcionais, o agente reporta coleta parcial em vez de simular dados.
+- Estado explícito de coleta `ok`, `partial`, `unavailable` ou `unsupported`, lista compacta de fontes ausentes, deduplicação por identificador quando disponível e limite defensivo de 512 componentes por relatório.
+- Persistência do retrato atual no servidor self-hosted dentro do inventário já existente, sem migração de banco; o detalhe do dispositivo e o contrato OpenAPI passaram a expor o inventário de hardware.
+- Painel **Inventário de hardware** no Monitor de recursos, agrupado por categoria, com contagem, pesquisa textual, categorias expansíveis, paginação local de categorias grandes, serial/localização/estado/conexão e detalhes técnicos expansíveis com formatação de capacidades, frequências e taxas.
+- Traduções inglesas progressivas do painel e teste automatizado de presença das novas chaves.
+- Auditoria de inventário passou a incluir quantidade de componentes de hardware e estado da coleta.
+
+### Alterado
+
+- A coleta detalhada de hardware fica cacheada no agente por até seis horas para evitar consultas repetidas custosas; o inventário periódico continua sendo enviado em seu intervalo normal, reutilizando o retrato enquanto ele está dentro da validade.
+- A consulta WMI/CIM do Windows usa projeção somente de propriedades válidas das classes consultadas e timeout ampliado para 20 segundos, reduzindo custo em máquinas com muitos dispositivos sem rejeitar classes por campos opcionais inexistentes.
+- A especificação técnica, roadmap executivo, runbooks de desenvolvimento/instalação Windows/Linux, página pública `#/evolucao` e registro de decisões foram atualizados para refletir o novo inventário.
+
+### Privacidade e segurança
+
+- Componentes podem expor identificadores físicos fornecidos pelo próprio sistema operacional, como número de série, UUID, endereço MAC ou identificadores PnP/sysfs. Esses dados permanecem somente no servidor self-hosted do cliente e não são enviados ao portal comercial.
+- A coleta usa apenas APIs, sysfs e ferramentas de inventário do próprio sistema operacional; não lê conteúdo de arquivos do usuário, credenciais, memória de processos ou dados pessoais.
+- Campos indisponíveis por hardware, firmware, driver, permissão ou plataforma são omitidos ou declarados como fonte ausente; o DMC não preenche valores por estimativa.
+- O limite de 512 componentes por relatório evita que dispositivos com enumeração patológica excedam o limite de mensagem do canal operacional.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram após as alterações finais, incluindo testes de parsing WMI/JSON, classificação PnP, CPU Linux, memória `dmidecode`, USB/PCI Linux e pipeline ponta a ponta inventário→servidor→API com hardware.
+- `npm run typecheck` passou nos workspaces; `npm run test:admin` passou com 21/21 testes; `npm run build:admin` e `npm run build:portal` passaram. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- Em Windows 11 real, a coleta retornou 225 componentes (105.561 bytes serializados), incluindo CPU, módulos de memória, GPU/NPU, armazenamento, rede, monitores, USB, Bluetooth, entrada, áudio, impressoras, câmera, sensores, bateria, firmware e TPM; o estado ficou `partial` apenas porque a fonte WMI específica de TPM não estava acessível no contexto de teste, enquanto dispositivos TPM ainda apareceram pelo inventário PnP.
+- Os testes Linux foram compilados para Linux/amd64 e executados em WSL Ubuntu. O ambiente virtual restrito retornou 11 componentes com fontes ausentes explicitamente declaradas, validando degradação controlada; os testes unitários Linux passaram.
+- O contrato Protobuf foi regenerado com `protoc` sem divergência no binding versionado; o OpenAPI 3.1 foi parseado como YAML válido, as 103 referências locais únicas foram resolvidas e `DeviceInventory.hardware` aponta para `DeviceHardwareInventory`.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.14 foram gerados. `dmc-server.exe -version` responde `0.2.14`; os dois MSIs reportam `ProductVersion=0.2.14`.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.14`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. Todos os arquivos `.sha256` conferiram.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `408bd8aed49cc9d009689cfda2b1762af82905aa288dd1ea6dc8fc7330ec1132`, agente Windows `905c2db8a40c59781bc9aac0d96d87a457b5102b5612f1cbcd69be65f694086f`, servidor Linux amd64 `3b7787810b363cf477bb163c662482f8217e0a3e23519fcd33b06b2ad4928c71`, servidor Linux arm64 `0c01e6ba2495c70e4a6f828db03f93fac64b98b20e6d51390db6d8647abc3877`, agente Linux amd64 `ce77bf054a92303e1d6d261d211de99d560813858f85eb0a003cedaf93993abc`, agente Linux arm64 `dff25af3e0cc633a9d096d95035ec42f0d60c3e2aac64eff7150aae4757dd98b`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.14 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.14.tar.gz` foi gerado com SHA-256 `7c18e973b0f01da7e1f0799a219cacd2477b936b249df45fdc348c79e332825c` para publicação operacional.
+
+### Limitações conhecidas
+
+- O inventário é um retrato detalhado cacheado por até seis horas; conexão/remoção de periféricos hot-plug pode demorar esse intervalo para aparecer se não houver reinício ou nova coleta após a expiração do cache.
+- A cobertura depende do hardware, firmware, drivers e permissões. Em Linux, `dmidecode`, `lspci` e `lsusb` são fontes opcionais de enriquecimento; containers, WSL e sistemas minimalistas tendem a reportar coleta parcial. Em Windows, algumas classes WMI — notadamente TPM — podem ser indisponíveis conforme namespace/privilégio, embora o dispositivo ainda apareça por PnP.
+- NPUs são inventariadas como componentes quando detectadas, mas métricas uniformes de utilização de NPU continuam pendentes.
+- O painel apresenta no máximo os 512 componentes preservados pelo relatório; enumerações maiores são truncadas defensivamente e sinalizadas na lista de fontes/limitações.
+- macOS, Android e iOS não possuem coleta equivalente nesta versão.
+
 ## [0.2.13] — 2026-12-15 — teste de velocidade dispositivo–servidor
 
 ### Adicionado

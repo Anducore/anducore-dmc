@@ -107,10 +107,23 @@ func collectLinuxThermalZones() []*agentv1.ThermalZoneMetrics {
 				name = filepath.Base(input)
 			}
 			zones = append(zones, &agentv1.ThermalZoneMetrics{
-				Name:                     name,
-				TemperatureMillicelsius:  value,
+				Name:                    name,
+				TemperatureMillicelsius: value,
 			})
 		}
 	}
 	return zones
+}
+
+func hwmonZoneName(chipName, label string) string {
+	chipName = cleanHardwareValue(chipName)
+	label = cleanHardwareValue(label)
+	switch {
+	case chipName != "" && label != "":
+		return chipName + ": " + label
+	case label != "":
+		return label
+	default:
+		return chipName
+	}
 }
