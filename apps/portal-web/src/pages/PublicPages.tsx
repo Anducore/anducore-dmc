@@ -45,7 +45,7 @@ function HomePage() {
   return (
     <>
       <section className="marketing-hero">
-        <div className="marketing-container grid grid-cols-1 items-center gap-14 py-16 lg:grid-cols-[1fr_0.94fr] lg:py-24">
+        <div className="marketing-container grid grid-cols-1 items-center gap-14 py-10 lg:grid-cols-[1fr_0.94fr] lg:py-16">
           <div>
             <div className="marketing-hero-badge">
               <span className="h-2 w-2 rounded-full bg-cyan-500 shadow-[0_0_18px_rgb(6_182_212/0.8)]" />
