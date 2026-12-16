@@ -4,7 +4,7 @@ import { formatBitrateFromBytes, formatBytes, formatRate, formatTimestamp } from
 import { usePreferences } from "../lib/preferences";
 import type { Device, SpeedTest, SpeedTestResponse, SpeedTestsResponse } from "../types";
 import { versionAtLeast } from "./RemoteOperations";
-import { Alert, Button, Card, ConfirmDialog, StatusBadge } from "./ui";
+import { Alert, Button, ConfirmDialog, StatusBadge } from "./ui";
 
 function speedTestActive(test?: SpeedTest | null) {
   return test?.state === "starting" || test?.state === "download" || test?.state === "upload" || test?.state === "cancelling";
@@ -63,7 +63,7 @@ function phaseDescription(test: SpeedTest, t: (message: string, replacements?: R
   return t("Preparando o canal autenticado e medindo a latência inicial.");
 }
 
-export default function SpeedTestPanel({ device, isAdmin }: { device: Device; isAdmin: boolean }) {
+export default function SpeedTestPanel({ device, isAdmin, embedded = false }: { device: Device; isAdmin: boolean; embedded?: boolean }) {
   const { t } = usePreferences();
   const [test, setTest] = useState<SpeedTest | null>(null);
   const [error, setError] = useState("");
@@ -187,7 +187,7 @@ export default function SpeedTestPanel({ device, isAdmin }: { device: Device; is
   }
 
   return (
-    <Card className="p-5">
+    <div className={embedded ? "" : "rounded-lg border border-slate-800 bg-slate-900/70 p-5"}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Teste de velocidade dispositivo–servidor")}</h2>
@@ -282,6 +282,6 @@ export default function SpeedTestPanel({ device, isAdmin }: { device: Device; is
           </div>
         </ConfirmDialog>
       ) : null}
-    </Card>
+    </div>
   );
 }

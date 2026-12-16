@@ -2,6 +2,16 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Dashboard expansível do dispositivo 0.2.15
+
+- O Monitor de recursos passou a abrir como uma visão geral operacional do dispositivo, substituindo a sequência longa de painéis por cartões resumidos de desempenho, armazenamento, rede, sistema, hardware/periféricos, usuários/sessões e serviços.
+- Os resumos passaram a evidenciar condições importantes sem exigir clique: CPU, memória e GPU com mini-gráfico, volume mais crítico e capacidade agregada, taxas atuais de recepção/transmissão, tempo ligado, inventário de hardware, sessões ativas/desconectadas e serviços em execução/falha. Métricas com mais de três minutos passaram a ser sinalizadas como desatualizadas.
+- Cada cartão pode ser expandido inline em largura completa com animação suave, `aria-expanded`/`aria-controls`, operação por teclado, fechamento por `Esc` e preservação do conteúdo já montado durante as atualizações periódicas de dados. O teste de velocidade dispositivo–servidor ficou dentro do cartão de rede e o inventário detalhado dentro do cartão de hardware, sem cartões visualmente aninhados.
+- Gráficos leves existentes foram generalizados para séries múltiplas e taxas de rede em bytes/s, mantendo a solução SVG própria sem nova dependência externa. Textos novos receberam tradução inglesa progressiva.
+- A alteração é restrita à apresentação do console: nenhum dado novo é coletado, transmitido ou persistido, e não houve mudança de protocolo, endpoints, permissões ou política de privacidade.
+- Validação concluída por `go vet`/`go test` completos, testes do modelo do dashboard e presença de traduções, typecheck/build do console administrativo e do portal, além de revisão visual interativa nos temas escuro e claro.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.15.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, tamanho e SHA-256.
+
 ## 2026-12-16 — Portal comercial atualizado e artefatos 0.2.14 publicados
 
 - A VPS Oracle de produção foi atualizada para o portal 0.2.14 com backup PostgreSQL criptografado pré-deploy, cópias de segurança da árvore fonte/configuração/catálogo e imagens ARM64 `portal-api`, `portal-web`, `portal-backup` e `portal-monitor` construídas nativamente.

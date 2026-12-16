@@ -959,6 +959,8 @@ Evolução planejada:
 4. Dashboards customizáveis.
 5. Relatórios/exportações.
 
+Implementação atual do painel por dispositivo: desde a versão 0.2.15, o Monitor de recursos é organizado como um dashboard de visão geral com cartões por categoria operacional — desempenho, armazenamento, rede, sistema, hardware/periféricos, usuários/sessões e serviços. O estado recolhido deve evidenciar somente métricas essenciais, contagens e condições de atenção/criticidade; o detalhamento completo permanece disponível por expansão inline acessível, sem navegar para outra página. Essa organização é de apresentação e não altera telemetria, protocolo, APIs ou retenção. Painéis agregados por grupo, dashboards customizáveis e relatórios continuam planejados.
+
 ### 10.4 Alertas
 
 Implementação progressiva:

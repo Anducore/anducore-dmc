@@ -4,6 +4,44 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.15] — 2026-12-15 — dashboard expansível do dispositivo
+
+### Adicionado
+
+- O Monitor de recursos passou a abrir como uma visão geral operacional em cartões de categoria: desempenho, armazenamento, rede, sistema, hardware/periféricos, usuários/sessões e serviços. O objetivo é reduzir a poluição visual inicial sem remover o detalhamento técnico já existente.
+- Resumos compactos por categoria com CPU, memória e GPU atuais, mini-gráfico de desempenho, volume mais crítico, uso/capacidade agregada de armazenamento, taxas de recepção/transmissão, tempo ligado, inventário de hardware, sessões ativas/desconectadas e serviços em execução/falha.
+- Estados visuais de saúde nos cartões, com atenção/criticidade para consumo alto, volume quase cheio, serviços com falha e métricas desatualizadas há mais de três minutos. Coletas parciais de hardware/sessões são indicadas como estado informativo, não como falha operacional.
+- Expansão inline dos cartões em largura completa com animação suave, `aria-expanded`, `aria-controls`, operação por teclado, fechamento por `Esc` e conteúdo preservado após a primeira abertura para não reiniciar gráficos, filtros ou estado durante a atualização periódica do dispositivo.
+- Gráfico de tráfego de rede com séries separadas de recepção/transmissão formatadas em taxa de bytes por segundo, generalizando os gráficos SVG leves já existentes sem adicionar dependência externa.
+- Testes do modelo de resumo do dashboard cobrindo severidade, métricas desatualizadas, consolidação de volumes por inventário/métricas, contagem de sessões/serviços/hardware e presença das novas traduções inglesas.
+
+### Alterado
+
+- Todo o conteúdo detalhado anterior foi reorganizado nas expansões correspondentes: gráficos/processos/temperaturas em desempenho, volumes/dispositivos físicos em armazenamento, interfaces e teste de velocidade em rede, identidade do sistema no cartão de sistema, inventário ampliado/telas em hardware, tabela de sessões e tabela filtrável de serviços.
+- O painel de teste de velocidade dispositivo–servidor passou a ser incorporado ao cartão expandido de rede sem cartão visualmente aninhado; o painel de inventário ampliado de hardware recebeu o mesmo modo embutido.
+- A especificação técnica de dashboards, o roadmap executivo, os marcos alcançados e a página pública `#/evolucao` passam a refletir a organização em visão geral/cartões expansíveis.
+
+### Privacidade e segurança
+
+- A alteração é exclusivamente de apresentação no console administrativo. Nenhum dado novo é coletado do dispositivo, transmitido ao servidor/portal ou persistido.
+- O teste de velocidade permanece restrito a administradores e às mesmas confirmações, limites, cancelamento e auditoria já existentes; apenas sua posição visual mudou.
+- Não houve alteração de protocolo, permissões, endpoints, autenticação ou retenção de dados.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram. `npm run test:admin` passou com 26/26 testes; `npm run build:admin` e `npm run build:portal` passaram com typecheck. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- A interação de expansão/recolhimento foi validada visualmente em navegador nos temas escuro e claro, incluindo operação por teclado e conteúdo embutido de teste de velocidade/inventário de hardware.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.15 foram gerados. `dmc-server.exe -version` responde `0.2.15`; os dois MSIs reportam `ProductVersion=0.2.15`.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.15`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. Todos os arquivos `.sha256` conferiram.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por nome, versão, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `33af2fb77dcdb39043f9a7aaa2a44129a857c3c574a0a5de880c566806e1afdc`, agente Windows `d6efffc97a6074912c1d0c086e37bace67c0067873327e8a5bf139edcffc45f3`, servidor Linux amd64 `70d73467343989f666d0d3f4144e4a387ac0cbcd3e513942bf8e6e40bef4edb5`, servidor Linux arm64 `55c27016d59f14c6c37492683399760dd4870e538ca6ff3a32e00b19081bd456`, agente Linux amd64 `faf0f9fbed1428e38b0fcc7c53e7c16c2b1b9b18aca6bbaa9da3937bc0885239`, agente Linux arm64 `67a14cbbedaea24b6356d91c4fe3f0a3cbe2c5ba48a7689d4fb427777c5f2639`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.15 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.15.tar.gz` foi gerado com SHA-256 `303dfa171f869d73102e168abc2b89987aca15ad1a628ae74aca22710b5b11c2` para publicação operacional.
+
+### Limitações conhecidas
+
+- O dashboard reorganiza dados já coletados; não introduz novas métricas, histórico persistente adicional, alertas ou dashboards customizáveis.
+- Agentes mais antigos podem apresentar cartões com estados vazios para recursos introduzidos em versões posteriores, como processos, serviços, sessões, GPU ou inventário ampliado.
+- O teste de velocidade dispositivo–servidor continua exigindo agente 0.2.13 ou superior e permanece indisponível para macOS, Android e iOS.
+
 ## [0.2.14] — 2026-12-15 — inventário ampliado de hardware interno e externo
 
 ### Adicionado

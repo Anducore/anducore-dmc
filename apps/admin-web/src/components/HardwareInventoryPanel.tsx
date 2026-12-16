@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { DeviceHardwareComponent, DeviceHardwareInventory } from "../types";
 import { formatBytes, formatTimestamp } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
-import { Card, StatusBadge } from "./ui";
+import { StatusBadge } from "./ui";
 
 const categoryOrder = [
   "system",
@@ -176,8 +176,11 @@ function hardwareStateLabel(state: string | undefined, t: (message: string) => s
   }
 }
 
-export default function HardwareInventoryPanel({ hardware }: { hardware?: DeviceHardwareInventory | null }) {
+export default function HardwareInventoryPanel({ hardware, embedded = false }: { hardware?: DeviceHardwareInventory | null; embedded?: boolean }) {
   const { t } = usePreferences();
+  const containerClass = embedded
+    ? "rounded-lg border border-slate-800 bg-slate-950/35 p-4"
+    : "rounded-lg border border-slate-800 bg-slate-900/70 p-5";
   const [query, setQuery] = useState("");
   const [openCategories, setOpenCategories] = useState<Set<string>>(() => new Set(defaultOpenCategories));
   const [showAllCategories, setShowAllCategories] = useState<Set<string>>(() => new Set());
@@ -235,18 +238,18 @@ export default function HardwareInventoryPanel({ hardware }: { hardware?: Device
 
   if (!hardware) {
     return (
-      <Card className="p-5">
+      <div className={containerClass}>
         <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Inventário de hardware")}</h2>
         <p className="mt-5 rounded-lg border border-dashed border-slate-800 px-4 py-5 text-sm text-slate-400">
           {t("Nenhum inventário ampliado de hardware foi reportado ainda. Agentes mais antigos não coletam essas informações.")}
         </p>
-      </Card>
+      </div>
     );
   }
 
   const missingSources = hardware.missingSources ?? [];
   return (
-    <Card className="p-5">
+    <div className={containerClass}>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -353,6 +356,6 @@ export default function HardwareInventoryPanel({ hardware }: { hardware?: Device
           })}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
