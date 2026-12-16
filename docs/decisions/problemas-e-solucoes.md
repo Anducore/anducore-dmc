@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-16 — CSS fora de camadas vencia utilitários do Tailwind v4 e duplicava espaçamentos
+
+**Problema:** o site comercial apresentava espaçamento vertical excessivo entre a barra superior e o conteúdo e entre vários elementos internos. A medição em navegador mostrou que seções marcadas com overrides utilitários como `pt-0`, `pb-0` ou `pt-4` renderizavam o padding completo de `.marketing-section` (5,5rem em cima e embaixo). A causa raiz era de cascata CSS: o Tailwind v4 emite utilitários em `@layer utilities`, enquanto o CSS customizado do portal-web era escrito fora de qualquer camada — e CSS não-envelopado em camadas tem prioridade sobre CSS em camadas independentemente da ordem ou especificidade aparente. Os utilitários nunca chegavam a vencer as classes customizadas quando ambos definiam a mesma propriedade, sem nenhum aviso de build.
+
+**Solução:** todo o CSS customizado do portal-web passou a ser envelopado em `@layer components`, que precede `@layer utilities` na ordem de camadas do Tailwind v4, restaurando o comportamento esperado de os utilitários vencerem. A validação em navegador confirmou a faixa Beta com 16px/0 (antes 88px/88px incorretos) e cada seção da homepage cerca de 190px mais compacta; a área autenticada foi comparada com produção sem regressões. Em seguida os paddings intrínsecos também foram moderados: hero da homepage de 96px para 64px, `.marketing-page-hero` de 4,8rem para 3,25rem e `.marketing-section` de 5,5rem para 4rem.
+
+**Direção registrada:** neste projeto, CSS customizado convivendo com Tailwind v4 deve sempre ficar em `@layer components` (ou camada equivalente documentada); escrever CSS unlayered silenciosamente desativa overrides utilitários. Ao investigar espaçamento ou estilo inesperado, medir o estilo computado no navegador antes de ajustar valores, porque a divergência pode ser de cascata/camadas e não dos valores declarados.
+
 ## 2026-12-15 — Projeção WMI não pode assumir propriedades opcionais inexistentes
 
 **Problema:** a otimização da coleta ampliada de hardware tentou projetar somente propriedades usadas nas consultas `Get-CimInstance -Property`. Em algumas classes WMI, campos aparentemente úteis não fazem parte do esquema instalado — `Family` em `Win32_ComputerSystemProduct`, `Manufacturer` em `Win32_Battery`/`Win32_PortableBattery` e `LocationInformation` em `Win32_PnPEntity` no Windows avaliado. Como o CIM rejeita a consulta inteira quando uma propriedade projetada não existe, fontes importantes chegaram a desaparecer com erro `Consulta inválida` antes da correção.

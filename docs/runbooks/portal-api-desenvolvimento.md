@@ -909,6 +909,17 @@ A atualização de conteúdo do portal-web comunicando a fase Beta foi implantad
 - health externo continuou respondendo `{"status":"ok","version":"0.2.15"}`; a raiz respondeu HTTP 200 com `Cache-Control: no-cache`; o bundle público foi verificado contendo os textos “Produto em fase de testes”, “Indisponível no Beta” e “Versão Beta — Device Management Center self-hosted”, e o CSS público foi verificado contendo a classe `marketing-beta-banner`;
 - a rodada manual final do monitoramento reportou 15/15 verificações `ok` (containers, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação). Arquivos temporários de transferência foram removidos da VPS.
 
+### 6.11.16 Implantação operacional da correção de espaçamentos do portal
+
+A correção da cascata de camadas CSS e a compactação de espaçamentos verticais do portal-web foram implantadas na VPS Oracle em 2026-12-16 com este registro operacional. Por ser correção exclusivamente visual do frontend, sem alteração de API, banco, artefatos ou versão de produto, a implantação manteve a versão `0.2.15` e recriou somente o serviço `caddy` (imagem `anducore/portal-web`):
+
+- causa raiz registrada: o CSS customizado do portal-web estava fora de camadas (unlayered) enquanto o Tailwind v4 emite utilitários em `@layer utilities`; CSS fora de camadas tem prioridade sobre CSS em camadas, portanto overrides intencionais como `pt-0`, `pb-0` e `pt-4` eram ignorados e as seções acumulavam o padding completo de `.marketing-section` (5,5rem em cima e embaixo). A correção envelopa o CSS customizado em `@layer components` e modera os paddings de hero/seções;
+- backup manual pré-deploy concluído com sucesso em `portal-20261216T111523Z.pgdump.age` (54.668 bytes) antes de qualquer alteração;
+- pacote fonte do commit `8f610d5` transferido com SHA-256 `b8e487c1f2252e47538db96937f52f21588d73f384c113f5690b93afc19b11a9` e conferido na VPS; a árvore anterior ficou em `/opt/anducore-dmc-backup-pre-spacing-20261216T111523Z`;
+- imagem ARM64 `anducore/portal-web:0.2.15` reconstruída nativamente na VPS e o container `anducore-portal-caddy` recriado com `--no-deps`, sem tocar nos demais serviços;
+- health externo continuou respondendo `{"status":"ok","version":"0.2.15"}`; a renderização pública foi verificada em navegador com padding da faixa Beta em 16px/0 (antes 88px/88px incorretos), padding do hero em 64px e gap header→conteúdo reduzido;
+- a rodada manual final do monitoramento reportou 15/15 verificações `ok` (containers, API interna/externa, PostgreSQL, disco, CPU, memória, tendências, TLS, backup, segredos e erros de aplicação). Arquivos temporários de transferência foram removidos da VPS.
+
 ### 6.12 Configurar o servidor DMC para usar o portal
 
 No servidor DMC, configure preferencialmente o endereço HTTPS operacional:
