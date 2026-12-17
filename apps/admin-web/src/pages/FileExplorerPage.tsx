@@ -691,7 +691,7 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">{t("Concessões por papel")}</h3>
             <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
-              {t("Administradores sempre têm acesso. Operator e viewer só acessam arquivos quando houver concessão para este dispositivo; escrita também concede leitura. Raízes vazias significam o dispositivo inteiro.")}
+              {t("Administradores sempre têm acesso. Estas concessões são a política base por papel: operator e viewer só as usam quando não houver exceção individual ou de grupo para o usuário; escrita também concede leitura. Raízes vazias significam o dispositivo inteiro.")}
             </p>
           </div>
           <Button type="button" size="sm" onClick={() => void createGrant()} disabled={loading || saving || resetting || grantBusy} loading={grantBusy}>{t("Adicionar concessão")}</Button>
@@ -734,7 +734,7 @@ function DeviceFilePolicyEditor({ device, onClose }: { device: Device; onClose: 
           </label>
         </div>
         <div className="mt-3 space-y-2">
-          {grants.length === 0 ? <p className="text-xs text-slate-500">{t("Nenhuma concessão configurada; operator e viewer não terão acesso ao módulo de arquivos deste dispositivo.")}</p> : null}
+          {grants.length === 0 ? <p className="text-xs text-slate-500">{t("Nenhuma concessão base configurada; operator e viewer não terão acesso ao módulo de arquivos deste dispositivo a menos que recebam uma exceção por grupo ou dispositivo individual.")}</p> : null}
           {grants.map((grant) => (
             <div key={grant.id} className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-900/60 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">

@@ -4,6 +4,36 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.21] — 2026-12-17 — RBAC granular de arquivos em três níveis
+
+### Adicionado
+
+- Exceções de acesso ao módulo de arquivos por usuário/técnico persistidas pela migração `000022_file_access_overrides.sql`, com escopo `device_group` ou `device` e acesso pretendido `deny`, `read` ou `write`.
+- Endpoints `GET/PUT /file-access-overrides` e `DELETE /file-access-overrides/{id}` no servidor e no contrato OpenAPI, restritos a administradores. O `PUT` cria ou substitui a exceção do mesmo usuário/escopo preservando seu identificador.
+- Página **Permissões de arquivos** no console administrativo para criar, atualizar, pesquisar e remover exceções por usuário em grupos de dispositivos ou computadores individuais, com explicação de precedência, escopo, acesso efetivo e confirmação de remoção.
+- Indicação de acesso efetivo limitado pelo papel quando uma exceção de escrita pertence a usuário rebaixado para viewer; a intenção permanece registrada, mas a escrita efetiva vira leitura.
+
+### Segurança e auditoria
+
+- A autorização de arquivos passou a aplicar a precedência individual > grupo > política base por papel. Quando vários grupos com exceções contêm o mesmo dispositivo, a exceção mais restritiva prevalece na ordem `deny` > `read` > `write`; qualquer exceção aplicável decide sozinha em relação aos níveis inferiores, inclusive para negar acesso.
+- Somente usuários `operator`/`viewer` podem receber exceções, porque administradores sempre têm acesso completo. Viewer não pode receber nova exceção de escrita e tem escrita preexistente limitada a leitura efetiva se seu papel for alterado depois.
+- As concessões `file_access_grants` continuam existindo como política base por papel/dispositivo/caminho e passaram a ser usadas somente quando não há exceção individual ou de grupo aplicável. Políticas de diretórios permanecem restrições independentes aplicadas depois do RBAC, inclusive para administradores.
+- Trabalhos persistentes de transferência, cópia recursiva e exclusão recursiva continuam revalidando o criador no despacho; alterações ou remoções de exceções passam a afetar itens ainda pendentes.
+- Auditoria registra criação, atualização e remoção de exceções com usuário, escopo e acesso; bloqueios de operações incluem a fonte RBAC da decisão. Excluir grupo ou dispositivo remove exceções vinculadas por integridade referencial e a exclusão de grupo registra quantas exceções foram removidas.
+
+### Alterado
+
+- A página **Grupos** deixou de apresentar grupos como estrutura sem efeito de autorização e passou a explicar sua função como escopo de exceções de arquivos; a exclusão informa que essas exceções também serão removidas.
+- O painel de usuários e o editor de concessões base no explorador de arquivos passaram a distinguir concessões base por papel das exceções por usuário configuradas centralmente.
+- O contrato OpenAPI foi atualizado para a versão 0.2.21 com os novos endpoints/schemas e com descrições alinhadas ao enforcement atual.
+
+### Validação
+
+- `go vet ./...` e `go test ./... -count=1` passaram, incluindo testes de CRUD/permissões de exceções, precedência individual sobre grupo e grupo sobre política base, escolha da exceção mais restritiva entre grupos, restauração de herança após remoção, cascata na exclusão de grupo e limitação efetiva de escrita após rebaixamento para viewer com agente real em websocket.
+- `npm run typecheck`, `npm run test:admin`, `npm run build:admin` e `npm run build:portal` passaram. O console executou 40/40 testes, incluindo renderização da administração central de exceções, limite efetivo de viewer e traduções inglesas; permanece somente o aviso já existente de bundle grande no console administrativo.
+- A geração sqlc foi reexecutada com sucesso. O documento OpenAPI 3.1 foi parseado como YAML válido, na versão `0.2.21`, com 83 caminhos, nenhuma referência local ausente e endpoints/schemas `file-access-overrides` confirmados.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.21.tar.gz` foram gerados. A validação conferiu SHA-256 sidecars, três assinaturas externas de servidor, assinaturas de agentes embutidas nos pacotes de servidor Windows/Linux, estrutura DEB/LF/permissões, console administrativo incorporado, equivalência dos pacotes de agentes embutidos, tamanhos/hashes e `update_signature` dos seis artefatos do catálogo. SHA-256 do pacote do portal: `d78d63c17627d7f0d94ba353e361b378cad86670727b514eee4ef47be21807b2`.
+
 ## [0.2.20] — 2026-12-16 — grupos de dispositivos como fundação do RBAC
 
 ### Adicionado

@@ -176,7 +176,7 @@ export default function UserManagementPanel({ currentUserId }: { currentUserId: 
   return (
     <Panel
       title={t("Usuários locais")}
-      description={t("Crie contas operator/viewer/admin e gerencie papel, ativação, senha e MFA. O acesso de arquivos por dispositivo é concedido separadamente no explorador de arquivos.")}
+      description={t("Crie contas operator/viewer/admin e gerencie papel, ativação, senha e MFA. Exceções por usuário são configuradas em Permissões de arquivos; concessões base por papel/caminho ficam no explorador de arquivos.")}
     >
       {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
       {notice ? <div className="mb-4"><Alert variant="success">{notice}</Alert></div> : null}

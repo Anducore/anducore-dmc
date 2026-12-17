@@ -35,7 +35,7 @@ test("renderiza gestão de grupos com formulário administrativo", async () => {
     assert.match(html, /Criar grupo/);
     assert.match(html, /Grupos configurados/);
     assert.match(html, /Carregando grupos/);
-    assert.match(html, /matriz RBAC será construída sobre este modelo/);
+    assert.match(html, /exceções por grupo configuradas em Permissões de arquivos/);
   });
 });
 
@@ -76,6 +76,8 @@ test("possui traduções em inglês para grupos de dispositivos", () => {
   for (const key of [
     "Grupos de dispositivos",
     "Grupos",
+    "Organize dispositivos em grupos manuais usados como escopo das exceções de acesso por grupo.",
+    "As associações são manuais e many-to-many. Elas definem quais dispositivos recebem as exceções por grupo configuradas em Permissões de arquivos.",
     "Novo grupo",
     "Nome do grupo",
     "Descrição",

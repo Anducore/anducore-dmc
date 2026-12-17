@@ -227,7 +227,7 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
     <div className="space-y-5">
       <PageHeader
         title={t("Grupos de dispositivos")}
-        description={isAdmin ? t("Organize dispositivos em grupos manuais que servirão de base para concessões futuras por grupo.") : t("Consulte os grupos manuais usados como escopo organizacional dos dispositivos.")}
+        description={isAdmin ? t("Organize dispositivos em grupos manuais usados como escopo das exceções de acesso por grupo.") : t("Consulte os grupos manuais usados como escopo organizacional dos dispositivos.")}
         actions={<span className="text-xs text-slate-500">{t("{count} grupo(s)", { count: groups.length })}</span>}
       />
 
@@ -248,12 +248,12 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
 
       <Panel
         title={t("Grupos configurados")}
-        description={t("As associações são manuais e many-to-many. Elas ainda não alteram permissões nesta versão; a matriz RBAC será construída sobre este modelo.")}
+        description={t("As associações são manuais e many-to-many. Elas definem quais dispositivos recebem as exceções por grupo configuradas em Permissões de arquivos.")}
       >
         {!loading && groups.length === 0 ? (
           <EmptyState
             title={t("Nenhum grupo configurado")}
-            description={isAdmin ? t("Crie o primeiro grupo para organizar dispositivos e preparar concessões futuras por escopo.") : t("Nenhum grupo foi configurado nesta instalação.")}
+            description={isAdmin ? t("Crie o primeiro grupo para organizar dispositivos e configurar exceções de acesso por escopo.") : t("Nenhum grupo foi configurado nesta instalação.")}
           />
         ) : null}
         <div className="grid gap-3 xl:grid-cols-2">
@@ -369,7 +369,7 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
       {groupPendingDeletion ? (
         <ConfirmDialog
           title={t("Excluir grupo {name}?", { name: groupPendingDeletion.name })}
-          description={t("As associações do grupo serão removidas, mas os {count} dispositivo(s) continuarão cadastrados. Esta ação é auditada.", { count: groupPendingDeletion.member_count })}
+          description={t("As associações e as exceções de acesso a arquivos deste grupo serão removidas, mas os {count} dispositivo(s) continuarão cadastrados. Esta ação é auditada.", { count: groupPendingDeletion.member_count })}
           confirmLabel={t("Excluir grupo")}
           destructive
           busy={busyGroupID === groupPendingDeletion.id}

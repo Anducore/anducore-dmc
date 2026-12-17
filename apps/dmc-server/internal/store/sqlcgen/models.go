@@ -121,6 +121,18 @@ type FileAccessGrant struct {
 	UpdatedAt int64          `json:"updated_at"`
 }
 
+type FileAccessOverride struct {
+	ID            string         `json:"id"`
+	UserID        string         `json:"user_id"`
+	ScopeType     string         `json:"scope_type"`
+	DeviceGroupID sql.NullString `json:"device_group_id"`
+	DeviceID      sql.NullString `json:"device_id"`
+	Access        string         `json:"access"`
+	CreatedBy     sql.NullString `json:"created_by"`
+	CreatedAt     int64          `json:"created_at"`
+	UpdatedAt     int64          `json:"updated_at"`
+}
+
 type FileCopyItem struct {
 	ID           string         `json:"id"`
 	JobID        string         `json:"job_id"`

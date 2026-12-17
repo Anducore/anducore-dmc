@@ -14,6 +14,7 @@ import DashboardPage from "./pages/DashboardPage";
 import DeviceDetailPage from "./pages/DeviceDetailPage";
 import DeployPage from "./pages/DeployPage";
 import DevicesPage from "./pages/DevicesPage";
+import FilePermissionsPage from "./pages/FilePermissionsPage";
 import GroupsPage from "./pages/GroupsPage";
 import LicensePage from "./pages/LicensePage";
 import LoginPage from "./pages/LoginPage";
@@ -23,7 +24,7 @@ import SettingsPage from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "groups" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "groups" | "file-permissions" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings";
 
 interface AppRoute {
   page: AppPage;
@@ -35,6 +36,7 @@ const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, 
   overview: "#/",
   devices: "#/dispositivos",
   groups: "#/grupos",
+  "file-permissions": "#/permissoes-arquivos",
   codes: "#/codigos",
   deploy: "#/implantacao",
   license: "#/licenciamento",
@@ -76,6 +78,8 @@ function routeFromHash(hash: string): AppRoute {
       return { page: "devices" };
     case pageHashes.groups:
       return { page: "groups" };
+    case pageHashes["file-permissions"]:
+      return { page: "file-permissions" };
     case pageHashes.codes:
       return { page: "codes" };
     case pageHashes.deploy:
@@ -233,6 +237,7 @@ export default function App() {
             { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview", icon: "dashboard" },
             { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail", icon: "devices" },
             { id: "groups", label: t("Grupos"), href: pageHashes.groups, active: currentPage === "groups", icon: "groups" },
+            ...(user?.role === "admin" ? [{ id: "file-permissions", label: t("Permissões de arquivos"), href: pageHashes["file-permissions"], active: currentPage === "file-permissions", icon: "lock" as const }] : []),
           ],
         },
         ...(user?.role === "admin" ? [{
@@ -292,7 +297,7 @@ export default function App() {
       content = user ? <MfaPage user={user} onComplete={handleMfaComplete} /> : null;
       break;
     case "dashboard": {
-      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "remote-terminal";
+      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "remote-terminal" || currentPage === "file-permissions";
       content = user ? (
         user.role !== "admin" && adminOnlyPage ? (
           <Alert variant="error">{t("Esta área operacional está disponível somente para administradores.")}</Alert>
@@ -304,6 +309,8 @@ export default function App() {
           <DevicesPage isAdmin={user.role === "admin"} />
         ) : currentPage === "groups" ? (
           <GroupsPage isAdmin={user.role === "admin"} />
+        ) : currentPage === "file-permissions" ? (
+          <FilePermissionsPage />
         ) : currentPage === "codes" ? (
           <CodesPage />
         ) : currentPage === "deploy" ? (

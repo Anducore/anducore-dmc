@@ -575,6 +575,32 @@ export interface DeviceFileAccessGrantResponse {
   grant: DeviceFileAccessGrant;
 }
 
+export type FileAccessOverrideAccess = "deny" | "read" | "write";
+export type FileAccessOverrideScopeType = "device_group" | "device";
+
+export interface FileAccessOverride {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  user_role: User["role"];
+  scope_type: FileAccessOverrideScopeType;
+  scope_id: string;
+  scope_name: string;
+  access: FileAccessOverrideAccess;
+  created_by?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface FileAccessOverridesResponse {
+  overrides: FileAccessOverride[];
+}
+
+export interface FileAccessOverrideResponse {
+  override: FileAccessOverride;
+}
+
 export interface DiskScanNode {
   name: string;
   path: string;

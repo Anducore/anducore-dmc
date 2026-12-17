@@ -84,26 +84,28 @@ func fileAccessGrantAllows(row storegen.FileAccessGrant, path, osType, access st
 }
 
 func (s *Server) validateDeviceFileRBACAccess(ctx context.Context, user storegen.User, device storegen.Device, path, access string) (int, string, string) {
-	if user.Role == "admin" {
-		return 0, "", ""
-	}
-	if user.Role != "operator" && user.Role != "viewer" {
-		return http.StatusForbidden, "file_access_forbidden", "o papel do usuário não permite acesso ao módulo de arquivos"
-	}
-	rows, err := s.queries.ListFileAccessGrantsForRoleDevice(ctx, storegen.ListFileAccessGrantsForRoleDeviceParams{Role: user.Role, DeviceID: device.ID})
+	resolution, err := s.resolveDeviceFileRBACAccess(ctx, user, device, path, access)
 	if err != nil {
-		s.logger.Error("consultar concessões de arquivos", "device_id", device.ID, "role", user.Role, "error", err)
+		s.logger.Error("resolver autorização de arquivos", "device_id", device.ID, "user_id", user.ID, "role", user.Role, "error", err)
 		return http.StatusInternalServerError, "internal_error", "erro interno"
 	}
-	for _, row := range rows {
-		if fileAccessGrantAllows(row, path, device.OsType.String, access) {
-			return 0, "", ""
-		}
+	if resolution.Allowed {
+		return 0, "", ""
 	}
 	s.audit(ctx, nullString(user.ID), "device.file_access_denied", "device", device.ID, map[string]any{
-		"path": path, "access": access, "reason": "rbac", "role": user.Role,
+		"path": path, "access": access, "reason": "rbac", "role": user.Role, "source": resolution.Source,
+		"effective_access": resolution.EffectiveAccess, "override_id": resolution.OverrideID, "group_override_count": resolution.GroupOverrideCount,
 	}, "")
-	return http.StatusForbidden, "file_access_forbidden", fmt.Sprintf("o papel %s não possui concessão de %s para este dispositivo/caminho", user.Role, access)
+	switch resolution.Source {
+	case "device_override":
+		return http.StatusForbidden, "file_access_forbidden", fmt.Sprintf("a exceção individual deste dispositivo concede acesso de %s ao usuário; acesso de %s não é permitido", resolution.EffectiveAccess, access)
+	case "group_override":
+		return http.StatusForbidden, "file_access_forbidden", fmt.Sprintf("a exceção de grupo aplicável concede acesso de %s ao usuário; acesso de %s não é permitido", resolution.EffectiveAccess, access)
+	case "role", "role_policy":
+		return http.StatusForbidden, "file_access_forbidden", fmt.Sprintf("o papel %s não possui concessão de %s para este dispositivo/caminho", user.Role, access)
+	default:
+		return http.StatusForbidden, "file_access_forbidden", "o usuário não possui autorização para este acesso de arquivos"
+	}
 }
 
 func (s *Server) validateDeviceFileAccessWithUser(ctx context.Context, user storegen.User, device storegen.Device, path, access string) (int, string, string) {

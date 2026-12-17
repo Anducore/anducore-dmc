@@ -583,7 +583,7 @@ Deverão existir permissões por usuário, grupo de usuários, grupo de disposit
 
 Como cada servidor será single-tenant, não haverá necessidade de isolamento multi-organização dentro da mesma instalação. O isolamento será garantido pelo fato de cada cliente executar seu próprio servidor.
 
-Implementação inicial da versão 0.2.20: já existem grupos manuais de dispositivos com associação many-to-many, administração restrita a administradores, exibição/filtro na lista de dispositivos e auditoria. Esses grupos são organizacionais e ainda não alteram permissões nem licenciamento; eles são a base para as futuras exceções de acesso por grupo/técnico. Eles não substituem a fila temporária de aprovação nem o grupo operacional legado `DEFAULT`: dispositivos pendentes continuam aguardando autorização e só passam a consumir licença quando aprovados.
+Implementação inicial das versões 0.2.20/0.2.21: já existem grupos manuais de dispositivos com associação many-to-many, administração restrita a administradores, exibição/filtro na lista de dispositivos e auditoria. Desde a versão 0.2.21, esses grupos também são escopo de exceções de acesso ao módulo de arquivos por usuário/técnico, junto com exceções por dispositivo individual e a política base por papel; a precedência é individual > grupo > papel. Grupos não substituem a fila temporária de aprovação nem o grupo operacional legado `DEFAULT`: dispositivos pendentes continuam aguardando autorização e só passam a consumir licença quando aprovados. Grupos dinâmicos, grupos de usuários, papéis customizados e expansão do RBAC para terminal/comandos/desktop continuam planejados.
 
 ## 17. Licenciamento e modelo comercial
 
