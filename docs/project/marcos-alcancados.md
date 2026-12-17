@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-17 — Retentativa de instalações remotas sem sucesso 0.2.23
+
+- Instalações remotas que terminaram sem sucesso passaram a poder ser retentadas pela interface e por endpoint administrativo dedicado: um novo lote é criado clonando somente os alvos com estado `failed`, `interrupted` ou `canceled` — dispositivos instalados com sucesso nunca são repetidos — reutilizando endereço do servidor, hosts, portas, usuários, métodos de autenticação, protocolo e parâmetros TLS do lote original, com vínculo auditado entre retentativa e lote de origem.
+- Os parâmetros de conexão WinRM `use_tls` e `insecure_skip_verify` passaram a ser persistidos por alvo, condição necessária para que a retentativa reproduza fielmente as condições de conexão do lote original; as credenciais continuam efêmeras e são solicitadas novamente a cada retentativa, sem qualquer persistência de segredos.
+- Validação concluída por `go vet`/`go test` completos, incluindo testes do endpoint de retentativa cobrindo respostas de erro, clonagem fiel com TLS, exclusão de alvos bem-sucedidos, filtro por `target_ids` e convergência real do lote clonado; validação web com typecheck e 40/40 testes do console; sqlc regenerado e OpenAPI 0.2.23 parseado como YAML válido.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.23.tar.gz` foram gerados, com SHA-256 sidecars conferidos, tamanhos/hashes dos seis manifestos validados contra os artefatos e verificação criptográfica Ed25519 das seis assinaturas. SHA-256 do pacote do portal: `510b06c3c60b764a181ea1990b92ba011825eeb50a9de9294155b27c910061f8`.
+
 ## 2026-12-17 — Implantação remota WinRM por pull, cancelamento de lotes e reinício do servidor 0.2.22
 
 - A instalação remota de agentes Windows pelo método WinRM foi corrigida de forma estrutural: o MSI deixou de ser transmitido pelo stdin do canal WinRM — mecanismo que paralisava lotes reais por horas porque o transporte NTLM de conexão única era afogado pelo polling de saída da biblioteca — e o destino passou a baixar o pacote diretamente do servidor DMC por HTTP, com até três tentativas e verificação de tamanho/SHA-256 contra o manifesto assinado antes de instalar. A cópia passou a ocorrer em velocidade de rede real e a decisão está registrada no ADR `0002`.

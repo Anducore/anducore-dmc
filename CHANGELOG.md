@@ -4,6 +4,25 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.23] — 2026-12-17 — retentativa de instalações remotas sem sucesso
+
+### Adicionado
+
+- Retentativa de instalações remotas sem sucesso pelo botão **Tentar novamente** no acompanhamento do lote e pelo endpoint `POST /remote-deployments/{id}/retry`, restrito a administradores. Um novo lote é criado clonando somente os alvos com estado `failed`, `interrupted` ou `canceled` — dispositivos instalados com sucesso nunca são repetidos — reutilizando endereço do servidor, hosts, portas, usuários, métodos de autenticação, protocolo e parâmetros TLS do lote original. O diálogo explica a operação e pede somente os segredos necessários para o conjunto de alvos retentados (senha Windows, senha SSH ou chave privada Linux); resposta e auditoria vinculam o novo lote ao lote de origem.
+- Persistência dos parâmetros de conexão WinRM `use_tls` e `insecure_skip_verify` por alvo na migração `000023_remote_deployment_target_conn.sql`, necessária para que a retentativa reproduza fielmente as condições de conexão do lote original; alvos criados antes desta versão assumem os valores padrão (sem TLS) correspondentes ao comportamento da época.
+
+### Segurança e auditoria
+
+- As credenciais de implantação continuam efêmeras por decisão de segurança: como nunca são gravadas no servidor, a retentativa exige que o administrador as informe novamente, assim como na criação original do lote. Nenhum segredo é clonado, persistido ou derivado de lotes anteriores.
+- A retentativa é restrita a administradores, exige interação explícita na interface e registra auditoria `deployment.remote_retry_created` com o lote de origem, quantidade de alvos retentados e quantidade ignorada por já estar instalada.
+
+### Validação
+
+- `go vet` e `go test` passaram, incluindo novos testes do endpoint de retentativa cobrindo respostas 400/404/409, clonagem fiel de alvos sem sucesso com parâmetros TLS persistidos, exclusão de alvos bem-sucedidos, filtro opcional por `target_ids` e convergência real do lote clonado.
+- `npm run typecheck` e `npm test` (40/40) do console administrativo passaram.
+- A geração sqlc foi reexecutada com sucesso. O documento OpenAPI 3.1 foi parseado como YAML válido, na versão `0.2.23`, com o endpoint `remote-deployments/{id}/retry` documentado.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.23.tar.gz` foram gerados. A validação conferiu SHA-256 sidecars dos MSIs, tamanhos/hashes dos seis manifestos contra os artefatos e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `510b06c3c60b764a181ea1990b92ba011825eeb50a9de9294155b27c910061f8`.
+
 ## [0.2.22] — 2026-12-17 — implantação remota WinRM por pull, cancelamento de lotes e reinício do servidor
 
 ### Corrigido

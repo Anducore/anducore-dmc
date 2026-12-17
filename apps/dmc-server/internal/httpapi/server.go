@@ -209,6 +209,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/remote-deployments", s.handleListRemoteDeployments)
 			r.With(s.requireRole("admin")).Get("/remote-deployments/{id}", s.handleGetRemoteDeployment)
 			r.With(s.requireRole("admin")).Post("/remote-deployments/{id}/cancel", s.handleCancelRemoteDeployment)
+			r.With(s.requireRole("admin")).Post("/remote-deployments/{id}/retry", s.handleRetryRemoteDeployment)
 			r.With(s.requireRole("admin")).Post("/server/restart", s.handleRestartServer)
 		})
 	})

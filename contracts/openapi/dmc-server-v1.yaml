@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.22
+  version: 0.2.23
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -3788,6 +3788,81 @@ paths:
           description: Implantação não encontrada
         '409':
           description: O lote não está em andamento ou não executa neste processo do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /remote-deployments/{id}/retry:
+    post:
+      tags: [deployment]
+      summary: Cria um novo lote retentando os alvos sem sucesso de uma implantação
+      description: Disponível somente para administradores. Clona em um novo lote os alvos com status failed, interrupted ou canceled — alvos bem-sucedidos nunca são repetidos — reutilizando endereço do servidor, hosts, portas, usuários, métodos de autenticação, protocolo e parâmetros TLS persistidos. Como as credenciais de implantação são efêmeras e nunca são gravadas no servidor, os segredos precisam ser informados novamente neste pedido. Opcionalmente, target_ids restringe a retentativa a um subconjunto dos alvos sem sucesso.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target_ids:
+                  type: array
+                  items:
+                    type: string
+                  description: Subconjunto opcional de alvos sem sucesso a retentar; vazio retenta todos
+                windows_password:
+                  type: string
+                  description: Senha aplicada a todos os alvos Windows clonados
+                linux_password:
+                  type: string
+                  description: Senha aplicada aos alvos Linux clonados com autenticação por senha (e sudo)
+                linux_private_key:
+                  type: string
+                  description: Chave privada OpenSSH/PEM aplicada aos alvos Linux clonados com autenticação por chave
+                linux_passphrase:
+                  type: string
+                  description: Senha da chave privada, quando protegida
+      responses:
+        '201':
+          description: Novo lote de retentativa criado e iniciado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+                  total_targets:
+                    type: integer
+                  created_at:
+                    type: integer
+                  source_deployment:
+                    type: string
+                    description: Identificador do lote de origem clonado
+        '400':
+          description: Segredos obrigatórios ausentes ou dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Implantação não encontrada
+        '409':
+          description: O lote ainda está em andamento, não possui alvos sem sucesso ou o pacote de agente está indisponível
           content:
             application/json:
               schema:

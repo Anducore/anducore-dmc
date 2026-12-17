@@ -76,12 +76,19 @@ function deploymentStatusBadge(deployment: RemoteDeployment, t: (message: string
   }
 }
 
-function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; onFinished?: () => void }) {
+function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentId: string; onFinished?: () => void; onRetried?: (newDeploymentId: string) => void }) {
   const { t } = usePreferences();
   const [detail, setDetail] = useState<RemoteDeploymentDetailResponse | null>(null);
   const [error, setError] = useState("");
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingRetry, setConfirmingRetry] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState("");
+  const [retryWinPassword, setRetryWinPassword] = useState("");
+  const [retryLinPassword, setRetryLinPassword] = useState("");
+  const [retryLinPrivateKey, setRetryLinPrivateKey] = useState("");
+  const [retryLinPassphrase, setRetryLinPassphrase] = useState("");
   const finishedRef = useRef(false);
 
   useEffect(() => {
@@ -130,6 +137,32 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
     }
   }
 
+  async function retryDeployment() {
+    setRetrying(true);
+    setRetryError("");
+    try {
+      const response = await api<{ id: string }>(`/remote-deployments/${deploymentId}/retry`, {
+        method: "POST",
+        body: {
+          windows_password: retryWinPassword,
+          linux_password: retryLinPassword,
+          linux_private_key: retryLinPrivateKey,
+          linux_passphrase: retryLinPassphrase,
+        },
+      });
+      setConfirmingRetry(false);
+      setRetryWinPassword("");
+      setRetryLinPassword("");
+      setRetryLinPrivateKey("");
+      setRetryLinPassphrase("");
+      onRetried?.(response.id);
+    } catch (cause) {
+      setRetryError(cause instanceof Error ? cause.message : t("Não foi possível iniciar a retentativa."));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
   if (!detail) {
     if (error) {
       return <Alert variant="error">{error}</Alert>;
@@ -138,6 +171,10 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
   }
 
   const active = detail.deployment.status === "pending" || detail.deployment.status === "running";
+  const retryableTargets = detail.targets.filter((target) => target.status === "failed" || target.status === "interrupted" || target.status === "canceled");
+  const retryNeedsWindows = retryableTargets.some((target) => target.os_type === "windows");
+  const retryNeedsLinuxPassword = retryableTargets.some((target) => target.os_type === "linux" && target.auth_method !== "key");
+  const retryNeedsLinuxKey = retryableTargets.some((target) => target.os_type === "linux" && target.auth_method === "key");
 
   return (
     <div className="space-y-3">
@@ -154,6 +191,11 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
         {active ? (
           <Button type="button" variant="danger" size="sm" loading={cancelling} onClick={() => setConfirmingCancel(true)}>
             {t("Cancelar lote")}
+          </Button>
+        ) : null}
+        {!active && retryableTargets.length > 0 ? (
+          <Button type="button" variant="secondary" size="sm" onClick={() => { setRetryError(""); setConfirmingRetry(true); }}>
+            {t("Tentar novamente ({count})", { count: retryableTargets.length })}
           </Button>
         ) : null}
       </div>
@@ -200,6 +242,40 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
           {t("Os agentes instalados executam o autorregistro em segundo plano. Aprove os novos dispositivos na página Dispositivos para que passem a ser administrados.")}
         </Alert>
       )}
+      {confirmingRetry ? (
+        <ConfirmDialog
+          title={t("Tentar novamente as instalações sem sucesso")}
+          description={t("Um novo lote será criado somente com os {count} dispositivos que falharam, foram interrompidos ou cancelados, reutilizando endereços, portas, usuários e métodos de conexão originais. Dispositivos instalados com sucesso nunca são repetidos. As credenciais são efêmeras e não ficam gravadas no servidor — informe-as novamente.", { count: retryableTargets.length })}
+          confirmLabel={t("Iniciar retentativa")}
+          busy={retrying}
+          onConfirm={() => void retryDeployment()}
+          onCancel={() => setConfirmingRetry(false)}
+        >
+          <div className="space-y-3 text-left">
+            {retryError ? <Alert variant="error">{retryError}</Alert> : null}
+            {retryNeedsWindows ? (
+              <TextField label={t("Senha Windows")} type="password" value={retryWinPassword} onChange={(event) => setRetryWinPassword(event.target.value)} autoComplete="new-password" />
+            ) : null}
+            {retryNeedsLinuxPassword ? (
+              <TextField label={t("Senha SSH (Linux)")} type="password" value={retryLinPassword} onChange={(event) => setRetryLinPassword(event.target.value)} autoComplete="new-password" hint={t("Também usada no sudo quando necessário")} />
+            ) : null}
+            {retryNeedsLinuxKey ? (
+              <>
+                <div>
+                  <label className="mb-1 block text-sm text-slate-300">{t("Chave privada OpenSSH/PEM (Linux)")}</label>
+                  <textarea
+                    className="h-24 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100"
+                    value={retryLinPrivateKey}
+                    onChange={(event) => setRetryLinPrivateKey(event.target.value)}
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                  />
+                </div>
+                <TextField label={t("Senha da chave (opcional)")} type="password" value={retryLinPassphrase} onChange={(event) => setRetryLinPassphrase(event.target.value)} autoComplete="new-password" />
+              </>
+            ) : null}
+          </div>
+        </ConfirmDialog>
+      ) : null}
       {confirmingCancel ? (
         <ConfirmDialog
           title={t("Cancelar lote de implantação")}
@@ -510,7 +586,14 @@ export default function DeployPage() {
 
       {selectedDeploymentId && (
         <Panel title={t("Acompanhamento do lote em execução")}>
-          <DeploymentDetail deploymentId={selectedDeploymentId} onFinished={() => void loadData(false)} />
+          <DeploymentDetail
+            deploymentId={selectedDeploymentId}
+            onFinished={() => void loadData(false)}
+            onRetried={(newDeploymentId) => {
+              setSelectedDeploymentId(newDeploymentId);
+              void loadData(false);
+            }}
+          />
         </Panel>
       )}
 

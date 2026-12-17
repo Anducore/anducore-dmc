@@ -26,9 +26,9 @@ WHERE id = sqlc.arg(id);
 
 -- name: CreateRemoteDeploymentTarget :exec
 INSERT INTO remote_deployment_targets (
-    id, deployment_id, host, os_type, port, username, auth_method, protocol, status, created_at
+    id, deployment_id, host, os_type, port, username, auth_method, protocol, use_tls, insecure_skip_verify, status, created_at
 ) VALUES (
-    sqlc.arg(id), sqlc.arg(deployment_id), sqlc.arg(host), sqlc.arg(os_type), sqlc.arg(port), sqlc.arg(username), sqlc.arg(auth_method), sqlc.arg(protocol), sqlc.arg(status), sqlc.arg(created_at)
+    sqlc.arg(id), sqlc.arg(deployment_id), sqlc.arg(host), sqlc.arg(os_type), sqlc.arg(port), sqlc.arg(username), sqlc.arg(auth_method), sqlc.arg(protocol), sqlc.arg(use_tls), sqlc.arg(insecure_skip_verify), sqlc.arg(status), sqlc.arg(created_at)
 );
 
 -- name: ListRemoteDeploymentTargets :many

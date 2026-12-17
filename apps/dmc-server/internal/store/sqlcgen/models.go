@@ -270,20 +270,22 @@ type RemoteDeployment struct {
 }
 
 type RemoteDeploymentTarget struct {
-	ID           string         `json:"id"`
-	DeploymentID string         `json:"deployment_id"`
-	Host         string         `json:"host"`
-	OsType       string         `json:"os_type"`
-	Port         int64          `json:"port"`
-	Username     string         `json:"username"`
-	AuthMethod   string         `json:"auth_method"`
-	Status       string         `json:"status"`
-	Stage        string         `json:"stage"`
-	Detail       sql.NullString `json:"detail"`
-	CreatedAt    int64          `json:"created_at"`
-	StartedAt    sql.NullInt64  `json:"started_at"`
-	FinishedAt   sql.NullInt64  `json:"finished_at"`
-	Protocol     string         `json:"protocol"`
+	ID                 string         `json:"id"`
+	DeploymentID       string         `json:"deployment_id"`
+	Host               string         `json:"host"`
+	OsType             string         `json:"os_type"`
+	Port               int64          `json:"port"`
+	Username           string         `json:"username"`
+	AuthMethod         string         `json:"auth_method"`
+	Status             string         `json:"status"`
+	Stage              string         `json:"stage"`
+	Detail             sql.NullString `json:"detail"`
+	CreatedAt          int64          `json:"created_at"`
+	StartedAt          sql.NullInt64  `json:"started_at"`
+	FinishedAt         sql.NullInt64  `json:"finished_at"`
+	Protocol           string         `json:"protocol"`
+	UseTls             int64          `json:"use_tls"`
+	InsecureSkipVerify int64          `json:"insecure_skip_verify"`
 }
 
 type ServerSetting struct {

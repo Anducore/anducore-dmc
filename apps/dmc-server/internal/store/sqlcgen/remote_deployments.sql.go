@@ -65,23 +65,25 @@ func (q *Queries) CreateRemoteDeployment(ctx context.Context, arg CreateRemoteDe
 
 const createRemoteDeploymentTarget = `-- name: CreateRemoteDeploymentTarget :exec
 INSERT INTO remote_deployment_targets (
-    id, deployment_id, host, os_type, port, username, auth_method, protocol, status, created_at
+    id, deployment_id, host, os_type, port, username, auth_method, protocol, use_tls, insecure_skip_verify, status, created_at
 ) VALUES (
-    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
 )
 `
 
 type CreateRemoteDeploymentTargetParams struct {
-	ID           string `json:"id"`
-	DeploymentID string `json:"deployment_id"`
-	Host         string `json:"host"`
-	OsType       string `json:"os_type"`
-	Port         int64  `json:"port"`
-	Username     string `json:"username"`
-	AuthMethod   string `json:"auth_method"`
-	Protocol     string `json:"protocol"`
-	Status       string `json:"status"`
-	CreatedAt    int64  `json:"created_at"`
+	ID                 string `json:"id"`
+	DeploymentID       string `json:"deployment_id"`
+	Host               string `json:"host"`
+	OsType             string `json:"os_type"`
+	Port               int64  `json:"port"`
+	Username           string `json:"username"`
+	AuthMethod         string `json:"auth_method"`
+	Protocol           string `json:"protocol"`
+	UseTls             int64  `json:"use_tls"`
+	InsecureSkipVerify int64  `json:"insecure_skip_verify"`
+	Status             string `json:"status"`
+	CreatedAt          int64  `json:"created_at"`
 }
 
 func (q *Queries) CreateRemoteDeploymentTarget(ctx context.Context, arg CreateRemoteDeploymentTargetParams) error {
@@ -94,6 +96,8 @@ func (q *Queries) CreateRemoteDeploymentTarget(ctx context.Context, arg CreateRe
 		arg.Username,
 		arg.AuthMethod,
 		arg.Protocol,
+		arg.UseTls,
+		arg.InsecureSkipVerify,
 		arg.Status,
 		arg.CreatedAt,
 	)
@@ -126,7 +130,7 @@ func (q *Queries) GetRemoteDeploymentByID(ctx context.Context, id string) (Remot
 }
 
 const listInterruptedRemoteDeploymentTargets = `-- name: ListInterruptedRemoteDeploymentTargets :many
-SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol FROM remote_deployment_targets
+SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol, use_tls, insecure_skip_verify FROM remote_deployment_targets
 WHERE status IN ('pending', 'running')
 `
 
@@ -154,6 +158,8 @@ func (q *Queries) ListInterruptedRemoteDeploymentTargets(ctx context.Context) ([
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Protocol,
+			&i.UseTls,
+			&i.InsecureSkipVerify,
 		); err != nil {
 			return nil, err
 		}
@@ -169,7 +175,7 @@ func (q *Queries) ListInterruptedRemoteDeploymentTargets(ctx context.Context) ([
 }
 
 const listRemoteDeploymentTargets = `-- name: ListRemoteDeploymentTargets :many
-SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol FROM remote_deployment_targets
+SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol, use_tls, insecure_skip_verify FROM remote_deployment_targets
 WHERE deployment_id = ?1
 ORDER BY created_at ASC
 `
@@ -198,6 +204,8 @@ func (q *Queries) ListRemoteDeploymentTargets(ctx context.Context, deploymentID 
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Protocol,
+			&i.UseTls,
+			&i.InsecureSkipVerify,
 		); err != nil {
 			return nil, err
 		}

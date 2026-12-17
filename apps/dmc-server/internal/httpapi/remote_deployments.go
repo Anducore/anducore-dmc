@@ -143,39 +143,42 @@ func (s *Server) handleGetRemoteDeploymentCapabilities(w http.ResponseWriter, r 
 	})
 }
 
-func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Request) {
-	var request createRemoteDeploymentRequest
-	if !decodeJSON(w, r, &request) {
-		return
-	}
+// batchCreationError descreve uma falha de validação/criação de lote com o
+// status HTTP e o código de erro que a API deve devolver.
+type batchCreationError struct {
+	status  int
+	code    string
+	message string
+}
+
+// createRemoteDeploymentBatch valida e cria um lote de implantação remota,
+// registrando código de ativação dedicado, alvos, auditoria e a goroutine de
+// execução. É compartilhado pela criação direta e pela retentativa de alvos
+// sem sucesso. Em caso de erro, retorna batchCreationError com os dados da
+// resposta HTTP apropriada.
+func (s *Server) createRemoteDeploymentBatch(r *http.Request, request createRemoteDeploymentRequest) (storegen.RemoteDeployment, *batchCreationError) {
 	if len(request.Label) > 120 {
-		writeError(w, http.StatusBadRequest, "invalid_label", "rótulo muito longo")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusBadRequest, code: "invalid_label", message: "rótulo muito longo"}
 	}
 	serverURL := strings.TrimRight(strings.TrimSpace(request.ServerURL), "/")
 	if serverURL == "" || (!strings.HasPrefix(serverURL, "http://") && !strings.HasPrefix(serverURL, "https://")) {
-		writeError(w, http.StatusBadRequest, "invalid_server_url", "informe o endereço do servidor começando com http:// ou https://")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusBadRequest, code: "invalid_server_url", message: "informe o endereço do servidor começando com http:// ou https://"}
 	}
 	if len(request.Targets) == 0 {
-		writeError(w, http.StatusBadRequest, "no_targets", "informe ao menos um dispositivo de destino")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusBadRequest, code: "no_targets", message: "informe ao menos um dispositivo de destino"}
 	}
 	if len(request.Targets) > maxRemoteDeploymentTargets {
-		writeError(w, http.StatusBadRequest, "too_many_targets", fmt.Sprintf("um lote aceita no máximo %d dispositivos", maxRemoteDeploymentTargets))
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusBadRequest, code: "too_many_targets", message: fmt.Sprintf("um lote aceita no máximo %d dispositivos", maxRemoteDeploymentTargets)}
 	}
 	seenHosts := map[string]bool{}
 	for index, target := range request.Targets {
 		request.Targets[index].Host = strings.TrimSpace(strings.ToLower(target.Host))
 		if err := validateRemoteTarget(request.Targets[index]); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_target", err.Error())
-			return
+			return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusBadRequest, code: "invalid_target", message: err.Error()}
 		}
 		key := fmt.Sprintf("%s|%d|%s", request.Targets[index].Host, request.Targets[index].Port, request.Targets[index].OSType)
 		if seenHosts[key] {
-			writeError(w, http.StatusBadRequest, "duplicate_target", "há dispositivos duplicados no lote")
-			return
+			return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusBadRequest, code: "duplicate_target", message: "há dispositivos duplicados no lote"}
 		}
 		seenHosts[key] = true
 	}
@@ -188,8 +191,7 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 		}
 	}
 	if needsWindows && artifacts.WindowsMSIPath == "" {
-		writeError(w, http.StatusConflict, "windows_package_unavailable", "o pacote MSI do agente não está disponível no servidor")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusConflict, code: "windows_package_unavailable", message: "o pacote MSI do agente não está disponível no servidor"}
 	}
 
 	// As credenciais dos alvos permanecem apenas na memória desta requisição e
@@ -199,24 +201,20 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 
 	codePlain, err := auth.NewEnrollmentCode()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 	}
 	codeCiphertext, err := s.encryptEnrollmentCode(r.Context(), codePlain)
 	if err != nil {
 		s.logger.Error("cifrar cópia do código de implantação", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 	}
 	codeID, err := auth.NewID("enc")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 	}
 	deploymentID, err := auth.NewID("dep")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 	}
 	codeLabel := fmt.Sprintf("Implantação remota %s", deploymentID)
 	if _, err := s.queries.CreateEnrollmentCode(r.Context(), storegen.CreateEnrollmentCodeParams{
@@ -230,8 +228,7 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 		CreatedAt:      now.UnixMilli(),
 	}); err != nil {
 		s.logger.Error("criar código de ativação de implantação", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 	}
 
 	deployment, err := s.queries.CreateRemoteDeployment(r.Context(), storegen.CreateRemoteDeploymentParams{
@@ -247,16 +244,14 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 	})
 	if err != nil {
 		s.logger.Error("criar implantação remota", "error", err)
-		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 	}
 
 	targetIDs := make([]string, 0, len(request.Targets))
 	for _, target := range request.Targets {
 		targetID, err := auth.NewID("det")
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-			return
+			return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 		}
 		authMethod := target.AuthMethod
 		if authMethod == "" {
@@ -278,20 +273,21 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 			}
 		}
 		if err := s.queries.CreateRemoteDeploymentTarget(r.Context(), storegen.CreateRemoteDeploymentTargetParams{
-			ID:           targetID,
-			DeploymentID: deploymentID,
-			Host:         target.Host,
-			OsType:       target.OSType,
-			Port:         int64(port),
-			Username:     target.Username,
-			AuthMethod:   authMethod,
-			Protocol:     target.Protocol,
-			Status:       "pending",
-			CreatedAt:    now.UnixMilli(),
+			ID:                 targetID,
+			DeploymentID:       deploymentID,
+			Host:               target.Host,
+			OsType:             target.OSType,
+			Port:               int64(port),
+			Username:           target.Username,
+			AuthMethod:         authMethod,
+			Protocol:           target.Protocol,
+			UseTls:             boolToInt64(target.UseTLS),
+			InsecureSkipVerify: boolToInt64(target.InsecureSkipVerify),
+			Status:             "pending",
+			CreatedAt:          now.UnixMilli(),
 		}); err != nil {
 			s.logger.Error("criar alvo de implantação", "error", err)
-			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-			return
+			return storegen.RemoteDeployment{}, &batchCreationError{status: http.StatusInternalServerError, code: "internal_error", message: "erro interno"}
 		}
 		targetIDs = append(targetIDs, targetID)
 	}
@@ -313,6 +309,19 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 		Artifacts:         artifacts,
 	})
 
+	return deployment, nil
+}
+
+func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Request) {
+	var request createRemoteDeploymentRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	deployment, batchErr := s.createRemoteDeploymentBatch(r, request)
+	if batchErr != nil {
+		writeError(w, batchErr.status, batchErr.code, batchErr.message)
+		return
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":            deployment.ID,
 		"status":        deployment.Status,
@@ -503,6 +512,133 @@ func (s *Server) handleCancelRemoteDeployment(w http.ResponseWriter, r *http.Req
 		s.logger.Error("marcar alvos cancelados", "deployment_id", deploymentID, "error", err)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "canceling"})
+}
+
+// retryRemoteDeploymentRequest carrega os segredos efêmeros necessários para
+// recriar alvos sem sucesso. As credenciais nunca são persistidas — por isso
+// precisam ser informadas novamente a cada retentativa, assim como na
+// criação original do lote.
+type retryRemoteDeploymentRequest struct {
+	TargetIDs       []string `json:"target_ids"`
+	WindowsPassword string   `json:"windows_password"`
+	LinuxPassword   string   `json:"linux_password"`
+	LinuxPrivateKey string   `json:"linux_private_key"`
+	LinuxPassphrase string   `json:"linux_passphrase"`
+}
+
+// retryableTargetStatus indica se um alvo terminou sem sucesso e pode ser
+// reexecutado em uma retentativa. Alvos bem-sucedidos nunca são repetidos:
+// reinstalar sobre um agente funcional não tem propósito operacional.
+func retryableTargetStatus(status string) bool {
+	return status == "failed" || status == "interrupted" || status == "canceled"
+}
+
+// handleRetryRemoteDeployment cria um novo lote clonando os alvos que
+// terminaram sem sucesso (falha, interrupção ou cancelamento), reutilizando
+// endereço do servidor, hosts, portas, usuários, métodos e parâmetros de
+// conexão persistidos no lote original. Os segredos precisam ser informados
+// novamente porque as credenciais de implantação são efêmeras por decisão de
+// segurança e não existem mais no servidor.
+func (s *Server) handleRetryRemoteDeployment(w http.ResponseWriter, r *http.Request) {
+	var request retryRemoteDeploymentRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	deploymentID := chi.URLParam(r, "id")
+	deployment, err := s.queries.GetRemoteDeploymentByID(r.Context(), deploymentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "deployment_not_found", "implantação não encontrada")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar implantação para retentativa", "deployment_id", deploymentID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if deployment.Status == "pending" || deployment.Status == "running" {
+		writeError(w, http.StatusConflict, "deployment_still_running", "o lote ainda está em andamento; aguarde o término ou cancele antes de tentar novamente")
+		return
+	}
+	targets, err := s.queries.ListRemoteDeploymentTargets(r.Context(), deploymentID)
+	if err != nil {
+		s.logger.Error("listar alvos para retentativa", "deployment_id", deploymentID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	selected := map[string]bool{}
+	for _, id := range request.TargetIDs {
+		selected[id] = true
+	}
+	newTargets := make([]remoteDeploymentTargetRequest, 0, len(targets))
+	skipped := 0
+	for _, target := range targets {
+		if len(selected) > 0 && !selected[target.ID] {
+			continue
+		}
+		if !retryableTargetStatus(target.Status) {
+			skipped++
+			continue
+		}
+		cloned := remoteDeploymentTargetRequest{
+			Host:               target.Host,
+			OSType:             target.OsType,
+			Port:               int(target.Port),
+			Username:           target.Username,
+			AuthMethod:         target.AuthMethod,
+			UseTLS:             target.UseTls != 0,
+			InsecureSkipVerify: target.InsecureSkipVerify != 0,
+			Protocol:           target.Protocol,
+		}
+		switch target.OsType {
+		case "windows":
+			cloned.Password = request.WindowsPassword
+		case "linux":
+			if target.AuthMethod == "key" {
+				cloned.PrivateKey = request.LinuxPrivateKey
+				cloned.Passphrase = request.LinuxPassphrase
+			} else {
+				cloned.Password = request.LinuxPassword
+			}
+		}
+		newTargets = append(newTargets, cloned)
+	}
+	if len(newTargets) == 0 {
+		writeError(w, http.StatusConflict, "nothing_to_retry", "não há alvos sem sucesso para tentar novamente neste lote")
+		return
+	}
+
+	label := "Retentativa"
+	if base := strings.TrimSpace(nullStringValue(deployment.Label)); base != "" {
+		label = "Retentativa de " + base
+	} else {
+		label = "Retentativa de " + deploymentID
+	}
+	if len(label) > 120 {
+		label = label[:120]
+	}
+	newDeployment, batchErr := s.createRemoteDeploymentBatch(r, createRemoteDeploymentRequest{
+		Label:             label,
+		ServerURL:         deployment.ServerUrl,
+		AllowInsecureHTTP: deployment.AllowInsecureHttp != 0,
+		Targets:           newTargets,
+	})
+	if batchErr != nil {
+		writeError(w, batchErr.status, batchErr.code, batchErr.message)
+		return
+	}
+	current, _ := currentAuth(r)
+	s.audit(r.Context(), nullString(current.User.ID), "deployment.remote_retry_created", "remote_deployment", newDeployment.ID, map[string]any{
+		"source_deployment_id": deploymentID,
+		"retried_targets":      len(newTargets),
+		"skipped_targets":      skipped,
+	}, requestIP(r))
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id":                newDeployment.ID,
+		"status":            newDeployment.Status,
+		"total_targets":     newDeployment.TotalTargets,
+		"created_at":        newDeployment.CreatedAt,
+		"source_deployment": deploymentID,
+	})
 }
 
 // ReconcileInterruptedDeployments expõe a reconciliação de lotes interrompidos

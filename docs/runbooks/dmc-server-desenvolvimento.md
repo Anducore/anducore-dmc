@@ -232,6 +232,7 @@ Endpoints iniciais:
 - `GET /remote-deployments` — lista lotes de implantação remota, restrito a administradores;
 - `GET /remote-deployments/{id}` — detalha um lote com o progresso individual de cada alvo, restrito a administradores;
 - `POST /remote-deployments/{id}/cancel` — cancela um lote em andamento, restrito a administradores; alvos não iniciados nunca executam e alvos em andamento são interrompidos na melhor oportunidade possível, com marcação otimista imediata e consolidação do estado final real ao desenrolar da operação;
+- `POST /remote-deployments/{id}/retry` — cria um novo lote clonando somente os alvos sem sucesso (falha, interrupção ou cancelamento) de uma implantação concluída, restrito a administradores; reutiliza endereço do servidor, hosts, portas, usuários, métodos, protocolo e parâmetros TLS persistidos, exigindo os segredos novamente porque as credenciais de implantação são efêmeras; aceita filtro opcional `target_ids` e nunca repete alvos instalados com sucesso;
 - `POST /server/restart` — reinicia o serviço do servidor DMC pelo gerenciador de serviços do sistema operacional, restrito a administradores; disponível somente quando o processo executa como serviço do Windows ou sob systemd no Linux (`Restart=always`).
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
