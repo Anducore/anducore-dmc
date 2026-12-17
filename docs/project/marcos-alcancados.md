@@ -10,6 +10,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Auditoria passou a registrar criação, atualização, alteração de associações e exclusão de grupos. Nesta etapa os grupos são organizacionais e ainda não alteram autorização; eles estabelecem o escopo estável para futuras concessões por técnico/grupo com precedência individual > grupo > papel.
 - Validação concluída por suíte Go completa, testes backend de CRUD/permissões/transação/auditoria/exposição nos dispositivos, 37/37 testes do console, typecheck/builds, reexecução sqlc e parse/resolução do OpenAPI 0.2.20.
 - Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.20.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, console embutido, pacotes de agente incorporados, tamanho e SHA-256.
+- Em 2026-12-17, o portal comercial de produção e o catálogo operacional foram publicados em 0.2.20, com health `0.2.20`, seleção/download machine-to-machine validados para Windows x64, Linux amd64 e Linux arm64, backup pós-recriação concluído e monitoramento final 15/15 íntegro.
 
 ## 2026-12-16 — Bloqueio/desbloqueio remoto básico de sessões 0.2.19
 

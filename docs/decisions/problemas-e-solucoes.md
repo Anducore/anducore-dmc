@@ -1065,3 +1065,18 @@ A permissão da raiz foi corrigida explicitamente para `0775` imediatamente apó
 ### Direção registrada
 
 Quando uma árvore operacional for montada em staging e movida para seu caminho definitivo, a permissão do diretório raiz precisa ser definida explicitamente após a movimentação ou o staging precisa ser criado já com o modo desejado. Não se deve presumir que metadados do diretório temporário correspondem ao layout operacional final.
+
+
+## 2026-12-17 — `docker exec` precisa de `-i` quando o comando recebe SQL por stdin
+
+### Problema
+
+Na validação machine-to-machine da publicação operacional 0.2.20, a primeira tentativa de criar a conta/instalação/credencial temporárias foi enviada como SQL por pipe para `psql` dentro do container PostgreSQL. Como a invocação usou `docker exec` sem `-i`, o stdin não foi encaminhado ao processo do container; nenhuma linha foi criada e a consulta seguinte respondeu HTTP 401. A falha era da automação de provisionamento, não do serviço, mas poderia ter sido interpretada incorretamente como regressão de autenticação ou do catálogo.
+
+### Solução aplicada
+
+O provisionamento foi reexecutado com `docker exec -i`, permitindo que o SQL chegasse ao `psql`. Antes de validar o portal, a criação das linhas temporárias foi confirmada; ao final, a credencial foi removida e a resposta HTTP 401 pós-remoção confirmou que não restou acesso persistente.
+
+### Direção registrada
+
+Toda automação que alimenta um processo em container por pipe deve preservar explicitamente o modo interativo de stdin (`docker exec -i`) e confirmar contagens ou identificadores criados antes de tirar conclusões sobre o comportamento da aplicação. Uma falha de transporte da automação não deve ser confundida com falha funcional do sistema validado.
