@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-16 — Grupos de dispositivos como fundação do RBAC 0.2.20
+
+- O servidor passou a persistir grupos manuais de dispositivos e associações many-to-many com identificadores estáveis, criador e timestamps. Um dispositivo pode participar de vários grupos; excluir um grupo remove somente associações e preserva os computadores.
+- Administradores passaram a criar, editar, excluir e gerenciar membros de grupos pela página **Grupos**, enquanto operadores/visualizadores receberam consulta somente leitura. A substituição de membros é transacional, valida todos os dispositivos e remove duplicados.
+- A lista de dispositivos passou a exibir grupos sob o nome de cada computador, incluir nomes de grupos na busca e filtrar por grupo específico ou por dispositivos sem grupo; o detalhe do dispositivo também expõe seus grupos.
+- Auditoria passou a registrar criação, atualização, alteração de associações e exclusão de grupos. Nesta etapa os grupos são organizacionais e ainda não alteram autorização; eles estabelecem o escopo estável para futuras concessões por técnico/grupo com precedência individual > grupo > papel.
+- Validação concluída por suíte Go completa, testes backend de CRUD/permissões/transação/auditoria/exposição nos dispositivos, 37/37 testes do console, typecheck/builds, reexecução sqlc e parse/resolução do OpenAPI 0.2.20.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.20.tar.gz` foram gerados e validados por assinatura, versão, arquitetura, estrutura DEB/LF, console embutido, pacotes de agente incorporados, tamanho e SHA-256.
+
 ## 2026-12-16 — Bloqueio/desbloqueio remoto básico de sessões 0.2.19
 
 - Administradores passaram a solicitar pelo dashboard do dispositivo uma ação confirmada e auditada de bloqueio de sessões gráficas em Windows/Linux, com desbloqueio remoto disponível somente no Linux quando o systemd-logind e as sessões gráficas o suportarem.

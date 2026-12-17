@@ -284,6 +284,20 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
               <div className="hidden text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500 sm:block">Anducore DMC</div>
               <h1 className="truncate text-base font-semibold text-slate-50 sm:mt-1 sm:text-lg" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
               {device?.hostname ? <p className="truncate font-mono text-xs text-slate-500">{device.hostname}</p> : null}
+              {device?.groups?.length ? (
+                <div className="mt-1 flex flex-wrap gap-1" aria-label={t("Grupos")}>
+                  {device.groups.map((group) => (
+                    <a
+                      key={group.id}
+                      href={`#/dispositivos?group=${encodeURIComponent(group.id)}`}
+                      title={group.name}
+                      className="max-w-36 truncate rounded-full border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] text-slate-400 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                    >
+                      {group.name}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
           {device ? <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge> : null}

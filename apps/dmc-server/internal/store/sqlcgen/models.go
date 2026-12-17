@@ -50,6 +50,22 @@ type DeviceFilePolicy struct {
 	UpdatedAt      int64          `json:"updated_at"`
 }
 
+type DeviceGroup struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	CreatedBy   sql.NullString `json:"created_by"`
+	CreatedAt   int64          `json:"created_at"`
+	UpdatedAt   int64          `json:"updated_at"`
+}
+
+type DeviceGroupMembership struct {
+	GroupID   string         `json:"group_id"`
+	DeviceID  string         `json:"device_id"`
+	CreatedBy sql.NullString `json:"created_by"`
+	CreatedAt int64          `json:"created_at"`
+}
+
 type DeviceInventory struct {
 	DeviceID   string `json:"device_id"`
 	ReportJson string `json:"report_json"`

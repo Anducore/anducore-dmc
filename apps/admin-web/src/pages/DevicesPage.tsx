@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DevicesResponse } from "../types";
+import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DeviceGroup, DeviceGroupsResponse, DevicesResponse } from "../types";
 import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
 import { Icon } from "../components/icons";
 import { formatOperatingSystem, formatTimestamp } from "../lib/format";
@@ -17,6 +17,15 @@ function statusFilterFromHash(): DeviceStatusFilter {
   const status = new URLSearchParams(window.location.hash.slice(queryIndex + 1)).get("status");
   return status === "pending" || status === "online" || status === "offline" || status === "disabled" ? status : "all";
 }
+
+function groupFilterFromHash() {
+  const queryIndex = window.location.hash.indexOf("?");
+  if (queryIndex < 0) {
+    return "all";
+  }
+  return new URLSearchParams(window.location.hash.slice(queryIndex + 1)).get("group") || "all";
+}
+
 type SortDirection = "asc" | "desc";
 
 type DeviceConfirmation =
@@ -114,12 +123,38 @@ function formatDeviceSystem(device: Device) {
   return formatOperatingSystem(device.os_type, device.os_version, device.os_arch);
 }
 
+export function deviceMatchesGroupFilter(device: Device, groupFilter: string) {
+  if (groupFilter === "ungrouped") {
+    return (device.groups?.length ?? 0) === 0;
+  }
+  if (groupFilter !== "all") {
+    return device.groups?.some((group) => group.id === groupFilter) ?? false;
+  }
+  return true;
+}
+
+function DeviceGroupBadges({ device, emptyLabel }: { device: Device; emptyLabel: string }) {
+  if (!device.groups?.length) {
+    return <span className="text-[11px] text-slate-600">{emptyLabel}</span>;
+  }
+  return (
+    <span className="flex flex-wrap gap-1">
+      {device.groups.map((group) => (
+        <span key={group.id} className="rounded-full border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-400">
+          {group.name}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 const filterSelectClasses =
   "w-full min-w-0 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 sm:w-36 sm:py-1.5";
 
 export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const { t } = usePreferences();
   const [devices, setDevices] = useState<Device[]>([]);
+  const [groups, setGroups] = useState<DeviceGroup[]>([]);
   const [agentUpdates, setAgentUpdates] = useState<AgentUpdateInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -127,6 +162,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
   const [actionDeviceID, setActionDeviceID] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<DeviceStatusFilter>(() => statusFilterFromHash());
+  const [groupFilter, setGroupFilter] = useState(() => groupFilterFromHash());
   const [osFilter, setOSFilter] = useState("all");
   const [sortKey, setSortKey] = useState<DeviceSortKey>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -155,6 +191,9 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
       if (osFilter !== "all" && device.os_type?.trim().toLowerCase() !== osFilter.toLowerCase()) {
         return false;
       }
+      if (!deviceMatchesGroupFilter(device, groupFilter)) {
+        return false;
+      }
       if (!normalizedSearch) {
         return true;
       }
@@ -166,6 +205,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
         device.os_arch,
         device.agent_version,
         device.last_logged_in_user,
+        device.groups?.map((group) => group.name).join(" "),
         statusLabel(device.status, t),
       ].filter(Boolean).join(" ").toLowerCase();
       return searchableText.includes(normalizedSearch);
@@ -194,7 +234,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
       }
       return result * direction;
     });
-  }, [devices, osFilter, searchTerm, sortDirection, sortKey, statusFilter, t]);
+  }, [devices, groupFilter, osFilter, searchTerm, sortDirection, sortKey, statusFilter, t]);
 
   function toggleSort(key: DeviceSortKey) {
     if (sortKey === key) {
@@ -225,6 +265,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
   function clearFilters() {
     setSearchTerm("");
     setStatusFilter("all");
+    setGroupFilter("all");
     setOSFilter("all");
   }
 
@@ -233,18 +274,13 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
       setLoading(true);
     }
     try {
-      if (isAdmin) {
-        const [devicesResponse, updateResponse] = await Promise.all([
-          api<DevicesResponse>("/devices"),
-          api<CurrentAgentUpdateResponse>("/agent-updates/current"),
-        ]);
-        setDevices(devicesResponse.devices);
-        setAgentUpdates(updateResponse.updates ?? (updateResponse.update ? [updateResponse.update] : []));
-      } else {
-        const devicesResponse = await api<DevicesResponse>("/devices");
-        setDevices(devicesResponse.devices);
-        setAgentUpdates([]);
-      }
+      const devicesRequest = api<DevicesResponse>("/devices");
+      const groupsRequest = api<DeviceGroupsResponse>("/device-groups");
+      const updatesRequest = isAdmin ? api<CurrentAgentUpdateResponse>("/agent-updates/current") : Promise.resolve<CurrentAgentUpdateResponse | null>(null);
+      const [devicesResponse, groupsResponse, updateResponse] = await Promise.all([devicesRequest, groupsRequest, updatesRequest]);
+      setDevices(devicesResponse.devices);
+      setGroups(groupsResponse.groups);
+      setAgentUpdates(updateResponse ? updateResponse.updates ?? (updateResponse.update ? [updateResponse.update] : []) : []);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível carregar os dispositivos."));
@@ -275,6 +311,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
   useEffect(() => {
     function handleHashChange() {
       setStatusFilter(statusFilterFromHash());
+      setGroupFilter(groupFilterFromHash());
     }
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
@@ -371,7 +408,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
     );
   }
 
-  const hasActiveFilters = searchTerm.trim() !== "" || statusFilter !== "all" || osFilter !== "all";
+  const hasActiveFilters = searchTerm.trim() !== "" || statusFilter !== "all" || groupFilter !== "all" || osFilter !== "all";
 
   return (
     <div className="space-y-5">
@@ -418,13 +455,20 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                 {sortDirection === "asc" ? "↑" : "↓"}
               </Button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:contents">
+            <div className="grid grid-cols-3 gap-2 sm:contents">
               <select aria-label={t("Status")} className={filterSelectClasses} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as DeviceStatusFilter)}>
                 <option value="all">{t("Status: todos")}</option>
                 <option value="pending">{t("Aguardando autorização")}</option>
                 <option value="online">{t("Online")}</option>
                 <option value="offline">{t("Offline")}</option>
                 <option value="disabled">{t("Desabilitado")}</option>
+              </select>
+              <select aria-label={t("Grupo")} className={filterSelectClasses} value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)}>
+                <option value="all">{t("Grupo: todos")}</option>
+                <option value="ungrouped">{t("Sem grupo")}</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>{group.name}</option>
+                ))}
               </select>
               <select aria-label={t("Sistema")} className={filterSelectClasses} value={osFilter} onChange={(event) => setOSFilter(event.target.value)}>
                 <option value="all">{t("Sistema: todos")}</option>
@@ -474,6 +518,10 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                       <dd className="text-right text-slate-300">{formatDeviceSystem(device) || "—"}</dd>
                     </div>
                     <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">{t("Grupos")}</dt>
+                      <dd className="text-right"><DeviceGroupBadges device={device} emptyLabel={t("Sem grupo")} /></dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Agente")}</dt>
                       <dd className="text-right font-mono text-slate-300">{device.agent_version ?? "—"}</dd>
                     </div>
@@ -509,6 +557,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                     <TableRow key={device.id}>
                       <Td className="font-medium">
                         <a className="text-slate-100 transition hover:text-cyan-300" target="_blank" rel="noopener noreferrer" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
+                        <div className="mt-1"><DeviceGroupBadges device={device} emptyLabel={t("Sem grupo")} /></div>
                       </Td>
                       <Td>
                         <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge>

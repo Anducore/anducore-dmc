@@ -71,8 +71,17 @@ func (s *Server) handleGetDeviceDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	memberships, err := s.queries.ListDeviceGroupMembershipsForDevice(r.Context(), deviceID)
+	if err != nil {
+		s.logger.Error("consultar grupos do dispositivo", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	deviceDetails := newDeviceResponse(device)
+	deviceDetails.Groups = deviceGroupSummariesForDevice(memberships)
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"device":         newDeviceResponse(device),
+		"device":         deviceDetails,
 		"inventory":      inventory,
 		"latest_metrics": latestMetrics,
 		"metrics":        metrics,

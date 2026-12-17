@@ -119,6 +119,11 @@ export interface MFASetupStartResponse {
   otpauth_url: string;
 }
 
+export interface DeviceGroupSummary {
+  id: string;
+  name: string;
+}
+
 export interface Device {
   id: string;
   name: string;
@@ -130,11 +135,31 @@ export interface Device {
   agent_version?: string;
   last_seen_at?: number;
   last_logged_in_user?: string;
+  groups?: DeviceGroupSummary[];
   created_at: number;
 }
 
 export interface DevicesResponse {
   devices: Device[];
+}
+
+export interface DeviceGroup {
+  id: string;
+  name: string;
+  description: string;
+  member_count: number;
+  device_ids: string[];
+  created_by?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface DeviceGroupsResponse {
+  groups: DeviceGroup[];
+}
+
+export interface DeviceGroupResponse {
+  group: DeviceGroup;
 }
 
 

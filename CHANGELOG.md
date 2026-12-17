@@ -4,6 +4,33 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.20] — 2026-12-16 — grupos de dispositivos como fundação do RBAC
+
+### Adicionado
+
+- Grupos manuais de dispositivos com identificadores estáveis `grp_...`, nome único sem distinção de maiúsculas/minúsculas, descrição opcional, criador e timestamps, persistidos pela migração `000021_device_groups.sql`.
+- Associações many-to-many entre grupos e dispositivos, com criador/data por associação, integridade referencial e remoção em cascata somente das associações quando um grupo é excluído. O modelo estabelece o escopo estável para futuras concessões RBAC por grupo/técnico; exceções individuais continuarão referenciando o identificador estável do dispositivo.
+- Endpoints `GET/POST /device-groups`, `GET/PATCH/DELETE /device-groups/{id}` e `PUT /device-groups/{id}/members` no servidor e no contrato OpenAPI. Consultas ficam disponíveis a usuários autenticados; criação, edição, exclusão e alteração de membros são restritas a administradores.
+- Página **Grupos** no console administrativo com criação/edição/exclusão confirmada, gerenciamento visual de membros por busca/seleção e modo somente leitura para operadores/visualizadores.
+- Exibição dos grupos de cada dispositivo na lista e no detalhe, busca por nome de grupo e filtro da lista por grupo específico ou por dispositivos sem grupo.
+
+### Segurança e auditoria
+
+- Nomes são normalizados por trim, limitados a 80 caracteres Unicode e rejeitam caracteres de controle/formato; descrições são limitadas a 240 caracteres. A substituição de membros valida a existência de todos os dispositivos, remove duplicados, aceita no máximo mil identificadores por escrita e aplica inclusões/remoções em transação.
+- Auditoria registra `device_group.created`, `device_group.updated`, `device_group.membership_updated` e `device_group.deleted`; alterações de membros incluem quantidades e identificadores adicionados/removidos.
+- Nesta versão os grupos são exclusivamente organizacionais e ainda não concedem nem negam acesso. A futura matriz RBAC deverá aplicar exceções por grupo/técnico com precedência individual > grupo > papel; administradores continuarão com acesso completo.
+- A exclusão de um grupo exige confirmação e nunca remove os dispositivos associados.
+
+### Validação
+
+- `go vet ./...` e `go test ./... -count=1` passaram, incluindo testes de CRUD, validação, permissão por papel, substituição transacional de membros, exposição de grupos na lista/detalhe de dispositivos, cascata de exclusão e auditoria.
+- `npm run test:admin` passou com 37/37 testes, incluindo renderização administrativa/somente leitura da página de grupos, filtro many-to-many/sem grupo e traduções inglesas; `npm run typecheck`, `npm run build:admin` e `npm run build:portal` passaram. Permanece somente o aviso já existente de bundle grande no console administrativo.
+- A geração sqlc foi reexecutada com sucesso. O documento OpenAPI 3.1 foi parseado como YAML válido, na versão `0.2.20`, com 81 caminhos, 607 referências locais resolvidas e os endpoints/schemas `device-groups` confirmados.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.2.20 foram gerados. `dmc-server.exe -version` e `dmc-agent.exe --version` respondem `0.2.20`; os dois MSIs reportam `ProductVersion=0.2.20` e todos os arquivos `.sha256` conferiram.
+- Os quatro DEBs foram inspecionados com estrutura `debian-binary`/`control.tar.gz`/`data.tar.gz`, `Version: 0.2.20`, arquitetura correta, scripts de mantenedor sem CRLF e binários ELF x86-64/ARM aarch64 correspondentes. O console embutido nos DEBs do servidor contém a página de grupos e os três pacotes de agente embutidos conferem por SHA-256.
+- Manifestos Ed25519 de atualização dos três pacotes de servidor e dos três pacotes de agentes foram verificados criptograficamente e por versão, nome, tamanho e SHA-256 dos arquivos referenciados. SHA-256 finais: servidor Windows `4657d00c8ff6caff08740867ee2e23a1896962d9aafa7330de9c47572d81ba0a`, agente Windows `b21bd35375ea75aa4b026ef2f972a084a7a9a896be6fde5c92e8daf29a04d3f1`, servidor Linux amd64 `0553ae9b6672eb2873eba71aadde42b96bfc9a9a936fc465aedf42a090e21acc`, servidor Linux arm64 `ed4d30b4e7282a5f8243a2472e52365725bebdcac047223f5fb67115cfe91f47`, agente Linux amd64 `ccbc283a8cef4d2ba8304757f2db0febe17c4623acbec0deeca95037be79473b`, agente Linux arm64 `ba45d3c078965a29d9ebb60d0a8dfb531cb13bd70065f459c84ea7028945134a`.
+- O catálogo local do portal foi exportado em `dist/portal-artifacts/` com seis entradas 0.2.20 íntegras; versões, tamanhos, SHA-256 e assinaturas de atualização dos servidores foram revalidados contra os arquivos. O pacote `dist/portal-artifacts-0.2.20.tar.gz` foi gerado com SHA-256 `5789aaeb1b36f7c42b0ee7a036db158a45fde8aa52b75168e0eaca75cb68217f` para publicação operacional. O bundle público do portal contém a entrada 0.2.20 da página `#/evolucao`.
+
 ## [0.2.19] — 2026-12-16 — bloqueio/desbloqueio remoto básico de sessões
 
 ### Adicionado

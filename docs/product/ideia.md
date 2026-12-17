@@ -583,6 +583,8 @@ Deverão existir permissões por usuário, grupo de usuários, grupo de disposit
 
 Como cada servidor será single-tenant, não haverá necessidade de isolamento multi-organização dentro da mesma instalação. O isolamento será garantido pelo fato de cada cliente executar seu próprio servidor.
 
+Implementação inicial da versão 0.2.20: já existem grupos manuais de dispositivos com associação many-to-many, administração restrita a administradores, exibição/filtro na lista de dispositivos e auditoria. Esses grupos são organizacionais e ainda não alteram permissões nem licenciamento; eles são a base para as futuras exceções de acesso por grupo/técnico. Eles não substituem a fila temporária de aprovação nem o grupo operacional legado `DEFAULT`: dispositivos pendentes continuam aguardando autorização e só passam a consumir licença quando aprovados.
+
 ## 17. Licenciamento e modelo comercial
 
 O licenciamento está detalhado em `docs/licensing/licenciamento.md`, sua implementação técnica está detalhada em `docs/technical/especificacao-tecnica.md` e o site de contas, compras e assinaturas está especificado em `docs/portal/portal-comercial.md`.

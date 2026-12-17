@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.0
+  version: 0.2.20
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -867,6 +867,209 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /device-groups:
+    get:
+      tags: [devices]
+      summary: Lista grupos manuais de dispositivos e suas associações
+      description: Grupos são a base de escopo para a futura matriz RBAC. Todos os usuários autenticados podem consultar grupos; somente administradores podem alterá-los.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Lista de grupos de dispositivos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeviceGroup'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [devices]
+      summary: Cria um grupo manual de dispositivos
+      description: Restrito a administradores. O nome é único sem distinção de maiúsculas/minúsculas e a criação é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceGroupCreateRequest'
+      responses:
+        '201':
+          description: Grupo criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/components/schemas/DeviceGroup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /device-groups/{id}:
+    get:
+      tags: [devices]
+      summary: Consulta um grupo manual de dispositivos
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Grupo encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/components/schemas/DeviceGroup'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags: [devices]
+      summary: Atualiza nome e/ou descrição de um grupo manual de dispositivos
+      description: Restrito a administradores. Alterações de nome respeitam unicidade sem distinção de maiúsculas/minúsculas e são auditadas.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceGroupUpdateRequest'
+      responses:
+        '200':
+          description: Grupo atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/components/schemas/DeviceGroup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [devices]
+      summary: Exclui um grupo manual de dispositivos
+      description: Restrito a administradores. As associações do grupo são removidas em cascata e a exclusão é auditada. Esta operação não remove dispositivos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Grupo excluído
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /device-groups/{id}/members:
+    put:
+      tags: [devices]
+      summary: Substitui atomicamente o conjunto de dispositivos associados a um grupo
+      description: Restrito a administradores. A lista final é comparada ao estado atual; apenas inclusões e remoções são aplicadas, preservando o timestamp de associações não alteradas. A mudança é auditada com IDs adicionados/removidos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceDeviceGroupMembersRequest'
+      responses:
+        '200':
+          description: Associações atualizadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: '#/components/schemas/DeviceGroup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /enrollment-codes:
     get:
       tags: [devices]
@@ -4074,9 +4277,84 @@ components:
         last_logged_in_user:
           type: string
           description: Último usuário interativo conhecido, quando informado pelo sistema operacional do agente.
+        groups:
+          type: array
+          description: Grupos manuais aos quais o dispositivo está associado. Servem como escopo organizacional e base para futuras concessões RBAC.
+          items:
+            $ref: '#/components/schemas/DeviceGroupSummary'
         created_at:
           type: integer
           format: int64
+    DeviceGroupSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    DeviceGroup:
+      type: object
+      required: [id, name, description, member_count, device_ids, created_at, updated_at]
+      description: Grupo manual many-to-many de dispositivos. A associação é a base de escopo para futuras concessões por grupo; concessões individuais por dispositivo continuarão usando o ID estável do próprio dispositivo.
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 240
+        member_count:
+          type: integer
+          minimum: 0
+        device_ids:
+          type: array
+          items:
+            type: string
+        created_by:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    DeviceGroupCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 240
+    DeviceGroupUpdateRequest:
+      type: object
+      description: Informe pelo menos um campo. Espaços nas extremidades são removidos; nome e descrição não aceitam caracteres de controle.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 240
+    ReplaceDeviceGroupMembersRequest:
+      type: object
+      required: [device_ids]
+      properties:
+        device_ids:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          description: Conjunto final desejado de IDs de dispositivos associados ao grupo. Envie uma lista vazia para remover todas as associações.
+          items:
+            type: string
+            maxLength: 128
     Int64JSON:
       type: string
       pattern: '^-?[0-9]+$'

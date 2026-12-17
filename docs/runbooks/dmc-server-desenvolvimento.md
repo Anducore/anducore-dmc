@@ -161,8 +161,14 @@ Endpoints iniciais:
 - `POST /server-update/apply` — confirma e inicia a atualização do servidor para a versão disponível informada, restrito a administradores;
 - `GET /server-settings` — configurações gerais da instalação, restrito a administradores;
 - `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes, restrito a administradores;
-- `GET /devices` — lista dispositivos, incluindo o último usuário interativo conhecido quando reportado pelo agente;
-- `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente, histórico curto de métricas e retrato mais recente de usuários/sessões; linhas de comando de programas de inicialização são omitidas para `operator`/`viewer`;
+- `GET /devices` — lista dispositivos, incluindo o último usuário interativo conhecido quando reportado pelo agente e resumos `id`/`name` dos grupos manuais associados;
+- `GET /devices/{id}` — detalhes do dispositivo, inventário atual, métrica mais recente, histórico curto de métricas, retrato mais recente de usuários/sessões e grupos associados; linhas de comando de programas de inicialização são omitidas para `operator`/`viewer`;
+- `GET /device-groups` — lista grupos manuais de dispositivos, contagens e identificadores de membros, disponível a todos os usuários autenticados;
+- `GET /device-groups/{id}` — consulta um grupo e seus membros, disponível a todos os usuários autenticados;
+- `POST /device-groups` — cria grupo com nome único sem distinção de maiúsculas/minúsculas e descrição opcional, restrito a administradores;
+- `PATCH /device-groups/{id}` — atualiza nome e/ou descrição do grupo, restrito a administradores;
+- `DELETE /device-groups/{id}` — exclui o grupo e suas associações sem remover dispositivos, restrito a administradores;
+- `PUT /device-groups/{id}/members` — substitui atomicamente o conjunto de membros por até mil identificadores de dispositivos existentes, restrito a administradores;
 - `GET /devices/{id}/notes` — lista anotações operacionais do dispositivo persistidas no servidor, disponível a todos os usuários autenticados;
 - `POST /devices/{id}/notes` — cria anotação com conteúdo de até 4000 caracteres Unicode, restrito a administradores e operadores;
 - `PATCH /devices/{id}/notes/{noteId}` — atualiza anotação; administradores podem alterar qualquer registro e operadores somente os próprios;
@@ -220,6 +226,14 @@ Endpoints iniciais:
 - `GET /audit-events` — eventos de auditoria, restrito a administradores.
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
+
+### Grupos de dispositivos
+
+Desde a versão 0.2.20, a migração `000021_device_groups.sql` cria `device_groups` e `device_group_memberships`. Os grupos são manuais, many-to-many e organizacionais: eles ainda não alteram autorização, mas serão o escopo estável das futuras concessões RBAC por grupo/técnico. O nome é obrigatório, único sem distinção de maiúsculas/minúsculas e limitado a 80 caracteres Unicode; a descrição é opcional e limitada a 240 caracteres. Caracteres de controle/formato são rejeitados.
+
+A página `#/grupos` do console permite que administradores criem/editem/excluam grupos e escolham o conjunto final de membros em uma única gravação. A substituição valida todos os dispositivos, remove duplicados, executa inclusões/remoções em transação e atualiza `updated_at` somente quando há mudança efetiva. A exclusão do grupo exige confirmação e remove somente associações, preservando os dispositivos. Operadores/visualizadores podem consultar grupos e membros, mas recebem `403` nas mutações.
+
+A lista `#/dispositivos` exibe os grupos sob o nome do dispositivo, inclui os nomes na busca e oferece filtro por grupo específico ou por dispositivos sem grupo. Como a filtragem é do lado do cliente nesta etapa, ela segue o limite já existente da listagem de dispositivos. As operações gravam `device_group.created`, `device_group.updated`, `device_group.membership_updated` e `device_group.deleted` na auditoria.
 
 ### Licenciamento e capacidade
 

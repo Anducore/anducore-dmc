@@ -1,0 +1,382 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { api } from "../lib/api";
+import { usePreferences } from "../lib/preferences";
+import type { Device, DeviceGroup, DeviceGroupResponse, DeviceGroupsResponse, DevicesResponse } from "../types";
+import { Alert, Button, ConfirmDialog, EmptyState, PageHeader, Panel, TextField } from "../components/ui";
+import { Icon } from "../components/icons";
+import { formatTimestamp } from "../lib/format";
+
+interface GroupDraft {
+  name: string;
+  description: string;
+}
+
+interface MembershipEditor {
+  groupId: string;
+  selectedDeviceIDs: Set<string>;
+  search: string;
+}
+
+const emptyGroupDraft: GroupDraft = { name: "", description: "" };
+
+function sortGroups(groups: DeviceGroup[]) {
+  return [...groups].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base", numeric: true }));
+}
+
+function deviceMatchesSearch(device: Device, search: string) {
+  const normalized = search.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+  return [device.name, device.hostname, device.os_type, device.os_version, device.status]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .includes(normalized);
+}
+
+export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
+  const { t } = usePreferences();
+  const [groups, setGroups] = useState<DeviceGroup[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [createDraft, setCreateDraft] = useState<GroupDraft>(emptyGroupDraft);
+  const [creating, setCreating] = useState(false);
+  const [editingGroupID, setEditingGroupID] = useState("");
+  const [editDraft, setEditDraft] = useState<GroupDraft>(emptyGroupDraft);
+  const [busyGroupID, setBusyGroupID] = useState("");
+  const [membershipEditor, setMembershipEditor] = useState<MembershipEditor | null>(null);
+  const [savingMembers, setSavingMembers] = useState(false);
+  const [groupPendingDeletion, setGroupPendingDeletion] = useState<DeviceGroup | null>(null);
+
+  async function loadData(showLoading = false) {
+    if (showLoading) {
+      setLoading(true);
+    }
+    try {
+      const [groupsResponse, devicesResponse] = await Promise.all([
+        api<DeviceGroupsResponse>("/device-groups"),
+        api<DevicesResponse>("/devices"),
+      ]);
+      setGroups(sortGroups(groupsResponse.groups));
+      setDevices(devicesResponse.devices);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível carregar os grupos de dispositivos."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function initialLoad() {
+      if (!cancelled) {
+        await loadData(true);
+      }
+    }
+    void initialLoad();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const devicesByID = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
+  const membershipGroup = membershipEditor ? groups.find((group) => group.id === membershipEditor.groupId) ?? null : null;
+  const sortedDevices = useMemo(() => {
+    return [...devices].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base", numeric: true }));
+  }, [devices]);
+  const visibleMembershipDevices = useMemo(() => {
+    if (!membershipEditor) {
+      return [];
+    }
+    return sortedDevices.filter((device) => deviceMatchesSearch(device, membershipEditor.search));
+  }, [membershipEditor, sortedDevices]);
+
+  function updateCreateDraft(patch: Partial<GroupDraft>) {
+    setError("");
+    setNotice("");
+    setCreateDraft((current) => ({ ...current, ...patch }));
+  }
+
+  async function createGroup(event: FormEvent) {
+    event.preventDefault();
+    setCreating(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<DeviceGroupResponse>("/device-groups", {
+        method: "POST",
+        body: { name: createDraft.name, description: createDraft.description },
+      });
+      setGroups((current) => sortGroups([...current, response.group]));
+      setCreateDraft(emptyGroupDraft);
+      setNotice(t("Grupo {name} criado.", { name: response.group.name }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível criar o grupo."));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  function startEditing(group: DeviceGroup) {
+    setEditingGroupID(group.id);
+    setEditDraft({ name: group.name, description: group.description });
+    setError("");
+    setNotice("");
+  }
+
+  function cancelEditing() {
+    setEditingGroupID("");
+    setEditDraft(emptyGroupDraft);
+  }
+
+  async function saveGroup(group: DeviceGroup) {
+    setBusyGroupID(group.id);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<DeviceGroupResponse>(`/device-groups/${encodeURIComponent(group.id)}`, {
+        method: "PATCH",
+        body: { name: editDraft.name, description: editDraft.description },
+      });
+      setGroups((current) => sortGroups(current.map((item) => item.id === group.id ? response.group : item)));
+      cancelEditing();
+      setNotice(t("Grupo {name} atualizado.", { name: response.group.name }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível atualizar o grupo."));
+    } finally {
+      setBusyGroupID("");
+    }
+  }
+
+  function openMembershipEditor(group: DeviceGroup) {
+    setMembershipEditor({ groupId: group.id, selectedDeviceIDs: new Set(group.device_ids), search: "" });
+    setError("");
+    setNotice("");
+  }
+
+  function toggleMembership(deviceID: string) {
+    setMembershipEditor((current) => {
+      if (!current) {
+        return current;
+      }
+      const selectedDeviceIDs = new Set(current.selectedDeviceIDs);
+      if (selectedDeviceIDs.has(deviceID)) {
+        selectedDeviceIDs.delete(deviceID);
+      } else {
+        selectedDeviceIDs.add(deviceID);
+      }
+      return { ...current, selectedDeviceIDs };
+    });
+  }
+
+  async function saveMemberships() {
+    if (!membershipEditor) {
+      return;
+    }
+    setSavingMembers(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api<DeviceGroupResponse>(`/device-groups/${encodeURIComponent(membershipEditor.groupId)}/members`, {
+        method: "PUT",
+        body: { device_ids: [...membershipEditor.selectedDeviceIDs] },
+      });
+      setGroups((current) => sortGroups(current.map((item) => item.id === response.group.id ? response.group : item)));
+      setNotice(t("Associações do grupo {name} atualizadas.", { name: response.group.name }));
+      setMembershipEditor(null);
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível atualizar as associações do grupo."));
+    } finally {
+      setSavingMembers(false);
+    }
+  }
+
+  async function deleteGroup(group: DeviceGroup) {
+    setBusyGroupID(group.id);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/device-groups/${encodeURIComponent(group.id)}`, { method: "DELETE" });
+      setGroups((current) => current.filter((item) => item.id !== group.id));
+      if (membershipEditor?.groupId === group.id) {
+        setMembershipEditor(null);
+      }
+      setGroupPendingDeletion(null);
+      setNotice(t("Grupo {name} excluído. Os dispositivos não foram removidos.", { name: group.name }));
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível excluir o grupo."));
+    } finally {
+      setBusyGroupID("");
+    }
+  }
+
+  function memberNames(group: DeviceGroup) {
+    return group.device_ids
+      .map((deviceID) => devicesByID.get(deviceID)?.name ?? deviceID)
+      .slice(0, 4)
+      .join(", ");
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title={t("Grupos de dispositivos")}
+        description={isAdmin ? t("Organize dispositivos em grupos manuais que servirão de base para concessões futuras por grupo.") : t("Consulte os grupos manuais usados como escopo organizacional dos dispositivos.")}
+        actions={<span className="text-xs text-slate-500">{t("{count} grupo(s)", { count: groups.length })}</span>}
+      />
+
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {notice ? <Alert variant="success">{notice}</Alert> : null}
+      {loading ? <Alert variant="info">{t("Carregando grupos...")}</Alert> : null}
+      {!isAdmin ? <Alert variant="info">{t("Somente administradores podem criar, alterar ou excluir grupos e associações.")}</Alert> : null}
+
+      {isAdmin ? (
+        <Panel title={t("Novo grupo")} description={t("Nomes são únicos sem distinção de maiúsculas e minúsculas. Um dispositivo pode participar de vários grupos.")}>
+          <form className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-end" onSubmit={createGroup}>
+            <TextField label={t("Nome do grupo")} value={createDraft.name} onChange={(event) => updateCreateDraft({ name: event.target.value })} required maxLength={80} autoComplete="off" />
+            <TextField label={t("Descrição")} value={createDraft.description} onChange={(event) => updateCreateDraft({ description: event.target.value })} maxLength={240} autoComplete="off" />
+            <Button type="submit" loading={creating}>{t("Criar grupo")}</Button>
+          </form>
+        </Panel>
+      ) : null}
+
+      <Panel
+        title={t("Grupos configurados")}
+        description={t("As associações são manuais e many-to-many. Elas ainda não alteram permissões nesta versão; a matriz RBAC será construída sobre este modelo.")}
+      >
+        {!loading && groups.length === 0 ? (
+          <EmptyState
+            title={t("Nenhum grupo configurado")}
+            description={isAdmin ? t("Crie o primeiro grupo para organizar dispositivos e preparar concessões futuras por escopo.") : t("Nenhum grupo foi configurado nesta instalação.")}
+          />
+        ) : null}
+        <div className="grid gap-3 xl:grid-cols-2">
+          {groups.map((group) => {
+            const editing = editingGroupID === group.id;
+            const busy = busyGroupID === group.id;
+            const names = memberNames(group);
+            return (
+              <article key={group.id} className="rounded-lg border border-slate-800 bg-slate-950/40 p-4">
+                {editing ? (
+                  <div className="space-y-3">
+                    <TextField label={t("Nome do grupo")} value={editDraft.name} onChange={(event) => setEditDraft((current) => ({ ...current, name: event.target.value }))} required maxLength={80} autoComplete="off" />
+                    <TextField label={t("Descrição")} value={editDraft.description} onChange={(event) => setEditDraft((current) => ({ ...current, description: event.target.value }))} maxLength={240} autoComplete="off" />
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" loading={busy} onClick={() => void saveGroup(group)}>{t("Salvar grupo")}</Button>
+                      <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={cancelEditing}>{t("Cancelar")}</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-semibold text-slate-100">{group.name}</h3>
+                        <p className="mt-1 text-sm text-slate-400">{group.description || t("Sem descrição")}</p>
+                      </div>
+                      <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-200">
+                        {t("{count} dispositivo(s)", { count: group.member_count })}
+                      </span>
+                    </div>
+                    <div className="mt-3 text-xs text-slate-500">
+                      <div>{t("Atualizado em {timestamp}", { timestamp: formatTimestamp(group.updated_at) })}</div>
+                      <div className="mt-1 truncate" title={names}>{names ? t("Membros: {names}", { names }) : t("Nenhum dispositivo associado")}</div>
+                    </div>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="secondary" onClick={() => openMembershipEditor(group)}>
+                        {isAdmin ? t("Gerenciar membros") : t("Ver membros")}
+                      </Button>
+                      {isAdmin ? (
+                        <>
+                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => startEditing(group)}>{t("Editar")}</Button>
+                          <Button type="button" size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={busy} onClick={() => setGroupPendingDeletion(group)}>{t("Excluir")}</Button>
+                        </>
+                      ) : null}
+                    </div>
+                  </>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </Panel>
+
+      {membershipEditor && membershipGroup ? (
+        <Panel
+          title={t("Membros de {name}", { name: membershipGroup.name })}
+          description={isAdmin ? t("Selecione o conjunto final de dispositivos associados e salve para aplicar a mudança atomicamente.") : t("Associações atuais do grupo. A alteração é restrita a administradores.")}
+        >
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative min-w-0 flex-1">
+              <Icon name="search" size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+              <input
+                type="search"
+                aria-label={t("Buscar dispositivo")}
+                placeholder={t("Nome, hostname, sistema ou status")}
+                className="w-full rounded-md border border-slate-700 bg-slate-950 py-2 pl-8 pr-3 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20"
+                value={membershipEditor.search}
+                onChange={(event) => setMembershipEditor((current) => current ? { ...current, search: event.target.value } : current)}
+              />
+            </div>
+            <span className="text-xs text-slate-500">{t("{count} selecionado(s)", { count: membershipEditor.selectedDeviceIDs.size })}</span>
+          </div>
+
+          {visibleMembershipDevices.length === 0 ? (
+            <EmptyState title={t("Nenhum dispositivo corresponde à busca.")} />
+          ) : (
+            <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              {visibleMembershipDevices.map((device) => {
+                const checked = membershipEditor.selectedDeviceIDs.has(device.id);
+                return (
+                  <label key={device.id} className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 transition ${checked ? "border-cyan-500/50 bg-cyan-500/10" : "border-slate-800 bg-slate-950/50 hover:border-slate-700"}`}>
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4 rounded border-slate-600 bg-slate-950 text-cyan-500"
+                      checked={checked}
+                      disabled={!isAdmin || savingMembers}
+                      onChange={() => toggleMembership(device.id)}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-slate-100">{device.name}</span>
+                      <span className="mt-0.5 block truncate text-xs text-slate-500">
+                        {[device.hostname, device.os_type, device.status].filter(Boolean).join(" • ") || device.id}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {isAdmin ? (
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button type="button" loading={savingMembers} onClick={() => void saveMemberships()}>{t("Salvar associações")}</Button>
+              <Button type="button" variant="secondary" disabled={savingMembers} onClick={() => setMembershipEditor(null)}>{t("Fechar sem salvar")}</Button>
+            </div>
+          ) : (
+            <div className="mt-5">
+              <Button type="button" variant="secondary" onClick={() => setMembershipEditor(null)}>{t("Fechar")}</Button>
+            </div>
+          )}
+        </Panel>
+      ) : null}
+
+      {groupPendingDeletion ? (
+        <ConfirmDialog
+          title={t("Excluir grupo {name}?", { name: groupPendingDeletion.name })}
+          description={t("As associações do grupo serão removidas, mas os {count} dispositivo(s) continuarão cadastrados. Esta ação é auditada.", { count: groupPendingDeletion.member_count })}
+          confirmLabel={t("Excluir grupo")}
+          destructive
+          busy={busyGroupID === groupPendingDeletion.id}
+          onConfirm={() => void deleteGroup(groupPendingDeletion)}
+          onCancel={() => setGroupPendingDeletion(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

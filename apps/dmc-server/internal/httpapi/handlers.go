@@ -35,17 +35,18 @@ func queryLimit(r *http.Request, defaultValue, maxValue int64) int64 {
 }
 
 type deviceResponse struct {
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Status           string `json:"status"`
-	Hostname         string `json:"hostname,omitempty"`
-	OSType           string `json:"os_type,omitempty"`
-	OSVersion        string `json:"os_version,omitempty"`
-	OSArch           string `json:"os_arch,omitempty"`
-	AgentVersion     string `json:"agent_version,omitempty"`
-	LastSeenAt       int64  `json:"last_seen_at,omitempty"`
-	LastLoggedInUser string `json:"last_logged_in_user,omitempty"`
-	CreatedAt        int64  `json:"created_at"`
+	ID               string               `json:"id"`
+	Name             string               `json:"name"`
+	Status           string               `json:"status"`
+	Hostname         string               `json:"hostname,omitempty"`
+	OSType           string               `json:"os_type,omitempty"`
+	OSVersion        string               `json:"os_version,omitempty"`
+	OSArch           string               `json:"os_arch,omitempty"`
+	AgentVersion     string               `json:"agent_version,omitempty"`
+	LastSeenAt       int64                `json:"last_seen_at,omitempty"`
+	LastLoggedInUser string               `json:"last_logged_in_user,omitempty"`
+	Groups           []deviceGroupSummary `json:"groups,omitempty"`
+	CreatedAt        int64                `json:"created_at"`
 }
 
 func newDeviceResponse(device storegen.Device) deviceResponse {
@@ -86,9 +87,18 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	memberships, err := s.queries.ListDeviceGroupMemberships(r.Context())
+	if err != nil {
+		s.logger.Error("listar grupos dos dispositivos", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	groupsByDevice := deviceGroupSummariesByDevice(memberships)
 	response := make([]deviceResponse, 0, len(devices))
 	for _, device := range devices {
-		response = append(response, newDeviceResponse(device))
+		item := newDeviceResponse(device)
+		item.Groups = groupsByDevice[device.ID]
+		response = append(response, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"devices": response})
 }
