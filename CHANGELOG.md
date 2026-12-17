@@ -4,6 +4,29 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.22] — 2026-12-17 — implantação remota WinRM por pull, cancelamento de lotes e reinício do servidor
+
+### Corrigido
+
+- A instalação remota de agentes Windows pelo método WinRM deixou de transmitir o MSI pelo stdin do canal WinRM, mecanismo que paralisava lotes reais na etapa "Copiando pacote" por horas sem concluir nem falhar: o transporte NTLM da biblioteca limita a sessão a uma única conexão TCP e o polling de saída a bloqueia enquanto aguarda produção do comando, afogando os chunks de stdin. O destino passa a baixar o pacote diretamente do endpoint público `/api/v1/agent-updates/windows/x64/download` do servidor DMC, com até três tentativas, verificando tamanho e SHA-256 do manifesto assinado antes de instalar. O WinRM fica restrito a comandos curtos de orquestração. Detalhes no ADR `0002-copia-pull-instalacao-remota-winrm.md` e em `docs/decisions/problemas-e-solucoes.md`.
+- Os endpoints de download de pacotes de agente — o público usado por agentes/implantação remota e o administrativo usado pelo console — foram excluídos do timeout genérico de 30 segundos do middleware HTTP e passaram a estender o prazo de escrita da resposta para 30 minutos, evitando truncamento de downloads em links lentos; a proteção vale também para a autoatualização de agentes.
+
+### Adicionado
+
+- Cancelamento de lotes de implantação remota em andamento pelo botão **Cancelar lote** no acompanhamento e pelo endpoint `POST /remote-deployments/{id}/cancel`, restrito a administradores. Alvos ainda não iniciados nunca executam; alvos em andamento são interrompidos pelo cancelamento do contexto na melhor oportunidade possível. Os alvos não terminados são marcados imediatamente como cancelados de forma otimista e o estado final real de cada um consolida quando a operação remota desenrola; se o instalador já estiver em execução no destino, a instalação pode concluir mesmo assim e o estado do dispositivo fica sinalizado como incerto. Estados novos `canceled` no lote e nos alvos, com auditoria `deployment.remote_cancel_requested`.
+- Reinício do serviço do servidor DMC pela interface em **Configurações → Reiniciar o serviço do servidor** e pelo endpoint `POST /server/restart`, restrito a administradores e disponível quando o processo executa como serviço do Windows ou sob systemd no Linux. No Windows, um processo auxiliar destacado religa o serviço após a parada; no Linux, o encerramento limpo é religado pelo `Restart=always` do systemd. A interface confirma a operação, avisa que tarefas em andamento serão interrompidas e recarrega automaticamente quando o serviço retorna. Auditoria `server.restart_requested`. Execuções fora de serviço gerenciado (desenvolvimento/console) respondem com orientação de reinício manual.
+
+### Segurança e auditoria
+
+- O download remoto do MSI na implantação WinRM verifica SHA-256 e tamanho contra o manifesto assinado Ed25519 antes de qualquer execução; a validação de certificado TLS é desligada somente nesse download porque a integridade é garantida criptograficamente pelo hash e o artefato é público.
+- O cancelamento de lotes e o reinício do servidor são restritos a administradores, exigem confirmação na interface e são auditados; credenciais efêmeras de implantação continuam apenas em memória e são descartadas com o fim do lote.
+
+### Validação
+
+- `go vet` e `go test` passaram, incluindo novos testes de convergência de cancelamento para `canceled`, respostas 202/404/409 do endpoint de cancelamento com marcação otimista imediata dos alvos e do endpoint de reinício cobrindo recusa sem serviço gerenciado, execução de preparo+desligamento e bloqueio do desligamento quando a preparação falha.
+- `npm run typecheck`, `npm test` (40/40) e `npm run build` do console administrativo passaram; permanece somente o aviso já existente de bundle grande.
+- A geração sqlc foi reexecutada com sucesso. O documento OpenAPI 3.1 foi parseado como YAML válido, na versão `0.2.22`, com 85 caminhos e os endpoints `remote-deployments/{id}/cancel` e `server/restart` confirmados.
+
 ## [0.2.21] — 2026-12-17 — RBAC granular de arquivos em três níveis
 
 ### Adicionado

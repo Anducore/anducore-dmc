@@ -40,6 +40,9 @@ type Server struct {
 	serverUpdateInstance string
 	emailSender          email.Sender
 	enrollmentCodeKeyMu  sync.Mutex
+	deploymentCancels    sync.Map
+	restartHooksMu       sync.RWMutex
+	restartHooks         ServerRestartHooks
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
@@ -70,7 +73,11 @@ func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) h
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, excludedExact := excluded[r.URL.Path]
 			browserFileTransfer := strings.HasSuffix(r.URL.Path, "/files/download") || strings.HasSuffix(r.URL.Path, "/files/upload")
-			if excludedExact || browserFileTransfer || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			// Downloads de pacotes de agente podem durar mais que o timeout
+			// genérico em links lentos; abortá-los no meio truncaria o MSI/DEB.
+			agentPackageDownload := strings.HasPrefix(r.URL.Path, "/api/v1/agent-updates/") && strings.HasSuffix(r.URL.Path, "/download")
+			adminPackageDownload := strings.HasPrefix(r.URL.Path, "/api/v1/agent-downloads/") && r.Method == http.MethodGet
+			if excludedExact || browserFileTransfer || agentPackageDownload || adminPackageDownload || strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -201,6 +208,8 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Post("/remote-deployments", s.handleCreateRemoteDeployment)
 			r.With(s.requireRole("admin")).Get("/remote-deployments", s.handleListRemoteDeployments)
 			r.With(s.requireRole("admin")).Get("/remote-deployments/{id}", s.handleGetRemoteDeployment)
+			r.With(s.requireRole("admin")).Post("/remote-deployments/{id}/cancel", s.handleCancelRemoteDeployment)
+			r.With(s.requireRole("admin")).Post("/server/restart", s.handleRestartServer)
 		})
 	})
 

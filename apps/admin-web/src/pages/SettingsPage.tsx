@@ -48,6 +48,9 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
   const [checkingServerUpdate, setCheckingServerUpdate] = useState(false);
   const [applyingServerUpdate, setApplyingServerUpdate] = useState(false);
   const [confirmingServerUpdate, setConfirmingServerUpdate] = useState(false);
+  const [confirmingRestart, setConfirmingRestart] = useState(false);
+  const [restartingServer, setRestartingServer] = useState(false);
+  const [restartWaiting, setRestartWaiting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -148,6 +151,50 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
       setSavingServerSettings(false);
     }
   }
+
+  async function restartServer() {
+    setRestartingServer(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/server/restart", { method: "POST", body: {} });
+      setRestartWaiting(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível reiniciar o servidor."));
+      setRestartingServer(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!restartWaiting) {
+      return;
+    }
+    let sawDown = false;
+    let attempts = 0;
+    const interval = window.setInterval(() => {
+      attempts += 1;
+      void (async () => {
+        try {
+          const response = await fetch("/api/v1/health", { credentials: "same-origin", cache: "no-store" });
+          if (!response.ok) {
+            throw new Error("servidor indisponível");
+          }
+          if (sawDown) {
+            window.location.reload();
+          }
+        } catch {
+          sawDown = true;
+        }
+        if (attempts >= 90) {
+          window.clearInterval(interval);
+          setRestartWaiting(false);
+          setRestartingServer(false);
+          setError(t("O servidor não retornou dentro do tempo esperado. Verifique o estado do serviço manualmente no sistema operacional."));
+        }
+      })();
+    }, 2000);
+    return () => window.clearInterval(interval);
+  }, [restartWaiting, t]);
 
   async function checkServerUpdate() {
     setCheckingServerUpdate(true);
@@ -352,6 +399,25 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
                 </div>
               ) : null}
             </section>
+
+            <section className="py-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-medium text-slate-100">{t("Reiniciar o serviço do servidor")}</h3>
+                  <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400">
+                    {t("Reinicia o processo do servidor DMC usando o gerenciador de serviços do sistema operacional (serviço do Windows ou systemd no Linux). Tarefas em andamento, como lotes de implantação e transferências de arquivos, serão interrompidas e reconciliadas na volta. A interface ficará indisponível por alguns instantes e será recarregada automaticamente.")}
+                  </p>
+                </div>
+                <Button type="button" variant="secondary" size="sm" loading={restartingServer && !restartWaiting} disabled={restartWaiting} onClick={() => setConfirmingRestart(true)}>
+                  {t("Reiniciar servidor")}
+                </Button>
+              </div>
+              {restartWaiting ? (
+                <div className="mt-3">
+                  <Alert variant="info">{t("O servidor está reiniciando. A página será recarregada automaticamente quando o serviço retornar.")}</Alert>
+                </div>
+              ) : null}
+            </section>
           </div>
         )}
       </Panel>
@@ -366,6 +432,20 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
             void applyServerUpdate();
           }}
           onCancel={() => setConfirmingServerUpdate(false)}
+        />
+      ) : null}
+
+      {confirmingRestart ? (
+        <ConfirmDialog
+          title={t("Reiniciar servidor")}
+          description={t("Reiniciar agora o serviço do servidor DMC? Tarefas em andamento serão interrompidas e a interface ficará indisponível por alguns instantes.")}
+          confirmLabel={t("Reiniciar servidor")}
+          destructive
+          onConfirm={() => {
+            setConfirmingRestart(false);
+            void restartServer();
+          }}
+          onCancel={() => setConfirmingRestart(false)}
         />
       ) : null}
     </div>

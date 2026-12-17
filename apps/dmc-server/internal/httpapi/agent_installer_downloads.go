@@ -77,6 +77,10 @@ func (s *Server) handleDownloadAgentInstaller(w http.ResponseWriter, r *http.Req
 		"sha256":    manifest.SHA256,
 	}, requestIP(r))
 	packagePath := filepath.Join(s.cfg.UpdateRoot, platform.OSType, platform.Arch, manifest.FileName)
+	// Estende o prazo de escrita desta resposta: o WriteTimeout global de 30s
+	// truncaria downloads longos em links lentos.
+	controller := http.NewResponseController(w)
+	_ = controller.SetWriteDeadline(time.Now().Add(30 * time.Minute))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", manifest.FileName))
 	http.ServeFile(w, r, packagePath)

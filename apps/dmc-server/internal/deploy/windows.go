@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -89,59 +88,59 @@ func (w *winrmSession) runPS(ctx context.Context, script string) (string, string
 	return stdout.String(), stderr.String(), command.ExitCode(), command.Error()
 }
 
-// uploadFile copia um arquivo local para o destino transmitindo bytes pelo
-// stdin de um processo PowerShell, sem depender de compartilhamentos SMB.
-func (w *winrmSession) uploadFile(ctx context.Context, localPath, remotePath string) error {
-	source, err := os.Open(localPath)
-	if err != nil {
-		return fmt.Errorf("abrir pacote local: %w", err)
-	}
-	defer source.Close()
+// windowsPackageDownloadURL é o endpoint público do servidor DMC que serve o
+// MSI do agente. O destino baixa o pacote diretamente do servidor (pull), em
+// vez de receber os bytes pelo stdin do WinRM: o transporte NTLM do WinRM
+// limita a sessão a uma única conexão TCP e o polling de saída da biblioteca
+// bloqueia essa conexão enquanto aguarda produção do comando, o que afogava
+// a transmissão por stdin a ponto de inviabilizar a cópia.
+const windowsPackageDownloadURL = "/api/v1/agent-updates/windows/x64/download"
 
-	script := fmt.Sprintf(`$out = [System.IO.File]::Create(%s)
-try {
-  $stdin = [System.Console]::OpenStandardInput()
-  $buffer = New-Object byte[] 1048576
-  while (($read = $stdin.Read($buffer, 0, $buffer.Length)) -gt 0) {
-    $out.Write($buffer, 0, $read)
+// downloadPackageScript gera o PowerShell que baixa o MSI do servidor DMC no
+// destino, com novas tentativas e verificação de tamanho e SHA-256 contra os
+// valores do manifesto assinado. A validação de certificado TLS é desligada
+// porque a integridade já é garantida criptograficamente pelo hash — e o
+// artefato é público, sem nada confidencial em trânsito; isso evita falhas
+// com certificados autoassinados comuns em redes empresariais.
+func downloadPackageScript(downloadURL, remotePath, expectedSHA256 string, expectedSize uint64) string {
+	return fmt.Sprintf(`[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+[System.Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }
+$url = %s
+$out = %s
+$expectedSize = %d
+$expectedHash = %s
+$attempt = 0
+$downloaded = $false
+while (-not $downloaded) {
+  $attempt++
+  try {
+    if (Test-Path $out) { Remove-Item $out -Force -ErrorAction SilentlyContinue }
+    $client = New-Object System.Net.WebClient
+    try {
+      $client.DownloadFile($url, $out)
+    } finally {
+      $client.Dispose()
+    }
+    $downloaded = $true
+  } catch {
+    if ($attempt -ge 3) {
+      [Console]::Error.WriteLine('falha ao baixar o pacote do servidor DMC após ' + $attempt + ' tentativas: ' + $_.Exception.Message)
+      exit 20
+    }
+    Start-Sleep -Seconds 3
   }
-} finally {
-  $out.Close()
-}`, psSingleQuoted(remotePath))
-
-	command, err := w.shell.ExecuteWithContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", psEncodedCommand(script))
-	if err != nil {
-		return fmt.Errorf("iniciar cópia remota: %w", err)
-	}
-	// Os pipes do WinRM não têm buffer: stdout/stderr precisam ser drenados
-	// continuamente ou o comando remoto nunca sinaliza término.
-	var stdout, stderr bytes.Buffer
-	drainDone := make(chan struct{})
-	go func() {
-		_, _ = io.Copy(&stdout, command.Stdout)
-		_, _ = io.Copy(&stderr, command.Stderr)
-		close(drainDone)
-	}()
-	copyErr := make(chan error, 1)
-	go func() {
-		_, err := io.Copy(command.Stdin, source)
-		if err == nil {
-			err = command.Stdin.Close()
-		}
-		copyErr <- err
-	}()
-	command.Wait()
-	<-drainDone
-	if err := <-copyErr; err != nil {
-		return fmt.Errorf("transmitir pacote: %w", err)
-	}
-	if err := command.Error(); err != nil {
-		return fmt.Errorf("gravação remota do pacote: %w", err)
-	}
-	if command.ExitCode() != 0 {
-		return fmt.Errorf("gravação remota do pacote falhou com código %d: %s", command.ExitCode(), strings.TrimSpace(stderr.String()))
-	}
-	return nil
+}
+$item = Get-Item $out
+if ($item.Length -ne $expectedSize) {
+  [Console]::Error.WriteLine('tamanho do pacote baixado diverge do manifesto: ' + $item.Length + ' bytes')
+  exit 21
+}
+$hash = (Get-FileHash -Path $out -Algorithm SHA256).Hash
+if ($hash -ne $expectedHash) {
+  [Console]::Error.WriteLine('verificação de integridade SHA-256 do pacote falhou')
+  exit 22
+}
+exit 0`, psSingleQuoted(downloadURL), psSingleQuoted(remotePath), expectedSize, psSingleQuoted(expectedSHA256))
 }
 
 func installWindows(ctx context.Context, target Target, opts Options, progress ProgressFunc) error {
@@ -177,9 +176,19 @@ func installWindows(ctx context.Context, target Target, opts Options, progress P
 		_, _, _, _ = session.runPS(cleanupCtx, fmt.Sprintf(`Remove-Item -Recurse -Force -ErrorAction SilentlyContinue %s`, psSingleQuoted(remoteDir)))
 	}()
 
+	if opts.Artifacts.WindowsMSISHA256 == "" || opts.Artifacts.WindowsMSISizeBytes == 0 {
+		return errors.New("integridade do pacote MSI indisponível no manifesto do servidor; reinstale o pacote de atualização de agentes")
+	}
+
 	stage(progress, "copying")
-	if err := session.uploadFile(ctx, opts.Artifacts.WindowsMSIPath, remoteMSI); err != nil {
-		return err
+	downloadURL := strings.TrimRight(opts.ServerURL, "/") + windowsPackageDownloadURL
+	copyScript := downloadPackageScript(downloadURL, remoteMSI, opts.Artifacts.WindowsMSISHA256, opts.Artifacts.WindowsMSISizeBytes)
+	_, copyStderr, copyCode, copyErr := session.runPS(ctx, copyScript)
+	if copyErr != nil {
+		return fmt.Errorf("download do pacote no destino falhou: %s", sanitizeRemoteError(copyErr))
+	}
+	if copyCode != 0 {
+		return fmt.Errorf("download ou verificação do pacote falhou no destino%s — confirme se o dispositivo alcança o endereço do servidor %s", tailOfOutput(copyStderr, ""), opts.ServerURL)
 	}
 
 	stage(progress, "installing")

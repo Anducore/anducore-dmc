@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.21
+  version: 0.2.22
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -726,6 +726,42 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: Não há atualização aplicável, a versão diverge ou a plataforma não é suportada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /server/restart:
+    post:
+      tags: [settings]
+      summary: Reinicia o serviço do servidor DMC pelo gerenciador de serviços do sistema operacional
+      description: Disponível somente para administradores. O servidor executa a preparação externa necessária (no Windows, inicia o processo auxiliar destacado que religa o serviço; no Linux, o encerramento limpo é religado pelo systemd com Restart=always), responde 202 e então desliga graciosamente o processo. Tarefas em andamento, como lotes de implantação e transferências de arquivos, são interrompidas e reconciliadas na volta. Disponível somente quando o processo executa como serviço do Windows ou sob systemd no Linux.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '202':
+          description: Reinício aceito; o serviço será desligado em instantes e religado pelo gerenciador de serviços
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [restarting]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: O processo não executa como serviço gerenciado; reinício manual necessário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Falha ao preparar o reinício externo do serviço
           content:
             application/json:
               schema:
@@ -3719,6 +3755,43 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Implantação não encontrada
+  /remote-deployments/{id}/cancel:
+    post:
+      tags: [deployment]
+      summary: Cancela um lote de implantação em andamento
+      description: Disponível somente para administradores. Alvos ainda não iniciados nunca executam; alvos em andamento são interrompidos pelo cancelamento do contexto na melhor oportunidade possível, o que pode levar alguns instantes conforme a etapa em curso. Os alvos não terminados são marcados imediatamente como cancelados de forma otimista e o estado final real de cada um é consolidado quando a operação remota desenrola; se o instalador já estiver em execução no destino, ele pode concluir mesmo assim e o dispositivo pode exigir verificação manual.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '202':
+          description: Cancelamento aceito; o lote converge para o status canceled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [canceling]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Implantação não encontrada
+        '409':
+          description: O lote não está em andamento ou não executa neste processo do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
   securitySchemes:
     sessionCookie:
@@ -5990,7 +6063,7 @@ components:
           type: string
         status:
           type: string
-          enum: [pending, running, succeeded, partial, failed, interrupted]
+          enum: [pending, running, succeeded, partial, failed, interrupted, canceled]
         total_targets:
           type: integer
         succeeded_targets:
@@ -6020,7 +6093,7 @@ components:
           type: string
         status:
           type: string
-          enum: [pending, running, succeeded, failed, interrupted]
+          enum: [pending, running, succeeded, failed, interrupted, canceled]
         stage:
           type: string
           description: connecting, copying, installing, verifying ou vazio

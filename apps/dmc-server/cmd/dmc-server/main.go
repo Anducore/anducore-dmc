@@ -130,16 +130,22 @@ func runServer(ctx context.Context, configPath string) int {
 		return 1
 	}
 
+	serverCtx, shutdownServer := context.WithCancel(ctx)
 	api := httpapi.NewServer(cfg, logger, db, storegen.New(db), version)
+	api.SetServerRestartHooks(httpapi.ServerRestartHooks{
+		Supported: serviceRestartSupported(),
+		Prepare:   prepareServiceRestart,
+		Shutdown:  shutdownServer,
+	})
 	api.ReconcileInterruptedDeployments(ctx)
 	api.ReconcileInterruptedFileTransfers(ctx)
 	api.ReconcileInterruptedFileCopyJobs(ctx)
 	api.ReconcileInterruptedFileDeleteJobs(ctx)
-	go api.FileTransferQueueLoop(ctx)
-	go api.FileCopyJobLoop(ctx)
-	go api.FileDeleteJobLoop(ctx)
-	go api.LicenseRenewalLoop(ctx)
-	go api.ServerUpdateCheckLoop(ctx)
+	go api.FileTransferQueueLoop(serverCtx)
+	go api.FileCopyJobLoop(serverCtx)
+	go api.FileDeleteJobLoop(serverCtx)
+	go api.LicenseRenewalLoop(serverCtx)
+	go api.ServerUpdateCheckLoop(serverCtx)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
 		Handler:           api.Handler(),
@@ -162,7 +168,7 @@ func runServer(ctx context.Context, configPath string) int {
 			return 1
 		}
 		return 0
-	case <-ctx.Done():
+	case <-serverCtx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {

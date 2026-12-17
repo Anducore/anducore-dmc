@@ -804,7 +804,7 @@ export interface RemoteDeployment {
   id: string;
   label?: string;
   server_url: string;
-  status: "pending" | "running" | "succeeded" | "partial" | "failed" | "interrupted";
+  status: "pending" | "running" | "succeeded" | "partial" | "failed" | "interrupted" | "canceled";
   total_targets: number;
   succeeded_targets: number;
   failed_targets: number;
@@ -824,7 +824,7 @@ export interface RemoteDeploymentTarget {
   port: number;
   username: string;
   auth_method: string;
-  status: "pending" | "running" | "succeeded" | "failed" | "interrupted";
+  status: "pending" | "running" | "succeeded" | "failed" | "interrupted" | "canceled";
   stage: string;
   detail?: string;
   started_at?: number;

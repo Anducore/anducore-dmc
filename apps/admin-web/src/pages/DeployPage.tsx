@@ -10,7 +10,7 @@ import type {
   RemoteDeploymentsResponse,
   RemoteDeploymentTarget,
 } from "../types";
-import { Alert, Button, DataTable, EmptyState, PageHeader, Panel, PrimaryButton, SelectField, StatusBadge, TableHead, TableRow, Td, TextField, Th } from "../components/ui";
+import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, PrimaryButton, SelectField, StatusBadge, TableHead, TableRow, Td, TextField, Th } from "../components/ui";
 
 interface TargetRow {
   key: number;
@@ -33,6 +33,8 @@ function targetStatusBadge(target: RemoteDeploymentTarget, t: (message: string) 
       return <StatusBadge tone="error">{t("Falhou")}</StatusBadge>;
     case "interrupted":
       return <StatusBadge tone="warning">{t("Interrompido")}</StatusBadge>;
+    case "canceled":
+      return <StatusBadge tone="warning">{t("Cancelado")}</StatusBadge>;
     case "running":
       return <StatusBadge tone="info">{stageLabel(target.stage, t)}</StatusBadge>;
     default:
@@ -65,6 +67,8 @@ function deploymentStatusBadge(deployment: RemoteDeployment, t: (message: string
       return <StatusBadge tone="error">{t("Falhou")}</StatusBadge>;
     case "interrupted":
       return <StatusBadge tone="warning">{t("Interrompido")}</StatusBadge>;
+    case "canceled":
+      return <StatusBadge tone="warning">{t("Cancelado")}</StatusBadge>;
     case "running":
       return <StatusBadge tone="info">{t("Em andamento")}</StatusBadge>;
     default:
@@ -76,6 +80,8 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
   const { t } = usePreferences();
   const [detail, setDetail] = useState<RemoteDeploymentDetailResponse | null>(null);
   const [error, setError] = useState("");
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const finishedRef = useRef(false);
 
   useEffect(() => {
@@ -112,15 +118,30 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
     };
   }, [deploymentId]);
 
-  if (error) {
-    return <Alert variant="error">{error}</Alert>;
+  async function cancelDeployment() {
+    setCancelling(true);
+    setError("");
+    try {
+      await api(`/remote-deployments/${deploymentId}/cancel`, { method: "POST", body: {} });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível cancelar a implantação."));
+    } finally {
+      setCancelling(false);
+    }
   }
+
   if (!detail) {
+    if (error) {
+      return <Alert variant="error">{error}</Alert>;
+    }
     return <div className="text-sm text-slate-400">{t("Carregando acompanhamento...")}</div>;
   }
 
+  const active = detail.deployment.status === "pending" || detail.deployment.status === "running";
+
   return (
     <div className="space-y-3">
+      {error ? <Alert variant="error">{error}</Alert> : null}
       <div className="flex flex-wrap items-center gap-3 text-sm">
         {deploymentStatusBadge(detail.deployment, t)}
         <span className="text-slate-400">
@@ -130,6 +151,11 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
             failed: detail.deployment.failed_targets,
           })}
         </span>
+        {active ? (
+          <Button type="button" variant="danger" size="sm" loading={cancelling} onClick={() => setConfirmingCancel(true)}>
+            {t("Cancelar lote")}
+          </Button>
+        ) : null}
       </div>
       <div className="space-y-2 md:hidden">
         {detail.targets.map((target) => (
@@ -174,6 +200,20 @@ function DeploymentDetail({ deploymentId, onFinished }: { deploymentId: string; 
           {t("Os agentes instalados executam o autorregistro em segundo plano. Aprove os novos dispositivos na página Dispositivos para que passem a ser administrados.")}
         </Alert>
       )}
+      {confirmingCancel ? (
+        <ConfirmDialog
+          title={t("Cancelar lote de implantação")}
+          description={t("Cancelar a implantação remota em andamento? Dispositivos ainda não iniciados não serão instalados. Se algum instalador já estiver em execução no destino, ele poderá concluir mesmo assim — o estado desses dispositivos ficará incerto e poderá exigir verificação manual.")}
+          confirmLabel={t("Cancelar lote")}
+          destructive
+          busy={cancelling}
+          onConfirm={() => {
+            setConfirmingCancel(false);
+            void cancelDeployment();
+          }}
+          onCancel={() => setConfirmingCancel(false)}
+        />
+      ) : null}
     </div>
   );
 }

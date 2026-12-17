@@ -48,3 +48,12 @@ WHERE id = sqlc.arg(id);
 -- name: ListInterruptedRemoteDeploymentTargets :many
 SELECT * FROM remote_deployment_targets
 WHERE status IN ('pending', 'running');
+
+-- name: MarkRemoteDeploymentTargetsCanceled :exec
+UPDATE remote_deployment_targets
+SET status = 'canceled',
+    stage = '',
+    detail = sqlc.arg(detail),
+    finished_at = sqlc.arg(finished_at)
+WHERE deployment_id = sqlc.arg(deployment_id)
+  AND status IN ('pending', 'running');

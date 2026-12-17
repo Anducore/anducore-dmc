@@ -226,7 +226,13 @@ Endpoints iniciais:
 - `POST /backups/export` — exporta backup manual criptografado do SQLite e da configuração efetiva, restrito a administradores;
 - `POST /backups/verify` — verifica senha, autenticidade, checksums e integridade SQLite de um arquivo `.dmcbackup`, restrito a administradores;
 - `POST /backups/import` — importa e restaura um backup validado no banco do servidor após confirmação textual `RESTAURAR`, restrito a administradores;
-- `GET /audit-events` — eventos de auditoria, restrito a administradores.
+- `GET /audit-events` — eventos de auditoria, restrito a administradores;
+- `GET /remote-deployments/capabilities` — pacotes de implantação remota disponíveis no diretório de atualizações, restrito a administradores;
+- `POST /remote-deployments` — cria lote de instalação remota assistida de agentes com credenciais efêmeras, restrito a administradores;
+- `GET /remote-deployments` — lista lotes de implantação remota, restrito a administradores;
+- `GET /remote-deployments/{id}` — detalha um lote com o progresso individual de cada alvo, restrito a administradores;
+- `POST /remote-deployments/{id}/cancel` — cancela um lote em andamento, restrito a administradores; alvos não iniciados nunca executam e alvos em andamento são interrompidos na melhor oportunidade possível, com marcação otimista imediata e consolidação do estado final real ao desenrolar da operação;
+- `POST /server/restart` — reinicia o serviço do servidor DMC pelo gerenciador de serviços do sistema operacional, restrito a administradores; disponível somente quando o processo executa como serviço do Windows ou sob systemd no Linux (`Restart=always`).
 
 O contrato HTTP correspondente está em `contracts/openapi/dmc-server-v1.yaml`.
 

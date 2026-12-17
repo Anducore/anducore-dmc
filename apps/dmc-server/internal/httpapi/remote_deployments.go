@@ -124,6 +124,8 @@ func (s *Server) deploymentArtifacts() deploy.Artifacts {
 	manifest, err := s.loadAgentUpdateManifest(agentUpdatePlatform{OSType: "windows", Arch: "x64"})
 	if err == nil {
 		artifacts.WindowsMSIPath = filepath.Join(s.cfg.UpdateRoot, "windows", "x64", manifest.FileName)
+		artifacts.WindowsMSISHA256 = strings.ToLower(manifest.SHA256)
+		artifacts.WindowsMSISizeBytes = manifest.SizeBytes
 	}
 	return artifacts
 }
@@ -300,7 +302,11 @@ func (s *Server) handleCreateRemoteDeployment(w http.ResponseWriter, r *http.Req
 		"total_targets": len(request.Targets),
 	}, requestIP(r))
 
-	go s.runRemoteDeployment(deploymentID, request.Targets, targetIDs, deploy.Options{
+	// O contexto cancelável do lote é registrado antes da goroutine iniciar,
+	// para que um cancelamento imediato encontre a função já disponível.
+	batchCtx, cancelBatch := context.WithCancel(context.Background())
+	s.deploymentCancels.Store(deploymentID, cancelBatch)
+	go s.runRemoteDeployment(batchCtx, deploymentID, request.Targets, targetIDs, deploy.Options{
 		ServerURL:         serverURL,
 		AllowInsecureHTTP: request.AllowInsecureHTTP,
 		EnrollmentCode:    codePlain,
@@ -336,7 +342,14 @@ func (s *Server) updateTargetProgress(targetID, status, stageName, detail string
 	}
 }
 
-func (s *Server) runRemoteDeployment(deploymentID string, targets []remoteDeploymentTargetRequest, targetIDs []string, opts deploy.Options) {
+// runRemoteDeployment executa o lote. O batchCtx é o contexto cancelável do
+// lote, criado e registrado em deploymentCancels pelo criador do lote: alvos
+// ainda não iniciados abortam imediatamente e alvos em andamento têm a
+// operação interrompida na melhor oportunidade possível.
+func (s *Server) runRemoteDeployment(batchCtx context.Context, deploymentID string, targets []remoteDeploymentTargetRequest, targetIDs []string, opts deploy.Options) {
+	defer func() {
+		s.deploymentCancels.Delete(deploymentID)
+	}()
 	ctx := context.Background()
 	now := time.Now().UnixMilli()
 	if err := s.queries.UpdateRemoteDeploymentStatus(ctx, storegen.UpdateRemoteDeploymentStatusParams{
@@ -362,8 +375,22 @@ func (s *Server) runRemoteDeployment(deploymentID string, targets []remoteDeploy
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			semaphore <- struct{}{}
-			defer func() { <-semaphore }()
+			select {
+			case semaphore <- struct{}{}:
+				defer func() { <-semaphore }()
+			case <-batchCtx.Done():
+				mu.Lock()
+				s.updateTargetProgress(targetID, "canceled", "", "instalação cancelada antes de iniciar", sql.NullInt64{}, nullInt64(time.Now().UnixMilli(), true))
+				mu.Unlock()
+				return
+			}
+
+			if batchCtx.Err() != nil {
+				mu.Lock()
+				s.updateTargetProgress(targetID, "canceled", "", "instalação cancelada antes de iniciar", sql.NullInt64{}, nullInt64(time.Now().UnixMilli(), true))
+				mu.Unlock()
+				return
+			}
 
 			started := time.Now().UnixMilli()
 			s.updateTargetProgress(targetID, "running", "connecting", "", nullInt64(started, true), sql.NullInt64{})
@@ -384,13 +411,18 @@ func (s *Server) runRemoteDeployment(deploymentID string, targets []remoteDeploy
 			progress := func(stageName string) {
 				s.updateTargetProgress(targetID, "running", stageName, "", nullInt64(started, true), sql.NullInt64{})
 			}
-			err := deploy.InstallTarget(ctx, deployTarget, opts, progress)
+			err := deploy.InstallTarget(batchCtx, deployTarget, opts, progress)
 			finished := time.Now().UnixMilli()
 			mu.Lock()
-			if err != nil {
+			switch {
+			case err != nil && batchCtx.Err() != nil:
+				// Alvo abortado pelo cancelamento do lote: se o instalador já
+				// havia sido iniciado no destino, ele pode concluir mesmo assim.
+				s.updateTargetProgress(targetID, "canceled", "", "instalação cancelada a pedido do usuário; se o instalador já havia iniciado no destino, o estado do dispositivo é incerto", nullInt64(started, true), nullInt64(finished, true))
+			case err != nil:
 				failed++
 				s.updateTargetProgress(targetID, "failed", "", err.Error(), nullInt64(started, true), nullInt64(finished, true))
-			} else {
+			default:
 				succeeded++
 				s.updateTargetProgress(targetID, "succeeded", "", "", nullInt64(started, true), nullInt64(finished, true))
 			}
@@ -399,8 +431,11 @@ func (s *Server) runRemoteDeployment(deploymentID string, targets []remoteDeploy
 	}
 	wg.Wait()
 
+	cancelled := batchCtx.Err() != nil
 	finalStatus := "succeeded"
 	switch {
+	case cancelled:
+		finalStatus = "canceled"
 	case succeeded == 0 && failed > 0:
 		finalStatus = "failed"
 	case failed > 0:
@@ -424,6 +459,50 @@ func (s *Server) runRemoteDeployment(deploymentID string, targets []remoteDeploy
 		"total":      len(targets),
 		"server_url": opts.ServerURL,
 	}, "")
+}
+
+// handleCancelRemoteDeployment aborta um lote em andamento. Alvos aguardando
+// não iniciam; alvos em execução são interrompidos pelo cancelamento do
+// contexto, o que pode levar alguns instantes conforme a etapa em curso.
+func (s *Server) handleCancelRemoteDeployment(w http.ResponseWriter, r *http.Request) {
+	deploymentID := chi.URLParam(r, "id")
+	deployment, err := s.queries.GetRemoteDeploymentByID(r.Context(), deploymentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "deployment_not_found", "implantação não encontrada")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar implantação para cancelamento", "deployment_id", deploymentID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if deployment.Status != "pending" && deployment.Status != "running" {
+		writeError(w, http.StatusConflict, "deployment_not_running", "o lote não está em andamento")
+		return
+	}
+	cancelValue, found := s.deploymentCancels.Load(deploymentID)
+	if !found {
+		writeError(w, http.StatusConflict, "deployment_not_running", "o lote não está em execução neste processo do servidor")
+		return
+	}
+	current, _ := currentAuth(r)
+	s.audit(r.Context(), nullString(current.User.ID), "deployment.remote_cancel_requested", "remote_deployment", deploymentID, map[string]any{
+		"label": nullStringValue(deployment.Label),
+	}, requestIP(r))
+	cancelValue.(context.CancelFunc)()
+	// Marca os alvos não terminados como cancelados imediatamente: alvos
+	// pendentes nunca iniciam, e alvos em andamento podem levar alguns
+	// instantes para desenrolar a operação remota — quando isso acontece, o
+	// estado final real (cancelado, falha ou até sucesso tardio) sobrescreve
+	// esta marcação otimista.
+	if err := s.queries.MarkRemoteDeploymentTargetsCanceled(r.Context(), storegen.MarkRemoteDeploymentTargetsCanceledParams{
+		DeploymentID: deploymentID,
+		Detail:       nullString("instalação cancelada a pedido do usuário; se o instalador já havia iniciado no destino, o estado do dispositivo é incerto"),
+		FinishedAt:   nullInt64(time.Now().UnixMilli(), true),
+	}); err != nil {
+		s.logger.Error("marcar alvos cancelados", "deployment_id", deploymentID, "error", err)
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"status": "canceling"})
 }
 
 // ReconcileInterruptedDeployments expõe a reconciliação de lotes interrompidos

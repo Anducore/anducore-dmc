@@ -255,6 +255,27 @@ func (q *Queries) ListRemoteDeployments(ctx context.Context, limitCount int64) (
 	return items, nil
 }
 
+const markRemoteDeploymentTargetsCanceled = `-- name: MarkRemoteDeploymentTargetsCanceled :exec
+UPDATE remote_deployment_targets
+SET status = 'canceled',
+    stage = '',
+    detail = ?1,
+    finished_at = ?2
+WHERE deployment_id = ?3
+  AND status IN ('pending', 'running')
+`
+
+type MarkRemoteDeploymentTargetsCanceledParams struct {
+	Detail       sql.NullString `json:"detail"`
+	FinishedAt   sql.NullInt64  `json:"finished_at"`
+	DeploymentID string         `json:"deployment_id"`
+}
+
+func (q *Queries) MarkRemoteDeploymentTargetsCanceled(ctx context.Context, arg MarkRemoteDeploymentTargetsCanceledParams) error {
+	_, err := q.db.ExecContext(ctx, markRemoteDeploymentTargetsCanceled, arg.Detail, arg.FinishedAt, arg.DeploymentID)
+	return err
+}
+
 const updateRemoteDeploymentStatus = `-- name: UpdateRemoteDeploymentStatus :exec
 UPDATE remote_deployments
 SET status = ?1,
