@@ -25,7 +25,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 ## 2026-12-17 — Correção do script de instalação remota WinRM 0.2.24
 
 - Corrigido defeito latente que abortava a etapa de instalação da implantação remota WinRM em tempo de parse do PowerShell (`MissingArgument`) antes de qualquer execução do instalador: os elementos `/i`, `/qn`, `/norestart` e `/l*v` do array de argumentos passaram a ser citados corretamente. Com a cópia por pull já validada em campo, o fluxo de instalação remota WinRM passa a poder executar de ponta a ponta.
-- Validação por reprodução do erro com o parser real do PowerShell antes da correção, confirmação de parse válido de todos os scripts gerados depois dela, testes de regressão Go da geração do script e suítes completas backend/console.
+- Validação por reprodução do erro com o parser real do PowerShell antes da correção, confirmação de parse válido de todos os scripts gerados depois dela, testes de regressão Go da geração do script e suítes completas backend/console. Instaladores 0.2.24, manifestos assinados e catálogo foram gerados com as seis assinaturas Ed25519 verificadas criptograficamente. SHA-256 do pacote do portal: `456b01a6ff3f3b43780336e1df014e29c9ead78c849fed0f59429a555baa0a85`. Em 2026-12-18, o portal comercial de produção e o catálogo operacional foram publicados em 0.2.24, com health `0.2.24`, seleção/download machine-to-machine validados para Windows x64, Linux amd64 e Linux arm64, backup pós-recreação concluído e monitoramento final 15/15 íntegro.
 
 ## 2026-12-17 — Retentativa de instalações remotas sem sucesso 0.2.23
 

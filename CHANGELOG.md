@@ -65,7 +65,8 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 - Reprodução local do erro de parse com `System.Management.Automation.Language.Parser` antes da correção e confirmação de parse válido depois dela, incluindo os demais scripts PowerShell gerados (download, preparação, limpeza e verificação); o caminho SMB/RPC usa linha de comando `cmd` e não é afetado.
 - `go vet` e `go test` passaram, incluindo os novos testes de regressão da geração do script de instalação.
-- `npm test` do console administrativo passou (40/40).
+- `npm test` do console administrativo passou (42/42).
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.24.tar.gz` foram gerados. A validação conferiu SHA-256 sidecars dos MSIs e verificação criptográfica Ed25519 das seis assinaturas. SHA-256 do pacote do portal: `456b01a6ff3f3b43780336e1df014e29c9ead78c849fed0f59429a555baa0a85`.
 
 ## [0.2.23] — 2026-12-17 — retentativa de instalações remotas sem sucesso
 
