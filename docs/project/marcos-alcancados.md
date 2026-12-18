@@ -10,6 +10,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A alteração é de apresentação/documentação, sem mudança de telemetria, APIs, protocolo, permissões ou retenção. O contrato OpenAPI foi versionado como 0.2.25 sem alteração de endpoints/schemas e a página pública `#/evolucao` recebeu a entrada da versão.
 - Validação concluída por `go vet`/`go test` completos, typecheck/build do portal web, typecheck, 42/42 testes e build do console administrativo, além de parse YAML do OpenAPI 0.2.25 com 94 caminhos.
 - Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.25.tar.gz` foram gerados. A validação conferiu `ProductVersion=0.2.25`, metadados dos DEBs, console web atualizado e manifestos incorporados, tamanhos/hashes dos seis artefatos e verificação criptográfica Ed25519 das seis assinaturas de atualização. SHA-256 do pacote do portal: `0bc2b902d0e4bc5b493095ce26eb147a40ae477256aa3dbfb5a749e5cb6be1b1`.
+- Em 2026-12-18, o portal comercial de produção e o catálogo operacional foram publicados em 0.2.25, com health `0.2.25`, seleção/download machine-to-machine validados para Windows x64, Linux amd64 e Linux arm64, backup pós-recreação concluído e monitoramento final 15/15 íntegro.
 
 ## 2026-12-18 — Host key SSH, retomada de lotes, RBAC de terminal/comandos e consentimento local 0.2.24
 
