@@ -1,0 +1,259 @@
+//go:build windows
+
+package desktopcapture
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"image"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+const (
+	smXVirtualScreen  = 76
+	smYVirtualScreen  = 77
+	smCXVirtualScreen = 78
+	smCYVirtualScreen = 79
+
+	srccopy      = 0x00CC0020
+	captureblt   = 0x40000000
+	dibRGBColors = 0
+
+	desktopReadObjects = 0x0001
+	uoiName            = 2
+)
+
+var (
+	captureUser32 = windows.NewLazySystemDLL("user32.dll")
+	captureGDI32  = windows.NewLazySystemDLL("gdi32.dll")
+
+	procGetSystemMetrics       = captureUser32.NewProc("GetSystemMetrics")
+	procGetDC                  = captureUser32.NewProc("GetDC")
+	procReleaseDC              = captureUser32.NewProc("ReleaseDC")
+	procOpenInputDesktop       = captureUser32.NewProc("OpenInputDesktop")
+	procCloseDesktop           = captureUser32.NewProc("CloseDesktop")
+	procGetUserObjectInfo      = captureUser32.NewProc("GetUserObjectInformationW")
+	procSetProcessDpiAwareness = captureUser32.NewProc("SetProcessDpiAwarenessContext")
+	procSetProcessDPIAware     = captureUser32.NewProc("SetProcessDPIAware")
+	procCreateCompatibleDC     = captureGDI32.NewProc("CreateCompatibleDC")
+	procDeleteDC               = captureGDI32.NewProc("DeleteDC")
+	procCreateCompatibleBitmap = captureGDI32.NewProc("CreateCompatibleBitmap")
+	procSelectObject           = captureGDI32.NewProc("SelectObject")
+	procDeleteObject           = captureGDI32.NewProc("DeleteObject")
+	procBitBlt                 = captureGDI32.NewProc("BitBlt")
+	procGetDIBits              = captureGDI32.NewProc("GetDIBits")
+)
+
+type bitmapInfoHeader struct {
+	Size          uint32
+	Width         int32
+	Height        int32
+	Planes        uint16
+	BitCount      uint16
+	Compression   uint32
+	SizeImage     uint32
+	XPelsPerMeter int32
+	YPelsPerMeter int32
+	ClrUsed       uint32
+	ClrImportant  uint32
+}
+
+type bitmapInfo struct {
+	Header bitmapInfoHeader
+	Colors [1]uint32
+}
+
+type captureHelperMetadata struct {
+	ImageFormat       string   `json:"image_format"`
+	Width             uint32   `json:"width"`
+	Height            uint32   `json:"height"`
+	SourceWidth       uint32   `json:"source_width"`
+	SourceHeight      uint32   `json:"source_height"`
+	CaptureDurationMS uint64   `json:"capture_duration_ms"`
+	EncodeDurationMS  uint64   `json:"encode_duration_ms"`
+	Mechanism         string   `json:"mechanism"`
+	Warnings          []string `json:"warnings,omitempty"`
+}
+
+// RunDesktopCaptureHelper executa dentro da sessão interativa e devolve em
+// stdout um envelope binário: uint32 big-endian com o tamanho do JSON de
+// metadados, JSON e bytes JPEG. Erros operacionais vão somente para stderr.
+func RunDesktopCaptureHelper(args []string) int {
+	if len(args) != 3 {
+		_, _ = fmt.Fprintln(os.Stderr, "uso interno: desktop-capture-helper <max-width> <max-height> <jpeg-quality>")
+		return 2
+	}
+	width64, errWidth := strconv.ParseUint(args[0], 10, 32)
+	height64, errHeight := strconv.ParseUint(args[1], 10, 32)
+	quality64, errQuality := strconv.ParseUint(args[2], 10, 32)
+	if errWidth != nil || errHeight != nil || errQuality != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "parâmetros internos de captura inválidos")
+		return 2
+	}
+	makeCaptureHelperDPIAware()
+	started := time.Now()
+	source, err := captureInteractiveDesktopGDI()
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	captureDuration := uint64(time.Since(started).Milliseconds())
+	encoded, metadata, err := encodeJPEGWithinLimit(source, uint32(width64), uint32(height64), uint32(quality64))
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	helperMetadata := captureHelperMetadata{
+		ImageFormat: "jpeg", Width: metadata.Width, Height: metadata.Height,
+		SourceWidth: metadata.SourceWidth, SourceHeight: metadata.SourceHeight,
+		CaptureDurationMS: captureDuration, EncodeDurationMS: metadata.EncodeDurationMS,
+		Mechanism: "windows_gdi_session_helper",
+	}
+	if err := writeCaptureHelperOutput(os.Stdout, helperMetadata, encoded); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "escrever resultado de captura: "+err.Error())
+		return 1
+	}
+	return 0
+}
+
+func writeCaptureHelperOutput(writer io.Writer, metadata captureHelperMetadata, imageData []byte) error {
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return err
+	}
+	if len(metadataJSON) > 64*1024 || len(imageData) > maxEncodedBytes {
+		return fmt.Errorf("resultado de captura excede limites internos")
+	}
+	var length [4]byte
+	binary.BigEndian.PutUint32(length[:], uint32(len(metadataJSON)))
+	if _, err := writer.Write(length[:]); err != nil {
+		return err
+	}
+	if _, err := writer.Write(metadataJSON); err != nil {
+		return err
+	}
+	_, err = writer.Write(imageData)
+	return err
+}
+
+func captureInteractiveDesktopGDI() (image.Image, error) {
+	if err := ensureDefaultInputDesktop(); err != nil {
+		return nil, err
+	}
+	x := int(getSystemMetric(smXVirtualScreen))
+	y := int(getSystemMetric(smYVirtualScreen))
+	width := int(getSystemMetric(smCXVirtualScreen))
+	height := int(getSystemMetric(smCYVirtualScreen))
+	if width <= 0 || height <= 0 {
+		width = int(getSystemMetric(0))
+		height = int(getSystemMetric(1))
+		x = 0
+		y = 0
+	}
+	if width <= 0 || height <= 0 {
+		return nil, fmt.Errorf("não foi possível determinar as dimensões da área de trabalho")
+	}
+	if width > maxSourceWidth || height > maxSourceHeight || int64(width)*int64(height) > maxSourcePixels {
+		return nil, fmt.Errorf("dimensões da área de trabalho %dx%d excedem o limite seguro", width, height)
+	}
+
+	screenDC, _, callErr := procGetDC.Call(0)
+	if screenDC == 0 {
+		return nil, fmt.Errorf("obter contexto da tela: %w", syscallErr(callErr))
+	}
+	defer procReleaseDC.Call(0, screenDC)
+	memoryDC, _, callErr := procCreateCompatibleDC.Call(screenDC)
+	if memoryDC == 0 {
+		return nil, fmt.Errorf("criar contexto intermediário de captura: %w", syscallErr(callErr))
+	}
+	defer procDeleteDC.Call(memoryDC)
+	bitmap, _, callErr := procCreateCompatibleBitmap.Call(screenDC, uintptr(width), uintptr(height))
+	if bitmap == 0 {
+		return nil, fmt.Errorf("alocar bitmap da captura: %w", syscallErr(callErr))
+	}
+	defer procDeleteObject.Call(bitmap)
+	previous, _, _ := procSelectObject.Call(memoryDC, bitmap)
+	if previous == 0 {
+		return nil, fmt.Errorf("selecionar bitmap de captura")
+	}
+	defer procSelectObject.Call(memoryDC, previous)
+	result, _, callErr := procBitBlt.Call(memoryDC, 0, 0, uintptr(width), uintptr(height), screenDC, uintptr(int32(x)), uintptr(int32(y)), uintptr(srccopy|captureblt))
+	if result == 0 {
+		return nil, fmt.Errorf("copiar pixels da área de trabalho: %w", syscallErr(callErr))
+	}
+
+	pixelCount := width * height
+	if pixelCount <= 0 || int64(pixelCount)*4 > int64(maxSourcePixels)*4 {
+		return nil, fmt.Errorf("captura excede o limite seguro de pixels")
+	}
+	pixels := make([]byte, pixelCount*4)
+	info := bitmapInfo{Header: bitmapInfoHeader{
+		Size: uint32(unsafe.Sizeof(bitmapInfoHeader{})), Width: int32(width), Height: int32(-height), Planes: 1, BitCount: 32, Compression: 0,
+	}}
+	scanLines, _, callErr := procGetDIBits.Call(memoryDC, bitmap, 0, uintptr(height), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), dibRGBColors)
+	if scanLines == 0 {
+		return nil, fmt.Errorf("ler pixels da captura: %w", syscallErr(callErr))
+	}
+
+	output := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for index := 0; index < pixelCount; index++ {
+		sourceOffset := index * 4
+		output.Pix[sourceOffset] = pixels[sourceOffset+2]
+		output.Pix[sourceOffset+1] = pixels[sourceOffset+1]
+		output.Pix[sourceOffset+2] = pixels[sourceOffset]
+		output.Pix[sourceOffset+3] = 255
+	}
+	return output, nil
+}
+
+func makeCaptureHelperDPIAware() {
+	if err := procSetProcessDpiAwareness.Find(); err == nil {
+		// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4.
+		if result, _, _ := procSetProcessDpiAwareness.Call(uintptr(^uint64(3))); result != 0 {
+			return
+		}
+	}
+	if err := procSetProcessDPIAware.Find(); err == nil {
+		_, _, _ = procSetProcessDPIAware.Call()
+	}
+}
+
+func getSystemMetric(index int) int32 {
+	value, _, _ := procGetSystemMetrics.Call(uintptr(index))
+	return int32(value)
+}
+
+func ensureDefaultInputDesktop() error {
+	desktop, _, callErr := procOpenInputDesktop.Call(0, 0, desktopReadObjects)
+	if desktop == 0 {
+		return fmt.Errorf("não foi possível inspecionar o desktop interativo: %w", syscallErr(callErr))
+	}
+	defer procCloseDesktop.Call(desktop)
+	var buffer [256]uint16
+	var needed uint32
+	result, _, callErr := procGetUserObjectInfo.Call(desktop, uoiName, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)*2), uintptr(unsafe.Pointer(&needed)))
+	if result == 0 {
+		return fmt.Errorf("não foi possível identificar o desktop interativo: %w", syscallErr(callErr))
+	}
+	name := strings.TrimSpace(windows.UTF16ToString(buffer[:]))
+	if !strings.EqualFold(name, "default") {
+		return fmt.Errorf("a sessão está bloqueada ou em desktop seguro (%s); capture somente após retornar à área de trabalho", name)
+	}
+	return nil
+}
+
+func syscallErr(err error) error {
+	if err == syscall.Errno(0) {
+		return fmt.Errorf("chamada do sistema falhou sem código detalhado")
+	}
+	return err
+}

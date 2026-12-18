@@ -30,6 +30,7 @@ message ClientEnvelope {
     StartupProgramOperationResult startup_program_operation_result = 21;
     LogQueryResult log_query_result = 22;
     DeviceLockResult device_lock_result = 23;
+    DesktopCaptureResult desktop_capture_result = 24;
   }
 }
 
@@ -59,6 +60,7 @@ message ServerEnvelope {
     StartupProgramOperationRequest startup_program_operation = 21;
     LogQueryRequest log_query = 22;
     DeviceLockRequest device_lock = 23;
+    DesktopCaptureRequest desktop_capture = 24;
   }
 }
 
@@ -189,6 +191,51 @@ message DeviceLockResult {
   uint32 targeted_sessions = 7;
   uint32 affected_sessions = 8;
   int64 timestamp_ms = 9;
+}
+
+// DesktopCaptureRequest solicita uma captura estática e sob demanda da área de
+// trabalho gráfica ativa. Esta primeira etapa cobre somente imagem JPEG única,
+// sem streaming contínuo, sem áudio e sem injeção de entrada. A captura sempre
+// exige sessão gráfica interativa acessível; sessão bloqueada, tela segura de
+// credenciais/UAC, ausência de sessão e limitações de Wayland devem resultar em
+// erro explícito, nunca em simulação. max_width/max_height/jpeg_quality definem
+// o teto da imagem entregue; valores zero usam limites seguros do agente. O
+// consentimento local é controlado pelos campos consent_mode e
+// consent_timeout_seconds, espelhando a política operacional do servidor.
+message DesktopCaptureRequest {
+  string capture_id = 1;
+  uint32 max_width = 2;
+  uint32 max_height = 3;
+  uint32 jpeg_quality = 4;
+  string consent_mode = 5;
+  uint32 consent_timeout_seconds = 6;
+  string requested_by = 7;
+}
+
+// DesktopCaptureResult é correlacionado pelo capture_id. States: ok, failed e
+// unsupported. image_data contém somente o JPEG final já redimensionado e nunca
+// é persistido pelo servidor. mechanism identifica a implementação real usada,
+// como windows_gdi_session_helper, linux_grim, linux_imagemagick_import ou
+// linux_gnome_screenshot. source_width/source_height descrevem a área capturada
+// antes da redução; width/height descrevem a imagem entregue. warnings comunica
+// limitações parciais, fallback de ferramenta ou recorte de monitores, quando
+// aplicável. Em erro, image_data fica vazio e error traz explicação operacional
+// curta, sem dados sensíveis.
+message DesktopCaptureResult {
+  string capture_id = 1;
+  string state = 2;
+  string error = 3;
+  string mechanism = 4;
+  bytes image_data = 5;
+  string image_format = 6;
+  uint32 width = 7;
+  uint32 height = 8;
+  uint32 source_width = 9;
+  uint32 source_height = 10;
+  uint64 capture_duration_ms = 11;
+  uint64 encode_duration_ms = 12;
+  int64 timestamp_ms = 13;
+  repeated string warnings = 14;
 }
 
 // LogQueryRequest consulta eventos/logs do sistema operacional sob demanda.

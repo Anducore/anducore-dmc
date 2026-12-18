@@ -142,6 +142,13 @@ type DeviceLockHandler interface {
 	ApplyDeviceLock(ctx context.Context, request *agentv1.DeviceLockRequest) *agentv1.DeviceLockResult
 }
 
+// DesktopCaptureHandler captura uma imagem estática e sob demanda da sessão
+// gráfica interativa. A implementação deve falhar explicitamente quando a tela
+// estiver bloqueada, segura, headless ou indisponível; nunca deve simular.
+type DesktopCaptureHandler interface {
+	CaptureDesktop(ctx context.Context, request *agentv1.DesktopCaptureRequest) *agentv1.DesktopCaptureResult
+}
+
 // LocalConsentRequest descreve uma operação sensível que pode precisar de
 // indicação ou autorização de um usuário interativo local antes de executar.
 type LocalConsentRequest struct {
@@ -236,6 +243,7 @@ type OperationHandlers struct {
 	StartupPrograms StartupProgramHandler
 	Logs            LogQueryHandler
 	DeviceLock      DeviceLockHandler
+	DesktopCapture  DesktopCaptureHandler
 	LocalConsent    LocalConsentHandler
 }
 
@@ -263,7 +271,7 @@ func evaluateLocalConsent(ctx context.Context, handler LocalConsentHandler, oper
 		Operation: operation, Detail: detail, RequestedBy: requestedBy, Mode: normalizedMode, TimeoutSeconds: timeoutSeconds,
 	}
 	if normalizedMode == "notify" {
-		go handler.Evaluate(ctx, request)
+		_ = handler.Evaluate(ctx, request)
 		return nil
 	}
 	consentCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds+5)*time.Second)
@@ -630,6 +638,30 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 				go func(request *agentv1.DeviceLockRequest) {
 					_ = reporter(operations.DeviceLock.ApplyDeviceLock(connectionCtx, request))
 				}(deviceLockRequest)
+				continue
+			}
+			if captureRequest := envelope.GetDesktopCapture(); captureRequest != nil {
+				reporter := func(result *agentv1.DesktopCaptureResult) error {
+					result.CaptureId = captureRequest.CaptureId
+					if result.TimestampMs == 0 {
+						result.TimestampMs = time.Now().UnixMilli()
+					}
+					return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopCaptureResult{
+						DesktopCaptureResult: result,
+					}})
+				}
+				if operations.DesktopCapture == nil {
+					_ = reporter(&agentv1.DesktopCaptureResult{State: "unsupported", Error: "este agente não suporta captura de desktop"})
+					continue
+				}
+				go func(request *agentv1.DesktopCaptureRequest) {
+					detail := "Um administrador solicitou uma captura única da área de trabalho deste dispositivo."
+					if err := evaluateLocalConsent(connectionCtx, operations.LocalConsent, "captura de tela remota", detail, request.ConsentMode, request.RequestedBy, request.ConsentTimeoutSeconds); err != nil {
+						_ = reporter(&agentv1.DesktopCaptureResult{State: "failed", Error: err.Error()})
+						return
+					}
+					_ = reporter(operations.DesktopCapture.CaptureDesktop(connectionCtx, request))
+				}(captureRequest)
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

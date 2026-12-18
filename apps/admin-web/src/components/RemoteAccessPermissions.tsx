@@ -35,7 +35,13 @@ const emptyGrantDraft: GrantDraft = { deviceId: "", permission: "terminal" };
 const emptyOverrideDraft: OverrideDraft = { userId: "", scopeType: "device_group", scopeId: "", permission: "terminal", access: "allow" };
 
 function permissionLabel(permission: RemoteAccessPermission, t: (message: string, replacements?: Record<string, string | number>) => string) {
-  return permission === "terminal" ? t("Terminal remoto") : t("Comando remoto");
+  if (permission === "terminal") {
+    return t("Terminal remoto");
+  }
+  if (permission === "desktop") {
+    return t("Área de trabalho remota");
+  }
+  return t("Comando remoto");
 }
 
 function overrideAccessLabel(access: RemoteAccessOverrideAccess, t: (message: string) => string) {
@@ -68,7 +74,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
       setOverrides(overridesResponse.overrides);
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Não foi possível carregar as permissões de terminal e comandos."));
+      setError(cause instanceof Error ? cause.message : t("Não foi possível carregar as permissões de terminal, comandos e desktop."));
     } finally {
       setLoading(false);
     }
@@ -184,15 +190,15 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
   return (
     <>
       <Alert variant="info">
-        {t("Terminal remoto e comandos são permissões independentes e ações de controle. Administradores sempre têm acesso; operator começa sem acesso e pode receber concessão base por dispositivo ou exceção por grupo/dispositivo; viewer não pode receber essas permissões. A precedência é individual, depois grupo mais restritivo, depois política base.")}
+        {t("Terminal remoto, comandos e visualização da área de trabalho são permissões independentes. Administradores sempre têm acesso; operator começa sem acesso e pode receber concessão base por dispositivo ou exceção por grupo/dispositivo. Nesta primeira etapa, viewer não pode receber essas permissões nem por exceção por se tratarem de controle remoto ou visualização potencialmente sensível. A precedência é individual, depois grupo mais restritivo, depois política base.")}
       </Alert>
       {error ? <Alert variant="error">{error}</Alert> : null}
       {notice ? <Alert variant="success">{notice}</Alert> : null}
-      {loading ? <Alert variant="info">{t("Carregando permissões de terminal e comandos...")}</Alert> : null}
+      {loading ? <Alert variant="info">{t("Carregando permissões de terminal, comandos e desktop...")}</Alert> : null}
 
       <Panel
-        title={t("Concessões base de terminal e comandos")}
-        description={t("Concede um recurso ao papel operator em um dispositivo específico. Sem concessão ou exceção, operator não pode abrir terminal nem executar comandos.")}
+        title={t("Concessões base de acesso remoto")}
+        description={t("Concede um recurso ao papel operator em um dispositivo específico. Sem concessão ou exceção, operator não pode abrir terminal, executar comandos nem visualizar a área de trabalho.")}
       >
         <form className="grid gap-3 xl:grid-cols-[1.5fr_1fr_auto] xl:items-end" onSubmit={saveGrant}>
           <SelectField label={t("Dispositivo")} value={selectedGrantDeviceId} disabled={loading || busy || sortedDevices.length === 0} onChange={(event) => updateGrantDraft({ deviceId: event.target.value })}>
@@ -201,6 +207,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
           <SelectField label={t("Recurso")} value={grantDraft.permission} disabled={loading || busy} onChange={(event) => updateGrantDraft({ permission: event.target.value as RemoteAccessPermission })}>
             <option value="terminal">{t("Terminal remoto")}</option>
             <option value="command">{t("Comando remoto")}</option>
+            <option value="desktop">{t("Área de trabalho remota")}</option>
           </SelectField>
           <Button type="submit" loading={busy} disabled={loading || !selectedGrantDeviceId}>{t("Conceder a operator")}</Button>
         </form>
@@ -231,8 +238,8 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
       </Panel>
 
       <Panel
-        title={t("Exceções de terminal e comandos por usuário")}
-        description={t("Exceções individuais prevalecem sobre grupos; entre grupos, negação vence permissão. Cada exceção vale para um único recurso: terminal ou comando.")}
+        title={t("Exceções de acesso remoto por usuário")}
+        description={t("Exceções individuais prevalecem sobre grupos; entre grupos, negação vence permissão. Cada exceção vale para um único recurso: terminal, comando ou área de trabalho.")}
         actions={<div className="w-full sm:w-72"><TextField label={t("Buscar")} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("Usuário, escopo ou recurso")} /></div>}
       >
         <form className="mb-5 grid gap-3 xl:grid-cols-[1fr_9rem_1.2fr_11rem_9rem_auto] xl:items-end" onSubmit={saveOverride}>
@@ -251,6 +258,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
           <SelectField label={t("Recurso")} value={overrideDraft.permission} disabled={loading || busy} onChange={(event) => updateOverrideDraft({ permission: event.target.value as RemoteAccessPermission })}>
             <option value="terminal">{t("Terminal remoto")}</option>
             <option value="command">{t("Comando remoto")}</option>
+            <option value="desktop">{t("Área de trabalho remota")}</option>
           </SelectField>
           <SelectField label={t("Acesso")} value={overrideDraft.access} disabled={loading || busy} onChange={(event) => updateOverrideDraft({ access: event.target.value as RemoteAccessOverrideAccess })}>
             <option value="allow">{t("Permitido")}</option>
@@ -258,7 +266,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
           </SelectField>
           <Button type="submit" loading={busy} disabled={loading || !selectedUserId || !selectedScopeId}>{existingOverride ? t("Atualizar") : t("Adicionar")}</Button>
         </form>
-        {eligibleUsers.length === 0 && !loading ? <Alert variant="info">{t("Cadastre um usuário operator antes de criar exceções de terminal/comandos.")}</Alert> : null}
+        {eligibleUsers.length === 0 && !loading ? <Alert variant="info">{t("Cadastre um usuário operator antes de criar exceções de acesso remoto.")}</Alert> : null}
         {!loading && visibleOverrides.length === 0 ? (
           <EmptyState title={overrides.length === 0 ? t("Nenhuma exceção remota configurada") : t("Nenhuma exceção corresponde à busca")} />
         ) : null}
@@ -299,7 +307,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
       {pendingDelete ? (
         <ConfirmDialog
           title={t("Remover permissão remota")}
-          description={t("Remover {permission}? A alteração vale imediatamente para novas sessões e comandos.", { permission: pendingDelete.label })}
+          description={t("Remover {permission}? A alteração vale imediatamente para novas operações remotas.", { permission: pendingDelete.label })}
           confirmLabel={t("Remover")}
           destructive
           busy={busy}

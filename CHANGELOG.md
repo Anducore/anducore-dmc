@@ -4,6 +4,35 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.26] — 2026-12-18 — captura estática autorizada da área de trabalho
+
+### Adicionado
+
+- Captura estática sob demanda da área de trabalho em Windows e Linux, primeira fatia preparatória do desktop remoto. A área de trabalho dedicada do dispositivo no console administrativo ganhou a guia de visualização remota (`DesktopCapturePanel`), na qual operadores autorizados solicitam uma captura única mediante confirmação explícita em diálogo, escolhem predefinições de qualidade/tamanho JPEG, acompanham o resultado e podem baixar a imagem. Não há streaming contínuo nem controle de mouse/teclado nesta etapa.
+- Nova permissão granular `desktop` na matriz RBAC de acesso remoto, persistida pela migração `000026_remote_access_desktop_permission.sql` — que recria as tabelas de concessões/exceções ampliando a restrição `CHECK`, por limitação do SQLite — e avaliada com a mesma precedência individual > grupo mais restritivo > base das permissões `terminal`/`command`. Administradores permanecem irrestritos; visualizadores não recebem acesso efetivo por se tratar de operação de controle/observação remota.
+- Endpoints do servidor `POST /devices/{id}/desktop-captures`, `GET /devices/{id}/desktop-captures`, `GET /devices/{id}/desktop-captures/{captureId}` e `GET /devices/{id}/desktop-captures/{captureId}/image`, exigindo agente 0.2.26 ou superior, dispositivo aprovado/online e a permissão `desktop` efetiva. O contrato Protobuf `dmc/agent/v1` recebeu as mensagens de captura no campo 24.
+- Integração com a política global de indicação/consentimento local introduzida na 0.2.24: no modo `consent`, a captura depende de aprovação do usuário local dentro do timeout configurado e falha fechada em recusa, expiração, ausência de sessão gráfica ou agente incompatível; no modo `notify`, a sessão local é avisada sem bloquear.
+- Mecanismo de captura Windows por processo auxiliar GDI executado dentro da sessão interativa do usuário, com falha explícita e declarada em tela bloqueada ou desktop seguro. No Linux, o agente identifica a sessão gráfica pelo systemd-logind e utiliza ferramentas legítimas disponíveis — `grim`/`gnome-screenshot`/`spectacle` em Wayland ou `import`/`magick` em X11 — declarando indisponibilidade quando nenhum mecanismo existe.
+- Limites de privacidade e recurso no servidor: imagens JPEG de até 3 MiB mantidas somente em memória — nunca em banco de dados ou disco — com retenção de dois minutos, no máximo 16 capturas retidas, uma captura ativa por dispositivo, quatro concorrentes globais e timeout de 155 segundos; desconexão do agente falha a captura em andamento. Visibilidade restrita: administradores veem todas as capturas; demais operadores veem somente as próprias.
+
+### Segurança e auditoria
+
+- No Linux, os arquivos temporários PNG produzidos pelas ferramentas de captura passaram a ser lidos com as credenciais do próprio usuário da sessão gráfica — nunca como root/serviço — impedindo que a substituição do arquivo temporário se transforme em leitura privilegiada de arquivos arbitrários do sistema.
+- Auditoria registra `device.desktop_capture_requested`, `device.desktop_capture_finished` e `device.desktop_capture_image_accessed`, incluindo solicitante, resultado e cada acesso à imagem, que não é cacheável.
+- A captura nunca é automática ou contínua: cada imagem exige ação explícita do operador, e o consentimento local, quando exigido pela política, não pode ser contornado por agentes antigos — versões anteriores à 0.2.26 são recusadas explicitamente.
+- Pendências conscientes documentadas: validação real em laboratório X11/Wayland ainda não executada — o comportamento Linux foi implementado contra a especificação das ferramentas e testado em compilação/unitário, mas não confirmado em sessões gráficas reais; streaming, controle de entrada e multi-monitor completo permanecem para as próximas fatias do desktop remoto.
+
+### Alterado
+
+- O contrato OpenAPI foi atualizado para a versão 0.2.26 com os endpoints/schemas de captura de área de trabalho, totalizando 97 caminhos; a especificação técnica, a visão de produto, o roadmap executivo e a página pública `#/evolucao` foram atualizados para refletir a fatia implementada.
+- Instaladores/pacotes passam à versão 0.2.26: servidor Windows x64, agente Windows x64, servidor Linux amd64/arm64 e agente Linux amd64/arm64, com manifestos Ed25519 e catálogo local do portal regenerados.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes dos endpoints de captura — autorização, concorrência, retenção, visibilidade por papel, falha em desconexão do agente — e da leitura Linux do arquivo temporário com credenciais do usuário da sessão; compilação cruzada Linux e testes de upgrade da migração 000026 passaram.
+- `npm run typecheck`, `npm test` (45/45) e `npm run build` do console administrativo passaram; typecheck/build do portal web passaram. A regeneração dos contratos Protobuf/sqlc foi confirmada estável byte a byte e o documento OpenAPI 3.1 foi parseado como YAML válido na versão `0.2.26` com 97 caminhos e os schemas de captura presentes.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.26.tar.gz` foram gerados. A validação conferiu `ProductVersion=0.2.26` dos MSIs, metadados `Version: 0.2.26`/arquitetura dos DEBs, equivalência bit a bit dos pacotes de agente embutidos nos DEBs do servidor com os artefatos independentes, hashes dos manifestos embutidos contra os pacotes, presença do console web atualizado e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `5d80997423fff3d5995a8375b850543a993db778d0d96f2f90f9f89592ebb9dd`.
+
 ## [0.2.25] — 2026-12-18 — novidades da atualização e escala temporal dos gráficos
 
 ### Adicionado

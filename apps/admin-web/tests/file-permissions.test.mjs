@@ -37,7 +37,7 @@ test("renderiza administração central de exceções RBAC de arquivos", async (
     assert.match(html, /Escopo/);
     assert.match(html, /Grupo de dispositivos/);
     assert.match(html, /Exceções configuradas/);
-    assert.match(html, /Terminal e comandos/);
+    assert.match(html, /Terminal, comandos e área de trabalho/);
   });
 });
 
@@ -61,8 +61,8 @@ test("possui traduções em inglês para exceções RBAC de arquivos", () => {
     "Grupo de dispositivos",
     "Dispositivo individual",
     "Exceções configuradas",
-    "Terminal e comandos",
-    "Terminal remoto e comandos são permissões independentes e ações de controle. Administradores sempre têm acesso; operator começa sem acesso e pode receber concessão base por dispositivo ou exceção por grupo/dispositivo; viewer não pode receber essas permissões. A precedência é individual, depois grupo mais restritivo, depois política base.",
+    "Terminal, comandos e área de trabalho",
+    "Terminal remoto, comandos e visualização da área de trabalho são permissões independentes. Administradores sempre têm acesso; operator começa sem acesso e pode receber concessão base por dispositivo ou exceção por grupo/dispositivo. Nesta primeira etapa, viewer não pode receber essas permissões nem por exceção por se tratarem de controle remoto ou visualização potencialmente sensível. A precedência é individual, depois grupo mais restritivo, depois política base.",
     "Remover exceção de {username}?",
   ]) {
     assert.ok(englishTranslations[key], `tradução ausente: ${key}`);

@@ -369,7 +369,7 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
       {groupPendingDeletion ? (
         <ConfirmDialog
           title={t("Excluir grupo {name}?", { name: groupPendingDeletion.name })}
-          description={t("As associações e as exceções de acesso a arquivos/terminal/comandos deste grupo serão removidas, mas os {count} dispositivo(s) continuarão cadastrados. Esta ação é auditada.", { count: groupPendingDeletion.member_count })}
+          description={t("As associações e as exceções de acesso a arquivos/terminal/comandos/área de trabalho deste grupo serão removidas, mas os {count} dispositivo(s) continuarão cadastrados. Esta ação é auditada.", { count: groupPendingDeletion.member_count })}
           confirmLabel={t("Excluir grupo")}
           destructive
           busy={busyGroupID === groupPendingDeletion.id}

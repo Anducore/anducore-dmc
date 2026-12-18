@@ -31,6 +31,7 @@ type Server struct {
 	startupOps           *startupProgramOperations
 	logQueryOps          *logQueryOperations
 	deviceLockOps        *deviceLockOperations
+	desktopCaptureOps    *desktopCaptureOperations
 	backupImportMu       sync.Mutex
 	fileTransferQueueMu  sync.Mutex
 	fileCopyJobMu        sync.Mutex
@@ -59,7 +60,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
 		emailSender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), desktopCaptureOps: newDesktopCaptureOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -197,6 +198,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Post("/devices/{id}/log-queries", s.handleCreateLogQuery)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/log-queries", s.handleListLogQueries)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/log-queries/{queryId}", s.handleGetLogQuery)
+			r.Post("/devices/{id}/desktop-captures", s.handleCreateDesktopCapture)
+			r.Get("/devices/{id}/desktop-captures", s.handleListDesktopCaptures)
+			r.Get("/devices/{id}/desktop-captures/{captureId}", s.handleGetDesktopCapture)
+			r.Get("/devices/{id}/desktop-captures/{captureId}/image", s.handleGetDesktopCaptureImage)
 			r.Post("/file-transfers", s.handleCreateFileTransfer)
 			r.Get("/file-transfers", s.handleListFileTransfers)
 			r.Get("/file-transfers/{id}", s.handleGetFileTransfer)

@@ -12,6 +12,7 @@ require (
 	github.com/oiweiwei/go-msrpc v1.6.7
 	github.com/pquerna/otp v1.5.0
 	golang.org/x/crypto v0.60.0
+	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.50.0
 	google.golang.org/protobuf v1.36.10
 	modernc.org/sqlite v1.64.0

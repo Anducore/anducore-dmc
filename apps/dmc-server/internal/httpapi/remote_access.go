@@ -17,10 +17,11 @@ import (
 const (
 	remoteAccessPermissionTerminal = "terminal"
 	remoteAccessPermissionCommand  = "command"
+	remoteAccessPermissionDesktop  = "desktop"
 )
 
 func validRemoteAccessPermission(permission string) bool {
-	return permission == remoteAccessPermissionTerminal || permission == remoteAccessPermissionCommand
+	return permission == remoteAccessPermissionTerminal || permission == remoteAccessPermissionCommand || permission == remoteAccessPermissionDesktop
 }
 
 func normalizeRemoteAccessPermission(permission string) string {
@@ -123,8 +124,9 @@ func remoteAccessOverrideRestrictiveness(access string) int {
 // resolveDeviceRemoteAccess aplica a mesma precedência da matriz de arquivos:
 // exceção individual > exceção de grupo (a mais restritiva entre os grupos) >
 // concessão base por papel/dispositivo. Administradores continuam irrestritos.
-// Terminal e comandos são operações de controle; por decisão de segurança,
-// viewer não pode receber essas permissões nem por exceção.
+// Terminal e comandos são operações de controle; nesta etapa inicial a
+// visualização da área de trabalho segue a mesma barreira conservadora.
+// Por decisão de segurança, viewer não pode receber essas permissões nem por exceção.
 func (s *Server) resolveDeviceRemoteAccess(ctx context.Context, user storegen.User, device storegen.Device, permission string) (remoteRBACResolution, error) {
 	if user.Role == "admin" {
 		return remoteRBACResolution{Allowed: true, Source: "admin", EffectiveAccess: "allow"}, nil
@@ -193,6 +195,9 @@ func (s *Server) validateDeviceRemoteAccess(ctx context.Context, user storegen.U
 	if permission == remoteAccessPermissionCommand {
 		permissionLabel = "execução remota de comandos"
 	}
+	if permission == remoteAccessPermissionDesktop {
+		permissionLabel = "visualização remota da área de trabalho"
+	}
 	switch resolution.Source {
 	case "device_override":
 		return http.StatusForbidden, "remote_access_forbidden", fmt.Sprintf("a exceção individual deste dispositivo nega %s ao usuário", permissionLabel)
@@ -207,7 +212,7 @@ func (s *Server) validateDeviceRemoteAccess(ctx context.Context, user storegen.U
 
 func (s *Server) effectiveRemoteAccess(ctx context.Context, user storegen.User, device storegen.Device) (map[string]map[string]any, error) {
 	result := map[string]map[string]any{}
-	for _, permission := range []string{remoteAccessPermissionTerminal, remoteAccessPermissionCommand} {
+	for _, permission := range []string{remoteAccessPermissionTerminal, remoteAccessPermissionCommand, remoteAccessPermissionDesktop} {
 		resolution, err := s.resolveDeviceRemoteAccess(ctx, user, device, permission)
 		if err != nil {
 			return nil, err
@@ -293,11 +298,11 @@ func (s *Server) handlePutDeviceRemoteAccessGrant(w http.ResponseWriter, r *http
 	role := stringsLowerTrim(body.Role)
 	permission := normalizeRemoteAccessPermission(body.Permission)
 	if role != "operator" {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "somente operator pode receber concessão base de terminal/comandos")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "somente operator pode receber concessão base de terminal, comandos ou área de trabalho")
 		return
 	}
 	if !validRemoteAccessPermission(permission) {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "permissão deve ser terminal ou command")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "permissão deve ser terminal, command ou desktop")
 		return
 	}
 	existing, err := s.queries.GetRemoteAccessGrantForRoleDevicePermission(r.Context(), storegen.GetRemoteAccessGrantForRoleDevicePermissionParams{
@@ -408,7 +413,7 @@ func (s *Server) handleUpsertRemoteAccessOverride(w http.ResponseWriter, r *http
 	}
 	permission := normalizeRemoteAccessPermission(body.Permission)
 	if !validRemoteAccessPermission(permission) {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "permissão deve ser terminal ou command")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "permissão deve ser terminal, command ou desktop")
 		return
 	}
 	access := stringsLowerTrim(body.Access)
@@ -427,7 +432,7 @@ func (s *Server) handleUpsertRemoteAccessOverride(w http.ResponseWriter, r *http
 		return
 	}
 	if target.Role != "operator" {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "exceções de terminal/comandos só podem ser atribuídas a usuários operator; viewer não pode executar controle remoto")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "exceções de terminal, comandos ou área de trabalho só podem ser atribuídas a usuários operator; viewer não pode executar controle remoto nem visualizar a área de trabalho")
 		return
 	}
 	scopeType, scopeID, scopeName, err := s.validateFileAccessOverrideScope(r.Context(), body.ScopeType, body.ScopeID)

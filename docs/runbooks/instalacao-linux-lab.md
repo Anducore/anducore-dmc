@@ -7,6 +7,7 @@ Este runbook descreve como gerar, instalar, autorizar, validar e atualizar o age
 - O pacote é destinado inicialmente a Ubuntu 24.04 e distribuições Linux compatíveis com systemd; valide outras distribuições antes de uso amplo.
 - O agente executa como `root` porque terminal, comandos e administração do sistema exigem privilégios elevados nesta etapa.
 - O terminal Linux usa PTY e executa no contexto do serviço. Terminal em contexto de usuário informado continua disponível apenas no Windows.
+- Desde a versão 0.2.26, a captura estática da área de trabalho é suportada de melhor esforço em sessões gráficas X11/Wayland locais por ferramentas legítimas já instaladas no sistema; ela não é streaming, não controla input e não garante cobertura universal de Wayland nesta etapa.
 - A partir da versão 0.1.41 o agente Linux participa da atualização remota assinada por pacote DEB. Agentes Linux anteriores não possuem receptor de atualização e precisam ser atualizados uma vez por instalação manual do DEB ou pela implantação remota SSH, que preserva a identidade existente.
 - Não há repositório APT nem assinatura de repositório nesta etapa; a verificação SHA-256 do artefato é obrigatória antes da instalação manual, e a atualização remota usa manifesto Ed25519, SHA-256, tamanho e anti-rollback verificados pelo agente.
 - `allow_insecure_http: true` é exclusivamente para laboratório isolado com servidor HTTP. Não use essa opção em redes não controladas.
@@ -154,6 +155,7 @@ Validações esperadas:
 - métricas periódicas de CPU, memória, disco e rede;
 - comando remoto com shell `bash`, por exemplo `uname -a && df -h`, executado por usuário com autorização efetiva `command`; se a política global estiver em `notify`/`consent`, use agente 0.2.24+ e valide aviso/consentimento na sessão gráfica, incluindo falha fechada em recusa/timeout/ausência de sessão;
 - terminal remoto na guia interna da área de trabalho do dispositivo com `bash` ou `sh` — a rota/janela dedicada legada também continua compatível; usuário precisa de autorização efetiva `terminal` e a política de consentimento local pode bloquear até aprovação na sessão gráfica;
+- em agentes 0.2.26 ou superior instalados em máquina com sessão gráfica local ativa, recurso **Área de trabalho remota** produzindo uma captura JPEG única mediante autorização efetiva `desktop` e confirmação do operador. Em X11, o mecanismo esperado é ImageMagick `import` quando disponível; em Wayland/wlroots, `grim`; `gnome-screenshot` ou KDE `spectacle` podem ser usados conforme o ambiente. Valide dimensões, mecanismo reportado, erro explícito com sessão bloqueada/ausência de ferramenta, consentimento local quando configurado e eventos `device.desktop_capture_*` na Auditoria;
 - no recurso **Explorador de arquivos** da área de trabalho do dispositivo, listagem de `/tmp` ou outro diretório de teste, criação/renomeação/exclusão de pasta vazia e cópia de arquivo pequeno ou pasta de teste arrastada para outro agente 0.1.39 ou superior, com comparação de tamanho/SHA-256 no destino; em transferências grandes entre agentes 0.2.4 ou superior, interrompa/reconecte um agente e confirme retomada do progresso validado em vez de reinício do zero; pastas devem aparecer como trabalhos persistentes em **Cópias de pastas** e continuar mesmo se a guia for reaberta;
 - auditoria de aprovação, terminal, comandos, operações de arquivo, trabalhos de cópia recursiva e transferências.
 
@@ -164,6 +166,12 @@ Exemplo de verificação local complementar no Linux:
 systemctl is-enabled dmc-agent.service
 systemctl is-active dmc-agent.service
 ```
+
+### Captura estática da área de trabalho
+
+A captura de desktop da versão 0.2.26 é deliberadamente limitada a uma imagem estática por solicitação. O agente localiza uma sessão gráfica local pelo systemd-logind, recusa sessão bloqueada quando `LockedHint` estiver ativo e executa a ferramenta de captura como o usuário da sessão, com `DISPLAY`/`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` e barramento de sessão. Não há captura direta por PipeWire/portal nem promessa universal em Wayland; ambientes que exigem portal interativo, recusam captura em segundo plano ou não possuem uma das ferramentas suportadas devem retornar erro explícito. Instale uma ferramenta legítima adequada ao ambiente se quiser validar o recurso: ImageMagick em X11, `grim` em compositores wlroots, `gnome-screenshot` no GNOME ou `spectacle` no KDE.
+
+A captura exige agente Linux 0.2.26+, dispositivo aprovado/online, sessão gráfica desbloqueada e autorização efetiva `desktop`. A mesma política global de indicação/consentimento local de terminal/comandos é aplicada antes da captura. O servidor mantém o JPEG somente em memória por até dois minutos e audita solicitação, resultado e acesso à imagem; baixar o arquivo é decisão explícita do operador. Nesta etapa não há streaming, controle de mouse/teclado, unattended nem seleção individual de monitor. X11/Wayland ainda precisam de validação em laboratório gráfico real antes de serem considerados comprovados.
 
 ## 8. Upgrade do agente Linux
 

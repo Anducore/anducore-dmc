@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import DesktopCapturePanel from "../components/DesktopCapturePanel";
 import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
 import DeviceNotesPanel from "../components/DeviceNotesPanel";
 import { RemoteCommandPanel, supportsRemoteOperations, versionAtLeast } from "../components/RemoteOperations";
@@ -12,7 +13,7 @@ import FileExplorerPage from "./FileExplorerPage";
 import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
 type DeviceResource = "monitor" | "terminal" | "files" | "notes" | "remote-control" | "command";
-type OpenableDeviceResource = Exclude<DeviceResource, "remote-control">;
+type OpenableDeviceResource = DeviceResource;
 type TerminalConnectionState = "disconnected" | "connecting" | "connected";
 
 interface ResourceDefinition {
@@ -201,6 +202,8 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
     const filesSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 1, 39));
     const terminalAllowed = Boolean(remoteAccess?.terminal.allowed);
     const commandAllowed = Boolean(remoteAccess?.command.allowed);
+    const desktopAllowed = Boolean(remoteAccess?.desktop.allowed);
+    const desktopSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 2, 26));
     return [
       {
         id: "monitor",
@@ -234,15 +237,14 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         disabled: !device,
         disabledReason: t("Disponível quando o dispositivo estiver carregado."),
       },
-      {
-        id: "remote-control",
-        label: t("Controle remoto completo"),
-        description: t("Em implementação futura"),
-        icon: "screen",
-        disabled: true,
-        disabledReason: t("Este recurso ainda será implementado."),
-        planned: true,
-      },
+      ...(desktopAllowed ? [{
+        id: "remote-control" as const,
+        label: t("Área de trabalho remota"),
+        description: t("Captura estática sob demanda"),
+        icon: "screen" as const,
+        disabled: !device || !online || !desktopSupported,
+        disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.2.26+ online."),
+      }] : []),
       ...(commandAllowed ? [{
         id: "command" as const,
         label: t("Comando remoto"),
@@ -255,10 +257,10 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
   }, [device, remoteAccess, t]);
 
   function openResource(resource: ResourceDefinition) {
-    if (resource.disabled || resource.id === "remote-control") {
+    if (resource.disabled) {
       return;
     }
-    const id = resource.id as OpenableDeviceResource;
+    const id = resource.id;
     setOpenTabs((current) => current.includes(id) ? current : [...current, id]);
     setActiveTab(id);
   }
@@ -311,7 +313,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         </div>
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-2 py-2 sm:px-3 sm:py-2.5" aria-label={t("Recursos remotos")}>
           {resources.map((resource) => {
-            const isOpen = resource.id !== "remote-control" && openTabs.includes(resource.id as OpenableDeviceResource);
+            const isOpen = openTabs.includes(resource.id);
             return (
               <button
                 key={resource.id}
@@ -403,6 +405,11 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 <DeviceNotesPanel device={device} currentUserId={currentUserId} currentUserRole={currentUserRole} />
               </section>
             ) : null}
+            {openTabs.includes("remote-control") ? (
+              <section className={activeTab === "remote-control" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
+                <DesktopCapturePanel device={device} />
+              </section>
+            ) : null}
             {openTabs.includes("command") ? (
               <section className={activeTab === "command" ? "min-h-0 flex-1 overflow-y-auto p-4" : "hidden"} role="tabpanel">
                 <Card className="p-5">
@@ -414,7 +421,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
               <div className="flex flex-1 items-center justify-center p-8 text-center">
                 <div className="max-w-md rounded-lg border border-dashed border-slate-800 p-8">
                   <h2 className="text-lg font-semibold text-slate-100">{t("Nenhum recurso aberto")}</h2>
-                  <p className="mt-2 text-sm text-slate-400">{t("Use os botões superiores para abrir monitoramento, terminal, arquivos ou comandos deste dispositivo.")}</p>
+                  <p className="mt-2 text-sm text-slate-400">{t("Use os botões superiores para abrir monitoramento, terminal, arquivos, área de trabalho ou comandos deste dispositivo.")}</p>
                 </div>
               </div>
             ) : null}

@@ -603,7 +603,7 @@ export interface FileAccessOverrideResponse {
   override: FileAccessOverride;
 }
 
-export type RemoteAccessPermission = "terminal" | "command";
+export type RemoteAccessPermission = "terminal" | "command" | "desktop";
 export type RemoteAccessOverrideAccess = "deny" | "allow";
 
 export interface RemoteAccessGrant {
@@ -902,4 +902,27 @@ export interface RevealedEnrollmentCodeResponse {
   id: string;
   code: string;
   expires_at: number;
+}
+
+export interface DesktopCapture {
+  id: string;
+  device_id: string;
+  state: "running" | "completed" | "failed" | "unsupported";
+  error?: string;
+  mechanism?: string;
+  image_format?: string;
+  image_bytes?: number;
+  width?: number;
+  height?: number;
+  source_width?: number;
+  source_height?: number;
+  capture_duration_ms?: number;
+  encode_duration_ms?: number;
+  warnings?: string[];
+  created_at: number;
+  completed_at?: number;
+}
+
+export interface DesktopCaptureResponse {
+  capture: DesktopCapture;
 }

@@ -277,6 +277,22 @@ export function downloadDeviceFile(deviceId: string, remotePath: string, onProgr
   return { promise, cancel: () => controller.abort() };
 }
 
+
+export async function downloadDesktopCaptureImage(deviceId: string, captureId: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/devices/${encodeURIComponent(deviceId)}/desktop-captures/${encodeURIComponent(captureId)}/image`, {
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC."));
+  }
+  if (!response.ok) {
+    throw await responseError(response);
+  }
+  return response.blob();
+}
+
 export function saveBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

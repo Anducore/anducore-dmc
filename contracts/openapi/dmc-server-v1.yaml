@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.25
+  version: 0.2.26
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -1740,8 +1740,8 @@ paths:
   /devices/{id}/remote-access:
     get:
       tags: [devices]
-      summary: Resolve o acesso efetivo do usuário autenticado a terminal e comandos no dispositivo
-      description: Disponível a usuários autenticados. Retorna a decisão efetiva para as permissões independentes terminal e command, incluindo fonte RBAC (admin, device_override, group_override, role_grant, role_policy ou role). Não concede acesso por si só e não expõe exceções de outros usuários.
+      summary: Resolve o acesso efetivo do usuário autenticado a terminal, comandos e área de trabalho no dispositivo
+      description: Disponível a usuários autenticados. Retorna a decisão efetiva para as permissões independentes terminal, command e desktop, incluindo fonte RBAC (admin, device_override, group_override, role_grant, role_policy ou role). Não concede acesso por si só e não expõe exceções de outros usuários.
       security:
         - sessionCookie: []
       parameters:
@@ -1768,7 +1768,7 @@ paths:
   /remote-access-grants:
     get:
       tags: [devices]
-      summary: Lista concessões base de terminal/comandos por papel e dispositivo
+      summary: Lista concessões base de terminal/comandos/desktop por papel e dispositivo
       description: Disponível somente para administradores. Estas concessões são o nível base aplicável somente ao papel operator quando não houver exceção individual ou de grupo.
       security:
         - sessionCookie: []
@@ -1786,7 +1786,7 @@ paths:
   /devices/{id}/remote-access-grants:
     get:
       tags: [devices]
-      summary: Lista concessões base de terminal/comandos de um dispositivo
+      summary: Lista concessões base de terminal/comandos/desktop de um dispositivo
       description: Disponível somente para administradores.
       security:
         - sessionCookie: []
@@ -1809,7 +1809,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
     put:
       tags: [devices]
-      summary: Concede terminal ou comando ao papel operator em um dispositivo
+      summary: Concede terminal, comando ou desktop ao papel operator em um dispositivo
       description: Disponível somente para administradores. A concessão é idempotente por dispositivo/papel/permissão e só pode ser criada para o papel operator. Viewer nunca pode executar terminal ou comandos.
       security:
         - sessionCookie: []
@@ -1854,7 +1854,7 @@ paths:
   /remote-access-grants/{id}:
     delete:
       tags: [devices]
-      summary: Remove uma concessão base de terminal/comandos
+      summary: Remove uma concessão base de terminal/comandos/desktop
       description: Disponível somente para administradores. A remoção é auditada e vale para novas sessões e comandos.
       security:
         - sessionCookie: []
@@ -1881,7 +1881,7 @@ paths:
   /remote-access-overrides:
     get:
       tags: [devices]
-      summary: Lista exceções por usuário para terminal/comandos
+      summary: Lista exceções por usuário para terminal/comandos/desktop
       description: Disponível somente para administradores. Exceções individuais prevalecem sobre grupos; entre grupos aplicáveis, deny vence allow; qualquer exceção aplicável prevalece sobre a concessão base por papel.
       security:
         - sessionCookie: []
@@ -1898,8 +1898,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
     put:
       tags: [devices]
-      summary: Cria ou substitui exceção de terminal/comando por usuário e escopo
-      description: Disponível somente para administradores. O escopo pode ser device_group ou device e cada exceção vale para uma única permissão (terminal ou command). Somente usuários operator podem receber exceções; administradores são irrestritos e viewer não pode executar ações de controle remoto nem por exceção.
+      summary: Cria ou substitui exceção de terminal/comando/desktop por usuário e escopo
+      description: Disponível somente para administradores. O escopo pode ser device_group ou device e cada exceção vale para uma única permissão (terminal, command ou desktop). Somente usuários operator podem receber exceções; administradores são irrestritos e viewer não pode executar ações de controle remoto nem visualizar a área de trabalho por exceção.
       security:
         - sessionCookie: []
       parameters:
@@ -1932,7 +1932,7 @@ paths:
   /remote-access-overrides/{id}:
     delete:
       tags: [devices]
-      summary: Remove exceção de terminal/comandos
+      summary: Remove exceção de terminal/comandos/desktop
       description: Disponível somente para administradores. A remoção restaura a herança do nível inferior e é auditada.
       security:
         - sessionCookie: []
@@ -3001,6 +3001,169 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Operação não encontrada ou expirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-captures:
+    post:
+      tags: [devices]
+      summary: Solicita captura estática e sob demanda da área de trabalho
+      description: Disponível a usuários autenticados com permissão efetiva `desktop` no dispositivo; exige agente Windows/Linux 0.2.26 ou superior online. O servidor medeia uma única captura por dispositivo e até quatro globais, aplica a política servidor-wide de indicação/consentimento local usada por terminal/comandos e audita solicitação/resultado. A operação produz no máximo uma imagem JPEG única, sem streaming contínuo e sem controle de mouse/teclado. Resultados e bytes da imagem ficam somente em memória por até dois minutos, sem gravação em banco de dados ou disco do servidor, e expiram em reinício. Em múltiplos monitores, a primeira etapa captura a área virtual completa e a reduz proporcionalmente aos limites escolhidos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDesktopCaptureRequest'
+      responses:
+        '202':
+          description: Captura aceita e enviada ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCaptureResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo ou plataforma incompatível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Já existe captura ativa no dispositivo ou limite global atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do envio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [devices]
+      summary: Lista capturas de desktop recentes de um dispositivo
+      description: Disponível a usuários autenticados com permissão efetiva `desktop`. Administradores veem todas as capturas retidas; demais usuários veem somente capturas criadas por eles. A lista contém metadados, nunca bytes de imagem, e os registros expiram em até dois minutos ou reinício do servidor.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Capturas recentes visíveis ao usuário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCapturesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-captures/{captureId}:
+    get:
+      tags: [devices]
+      summary: Consulta estado e metadados de uma captura de desktop
+      description: Disponível ao usuário que criou a captura ou a administradores, desde que possuam permissão efetiva `desktop` no dispositivo. A resposta contém somente metadados; use a rota `/image` para obter o JPEG temporário. Resultados são retidos somente em memória por até dois minutos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: captureId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado da captura
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCaptureResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Captura não encontrada, expirada ou não visível ao usuário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-captures/{captureId}/image:
+    get:
+      tags: [devices]
+      summary: Baixa o JPEG temporário de uma captura concluída
+      description: Disponível ao usuário que criou a captura ou a administradores com permissão efetiva `desktop`. O corpo é `image/jpeg` com limite de 3 MiB, cabeçalhos de não armazenamento e sem cópia persistente no servidor. A imagem pode conter informações confidenciais exibidas na tela do usuário e deve ser tratada como dado sensível.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: captureId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: JPEG final da captura
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Captura não encontrada, expirada ou não visível ao usuário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Captura ainda em andamento ou sem imagem disponível
           content:
             application/json:
               schema:
@@ -4659,7 +4822,7 @@ components:
         remote_access_consent_mode:
           type: string
           enum: [disabled, notify, consent]
-          description: Política local desejada para terminal/comandos. Se omitida, o valor atual é preservado.
+          description: Política local desejada para terminal/comandos/captura de área de trabalho. Se omitida, o valor atual é preservado.
         remote_access_consent_timeout_seconds:
           type: integer
           minimum: 15
@@ -5557,11 +5720,13 @@ components:
           type: string
         access:
           type: object
-          required: [terminal, command]
+          required: [terminal, command, desktop]
           properties:
             terminal:
               $ref: '#/components/schemas/DeviceRemoteAccessDecision'
             command:
+              $ref: '#/components/schemas/DeviceRemoteAccessDecision'
+            desktop:
               $ref: '#/components/schemas/DeviceRemoteAccessDecision'
     RemoteAccessGrant:
       type: object
@@ -5578,7 +5743,7 @@ components:
           enum: [operator]
         permission:
           type: string
-          enum: [terminal, command]
+          enum: [terminal, command, desktop]
         created_at:
           type: integer
           format: int64
@@ -5594,7 +5759,7 @@ components:
           enum: [operator]
         permission:
           type: string
-          enum: [terminal, command]
+          enum: [terminal, command, desktop]
     RemoteAccessGrantResponse:
       type: object
       required: [grant]
@@ -5624,7 +5789,7 @@ components:
         user_role:
           type: string
           enum: [operator]
-          description: Exceções de terminal/comandos só são aceitas para operator. Viewer não pode executar controle remoto nem por exceção e administradores são irrestritos.
+          description: Exceções de terminal/comandos/desktop só são aceitas para operator nesta etapa. Viewer não pode executar controle remoto nem visualização remota da área de trabalho por exceção; administradores são irrestritos.
         scope_type:
           type: string
           enum: [device_group, device]
@@ -5634,7 +5799,7 @@ components:
           type: string
         permission:
           type: string
-          enum: [terminal, command]
+          enum: [terminal, command, desktop]
         access:
           type: string
           enum: [deny, allow]
@@ -5663,7 +5828,7 @@ components:
           maxLength: 128
         permission:
           type: string
-          enum: [terminal, command]
+          enum: [terminal, command, desktop]
         access:
           type: string
           enum: [deny, allow]
@@ -6227,6 +6392,96 @@ components:
       properties:
         operation:
           $ref: '#/components/schemas/DeviceLockOperation'
+    CreateDesktopCaptureRequest:
+      type: object
+      properties:
+        max_width:
+          type: integer
+          format: int32
+          minimum: 320
+          maximum: 4096
+          default: 1920
+          description: Largura máxima da imagem entregue. Zero usa 1920.
+        max_height:
+          type: integer
+          format: int32
+          minimum: 240
+          maximum: 4096
+          default: 1080
+          description: Altura máxima da imagem entregue. Zero usa 1080.
+        jpeg_quality:
+          type: integer
+          format: int32
+          minimum: 45
+          maximum: 90
+          default: 75
+          description: Qualidade JPEG desejada. O agente pode reduzi-la para manter o limite seguro de 3 MiB.
+    DesktopCapture:
+      type: object
+      required: [id, device_id, state, created_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [running, completed, failed, unsupported]
+        error:
+          type: string
+        mechanism:
+          type: string
+          description: Mecanismo real usado pelo agente, por exemplo windows_gdi_session_helper, linux_imagemagick_import, linux_grim, linux_gnome_screenshot ou linux_spectacle.
+        image_format:
+          type: string
+          enum: [jpeg]
+        image_bytes:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3145728
+        width:
+          type: integer
+          format: int32
+        height:
+          type: integer
+          format: int32
+        source_width:
+          type: integer
+          format: int32
+        source_height:
+          type: integer
+          format: int32
+        capture_duration_ms:
+          type: integer
+          format: int64
+        encode_duration_ms:
+          type: integer
+          format: int64
+        warnings:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    DesktopCaptureResponse:
+      type: object
+      required: [capture]
+      properties:
+        capture:
+          $ref: '#/components/schemas/DesktopCapture'
+    DesktopCapturesResponse:
+      type: object
+      required: [captures]
+      properties:
+        captures:
+          type: array
+          items:
+            $ref: '#/components/schemas/DesktopCapture'
     CreateLogQueryRequest:
       type: object
       properties:

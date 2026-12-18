@@ -278,7 +278,7 @@ Enquanto estiver pendente, o dispositivo não é administrado e não deve consum
 4. o status deve mudar para `Online`;
 5. abra o nome do dispositivo para ver a página de detalhes.
 
-Em agentes 0.1.12 ou superior, a aprovação também habilita imediatamente inventário e métricas pelo canal já conectado. A página de detalhes deve passar a exibir processador, memória, tempo de atividade, discos, interfaces de rede e amostras de uso. Em agentes 0.2.14 ou superior, o painel **Inventário de hardware** também deve exibir componentes internos/externos por categoria, propriedades técnicas e estado de coleta; fontes WMI/CIM indisponíveis devem aparecer como coleta parcial, sem simulação. Em agentes 0.2.16 ou superior, o cartão **Inicialização** deve listar entradas Run/RunOnce do Registro por escopo sistema/usuário e permitir que administradores desabilitem/reabilitem itens reversíveis após confirmação; pastas Startup, tarefas agendadas e hives offline permanecem declarados como não cobertos. Agentes mais antigos continuam com heartbeat e atualização remota quando compatíveis, mas precisam ser atualizados para 0.1.12 ou superior antes de enviar inventário/métricas, para 0.2.14 ou superior antes de enviar o inventário ampliado e para 0.2.16 ou superior antes do gerenciamento de inicialização. Em agentes 0.2.18 ou superior, administradores também devem conseguir abrir o cartão **Logs do sistema** e executar uma consulta curta ao Event Viewer; por padrão os canais `Application` e `System` são lidos sob demanda, com resultado temporário e auditado, sem persistência do conteúdo no servidor. Em agentes 0.2.19 ou superior, o cartão **Bloqueio remoto** permite que administradores bloqueiem sessões interativas ativas após confirmação; o comando legítimo `LockWorkStation` é executado dentro da sessão do usuário, sem encerrar aplicativos. Não há botão de desbloqueio para Windows: o usuário deve desbloquear localmente com suas credenciais. Faça a validação apenas em laboratório ou com o usuário avisado, verifique a tela de bloqueio e os eventos `device.lock_operation_requested`/`device.lock_operation_finished` na Auditoria.
+Em agentes 0.1.12 ou superior, a aprovação também habilita imediatamente inventário e métricas pelo canal já conectado. A página de detalhes deve passar a exibir processador, memória, tempo de atividade, discos, interfaces de rede e amostras de uso. Em agentes 0.2.14 ou superior, o painel **Inventário de hardware** também deve exibir componentes internos/externos por categoria, propriedades técnicas e estado de coleta; fontes WMI/CIM indisponíveis devem aparecer como coleta parcial, sem simulação. Em agentes 0.2.16 ou superior, o cartão **Inicialização** deve listar entradas Run/RunOnce do Registro por escopo sistema/usuário e permitir que administradores desabilitem/reabilitem itens reversíveis após confirmação; pastas Startup, tarefas agendadas e hives offline permanecem declarados como não cobertos. Agentes mais antigos continuam com heartbeat e atualização remota quando compatíveis, mas precisam ser atualizados para 0.1.12 ou superior antes de enviar inventário/métricas, para 0.2.14 ou superior antes de enviar o inventário ampliado e para 0.2.16 ou superior antes do gerenciamento de inicialização. Em agentes 0.2.18 ou superior, administradores também devem conseguir abrir o cartão **Logs do sistema** e executar uma consulta curta ao Event Viewer; por padrão os canais `Application` e `System` são lidos sob demanda, com resultado temporário e auditado, sem persistência do conteúdo no servidor. Em agentes 0.2.19 ou superior, o cartão **Bloqueio remoto** permite que administradores bloqueiem sessões interativas ativas após confirmação; o comando legítimo `LockWorkStation` é executado dentro da sessão do usuário, sem encerrar aplicativos. Não há botão de desbloqueio para Windows: o usuário deve desbloquear localmente com suas credenciais. Faça a validação apenas em laboratório ou com o usuário avisado, verifique a tela de bloqueio e os eventos `device.lock_operation_requested`/`device.lock_operation_finished` na Auditoria. Em agentes 0.2.26 ou superior, usuários com autorização efetiva `desktop` também devem conseguir abrir **Área de trabalho remota** e solicitar uma captura estática da sessão desbloqueada, mediante confirmação; valide JPEG, dimensões, mecanismo `windows_gdi_session_helper`, erro explícito com a tela bloqueada/em desktop seguro e os eventos `device.desktop_capture_requested`/`device.desktop_capture_finished`/`device.desktop_capture_image_accessed` na Auditoria.
 
 Se o agente for encerrado, o servidor deve marcá-lo como `Offline`.
 
@@ -371,6 +371,26 @@ Validação rápida de comandos:
 5. execute um comando longo com timeout baixo e confirme estado `timeout`;
 6. confira os eventos correspondentes na página de auditoria.
 
+### Captura estática da área de trabalho
+
+A partir da versão 0.2.26, dispositivos Windows aprovados/online podem gerar uma captura JPEG única e sob demanda da sessão gráfica ativa pelo recurso **Área de trabalho remota**. Esta etapa não é desktop remoto interativo: não há streaming contínuo, mouse/teclado, seleção individual de monitor nem modo unattended próprio. O agente escolhe uma sessão interativa com usuário pelas APIs WTS e executa um helper dentro dela para captura GDI da área virtual completa; telas bloqueadas, desktops seguros de credenciais/UAC e ausência de sessão falham explicitamente em vez de produzir imagem incorreta.
+
+Requisitos operacionais:
+
+- agente Windows 0.2.26 ou superior;
+- sessão gráfica desbloqueada com usuário;
+- usuário autenticado com autorização efetiva `desktop`; administradores são irrestritos, operator depende de concessão/exceção e viewer não recebe a permissão nesta etapa;
+- política global de indicação/consentimento local satisfeita antes da captura.
+
+Validação rápida em laboratório ou com usuário avisado:
+
+1. abra **Área de trabalho remota**, escolha dimensão/qualidade e confirme conscientemente a captura;
+2. confirme estado concluído, JPEG exibido, dimensões finais/originais, tamanho, duração e mecanismo `windows_gdi_session_helper`;
+3. confirme que uma segunda solicitação simultânea no mesmo dispositivo é recusada e que a imagem expira do servidor após poucos minutos;
+4. bloqueie a estação e repita a captura, confirmando falha explícita sem imagem;
+5. valide aviso/consentimento local conforme a política configurada, recusa/timeout no modo de consentimento e bloqueio de usuário sem concessão/exceção;
+6. verifique `device.desktop_capture_requested`, `device.desktop_capture_finished` e `device.desktop_capture_image_accessed` na Auditoria. Baixar ou abrir o JPEG em nova guia é uma decisão do operador e cria/exibe uma cópia sensível fora da retenção curta do servidor.
+
 Validação opcional de consentimento/indicação local em laboratório:
 
 1. em **Configurações**, selecione indicação local sem bloqueio e execute um comando com um usuário autorizado em um dispositivo com sessão gráfica ativa, confirmando o aviso local e a execução imediata;
@@ -381,11 +401,11 @@ Validação opcional de consentimento/indicação local em laboratório:
 
 Limitações iniciais:
 
-- o terminal não executa dentro da sessão interativa de um usuário logado; desktop remoto/interação de sessão continua em fase posterior;
+- o terminal não executa dentro da sessão interativa de um usuário logado; desktop remoto interativo/controle de sessão continua em fase posterior, embora já exista captura estática sob demanda desde a 0.2.26;
 - copiar/colar depende das capacidades do navegador e do xterm.js, como no terminal web local;
 - não há replay/gravação de conteúdo digitado ou exibido no terminal; a auditoria registra metadados da sessão, não um vídeo/transcrição completa;
 - saídas de comandos são limitadas a 256 KiB por fluxo no agente, com indicação de truncamento;
-- execução de scripts versionados/aprovados ainda será implementada; desde a 0.2.24 existe RBAC granular próprio para terminal/comandos, mas não há ainda encerramento local pelo usuário, timeout de inatividade, gravação/transcrição nem consentimento distinto por usuário/grupo/dispositivo.
+- execução de scripts versionados/aprovados ainda será implementada; desde a 0.2.24/0.2.26 existe RBAC granular próprio para terminal/comandos/área de trabalho, mas não há ainda encerramento local pelo usuário, timeout de inatividade, gravação/transcrição nem consentimento distinto por usuário/grupo/dispositivo.
 
 ### Exploração e transferência de arquivos
 

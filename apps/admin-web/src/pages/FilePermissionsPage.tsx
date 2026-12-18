@@ -170,7 +170,7 @@ export default function FilePermissionsPage() {
     <div className="space-y-5">
       <PageHeader
         title={t("Permissões de acesso")}
-        description={t("Configure a matriz granular de arquivos, terminal remoto e comandos por papel, grupo de dispositivos e dispositivo individual.")}
+        description={t("Configure a matriz granular de arquivos, terminal remoto, comandos e área de trabalho por papel, grupo de dispositivos e dispositivo individual.")}
         actions={<span className="text-xs text-slate-500">{t("{count} exceção(ões)", { count: overrides.length })}</span>}
       />
 
@@ -261,8 +261,8 @@ export default function FilePermissionsPage() {
       </Panel>
 
       <div className="border-t border-slate-800 pt-5">
-        <h2 className="text-lg font-semibold text-slate-100">{t("Terminal e comandos")}</h2>
-        <p className="mt-1 text-sm text-slate-400">{t("Controle quem pode executar ações remotas de controle em cada computador.")}</p>
+        <h2 className="text-lg font-semibold text-slate-100">{t("Terminal, comandos e área de trabalho")}</h2>
+        <p className="mt-1 text-sm text-slate-400">{t("Controle quem pode executar ações remotas de controle ou visualizar a área de trabalho em cada computador.")}</p>
         <div className="mt-4 space-y-5">
           <RemoteAccessPermissions users={users} groups={groups} devices={devices} />
         </div>
