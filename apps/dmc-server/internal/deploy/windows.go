@@ -143,6 +143,29 @@ if ($hash -ne $expectedHash) {
 exit 0`, psSingleQuoted(downloadURL), psSingleQuoted(remotePath), expectedSize, psSingleQuoted(expectedSHA256))
 }
 
+// windowsInstallScript gera o PowerShell que executa o msiexec no destino.
+// Todos os elementos do array precisam ser strings citadas: itens nus como
+// /i ou /norestart são interpretados pelo parser do PowerShell como operador
+// de divisão sem operandos e quebram o script inteiro com erro de parse
+// (MissingArgument) antes de qualquer execução do msiexec.
+func windowsInstallScript(remoteMSI, remoteLog string, opts Options) string {
+	allowInsecure := "0"
+	if opts.AllowInsecureHTTP {
+		allowInsecure = "1"
+	}
+	arguments := strings.Join([]string{
+		psSingleQuoted("/i"), psSingleQuoted(remoteMSI),
+		psSingleQuoted("/qn"), psSingleQuoted("/norestart"),
+		psSingleQuoted("SERVERURL=" + opts.ServerURL),
+		psSingleQuoted("ENROLLMENTCODE=" + opts.EnrollmentCode),
+		psSingleQuoted("ALLOWINSECUREHTTP=" + allowInsecure),
+		psSingleQuoted("/l*v"), psSingleQuoted(remoteLog),
+	}, ", ")
+	return fmt.Sprintf(`$arguments = @(%s)
+$process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru
+exit $process.ExitCode`, arguments)
+}
+
 func installWindows(ctx context.Context, target Target, opts Options, progress ProgressFunc) error {
 	if opts.Artifacts.WindowsMSIPath == "" {
 		return errors.New("pacote MSI do agente não está disponível no servidor")
@@ -192,21 +215,7 @@ func installWindows(ctx context.Context, target Target, opts Options, progress P
 	}
 
 	stage(progress, "installing")
-	allowInsecure := "0"
-	if opts.AllowInsecureHTTP {
-		allowInsecure = "1"
-	}
-	arguments := strings.Join([]string{
-		"/i", psSingleQuoted(remoteMSI),
-		"/qn", "/norestart",
-		"SERVERURL=" + psSingleQuoted(opts.ServerURL),
-		"ENROLLMENTCODE=" + psSingleQuoted(opts.EnrollmentCode),
-		"ALLOWINSECUREHTTP=" + allowInsecure,
-		"/l*v", psSingleQuoted(remoteLog),
-	}, ", ")
-	installScript := fmt.Sprintf(`$arguments = @(%s)
-$process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru
-exit $process.ExitCode`, arguments)
+	installScript := windowsInstallScript(remoteMSI, remoteLog, opts)
 	stdout, stderr, code, err := session.runPS(ctx, installScript)
 	if err != nil {
 		return fmt.Errorf("execução do instalador remoto falhou: %s", sanitizeRemoteError(err))

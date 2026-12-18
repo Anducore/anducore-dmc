@@ -55,6 +55,18 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - `npm run typecheck` e `npm test` (40/40) do console administrativo passaram; a geração sqlc foi reexecutada com sucesso e o documento OpenAPI 3.1 foi parseado como YAML válido na versão `0.2.24` com os novos endpoints.
 - Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.24.tar.gz` foram gerados. A validação conferiu SHA-256 sidecars dos MSIs, tamanhos/hashes dos seis manifestos contra os artefatos e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `70568ea4ad41f3f58544cbe9fe6d52d6a5fe42a05de7767419e590db183688d6`.
 
+## [0.2.24] — 2026-12-17 — correção do script de instalação remota WinRM
+
+### Corrigido
+
+- A etapa de instalação da implantação remota WinRM falhava em tempo de parse do PowerShell com `MissingArgument` antes de qualquer execução do `msiexec`: os elementos `/i`, `/qn`, `/norestart` e `/l*v` eram inseridos sem aspas no array de argumentos e eram interpretados como operador de divisão sem operandos. O defeito era latente desde a introdução da implantação remota — a cópia anterior por stdin nunca terminava em redes reais, então a instalação nunca havia sido exercitada em campo — e foi exposto pela primeira validação da cópia por pull, que completou download e verificação de integridade com sucesso. Todos os elementos passaram a ser citados com `psSingleQuoted`, a geração foi extraída para a função pura `windowsInstallScript` e testes de regressão verificam a citação de todos os argumentos e o escape de aspas simples. Detalhes em `docs/decisions/problemas-e-solucoes.md`.
+
+### Validação
+
+- Reprodução local do erro de parse com `System.Management.Automation.Language.Parser` antes da correção e confirmação de parse válido depois dela, incluindo os demais scripts PowerShell gerados (download, preparação, limpeza e verificação); o caminho SMB/RPC usa linha de comando `cmd` e não é afetado.
+- `go vet` e `go test` passaram, incluindo os novos testes de regressão da geração do script de instalação.
+- `npm test` do console administrativo passou (40/40).
+
 ## [0.2.23] — 2026-12-17 — retentativa de instalações remotas sem sucesso
 
 ### Adicionado
