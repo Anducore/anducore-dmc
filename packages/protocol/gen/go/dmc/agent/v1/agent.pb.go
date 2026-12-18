@@ -3581,11 +3581,17 @@ type TerminalOpenRequest struct {
 	// Quando username está preenchido, o agente Windows abre o shell no contexto
 	// dessa conta usando credenciais de uso único. A senha nunca deve ser
 	// persistida ou registrada em auditoria por nenhum componente.
-	Username      string `protobuf:"bytes,5,opt,name=username,proto3" json:"username,omitempty"`
-	Domain        string `protobuf:"bytes,6,opt,name=domain,proto3" json:"domain,omitempty"`
-	Password      []byte `protobuf:"bytes,7,opt,name=password,proto3" json:"password,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Username string `protobuf:"bytes,5,opt,name=username,proto3" json:"username,omitempty"`
+	Domain   string `protobuf:"bytes,6,opt,name=domain,proto3" json:"domain,omitempty"`
+	Password []byte `protobuf:"bytes,7,opt,name=password,proto3" json:"password,omitempty"`
+	// Política local efêmera enviada pelo servidor: disabled, notify ou consent.
+	// Agentes antigos ignoram estes campos; por isso o servidor deve exigir uma
+	// versão mínima do agente antes de habilitar indicação ou consentimento.
+	ConsentMode           string `protobuf:"bytes,8,opt,name=consent_mode,json=consentMode,proto3" json:"consent_mode,omitempty"`
+	ConsentTimeoutSeconds uint32 `protobuf:"varint,9,opt,name=consent_timeout_seconds,json=consentTimeoutSeconds,proto3" json:"consent_timeout_seconds,omitempty"`
+	RequestedBy           string `protobuf:"bytes,10,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *TerminalOpenRequest) Reset() {
@@ -3665,6 +3671,27 @@ func (x *TerminalOpenRequest) GetPassword() []byte {
 		return x.Password
 	}
 	return nil
+}
+
+func (x *TerminalOpenRequest) GetConsentMode() string {
+	if x != nil {
+		return x.ConsentMode
+	}
+	return ""
+}
+
+func (x *TerminalOpenRequest) GetConsentTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.ConsentTimeoutSeconds
+	}
+	return 0
+}
+
+func (x *TerminalOpenRequest) GetRequestedBy() string {
+	if x != nil {
+		return x.RequestedBy
+	}
+	return ""
 }
 
 type TerminalInput struct {
@@ -3979,8 +4006,14 @@ type ExecuteCommandRequest struct {
 	Shell          string                 `protobuf:"bytes,2,opt,name=shell,proto3" json:"shell,omitempty"`
 	Command        string                 `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
 	TimeoutSeconds uint32                 `protobuf:"varint,4,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Política local efêmera enviada pelo servidor: disabled, notify ou consent.
+	// O conteúdo do comando não é exibido no aviso local porque pode conter
+	// segredos; a indicação informa a natureza da operação e o solicitante.
+	ConsentMode           string `protobuf:"bytes,5,opt,name=consent_mode,json=consentMode,proto3" json:"consent_mode,omitempty"`
+	ConsentTimeoutSeconds uint32 `protobuf:"varint,6,opt,name=consent_timeout_seconds,json=consentTimeoutSeconds,proto3" json:"consent_timeout_seconds,omitempty"`
+	RequestedBy           string `protobuf:"bytes,7,opt,name=requested_by,json=requestedBy,proto3" json:"requested_by,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ExecuteCommandRequest) Reset() {
@@ -4039,6 +4072,27 @@ func (x *ExecuteCommandRequest) GetTimeoutSeconds() uint32 {
 		return x.TimeoutSeconds
 	}
 	return 0
+}
+
+func (x *ExecuteCommandRequest) GetConsentMode() string {
+	if x != nil {
+		return x.ConsentMode
+	}
+	return ""
+}
+
+func (x *ExecuteCommandRequest) GetConsentTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.ConsentTimeoutSeconds
+	}
+	return 0
+}
+
+func (x *ExecuteCommandRequest) GetRequestedBy() string {
+	if x != nil {
+		return x.RequestedBy
+	}
+	return ""
 }
 
 // ExecuteCommandResult é a resposta correlacionada pelo command_id. States:
@@ -6493,7 +6547,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\fServerNotice\x12\x1a\n" +
 	"\bseverity\x18\x01 \x01(\tR\bseverity\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage\"\xc2\x01\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\"\xc0\x02\n" +
 	"\x13TerminalOpenRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x14\n" +
@@ -6502,7 +6556,11 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x04rows\x18\x04 \x01(\rR\x04rows\x12\x1a\n" +
 	"\busername\x18\x05 \x01(\tR\busername\x12\x16\n" +
 	"\x06domain\x18\x06 \x01(\tR\x06domain\x12\x1a\n" +
-	"\bpassword\x18\a \x01(\fR\bpassword\"B\n" +
+	"\bpassword\x18\a \x01(\fR\bpassword\x12!\n" +
+	"\fconsent_mode\x18\b \x01(\tR\vconsentMode\x126\n" +
+	"\x17consent_timeout_seconds\x18\t \x01(\rR\x15consentTimeoutSeconds\x12!\n" +
+	"\frequested_by\x18\n" +
+	" \x01(\tR\vrequestedBy\"B\n" +
 	"\rTerminalInput\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -6527,13 +6585,16 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x1b\n" +
 	"\texit_code\x18\x04 \x01(\x05R\bexitCode\x12!\n" +
-	"\ftimestamp_ms\x18\x05 \x01(\x03R\vtimestampMs\"\x8f\x01\n" +
+	"\ftimestamp_ms\x18\x05 \x01(\x03R\vtimestampMs\"\x8d\x02\n" +
 	"\x15ExecuteCommandRequest\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x14\n" +
 	"\x05shell\x18\x02 \x01(\tR\x05shell\x12\x18\n" +
 	"\acommand\x18\x03 \x01(\tR\acommand\x12'\n" +
-	"\x0ftimeout_seconds\x18\x04 \x01(\rR\x0etimeoutSeconds\"\xc8\x02\n" +
+	"\x0ftimeout_seconds\x18\x04 \x01(\rR\x0etimeoutSeconds\x12!\n" +
+	"\fconsent_mode\x18\x05 \x01(\tR\vconsentMode\x126\n" +
+	"\x17consent_timeout_seconds\x18\x06 \x01(\rR\x15consentTimeoutSeconds\x12!\n" +
+	"\frequested_by\x18\a \x01(\tR\vrequestedBy\"\xc8\x02\n" +
 	"\x14ExecuteCommandResult\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12\x14\n" +

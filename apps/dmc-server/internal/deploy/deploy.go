@@ -24,13 +24,14 @@ type Target struct {
 	UseTLS             bool   // WinRM HTTPS (5986) quando verdadeiro
 	InsecureSkipVerify bool   // não validar certificado TLS do WinRM
 	Protocol           string // windows: "winrm" (padrão) ou "smb_rpc"
+	HostKeySHA256      string // fingerprint SHA256 da host key SSH exigida em alvos Linux
 }
 
 // Artifacts aponta para os pacotes de instalação disponíveis no servidor.
 type Artifacts struct {
 	WindowsMSIPath      string
-	WindowsMSISHA256    string // hash do manifesto assinado; verificado no destino após o download
-	WindowsMSISizeBytes uint64 // tamanho esperado do MSI conforme o manifesto assinado
+	WindowsMSISHA256    string            // hash do manifesto assinado; verificado no destino após o download
+	WindowsMSISizeBytes uint64            // tamanho esperado do MSI conforme o manifesto assinado
 	LinuxDEBPaths       map[string]string // "amd64"/"arm64" -> caminho do .deb
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/superard/anducore-dmc/agents/shared/devicelock"
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
 	"github.com/superard/anducore-dmc/agents/shared/logs"
+	"github.com/superard/anducore-dmc/agents/shared/remoteconsent"
 	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
 	"github.com/superard/anducore-dmc/agents/windows/agent/terminal"
 )
@@ -26,6 +27,9 @@ var updatePublicKey = ""
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "lock-workstation-helper" {
 		os.Exit(devicelock.RunSessionLockHelper())
+	}
+	if len(os.Args) > 1 && os.Args[1] == "remote-consent-helper" {
+		os.Exit(remoteconsent.RunInteractiveHelper(os.Args[2:]))
 	}
 	if handled, code := runMaybeWindowsService(); handled {
 		os.Exit(code)
@@ -119,7 +123,7 @@ func runAgent(ctx context.Context, configPath string) error {
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
 	terminalManager := terminal.NewManager()
-	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier(), DeviceLock: devicelock.NewController()}
+	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier(), DeviceLock: devicelock.NewController(), LocalConsent: remoteconsent.NewHandler()}
 	if startupPrograms, ok := telemetryCollector.(agentcore.StartupProgramHandler); ok {
 		operationHandlers.StartupPrograms = startupPrograms
 	}

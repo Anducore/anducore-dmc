@@ -65,9 +65,9 @@ func (q *Queries) CreateRemoteDeployment(ctx context.Context, arg CreateRemoteDe
 
 const createRemoteDeploymentTarget = `-- name: CreateRemoteDeploymentTarget :exec
 INSERT INTO remote_deployment_targets (
-    id, deployment_id, host, os_type, port, username, auth_method, protocol, use_tls, insecure_skip_verify, status, created_at
+    id, deployment_id, host, os_type, port, username, auth_method, protocol, use_tls, insecure_skip_verify, ssh_host_key_sha256, status, created_at
 ) VALUES (
-    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
+    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
 )
 `
 
@@ -82,6 +82,7 @@ type CreateRemoteDeploymentTargetParams struct {
 	Protocol           string `json:"protocol"`
 	UseTls             int64  `json:"use_tls"`
 	InsecureSkipVerify int64  `json:"insecure_skip_verify"`
+	SshHostKeySha256   string `json:"ssh_host_key_sha256"`
 	Status             string `json:"status"`
 	CreatedAt          int64  `json:"created_at"`
 }
@@ -98,6 +99,7 @@ func (q *Queries) CreateRemoteDeploymentTarget(ctx context.Context, arg CreateRe
 		arg.Protocol,
 		arg.UseTls,
 		arg.InsecureSkipVerify,
+		arg.SshHostKeySha256,
 		arg.Status,
 		arg.CreatedAt,
 	)
@@ -130,7 +132,7 @@ func (q *Queries) GetRemoteDeploymentByID(ctx context.Context, id string) (Remot
 }
 
 const listInterruptedRemoteDeploymentTargets = `-- name: ListInterruptedRemoteDeploymentTargets :many
-SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol, use_tls, insecure_skip_verify FROM remote_deployment_targets
+SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol, use_tls, insecure_skip_verify, ssh_host_key_sha256 FROM remote_deployment_targets
 WHERE status IN ('pending', 'running')
 `
 
@@ -160,6 +162,7 @@ func (q *Queries) ListInterruptedRemoteDeploymentTargets(ctx context.Context) ([
 			&i.Protocol,
 			&i.UseTls,
 			&i.InsecureSkipVerify,
+			&i.SshHostKeySha256,
 		); err != nil {
 			return nil, err
 		}
@@ -175,7 +178,7 @@ func (q *Queries) ListInterruptedRemoteDeploymentTargets(ctx context.Context) ([
 }
 
 const listRemoteDeploymentTargets = `-- name: ListRemoteDeploymentTargets :many
-SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol, use_tls, insecure_skip_verify FROM remote_deployment_targets
+SELECT id, deployment_id, host, os_type, port, username, auth_method, status, stage, detail, created_at, started_at, finished_at, protocol, use_tls, insecure_skip_verify, ssh_host_key_sha256 FROM remote_deployment_targets
 WHERE deployment_id = ?1
 ORDER BY created_at ASC
 `
@@ -206,6 +209,7 @@ func (q *Queries) ListRemoteDeploymentTargets(ctx context.Context, deploymentID 
 			&i.Protocol,
 			&i.UseTls,
 			&i.InsecureSkipVerify,
+			&i.SshHostKeySha256,
 		); err != nil {
 			return nil, err
 		}
@@ -263,6 +267,22 @@ func (q *Queries) ListRemoteDeployments(ctx context.Context, limitCount int64) (
 	return items, nil
 }
 
+const markRemoteDeploymentResuming = `-- name: MarkRemoteDeploymentResuming :execrows
+UPDATE remote_deployments
+SET status = 'running',
+    finished_at = NULL
+WHERE id = ?1
+  AND status = 'interrupted'
+`
+
+func (q *Queries) MarkRemoteDeploymentResuming(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markRemoteDeploymentResuming, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const markRemoteDeploymentTargetsCanceled = `-- name: MarkRemoteDeploymentTargetsCanceled :exec
 UPDATE remote_deployment_targets
 SET status = 'canceled',
@@ -282,6 +302,25 @@ type MarkRemoteDeploymentTargetsCanceledParams struct {
 func (q *Queries) MarkRemoteDeploymentTargetsCanceled(ctx context.Context, arg MarkRemoteDeploymentTargetsCanceledParams) error {
 	_, err := q.db.ExecContext(ctx, markRemoteDeploymentTargetsCanceled, arg.Detail, arg.FinishedAt, arg.DeploymentID)
 	return err
+}
+
+const resetInterruptedRemoteDeploymentTargetsForResume = `-- name: ResetInterruptedRemoteDeploymentTargetsForResume :execrows
+UPDATE remote_deployment_targets
+SET status = 'pending',
+    stage = '',
+    detail = NULL,
+    started_at = NULL,
+    finished_at = NULL
+WHERE deployment_id = ?1
+  AND status = 'interrupted'
+`
+
+func (q *Queries) ResetInterruptedRemoteDeploymentTargetsForResume(ctx context.Context, deploymentID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, resetInterruptedRemoteDeploymentTargetsForResume, deploymentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateRemoteDeploymentStatus = `-- name: UpdateRemoteDeploymentStatus :exec

@@ -279,6 +279,23 @@ func TestBootstrapLoginMFAAndProtectedEndpoints(t *testing.T) {
 		t.Fatalf("configurações salvas inesperadas: %#v", settings)
 	}
 
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/server-settings", []byte(`{"remote_access_consent_mode":"notify","remote_access_consent_timeout_seconds":30}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("salvar política de consentimento status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/server-settings", []byte(`{"agent_auto_update":false}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("atualização parcial legada de server-settings status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/server-settings", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("ler server-settings após atualização parcial status=%d body=%s", response.Code, response.Body.String())
+	}
+	settings, ok = decodeResponse(t, response)["settings"].(map[string]any)
+	if !ok || settings["agent_auto_update"] != false || settings["remote_access_consent_mode"] != "notify" || settings["remote_access_consent_timeout_seconds"] != float64(30) {
+		t.Fatalf("atualização parcial não preservou a política de consentimento: %#v", settings)
+	}
+
 	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users/me", nil, secondCookie, false)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("segunda sessão sem verificação MFA status=%d body=%s", response.Code, response.Body.String())

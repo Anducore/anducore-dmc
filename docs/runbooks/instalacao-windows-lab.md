@@ -328,7 +328,8 @@ Requisitos operacionais:
 - sistema operacional Windows;
 - agente 0.1.14 ou superior para terminal SYSTEM e comandos remotos;
 - agente 0.1.17 ou superior para terminal no contexto de usuário informado;
-- usuário administrador autenticado com MFA válida.
+- usuário autenticado com MFA válida e autorização efetiva `terminal`/`command` no dispositivo; administradores são irrestritos, operator depende de concessão/exceção desde a 0.2.24 e viewer não executa essas ações;
+- agente 0.2.24 ou superior quando a política global de indicação/consentimento local estiver em `notify` ou `consent`.
 
 O terminal remoto usa ConPTY no agente e xterm.js no navegador. Ele preserva entrada, saída ANSI/VT, aplicativos de tela cheia e redimensionamento de colunas/linhas em tempo real, aproximando o comportamento de um terminal local do Windows. Shells disponíveis:
 
@@ -341,7 +342,7 @@ O terminal pode ser aberto em dois contextos:
 - **SYSTEM**: executa no contexto do serviço do agente, inicialmente `LocalSystem`. É adequado para administração profunda do Windows, mas não carrega perfil, PATH nem aplicativos instalados exclusivamente para um usuário interativo.
 - **Usuário informado**: executa no contexto da conta local ou de domínio informada pelo operador. O agente carrega o perfil e o ambiente dessa conta, aproximando o comportamento de um terminal local, incluindo aliases e instalações por usuário. Em contas administradoras, esta primeira versão não contorna o token filtrado por UAC; use SYSTEM quando a operação exigir privilégio administrativo direto.
 
-No modo usuário, a senha é informada a cada conexão, enviada apenas no primeiro frame WebSocket da sessão e encaminhada ao agente em memória. Ela não é persistida pela interface, pelo servidor ou pelo agente e nunca aparece na auditoria; a auditoria registra somente contexto e usuário-alvo. Se a interface estiver sem HTTPS, o aviso da tela deve ser tratado seriamente porque a rede entre navegador, servidor e agente precisa ser confiável. Abertura e encerramento são registrados em auditoria. Há limite inicial de 4 sessões simultâneas por dispositivo.
+No modo usuário, a senha é informada a cada conexão, enviada apenas no primeiro frame WebSocket da sessão e encaminhada ao agente em memória. Ela não é persistida pela interface, pelo servidor ou pelo agente e nunca aparece na auditoria; a auditoria registra somente contexto e usuário-alvo. Se a interface estiver sem HTTPS, o aviso da tela deve ser tratado seriamente porque a rede entre navegador, servidor e agente precisa ser confiável. Abertura e encerramento são registrados em auditoria. Há limite inicial de 4 sessões simultâneas por dispositivo. Desde a versão 0.2.24, a política global do servidor pode indicar localmente a sessão sem bloquear ou exigir consentimento explícito de usuário presente na sessão gráfica antes da conexão; em modo de consentimento, ausência de sessão gráfica, erro do mecanismo local, recusa ou timeout bloqueiam a abertura. Quando a plataforma/sessão oferece mecanismo adequado, o agente tenta manter indicação visível durante a sessão.
 
 Para o `winget`, o agente localiza o pacote real do Desktop App Installer em `C:\Program Files\WindowsApps` sem importar PATH controlado por usuários comuns para um shell privilegiado. A partir da versão 0.1.18, ele também prepara um launcher não empacotado em `C:\Program Files\Anducore\DMC Agent\winget-unpackaged`, copiando os arquivos já instalados, e o coloca antes dos aliases por usuário no PATH remoto. Esse modo faz o índice da fonte ser mantido como arquivo local do contexto em execução, evitando a implantação MSIX por usuário que falha em sessões criadas por serviços. Operações do winget continuam sendo executadas na perspectiva do contexto escolhido; use o modo usuário quando for necessário reproduzir a sessão de uma conta específica e SYSTEM quando a operação exigir administração do Windows. Recursos do winget que dependam de componentes MSIX além do núcleo de linha de comando podem continuar limitados pelo próprio Windows.
 
@@ -359,7 +360,7 @@ Validação rápida do terminal:
 10. use `Abrir em nova janela` para validar também a rota/janela dedicada legada e confirme conexão, redimensionamento e encerramento nela;
 11. clique em `Encerrar terminal` e confirme os eventos na página de auditoria.
 
-A execução remota de comandos é não interativa e adequada para ações pontuais com saída capturada. Ela oferece timeout de 1 a 300 segundos, captura stdout/stderr em UTF-8 sempre que o shell cooperar e encerra a árvore de processos quando o tempo expira. Resultados permanecem consultáveis por até 10 minutos no processo do servidor. Há limite inicial de 8 comandos simultâneos por dispositivo. Solicitações e conclusões são registradas em auditoria.
+A execução remota de comandos é não interativa e adequada para ações pontuais com saída capturada. Ela oferece timeout de 1 a 300 segundos, captura stdout/stderr em UTF-8 sempre que o shell cooperar e encerra a árvore de processos quando o tempo expira. Resultados permanecem consultáveis por até 10 minutos no processo do servidor. Há limite inicial de 8 comandos simultâneos por dispositivo. Solicitações e conclusões são registradas em auditoria. A mesma política de indicação/consentimento local se aplica antes do envio do comando; o conteúdo do comando não aparece no aviso local porque pode conter segredos.
 
 Validação rápida de comandos:
 
@@ -370,13 +371,21 @@ Validação rápida de comandos:
 5. execute um comando longo com timeout baixo e confirme estado `timeout`;
 6. confira os eventos correspondentes na página de auditoria.
 
+Validação opcional de consentimento/indicação local em laboratório:
+
+1. em **Configurações**, selecione indicação local sem bloqueio e execute um comando com um usuário autorizado em um dispositivo com sessão gráfica ativa, confirmando o aviso local e a execução imediata;
+2. altere para exigir consentimento, execute outro comando e confirme que nada inicia antes da aprovação local; depois repita recusando ou deixando expirar e confirme falha fechada/auditoria;
+3. abra um terminal no modo de consentimento, aprove localmente e confirme a indicação persistente durante a sessão quando a sessão gráfica/plataforma oferecer suporte;
+4. verifique bloqueio esperado ao executar com usuário sem exceção/concessão aplicável e a impossibilidade de viewer receber acesso efetivo;
+5. retorne a política ao modo desejado após o teste. A validação automatizada cobre regras e protocolo, mas o comportamento visual varia conforme sessão/ambiente gráfico.
+
 Limitações iniciais:
 
 - o terminal não executa dentro da sessão interativa de um usuário logado; desktop remoto/interação de sessão continua em fase posterior;
 - copiar/colar depende das capacidades do navegador e do xterm.js, como no terminal web local;
 - não há replay/gravação de conteúdo digitado ou exibido no terminal; a auditoria registra metadados da sessão, não um vídeo/transcrição completa;
 - saídas de comandos são limitadas a 256 KiB por fluxo no agente, com indicação de truncamento;
-- execução de scripts versionados/aprovados e políticas RBAC granulares ainda serão implementadas; nesta versão a operação é restrita ao papel administrador existente.
+- execução de scripts versionados/aprovados ainda será implementada; desde a 0.2.24 existe RBAC granular próprio para terminal/comandos, mas não há ainda encerramento local pelo usuário, timeout de inatividade, gravação/transcrição nem consentimento distinto por usuário/grupo/dispositivo.
 
 ### Exploração e transferência de arquivos
 
@@ -542,9 +551,10 @@ Desde a versão 0.1.32, o servidor pode instalar o agente remotamente em disposi
 1. Abra **Implantação remota** no menu lateral.
 2. Informe o **endereço do servidor para os agentes** — é o endereço pelo qual os dispositivos de destino alcançarão este servidor DMC, não necessariamente o endereço usado no seu navegador.
 3. Liste os dispositivos (nome ou IP), escolhendo o sistema operacional de cada um; a porta padrão é automática (5985/5986 no Windows, 22 no Linux).
-4. Preencha as credenciais compartilhadas de cada sistema presente no lote. As credenciais são efêmeras: usadas apenas durante a execução, nunca gravadas no servidor, e os campos são limpos na interface após o envio.
-5. Inicie o lote e acompanhe o progresso individual por dispositivo: conexão, cópia do pacote, instalação e verificação do serviço.
-6. Ao final, aprove os novos dispositivos na fila normal de **Dispositivos**; a instalação remota nunca aprova automaticamente e nenhuma licença é consumida antes da aprovação.
+4. Para cada alvo Linux, informe o fingerprint SHA-256 da host key SSH ou use **Descobrir** para consultá-lo sem autenticação. A descoberta facilita o preenchimento, mas não é prova de identidade por si só: confira o fingerprint por um canal confiável antes de implantar. Desde a versão 0.2.24, alvo SSH sem fingerprint é rejeitado e divergência da chave apresentada bloqueia a conexão; o fingerprint aprovado é persistido por não ser segredo.
+5. Preencha as credenciais compartilhadas de cada sistema presente no lote. As credenciais são efêmeras: usadas apenas durante a execução, nunca gravadas no servidor, e os campos são limpos na interface após o envio.
+6. Inicie o lote e acompanhe o progresso individual por dispositivo: conexão, cópia do pacote, instalação e verificação do serviço.
+7. Ao final, aprove os novos dispositivos na fila normal de **Dispositivos**; a instalação remota nunca aprova automaticamente e nenhuma licença é consumida antes da aprovação.
 
 Notas operacionais:
 
@@ -552,10 +562,10 @@ Notas operacionais:
 - O servidor cria automaticamente um código de ativação dedicado por lote (usos limitados à quantidade de alvos, validade de 24 horas); não é necessário gerar códigos manualmente.
 - Desde a versão 0.2.22, o método WinRM copia o pacote por **pull**: o destino baixa o MSI diretamente do endpoint público `/api/v1/agent-updates/windows/x64/download` do servidor DMC e verifica tamanho e SHA-256 do manifesto assinado antes de instalar. Por isso, além do WinRM, o destino precisa alcançar o endereço HTTP/HTTPS do servidor informado no lote — a mesma conectividade exigida depois para o autorregistro do agente. Até a versão 0.2.21, o MSI era transmitido pelo stdin do canal WinRM, o que tornava a cópia inviavelmente lenta ou paralisada; detalhes em `docs/decisions/problemas-e-solucoes.md` e no ADR `0002`.
 - Desde a versão 0.2.22, um lote em andamento pode ser cancelado pelo botão **Cancelar lote** no acompanhamento ou por `POST /remote-deployments/{id}/cancel`. Alvos ainda não iniciados nunca executam; alvos em andamento são interrompidos na melhor oportunidade possível — se o `msiexec` já estiver rodando no destino, a instalação pode concluir mesmo assim, e o estado desses dispositivos deve ser verificado manualmente.
-- Se o servidor reiniciar durante um lote, os alvos em andamento são marcados como interrompidos e o resultado no dispositivo é incerto — verifique manualmente e reexecute para esses alvos. Desde a versão 0.2.22, o próprio serviço do servidor pode ser reiniciado pela interface em **Configurações → Reiniciar o serviço do servidor** quando o processo executa como serviço do Windows ou sob systemd no Linux.
+- Se o servidor reiniciar durante um lote, alvos pendentes/em andamento são marcados como interrompidos porque o resultado no dispositivo é incerto. Desde a versão 0.2.24, o acompanhamento oferece **Retomar lote**: informe as credenciais novamente e somente os alvos interrompidos voltam a executar no mesmo histórico, preservando sucessos e falhas já conhecidos. A retomada é manual e auditada; se o resultado do destino for duvidoso ou o lote não estiver no estado interrompido, use **Tentar novamente** ou verifique manualmente. Desde a versão 0.2.22, o próprio serviço do servidor pode ser reiniciado pela interface em **Configurações → Reiniciar o serviço do servidor** quando o processo executa como serviço do Windows ou sob systemd no Linux.
 - O autorregistro do agente é assíncrono: mesmo com a instalação concluída, o dispositivo pode levar alguns segundos para aparecer como pendente.
 - Em destinos Linux que já possuam `/etc/dmc/dmc-agent.json`, a instalação remota preserva esse arquivo e executa o DEB como upgrade, mantendo identidade e `device_id`; use esse caminho para migrar agentes Linux antigos uma única vez para uma versão com receptor de atualização.
-- Limitação de segurança desta etapa: o cliente SSH aceita qualquer host key; use apenas em redes controladas até que a verificação estrita seja implementada.
+- O pinning SSH da versão 0.2.24 protege contra substituição silenciosa da host key, mas a aprovação inicial continua dependendo de conferência humana: se o fingerprint for copiado de uma rede interceptada sem validação externa, um interceptador pode ser aprovado. Compare com console do provedor, acesso local, inventário confiável ou canal fora de banda.
 - Para credenciais diferentes por dispositivo, crie lotes separados.
 
 ## 13. Desinstalação e limpeza

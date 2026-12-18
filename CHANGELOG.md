@@ -4,6 +4,37 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.24] — 2026-12-18 — host key SSH, retomada de implantações, RBAC de terminal/comandos e consentimento local
+
+### Adicionado
+
+- Verificação estrita de host key SSH na implantação remota de agentes Linux. Todo alvo Linux/SSH passa a exigir o fingerprint SHA-256 da chave pública do host no formato OpenSSH (`SHA256:...`); a interface administrativa calcula o fingerprint por `POST /remote-deployments/ssh-host-key-scan`, exibe aviso de que a descoberta não autenticada serve somente para conferência humana e persiste o fingerprint por alvo na migração `000024_remote_deployment_ssh_host_keys.sql`. O cliente SSH usa esse valor como pinning com comparação em tempo constante e recusa divergência ou ausência de fingerprint.
+- Retomada manual de lotes de implantação remota reconciliados como interrompidos após reinício do servidor. O botão **Retomar lote** e o endpoint administrador `POST /remote-deployments/{id}/resume` reutilizam o mesmo histórico e o código de ativação original quando disponível, preservam sucessos/falhas conhecidos nos contadores iniciais e executam somente alvos no estado `interrupted`. Como credenciais de implantação continuam efêmeras e nunca persistidas, a retomada exige que o administrador informe novamente senha/chave aplicável.
+- Matriz RBAC granular própria para terminal remoto interativo e execução remota de comandos, persistida pela migração `000025_remote_access_rbac.sql` e exposta pelos endpoints administradores `GET /remote-access-grants`, `GET/PUT /devices/{id}/remote-access-grants`, `DELETE /remote-access-grants/{id}`, `GET/PUT /remote-access-overrides`, `DELETE /remote-access-overrides/{id}` e pela consulta autenticada `GET /devices/{id}/remote-access`. Permissões `terminal` e `command` são independentes; concessões base por dispositivo valem somente para `operator`, exceções `deny`/`allow` por usuário podem ter escopo de grupo ou dispositivo e a precedência é individual > grupo mais restritivo > base.
+- Área de permissões de terminal/comandos no console administrativo, reutilizando a página central de permissões de arquivos, com edição de concessões base, exceções individuais/grupais e visualização do acesso efetivo por dispositivo.
+- Indicação e consentimento local para operações remotas de terminal/comandos. O servidor possui política global persistida com modos `disabled`, `notify` e `consent`, timeout configurável entre 15 e 120 segundos e endpoints/área de configuração correspondentes. O contrato Protobuf passa a transportar modo, timeout e solicitante; agentes Windows/Linux 0.2.24 exibem aviso ou diálogo de aprovação na sessão gráfica local e o terminal tenta manter uma indicação visível durante a sessão.
+
+### Segurança e auditoria
+
+- A descoberta de fingerprint SSH não é tratada como autenticação: ela ajuda o administrador a copiar o valor, que deve ser conferido fora de banda; a segurança efetiva vem do pinning persistido e verificado antes da autenticação.
+- A retomada não persiste nem reconstitui credenciais. Somente metadados não secretos do lote/alvo e o código de ativação criptografado já existente são reutilizados; cada nova tentativa exige segredos digitados novamente e respeita o guarda concorrente de lotes em execução.
+- Terminal e execução de comandos são operações de controle e permanecem bloqueadas para `viewer`, mesmo que exista exceção `allow`; administradores continuam irrestritos. Decisões de bloqueio/autorização e administração das concessões/exceções são auditadas, e excluir grupos contabiliza exceções de acesso remoto removidas junto com as de arquivos.
+- O modo `consent` falha fechado em recusa, timeout, ausência de sessão gráfica local, mecanismo de diálogo indisponível ou agente sem suporte; agentes anteriores à 0.2.24 recebem recusa explícita de política (`local_consent_unsupported`) em vez de contornar a exigência. O conteúdo completo do comando não é exibido no prompt local por poder conter segredos. O modo `notify` é informativo e não bloqueia a operação.
+- Permanecem pendências conscientes para evolução futura: gravação/transcrição de terminal, timeout de inatividade, encerramento local da sessão pelo usuário e isolamento adicional de privilégio.
+
+### Alterado
+
+- O contrato OpenAPI foi atualizado para a versão 0.2.24 com host key SSH, endpoints de retomada, schemas/endpoints de RBAC de acesso remoto e política de consentimento local. O contrato Protobuf `dmc/agent/v1` recebeu campos compatíveis para consentimento/indicação local.
+- A especificação técnica, visão de produto, roadmap executivo, runbooks Windows/Linux/servidor, documentação de validação de laboratório e a página pública `#/evolucao` foram atualizados para refletir o estado implementado.
+- Instaladores/pacotes passam à versão 0.2.24: servidor Windows x64, agente Windows x64, servidor Linux amd64/arm64 e agente Linux amd64/arm64, com manifestos Ed25519 e catálogo local do portal regenerados.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram, incluindo testes de normalização/pinning obrigatório de host key, validação de alvos Linux sem fingerprint, retomada somente de alvos interrompidos, recusa de lote não interrompido e exigência de credenciais; CRUD/precedência/enforcement de RBAC remoto; e falha fechada/suporte de versão da política de consentimento local.
+- Testes Go dos agentes compartilhados passaram, incluindo aprovação/timeout/recusa padrão do consentimento local e sanitização do texto do prompt para não revelar comando completo ou campos vazios/não limitados.
+- `npm run typecheck` e `npm test` (40/40) do console administrativo passaram; a geração sqlc foi reexecutada com sucesso e o documento OpenAPI 3.1 foi parseado como YAML válido na versão `0.2.24` com os novos endpoints.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.24.tar.gz` foram gerados. A validação conferiu SHA-256 sidecars dos MSIs, tamanhos/hashes dos seis manifestos contra os artefatos e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `70568ea4ad41f3f58544cbe9fe6d52d6a5fe42a05de7767419e590db183688d6`.
+
 ## [0.2.23] — 2026-12-17 — retentativa de instalações remotas sem sucesso
 
 ### Adicionado

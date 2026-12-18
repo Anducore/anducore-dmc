@@ -116,7 +116,7 @@ sudo systemctl restart dmc-agent.service
 
 Desde a versão 0.1.32, o servidor pode instalar o agente Linux remotamente via SSH pela página **Implantação remota** da interface administrativa, inclusive em lote misto com Windows. Pré-requisitos: SSH alcançável, usuário root ou com sudo, e pacote DEB da arquitetura correspondente disponível no servidor. A partir da versão 0.1.41, os DEBs `amd64`/`arm64` já vêm embutidos no MSI do servidor; em instalações antigas ou substituições manuais eles podem ser copiados para `updates/linux/<arch>/` no diretório de atualizações do servidor.
 
-Se `/etc/dmc/dmc-agent.json` já existir no destino, o script remoto preserva esse arquivo e executa o DEB como upgrade. Isso permite corrigir/atualizar agentes Linux antigos sem apagar `device_id`, chave privada e aprovação existente. O procedimento completo e as limitações (inclusive aceitação de qualquer host key nesta etapa) estão na seção 12 de `docs/runbooks/instalacao-windows-lab.md`.
+Se `/etc/dmc/dmc-agent.json` já existir no destino, o script remoto preserva esse arquivo e executa o DEB como upgrade. Isso permite corrigir/atualizar agentes Linux antigos sem apagar `device_id`, chave privada e aprovação existente. O procedimento completo e as limitações estão na seção 12 de `docs/runbooks/instalacao-windows-lab.md`; desde a versão 0.2.24, a implantação SSH exige conferência/aprovação explícita do fingerprint SHA-256 da host key e aplica pinning estrito.
 
 ## 6. Alternativa: enrollment manual
 
@@ -152,8 +152,8 @@ Validações esperadas:
 - em agentes 0.2.18 ou superior, cartão **Logs do sistema** executando consulta sob demanda ao journald com filtros por período, severidade, fonte e texto; o resultado é temporário, limitado, auditado e não é persistido no servidor;
 - em agentes 0.2.19 ou superior, cartão **Bloqueio remoto** permitindo que administradores enviem `lock-sessions`/`unlock-sessions` pelo systemd-logind para sessões que declarem suporte a bloqueio; a efetividade depende do ambiente gráfico e do gerenciador de tela de bloqueio. Execute a validação em laboratório ou com o usuário avisado e confirme os eventos de auditoria correspondentes;
 - métricas periódicas de CPU, memória, disco e rede;
-- comando remoto com shell `bash`, por exemplo `uname -a && df -h`;
-- terminal remoto na guia interna da área de trabalho do dispositivo com `bash` ou `sh` — a rota/janela dedicada legada também continua compatível;
+- comando remoto com shell `bash`, por exemplo `uname -a && df -h`, executado por usuário com autorização efetiva `command`; se a política global estiver em `notify`/`consent`, use agente 0.2.24+ e valide aviso/consentimento na sessão gráfica, incluindo falha fechada em recusa/timeout/ausência de sessão;
+- terminal remoto na guia interna da área de trabalho do dispositivo com `bash` ou `sh` — a rota/janela dedicada legada também continua compatível; usuário precisa de autorização efetiva `terminal` e a política de consentimento local pode bloquear até aprovação na sessão gráfica;
 - no recurso **Explorador de arquivos** da área de trabalho do dispositivo, listagem de `/tmp` ou outro diretório de teste, criação/renomeação/exclusão de pasta vazia e cópia de arquivo pequeno ou pasta de teste arrastada para outro agente 0.1.39 ou superior, com comparação de tamanho/SHA-256 no destino; em transferências grandes entre agentes 0.2.4 ou superior, interrompa/reconecte um agente e confirme retomada do progresso validado em vez de reinício do zero; pastas devem aparecer como trabalhos persistentes em **Cópias de pastas** e continuar mesmo se a guia for reaberta;
 - auditoria de aprovação, terminal, comandos, operações de arquivo, trabalhos de cópia recursiva e transferências.
 

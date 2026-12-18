@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.23
+  version: 0.2.24
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -623,8 +623,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
     put:
       tags: [settings]
-      summary: Substitui configurações gerais da instalação do servidor
-      description: Disponível somente para administradores. Quando a atualização automática está ativada, agentes Windows aprovados e compatíveis recebem o comando de atualização ao se conectarem, ou ao serem aprovados enquanto já estiverem conectados, se a versão instalada for anterior ao pacote distribuído pelo servidor.
+      summary: Atualiza configurações gerais da instalação do servidor
+      description: Disponível somente para administradores. Campos omitidos preservam o valor atual, mantendo compatibilidade com clientes que enviam somente agent_auto_update. Quando a atualização automática está ativada, agentes Windows aprovados e compatíveis recebem o comando de atualização ao se conectarem, ou ao serem aprovados enquanto já estiverem conectados, se a versão instalada for anterior ao pacote distribuído pelo servidor.
       security:
         - sessionCookie: []
       parameters:
@@ -634,7 +634,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ServerSettings'
+              $ref: '#/components/schemas/ServerSettingsUpdate'
       responses:
         '200':
           description: Configurações salvas
@@ -1453,7 +1453,7 @@ paths:
       tags: [devices]
       summary: Abre um terminal interativo remoto por WebSocket
       description: |
-        Endpoint exclusivo para administradores. Após autenticação por cookie e validação de origem,
+        Endpoint disponível a administradores e operadores com permissão terminal efetiva no dispositivo. Após autenticação por cookie, RBAC e validação de origem,
         a conexão é promovida para WebSocket e multiplexada para um ConPTY no agente Windows ou um PTY no agente Linux.
         O primeiro frame JSON do navegador deve ser `open` com shell, dimensões e contexto (`system` ou `user`).
         No contexto `user`, usuário/domínio/senha são enviados somente nesse frame operacional efêmero,
@@ -1461,7 +1461,7 @@ paths:
         e exige agente 0.1.17 ou superior.
         Mensagens JSON seguintes do navegador: `input` com `data` em Base64, `resize` com `cols`/`rows` e `close`.
         Mensagens do servidor: `opening`, `output` com bytes Base64 e `state` com abertura/encerramento.
-        A sessão e seu encerramento são registrados em auditoria com contexto e usuário-alvo, nunca com a senha.
+        A sessão e seu encerramento são registrados em auditoria com contexto e usuário-alvo, nunca com a senha. Conforme a política local da instalação, o agente 0.2.24 ou superior pode exibir indicação persistente na sessão gráfica ou exigir consentimento local antes da abertura; recusa, timeout ou indisponibilidade falham fechados.
       security:
         - sessionCookie: []
       parameters:
@@ -1511,7 +1511,7 @@ paths:
     post:
       tags: [devices]
       summary: Solicita execução remota não interativa de comando em um agente Windows ou Linux
-      description: Disponível somente para administradores. O comando é entregue pelo canal autenticado do agente, limitado a 8192 bytes e executado com timeout máximo de 300 segundos. Saída é limitada a 256 KiB por fluxo no agente. A solicitação e a conclusão são auditadas.
+      description: Disponível a administradores e operadores com permissão command efetiva no dispositivo. O comando é entregue pelo canal autenticado do agente, limitado a 8192 bytes e executado com timeout máximo de 300 segundos. Saída é limitada a 256 KiB por fluxo no agente. A solicitação e a conclusão são auditadas. Conforme a política local da instalação, o agente 0.2.24 ou superior pode exibir indicação local ou exigir consentimento antes da execução; o conteúdo do comando não é exibido no aviso local porque pode conter segredos.
       security:
         - sessionCookie: []
       parameters:
@@ -1733,6 +1733,225 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Dispositivo ou anotação não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/remote-access:
+    get:
+      tags: [devices]
+      summary: Resolve o acesso efetivo do usuário autenticado a terminal e comandos no dispositivo
+      description: Disponível a usuários autenticados. Retorna a decisão efetiva para as permissões independentes terminal e command, incluindo fonte RBAC (admin, device_override, group_override, role_grant, role_policy ou role). Não concede acesso por si só e não expõe exceções de outros usuários.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Acesso remoto efetivo do usuário atual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRemoteAccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /remote-access-grants:
+    get:
+      tags: [devices]
+      summary: Lista concessões base de terminal/comandos por papel e dispositivo
+      description: Disponível somente para administradores. Estas concessões são o nível base aplicável somente ao papel operator quando não houver exceção individual ou de grupo.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Concessões base configuradas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessGrantsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices/{id}/remote-access-grants:
+    get:
+      tags: [devices]
+      summary: Lista concessões base de terminal/comandos de um dispositivo
+      description: Disponível somente para administradores.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Concessões do dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessGrantsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [devices]
+      summary: Concede terminal ou comando ao papel operator em um dispositivo
+      description: Disponível somente para administradores. A concessão é idempotente por dispositivo/papel/permissão e só pode ser criada para o papel operator. Viewer nunca pode executar terminal ou comandos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertRemoteAccessGrantRequest'
+      responses:
+        '200':
+          description: Concessão já existente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessGrantResponse'
+        '201':
+          description: Concessão criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessGrantResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /remote-access-grants/{id}:
+    delete:
+      tags: [devices]
+      summary: Remove uma concessão base de terminal/comandos
+      description: Disponível somente para administradores. A remoção é auditada e vale para novas sessões e comandos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '204':
+          description: Concessão removida
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Concessão não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /remote-access-overrides:
+    get:
+      tags: [devices]
+      summary: Lista exceções por usuário para terminal/comandos
+      description: Disponível somente para administradores. Exceções individuais prevalecem sobre grupos; entre grupos aplicáveis, deny vence allow; qualquer exceção aplicável prevalece sobre a concessão base por papel.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Exceções configuradas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessOverridesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [devices]
+      summary: Cria ou substitui exceção de terminal/comando por usuário e escopo
+      description: Disponível somente para administradores. O escopo pode ser device_group ou device e cada exceção vale para uma única permissão (terminal ou command). Somente usuários operator podem receber exceções; administradores são irrestritos e viewer não pode executar ações de controle remoto nem por exceção.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertRemoteAccessOverrideRequest'
+      responses:
+        '200':
+          description: Exceção existente atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessOverrideResponse'
+        '201':
+          description: Exceção criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteAccessOverrideResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /remote-access-overrides/{id}:
+    delete:
+      tags: [devices]
+      summary: Remove exceção de terminal/comandos
+      description: Disponível somente para administradores. A remoção restaura a herança do nível inferior e é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '204':
+          description: Exceção removida
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Exceção não encontrada
           content:
             application/json:
               schema:
@@ -3614,6 +3833,58 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /remote-deployments/ssh-host-key-scan:
+    post:
+      tags: [deployment]
+      summary: Descobre a host key pública SSH de um destino Linux sem autenticar
+      description: Disponível somente para administradores. A sonda abre somente o handshake SSH, não recebe credenciais e retorna o tipo da chave e seu fingerprint SHA-256 para conferência humana fora de banda. O fingerprint não é segredo; ele deve ser informado no alvo Linux para pinning estrito durante a instalação.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host]
+              properties:
+                host:
+                  type: string
+                port:
+                  type: integer
+                  minimum: 0
+                  maximum: 65535
+                  description: 0 usa a porta SSH padrão 22
+      responses:
+        '200':
+          description: Host key descoberta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  host:
+                    type: string
+                  port:
+                    type: integer
+                  fingerprint_sha256:
+                    type: string
+                  key_type:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          description: Não foi possível concluir o handshake SSH ou ler a host key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /remote-deployments:
     post:
       tags: [deployment]
@@ -3671,6 +3942,10 @@ paths:
                         description: PEM OpenSSH efêmera, nunca persistida
                       passphrase:
                         type: string
+                      ssh_host_key_sha256:
+                        type: string
+                        pattern: '^(SHA256:)?[A-Za-z0-9+/]{43}$'
+                        description: Fingerprint SHA-256 da host key SSH previamente descoberta e conferida pelo administrador; obrigatório para alvos Linux. Não é segredo e é persistido para verificação estrita, retentativa e retomada.
                       use_tls:
                         type: boolean
                         description: WinRM HTTPS (porta 5986)
@@ -3863,6 +4138,72 @@ paths:
           description: Implantação não encontrada
         '409':
           description: O lote ainda está em andamento, não possui alvos sem sucesso ou o pacote de agente está indisponível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /remote-deployments/{id}/resume:
+    post:
+      tags: [deployment]
+      summary: Retoma no mesmo lote os alvos interrompidos por reinicialização do servidor
+      description: Disponível somente para administradores. Diferente da retentativa, que cria um novo lote para alvos sem sucesso, a retomada preserva o histórico do lote original e executa novamente somente alvos ainda marcados como interrupted. Como credenciais nunca são persistidas, elas precisam ser informadas novamente neste pedido. Sucessos e falhas já conhecidos não são repetidos. O código de ativação original é reutilizado quando ainda estiver disponível e pode ter a validade estendida.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                windows_password:
+                  type: string
+                  description: Senha aplicada a todos os alvos Windows interrompidos
+                linux_password:
+                  type: string
+                  description: Senha aplicada aos alvos Linux interrompidos com autenticação por senha (e sudo)
+                linux_private_key:
+                  type: string
+                  description: Chave privada OpenSSH/PEM aplicada aos alvos Linux interrompidos com autenticação por chave
+                linux_passphrase:
+                  type: string
+                  description: Senha da chave privada, quando protegida
+      responses:
+        '202':
+          description: Retomada aceita; o lote voltou a executar
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [running]
+                  resumed_targets:
+                    type: integer
+        '400':
+          description: Credenciais obrigatórias ausentes ou dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Implantação não encontrada
+        '409':
+          description: O lote não está interrompido, não tem alvos retomáveis ou seu código de ativação não está disponível
           content:
             application/json:
               schema:
@@ -4309,14 +4650,40 @@ components:
           type: string
           enum: [dark, light, system]
           description: Tema visual da interface administrativa.
+    ServerSettingsUpdate:
+      type: object
+      properties:
+        agent_auto_update:
+          type: boolean
+          description: Valor desejado para atualização automática de agentes. Se omitido, o valor atual é preservado.
+        remote_access_consent_mode:
+          type: string
+          enum: [disabled, notify, consent]
+          description: Política local desejada para terminal/comandos. Se omitida, o valor atual é preservado.
+        remote_access_consent_timeout_seconds:
+          type: integer
+          minimum: 15
+          maximum: 120
+          description: Tempo limite desejado em segundos. Se omitido, o valor atual é preservado.
     ServerSettings:
       type: object
-      required: [agent_auto_update]
+      required: [agent_auto_update, remote_access_consent_mode, remote_access_consent_timeout_seconds]
       properties:
         agent_auto_update:
           type: boolean
           default: false
           description: Quando verdadeiro, agentes Windows aprovados e compatíveis são atualizados automaticamente na conexão, ou na aprovação enquanto já estiverem conectados, se estiverem desatualizados. O padrão em novas instalações é falso.
+        remote_access_consent_mode:
+          type: string
+          enum: [disabled, notify, consent]
+          default: disabled
+          description: Política local para terminal remoto e comandos. disabled preserva acesso unattended sem aviso; notify exibe indicação local em melhor esforço sem bloquear; consent exige aprovação explícita de usuário interativo local e falha fechada em recusa, timeout, ausência de sessão gráfica ou mecanismo indisponível. Modos diferentes de disabled exigem agente 0.2.24 ou superior.
+        remote_access_consent_timeout_seconds:
+          type: integer
+          minimum: 15
+          maximum: 120
+          default: 60
+          description: Tempo limite da aprovação local no modo consent.
     ServerUpdateApplyRequest:
       type: object
       required: [version]
@@ -5170,6 +5537,150 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceFileAccessGrant'
+    DeviceRemoteAccessDecision:
+      type: object
+      required: [allowed, source, effective_access]
+      properties:
+        allowed:
+          type: boolean
+        source:
+          type: string
+          enum: [admin, device_override, group_override, role_grant, role_policy, role]
+        effective_access:
+          type: string
+          enum: [allow, deny]
+    DeviceRemoteAccessResponse:
+      type: object
+      required: [device_id, access]
+      properties:
+        device_id:
+          type: string
+        access:
+          type: object
+          required: [terminal, command]
+          properties:
+            terminal:
+              $ref: '#/components/schemas/DeviceRemoteAccessDecision'
+            command:
+              $ref: '#/components/schemas/DeviceRemoteAccessDecision'
+    RemoteAccessGrant:
+      type: object
+      required: [id, device_id, device_name, role, permission, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        device_name:
+          type: string
+        role:
+          type: string
+          enum: [operator]
+        permission:
+          type: string
+          enum: [terminal, command]
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    UpsertRemoteAccessGrantRequest:
+      type: object
+      required: [role, permission]
+      properties:
+        role:
+          type: string
+          enum: [operator]
+        permission:
+          type: string
+          enum: [terminal, command]
+    RemoteAccessGrantResponse:
+      type: object
+      required: [grant]
+      properties:
+        grant:
+          $ref: '#/components/schemas/RemoteAccessGrant'
+    RemoteAccessGrantsResponse:
+      type: object
+      required: [grants]
+      properties:
+        grants:
+          type: array
+          items:
+            $ref: '#/components/schemas/RemoteAccessGrant'
+    RemoteAccessOverride:
+      type: object
+      required: [id, user_id, username, display_name, user_role, scope_type, scope_id, scope_name, permission, access, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        username:
+          type: string
+        display_name:
+          type: string
+        user_role:
+          type: string
+          enum: [operator]
+          description: Exceções de terminal/comandos só são aceitas para operator. Viewer não pode executar controle remoto nem por exceção e administradores são irrestritos.
+        scope_type:
+          type: string
+          enum: [device_group, device]
+        scope_id:
+          type: string
+        scope_name:
+          type: string
+        permission:
+          type: string
+          enum: [terminal, command]
+        access:
+          type: string
+          enum: [deny, allow]
+        created_by:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+    UpsertRemoteAccessOverrideRequest:
+      type: object
+      required: [user_id, scope_type, scope_id, permission, access]
+      properties:
+        user_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        scope_type:
+          type: string
+          enum: [device_group, device]
+        scope_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        permission:
+          type: string
+          enum: [terminal, command]
+        access:
+          type: string
+          enum: [deny, allow]
+    RemoteAccessOverrideResponse:
+      type: object
+      required: [override]
+      properties:
+        override:
+          $ref: '#/components/schemas/RemoteAccessOverride'
+    RemoteAccessOverridesResponse:
+      type: object
+      required: [overrides]
+      properties:
+        overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/RemoteAccessOverride'
     FileAccessOverride:
       type: object
       required: [id, user_id, username, display_name, user_role, scope_type, scope_id, scope_name, access, created_at, updated_at]
@@ -6166,6 +6677,9 @@ components:
           type: string
         auth_method:
           type: string
+        ssh_host_key_sha256:
+          type: string
+          description: Fingerprint SHA-256 da host key SSH aprovada para alvos Linux; ausente em alvos Windows ou legados sem fingerprint.
         status:
           type: string
           enum: [pending, running, succeeded, failed, interrupted, canceled]

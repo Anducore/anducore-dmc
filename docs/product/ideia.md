@@ -72,7 +72,7 @@ Escopo previsto:
 - Instalação do agente como serviço do sistema operacional.
 - Enrollment por código de ativação gerado no servidor.
 - Instalação silenciosa do agente por parâmetros de linha de comando ou arquivo de configuração contendo os dados necessários para autorregistro no servidor.
-- Instalação remota assistida do agente iniciada pelo servidor, em lote, informando hosts/IPs e credenciais efêmeras com permissão de instalação (Windows via WinRM, Linux via SSH), mantendo a exigência de aprovação manual dos autorregistros.
+- Instalação remota assistida do agente iniciada pelo servidor, em lote, informando hosts/IPs e credenciais efêmeras com permissão de instalação (Windows via WinRM, Linux via SSH com host key conferida e pinning obrigatório), mantendo a exigência de aprovação manual dos autorregistros; lotes interrompidos por reinicialização do servidor podem ser retomados manualmente nos alvos incertos.
 - Autorregistro de instalações silenciosas em grupo temporário de autorização, sem acesso administrativo e sem consumo de licença até aprovação por usuário autorizado.
 - Inventário básico de hardware, sistema operacional e rede.
 - Listagem de dispositivos administrados, online e offline, além da fila temporária de autorregistros aguardando autorização.
@@ -365,6 +365,8 @@ Deverá suportar:
 
 Quando aplicável, deverão ser utilizados mecanismos nativos de terminal, como Windows Pseudo Console (ConPTY) ou pseudo-terminais equivalentes em sistemas Unix-like.
 
+Implementação inicial da versão 0.2.24: terminal interativo e execução de comandos passaram a ter permissões independentes na matriz RBAC por papel, grupo de dispositivos e computador individual. Nas configurações do servidor, o administrador pode manter acesso unattended sem aviso, indicar localmente sem bloquear ou exigir consentimento de um usuário presente na sessão gráfica antes da operação. O modo de consentimento falha fechada quando não há resposta, sessão gráfica ou mecanismo local compatível; o conteúdo do comando não é exibido no aviso porque pode conter segredos. Desktop remoto terá política própria quando for implementado.
+
 ## 8. Monitoramento de dispositivos
 
 O DMC deverá coletar e apresentar informações de funcionamento dos dispositivos, com baixo impacto de desempenho.
@@ -583,7 +585,7 @@ Deverão existir permissões por usuário, grupo de usuários, grupo de disposit
 
 Como cada servidor será single-tenant, não haverá necessidade de isolamento multi-organização dentro da mesma instalação. O isolamento será garantido pelo fato de cada cliente executar seu próprio servidor.
 
-Implementação inicial das versões 0.2.20/0.2.21: já existem grupos manuais de dispositivos com associação many-to-many, administração restrita a administradores, exibição/filtro na lista de dispositivos e auditoria. Desde a versão 0.2.21, esses grupos também são escopo de exceções de acesso ao módulo de arquivos por usuário/técnico, junto com exceções por dispositivo individual e a política base por papel; a precedência é individual > grupo > papel. Grupos não substituem a fila temporária de aprovação nem o grupo operacional legado `DEFAULT`: dispositivos pendentes continuam aguardando autorização e só passam a consumir licença quando aprovados. Grupos dinâmicos, grupos de usuários, papéis customizados e expansão do RBAC para terminal/comandos/desktop continuam planejados.
+Implementação inicial das versões 0.2.20/0.2.21 e expansão da versão 0.2.24: já existem grupos manuais de dispositivos com associação many-to-many, administração restrita a administradores, exibição/filtro na lista de dispositivos e auditoria. Desde a versão 0.2.21, esses grupos também são escopo de exceções de acesso ao módulo de arquivos por usuário/técnico, junto com exceções por dispositivo individual e a política base por papel; a precedência é individual > grupo > papel. Desde a versão 0.2.24, a mesma precedência cobre terminal remoto e execução de comandos como permissões independentes, com exceções `deny`/`allow` por usuário e concessão base por dispositivo para `operator`; `viewer` não pode receber ações de controle. Grupos não substituem a fila temporária de aprovação nem o grupo operacional legado `DEFAULT`: dispositivos pendentes continuam aguardando autorização e só passam a consumir licença quando aprovados. Grupos dinâmicos, grupos de usuários, papéis customizados e expansão do RBAC para desktop e demais ações sensíveis continuam planejados.
 
 ## 17. Licenciamento e modelo comercial
 

@@ -312,9 +312,15 @@ func (s *Server) handleDeleteDeviceGroup(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
-	overrideCount, err := s.queries.CountFileAccessOverridesForGroup(r.Context(), nullString(group.ID))
+	fileOverrideCount, err := s.queries.CountFileAccessOverridesForGroup(r.Context(), nullString(group.ID))
 	if err != nil {
-		s.logger.Error("contar exceções de acesso antes de excluir grupo", "group_id", group.ID, "error", err)
+		s.logger.Error("contar exceções de arquivos antes de excluir grupo", "group_id", group.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	remoteOverrideCount, err := s.queries.CountRemoteAccessOverridesForGroup(r.Context(), nullString(group.ID))
+	if err != nil {
+		s.logger.Error("contar exceções de acesso remoto antes de excluir grupo", "group_id", group.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
@@ -329,7 +335,7 @@ func (s *Server) handleDeleteDeviceGroup(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.audit(r.Context(), nullString(current.User.ID), "device_group.deleted", "device_group", group.ID, map[string]any{
-		"name": group.Name, "member_count": len(deviceIDs), "file_access_override_count": overrideCount,
+		"name": group.Name, "member_count": len(deviceIDs), "file_access_override_count": fileOverrideCount, "remote_access_override_count": remoteOverrideCount,
 	}, requestIP(r))
 	w.WriteHeader(http.StatusNoContent)
 }

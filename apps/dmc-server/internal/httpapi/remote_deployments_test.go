@@ -46,6 +46,7 @@ func TestValidateRemoteTargetLinuxKeyRequiresPrivateKey(t *testing.T) {
 	target.OSType = "linux"
 	target.AuthMethod = "key"
 	target.Password = ""
+	target.SSHHostKeySHA256 = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	if err := validateRemoteTarget(target); err == nil {
 		t.Fatal("chave ausente aceita")
 	}
@@ -60,8 +61,26 @@ func TestValidateRemoteTargetLinuxPasswordRequired(t *testing.T) {
 	target.OSType = "linux"
 	target.AuthMethod = "password"
 	target.Password = ""
+	target.SSHHostKeySHA256 = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	if err := validateRemoteTarget(target); err == nil {
 		t.Fatal("senha ausente aceita")
+	}
+}
+
+func TestValidateRemoteTargetLinuxRequiresHostKeyFingerprint(t *testing.T) {
+	target := validTarget()
+	target.OSType = "linux"
+	target.AuthMethod = "password"
+	if err := validateRemoteTarget(target); err == nil || !strings.Contains(err.Error(), "host key") {
+		t.Fatalf("esperava exigência de host key, obteve: %v", err)
+	}
+	target.SSHHostKeySHA256 = "invalido"
+	if err := validateRemoteTarget(target); err == nil {
+		t.Fatal("fingerprint inválido aceito")
+	}
+	target.SSHHostKeySHA256 = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if err := validateRemoteTarget(target); err != nil {
+		t.Fatalf("fingerprint válido rejeitado: %v", err)
 	}
 }
 

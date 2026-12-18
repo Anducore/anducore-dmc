@@ -253,6 +253,29 @@ type PasswordResetToken struct {
 	CreatedAt int64          `json:"created_at"`
 }
 
+type RemoteAccessGrant struct {
+	ID         string         `json:"id"`
+	DeviceID   string         `json:"device_id"`
+	Role       string         `json:"role"`
+	Permission string         `json:"permission"`
+	CreatedBy  sql.NullString `json:"created_by"`
+	CreatedAt  int64          `json:"created_at"`
+	UpdatedAt  int64          `json:"updated_at"`
+}
+
+type RemoteAccessOverride struct {
+	ID            string         `json:"id"`
+	UserID        string         `json:"user_id"`
+	ScopeType     string         `json:"scope_type"`
+	DeviceGroupID sql.NullString `json:"device_group_id"`
+	DeviceID      sql.NullString `json:"device_id"`
+	Permission    string         `json:"permission"`
+	Access        string         `json:"access"`
+	CreatedBy     sql.NullString `json:"created_by"`
+	CreatedAt     int64          `json:"created_at"`
+	UpdatedAt     int64          `json:"updated_at"`
+}
+
 type RemoteDeployment struct {
 	ID                string         `json:"id"`
 	Label             sql.NullString `json:"label"`
@@ -286,6 +309,7 @@ type RemoteDeploymentTarget struct {
 	Protocol           string         `json:"protocol"`
 	UseTls             int64          `json:"use_tls"`
 	InsecureSkipVerify int64          `json:"insecure_skip_verify"`
+	SshHostKeySha256   string         `json:"ssh_host_key_sha256"`
 }
 
 type ServerSetting struct {

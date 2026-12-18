@@ -486,3 +486,110 @@ func TestRemoteOperationsRejectUnsupportedAgentVersion(t *testing.T) {
 		t.Fatalf("terminal em agente antigo status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+type denyingLocalConsentHandler struct {
+	requests chan agentcore.LocalConsentRequest
+}
+
+func (h *denyingLocalConsentHandler) Evaluate(_ context.Context, request agentcore.LocalConsentRequest) agentcore.LocalConsentResult {
+	h.requests <- request
+	return agentcore.LocalConsentResult{Approved: false, Error: "usuário local recusou"}
+}
+
+func TestRemoteCommandRequiresLocalConsentWhenEnabled(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	response := performJSONRequest(t, handler, http.MethodPut, "/api/v1/server-settings", []byte(`{"agent_auto_update":false,"remote_access_consent_mode":"consent","remote_access_consent_timeout_seconds":15}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("ativar consentimento status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.2.24")
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	executed := make(chan *agentv1.ExecuteCommandRequest, 1)
+	executeHandler := func(_ context.Context, request *agentv1.ExecuteCommandRequest, report agentcore.ExecuteCommandReporter) {
+		executed <- request
+		_ = report(&agentv1.ExecuteCommandResult{State: "completed", ExitCode: 0})
+	}
+	consentHandler := &denyingLocalConsentHandler{requests: make(chan agentcore.LocalConsentRequest, 1)}
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.2.24", agentcore.OperationHandlers{ExecuteCommand: executeHandler, LocalConsent: consentHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/commands", []byte(`{"shell":"powershell","command":"Write-Output teste","timeout_seconds":30}`), cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("executar comando com consentimento status=%d body=%s", response.Code, response.Body.String())
+	}
+	commandID := decodeResponse(t, response)["command_id"].(string)
+
+	select {
+	case request := <-consentHandler.requests:
+		if request.Mode != "consent" || request.TimeoutSeconds != 15 || request.Operation == "" || request.RequestedBy == "" {
+			t.Fatalf("solicitação de consentimento incorreta: %+v", request)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não avaliou consentimento local")
+	}
+	select {
+	case request := <-executed:
+		t.Fatalf("comando não deveria executar sem consentimento: %#v", request)
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/"+deviceID+"/commands/"+commandID, nil, cookie, false)
+		if response.Code != http.StatusOK {
+			t.Fatalf("consultar comando negado status=%d body=%s", response.Code, response.Body.String())
+		}
+		result := decodeResponse(t, response)
+		if result["status"] != "running" {
+			if result["status"] != "failed" || !strings.Contains(result["error"].(string), "consentimento local não concedido") {
+				t.Fatalf("resultado de comando negado inesperado: %#v", result)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("comando negado não concluiu a tempo")
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+
+	cancel()
+	select {
+	case err := <-agentDone:
+		if err != nil {
+			t.Fatalf("agente terminou com erro: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não encerrou")
+	}
+}
+
+func TestRemoteOperationsRejectConsentPolicyForOlderAgent(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	response := performJSONRequest(t, handler, http.MethodPut, "/api/v1/server-settings", []byte(`{"agent_auto_update":false,"remote_access_consent_mode":"notify","remote_access_consent_timeout_seconds":15}`), cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("ativar indicação local status=%d body=%s", response.Code, response.Body.String())
+	}
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.14")
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.1.14", agentcore.OperationHandlers{})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/commands", []byte(`{"shell":"powershell","command":"hostname"}`), cookie, true)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "local_consent_unsupported") {
+		t.Fatalf("comando em agente sem suporte a consentimento status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	cancel()
+	select {
+	case <-agentDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não encerrou")
+	}
+}

@@ -237,7 +237,7 @@ export default function App() {
             { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview", icon: "dashboard" },
             { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail", icon: "devices" },
             { id: "groups", label: t("Grupos"), href: pageHashes.groups, active: currentPage === "groups", icon: "groups" },
-            ...(user?.role === "admin" ? [{ id: "file-permissions", label: t("Permissões de arquivos"), href: pageHashes["file-permissions"], active: currentPage === "file-permissions", icon: "lock" as const }] : []),
+            ...(user?.role === "admin" ? [{ id: "file-permissions", label: t("Permissões de acesso"), href: pageHashes["file-permissions"], active: currentPage === "file-permissions", icon: "lock" as const }] : []),
           ],
         },
         ...(user?.role === "admin" ? [{
@@ -297,7 +297,7 @@ export default function App() {
       content = user ? <MfaPage user={user} onComplete={handleMfaComplete} /> : null;
       break;
     case "dashboard": {
-      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "remote-terminal" || currentPage === "file-permissions";
+      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "file-permissions";
       content = user ? (
         user.role !== "admin" && adminOnlyPage ? (
           <Alert variant="error">{t("Esta área operacional está disponível somente para administradores.")}</Alert>

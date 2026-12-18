@@ -16,21 +16,23 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"github.com/superard/anducore-dmc/packages/updatemeta"
 )
 
 const (
-	minimumTerminalAgentVersion     = "0.1.14"
-	minimumUserTerminalAgentVersion = "0.1.17"
-	maxTerminalInputBytes           = 64 * 1024
-	maxTerminalUsernameBytes        = 320
-	maxTerminalDomainBytes          = 256
-	maxTerminalPasswordBytes        = 1024
-	maxCommandRequestBytes          = 8192
-	maxRunningCommandsPerDevice     = 8
-	maxTerminalsPerDevice           = 4
-	commandResultRetention          = 10 * time.Minute
+	minimumTerminalAgentVersion            = "0.1.14"
+	minimumUserTerminalAgentVersion        = "0.1.17"
+	minimumRemoteAccessConsentAgentVersion = "0.2.24"
+	maxTerminalInputBytes                  = 64 * 1024
+	maxTerminalUsernameBytes               = 320
+	maxTerminalDomainBytes                 = 256
+	maxTerminalPasswordBytes               = 1024
+	maxCommandRequestBytes                 = 8192
+	maxRunningCommandsPerDevice            = 8
+	maxTerminalsPerDevice                  = 4
+	commandResultRetention                 = 10 * time.Minute
 )
 
 type remoteOperations struct {
@@ -320,6 +322,18 @@ func agentSupportsUserTerminal(version string) bool {
 	return err == nil && comparison >= 0
 }
 
+func agentSupportsRemoteAccessConsent(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumRemoteAccessConsentAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+func remoteAccessRequesterName(user storegen.User) string {
+	if displayName := strings.TrimSpace(user.DisplayName); displayName != "" {
+		return displayName
+	}
+	return strings.TrimSpace(user.Username)
+}
+
 func zeroBytes(value []byte) {
 	for index := range value {
 		value[index] = 0
@@ -352,6 +366,10 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionTerminal); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 	if device.Status == "pending" {
 		writeError(w, http.StatusForbidden, "device_pending", "dispositivos pendentes não podem receber terminal remoto")
 		return
@@ -367,6 +385,11 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	if !device.AgentVersion.Valid || !agentSupportsTerminal(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "terminal_unsupported", "este agente não suporta terminal remoto; atualize o agente para a versão 0.1.14 ou superior")
+		return
+	}
+	consentSettings := s.readServerSettings(r.Context())
+	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
 		return
 	}
 	defaultShell := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("shell")))
@@ -498,6 +521,8 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	openRequest := &agentv1.TerminalOpenRequest{
 		SessionId: sessionID, Shell: shell, Cols: cols, Rows: rows,
 		Username: username, Domain: domain, Password: append([]byte(nil), password...),
+		ConsentMode: consentSettings.RemoteAccessConsentMode, ConsentTimeoutSeconds: consentSettings.RemoteAccessConsentTimeoutSeconds,
+		RequestedBy: remoteAccessRequesterName(current.User),
 	}
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_TerminalOpen{TerminalOpen: openRequest}}); err != nil {
 		zeroBytes(password)
@@ -510,6 +535,7 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	zeroBytes(openRequest.Password)
 	auditDetails := map[string]any{
 		"session_id": sessionID, "shell": shell, "cols": cols, "rows": rows, "context": contextMode,
+		"consent_mode": consentSettings.RemoteAccessConsentMode, "consent_timeout_seconds": consentSettings.RemoteAccessConsentTimeoutSeconds,
 	}
 	if contextMode == "user" {
 		auditDetails["target_username"] = username
@@ -640,6 +666,10 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionCommand); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 	if device.Status == "pending" {
 		writeError(w, http.StatusForbidden, "device_pending", "dispositivos pendentes não podem receber comandos")
 		return
@@ -668,6 +698,11 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "commands_unsupported", "este agente não suporta execução remota; atualize o agente para a versão 0.1.14 ou superior")
 		return
 	}
+	consentSettings := s.readServerSettings(r.Context())
+	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
+		return
+	}
 
 	commandID, err := auth.NewID("cmd")
 	if err != nil {
@@ -683,6 +718,8 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	request := &agentv1.ExecuteCommandRequest{
 		CommandId: commandID, Shell: body.Shell, Command: body.Command, TimeoutSeconds: body.TimeoutSeconds,
+		ConsentMode: consentSettings.RemoteAccessConsentMode, ConsentTimeoutSeconds: consentSettings.RemoteAccessConsentTimeoutSeconds,
+		RequestedBy: remoteAccessRequesterName(current.User),
 	}
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_ExecuteCommand{ExecuteCommand: request}}); err != nil {
 		s.remoteOps.removeCommand(commandID)
@@ -691,6 +728,7 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.command_requested", "device", device.ID, map[string]any{
 		"command_id": commandID, "shell": body.Shell, "timeout_seconds": body.TimeoutSeconds, "command": body.Command,
+		"consent_mode": consentSettings.RemoteAccessConsentMode, "consent_timeout_seconds": consentSettings.RemoteAccessConsentTimeoutSeconds,
 	}, requestIP(r))
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"command_id": commandID, "status": "running", "created_at": execution.createdAt.UnixMilli(), "timeout_seconds": body.TimeoutSeconds,
@@ -700,9 +738,14 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetCommandExecution(w http.ResponseWriter, r *http.Request) {
 	deviceID := chi.URLParam(r, "id")
 	commandID := chi.URLParam(r, "commandId")
+	current, _ := currentAuth(r)
 	execution, completed := s.remoteOps.getCommand(commandID)
 	if execution == nil || execution.deviceID != deviceID {
 		writeError(w, http.StatusNotFound, "command_not_found", "execução de comando não encontrada ou expirada")
+		return
+	}
+	if current.User.Role != "admin" && execution.userID != current.User.ID {
+		writeError(w, http.StatusForbidden, "command_forbidden", "você só pode consultar execuções de comando criadas pelo próprio usuário")
 		return
 	}
 	if !completed {

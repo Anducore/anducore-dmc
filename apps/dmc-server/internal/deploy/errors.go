@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -44,7 +45,14 @@ func friendlyConnectError(err error, target Target, port int) error {
 
 // friendlyAuthError traduz falhas de autenticação SSH.
 func friendlyAuthError(err error, target Target) error {
+	var hostKeyError *HostKeyVerificationError
+	if errors.As(err, &hostKeyError) {
+		return hostKeyError
+	}
 	message := strings.ToLower(err.Error())
+	if strings.Contains(message, "host key ssh divergente") {
+		return err
+	}
 	switch {
 	case strings.Contains(message, "unable to authenticate") || strings.Contains(message, "permission denied") || strings.Contains(message, "authentication failed"):
 		if target.AuthMethod == "key" {

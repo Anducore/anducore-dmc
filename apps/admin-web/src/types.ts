@@ -31,6 +31,8 @@ export interface UserInterfacePreferencesResponse {
 
 export interface ServerSettings {
   agent_auto_update: boolean;
+  remote_access_consent_mode: "disabled" | "notify" | "consent";
+  remote_access_consent_timeout_seconds: number;
 }
 
 export interface ServerSettingsResponse {
@@ -601,6 +603,60 @@ export interface FileAccessOverrideResponse {
   override: FileAccessOverride;
 }
 
+export type RemoteAccessPermission = "terminal" | "command";
+export type RemoteAccessOverrideAccess = "deny" | "allow";
+
+export interface RemoteAccessGrant {
+  id: string;
+  device_id: string;
+  device_name: string;
+  role: "operator";
+  permission: RemoteAccessPermission;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface RemoteAccessGrantsResponse {
+  grants: RemoteAccessGrant[];
+}
+
+export interface RemoteAccessGrantResponse {
+  grant: RemoteAccessGrant;
+}
+
+export interface RemoteAccessOverride {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  user_role: User["role"];
+  scope_type: FileAccessOverrideScopeType;
+  scope_id: string;
+  scope_name: string;
+  permission: RemoteAccessPermission;
+  access: RemoteAccessOverrideAccess;
+  created_by?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface RemoteAccessOverridesResponse {
+  overrides: RemoteAccessOverride[];
+}
+
+export interface RemoteAccessOverrideResponse {
+  override: RemoteAccessOverride;
+}
+
+export interface DeviceRemoteAccessResponse {
+  device_id: string;
+  access: Record<RemoteAccessPermission, {
+    allowed: boolean;
+    source: string;
+    effective_access: "allow" | "deny";
+  }>;
+}
+
 export interface DiskScanNode {
   name: string;
   path: string;
@@ -824,6 +880,8 @@ export interface RemoteDeploymentTarget {
   port: number;
   username: string;
   auth_method: string;
+  protocol?: string;
+  ssh_host_key_sha256?: string;
   status: "pending" | "running" | "succeeded" | "failed" | "interrupted" | "canceled";
   stage: string;
   detail?: string;

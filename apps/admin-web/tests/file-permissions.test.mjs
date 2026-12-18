@@ -29,7 +29,7 @@ test("renderiza administração central de exceções RBAC de arquivos", async (
   await withFilePermissionsPage((FilePermissionsPage) => {
     const html = renderToStaticMarkup(createElement(FilePermissionsPage));
 
-    assert.match(html, /Permissões de arquivos/);
+    assert.match(html, /Permissões de acesso/);
     assert.match(html, /Precedência: exceção por dispositivo individual/);
     assert.match(html, /política base por papel/);
     assert.match(html, /Nova exceção/);
@@ -37,6 +37,7 @@ test("renderiza administração central de exceções RBAC de arquivos", async (
     assert.match(html, /Escopo/);
     assert.match(html, /Grupo de dispositivos/);
     assert.match(html, /Exceções configuradas/);
+    assert.match(html, /Terminal e comandos/);
   });
 });
 
@@ -51,7 +52,7 @@ test("limita exceção de escrita herdada por viewer para leitura efetiva", asyn
 
 test("possui traduções em inglês para exceções RBAC de arquivos", () => {
   for (const key of [
-    "Permissões de arquivos",
+    "Permissões de acesso",
     "Leitura e escrita",
     "Somente leitura",
     "Negado",
@@ -60,6 +61,8 @@ test("possui traduções em inglês para exceções RBAC de arquivos", () => {
     "Grupo de dispositivos",
     "Dispositivo individual",
     "Exceções configuradas",
+    "Terminal e comandos",
+    "Terminal remoto e comandos são permissões independentes e ações de controle. Administradores sempre têm acesso; operator começa sem acesso e pode receber concessão base por dispositivo ou exceção por grupo/dispositivo; viewer não pode receber essas permissões. A precedência é individual, depois grupo mais restritivo, depois política base.",
     "Remover exceção de {username}?",
   ]) {
     assert.ok(englishTranslations[key], `tradução ausente: ${key}`);

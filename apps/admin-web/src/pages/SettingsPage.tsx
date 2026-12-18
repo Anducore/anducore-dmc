@@ -6,7 +6,7 @@ import { formatTimestamp } from "../lib/format";
 import type { InterfaceLanguage, InterfaceTheme, UserInterfacePreferences } from "../lib/i18n";
 import { usePreferences } from "../lib/preferences";
 import type { ServerSettings, ServerSettingsResponse, ServerUpdateResponse, ServerUpdateState, UserInterfacePreferencesResponse } from "../types";
-import { Alert, Button, ConfirmDialog, PageHeader, Panel, SelectField, StatusBadge } from "../components/ui";
+import { Alert, Button, ConfirmDialog, PageHeader, Panel, SelectField, StatusBadge, TextField } from "../components/ui";
 
 function serverUpdatePlatformText(state: ServerUpdateState) {
   const osType = state.platform_os || state.update?.os_type || "";
@@ -251,6 +251,24 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
     void saveServerSettings({ ...serverSettings, agent_auto_update: enabled });
   }
 
+  function changeRemoteAccessConsentMode(mode: ServerSettings["remote_access_consent_mode"]) {
+    if (!serverSettings) {
+      return;
+    }
+    void saveServerSettings({ ...serverSettings, remote_access_consent_mode: mode });
+  }
+
+  function changeRemoteAccessConsentTimeout(value: string) {
+    if (!serverSettings) {
+      return;
+    }
+    const timeout = Number(value);
+    if (!Number.isInteger(timeout) || timeout < 15 || timeout > 120) {
+      return;
+    }
+    void saveServerSettings({ ...serverSettings, remote_access_consent_timeout_seconds: timeout });
+  }
+
   function serverUpdateStatusText(status: ServerUpdateState["status"]) {
     switch (status) {
       case "available":
@@ -337,6 +355,36 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
                 <span className="mt-1 block text-[11px] text-slate-500">{t("Esta opção fica desativada por padrão em novas instalações.")}</span>
               </span>
             </label>
+
+            <section className="py-4">
+              <h3 className="text-sm font-medium text-slate-100">{t("Indicação e consentimento local")}</h3>
+              <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
+                {t("Controla se terminal remoto e execução de comandos são apenas sinalizados na sessão gráfica local ou exigem autorização explícita de um usuário presente no dispositivo. Em modo de consentimento, ausência de resposta, recusa, ausência de sessão gráfica ou indisponibilidade do mecanismo local negam a operação.")}
+              </p>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <SelectField
+                  label={t("Política para terminal e comandos")}
+                  value={serverSettings?.remote_access_consent_mode ?? "disabled"}
+                  disabled={savingServerSettings || !serverSettings}
+                  onChange={(event) => changeRemoteAccessConsentMode(event.target.value as ServerSettings["remote_access_consent_mode"])}
+                  hint={t("A política exige agente 0.2.24 ou superior; agentes mais antigos são bloqueados enquanto ela estiver ativa para evitar contorno silencioso.")}
+                >
+                  <option value="disabled">{t("Desativada — acesso unattended sem aviso local")}</option>
+                  <option value="notify">{t("Indicar localmente sem bloquear")}</option>
+                  <option value="consent">{t("Exigir consentimento local")}</option>
+                </SelectField>
+                <TextField
+                  label={t("Tempo limite do consentimento")}
+                  type="number"
+                  min={15}
+                  max={120}
+                  value={String(serverSettings?.remote_access_consent_timeout_seconds ?? 60)}
+                  disabled={savingServerSettings || !serverSettings || serverSettings.remote_access_consent_mode !== "consent"}
+                  onChange={(event) => changeRemoteAccessConsentTimeout(event.target.value)}
+                  hint={t("Entre 15 e 120 segundos. O conteúdo do comando não é exibido localmente porque pode conter segredos.")}
+                />
+              </div>
+            </section>
 
             <section className="py-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

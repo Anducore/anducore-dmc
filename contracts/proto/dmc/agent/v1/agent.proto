@@ -449,6 +449,12 @@ message TerminalOpenRequest {
   string username = 5;
   string domain = 6;
   bytes password = 7;
+  // Política local efêmera enviada pelo servidor: disabled, notify ou consent.
+  // Agentes antigos ignoram estes campos; por isso o servidor deve exigir uma
+  // versão mínima do agente antes de habilitar indicação ou consentimento.
+  string consent_mode = 8;
+  uint32 consent_timeout_seconds = 9;
+  string requested_by = 10;
 }
 
 message TerminalInput {
@@ -492,6 +498,12 @@ message ExecuteCommandRequest {
   string shell = 2;
   string command = 3;
   uint32 timeout_seconds = 4;
+  // Política local efêmera enviada pelo servidor: disabled, notify ou consent.
+  // O conteúdo do comando não é exibido no aviso local porque pode conter
+  // segredos; a indicação informa a natureza da operação e o solicitante.
+  string consent_mode = 5;
+  uint32 consent_timeout_seconds = 6;
+  string requested_by = 7;
 }
 
 // ExecuteCommandResult é a resposta correlacionada pelo command_id. States:

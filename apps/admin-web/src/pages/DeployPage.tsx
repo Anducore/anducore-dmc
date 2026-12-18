@@ -17,12 +17,15 @@ interface TargetRow {
   host: string;
   os_type: "windows" | "linux";
   port: string;
+  ssh_host_key_sha256: string;
+  ssh_host_key_type: string;
+  scan_error: string;
 }
 
 let nextRowKey = 1;
 
 function newRow(osType: "windows" | "linux" = "windows"): TargetRow {
-  return { key: nextRowKey++, host: "", os_type: osType, port: "" };
+  return { key: nextRowKey++, host: "", os_type: osType, port: "", ssh_host_key_sha256: "", ssh_host_key_type: "", scan_error: "" };
 }
 
 function targetStatusBadge(target: RemoteDeploymentTarget, t: (message: string) => string) {
@@ -85,6 +88,10 @@ function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentI
   const [confirmingRetry, setConfirmingRetry] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState("");
+  const [confirmingResume, setConfirmingResume] = useState(false);
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState("");
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [retryWinPassword, setRetryWinPassword] = useState("");
   const [retryLinPassword, setRetryLinPassword] = useState("");
   const [retryLinPrivateKey, setRetryLinPrivateKey] = useState("");
@@ -123,7 +130,7 @@ function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentI
         window.clearTimeout(timer);
       }
     };
-  }, [deploymentId]);
+  }, [deploymentId, refreshNonce]);
 
   async function cancelDeployment() {
     setCancelling(true);
@@ -163,6 +170,32 @@ function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentI
     }
   }
 
+  async function resumeDeployment() {
+    setResuming(true);
+    setResumeError("");
+    try {
+      await api(`/remote-deployments/${deploymentId}/resume`, {
+        method: "POST",
+        body: {
+          windows_password: retryWinPassword,
+          linux_password: retryLinPassword,
+          linux_private_key: retryLinPrivateKey,
+          linux_passphrase: retryLinPassphrase,
+        },
+      });
+      setConfirmingResume(false);
+      setRetryWinPassword("");
+      setRetryLinPassword("");
+      setRetryLinPrivateKey("");
+      setRetryLinPassphrase("");
+      setRefreshNonce((current) => current + 1);
+    } catch (cause) {
+      setResumeError(cause instanceof Error ? cause.message : t("Não foi possível retomar o lote."));
+    } finally {
+      setResuming(false);
+    }
+  }
+
   if (!detail) {
     if (error) {
       return <Alert variant="error">{error}</Alert>;
@@ -171,10 +204,12 @@ function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentI
   }
 
   const active = detail.deployment.status === "pending" || detail.deployment.status === "running";
+  const interruptedTargets = detail.targets.filter((target) => target.status === "interrupted");
   const retryableTargets = detail.targets.filter((target) => target.status === "failed" || target.status === "interrupted" || target.status === "canceled");
-  const retryNeedsWindows = retryableTargets.some((target) => target.os_type === "windows");
-  const retryNeedsLinuxPassword = retryableTargets.some((target) => target.os_type === "linux" && target.auth_method !== "key");
-  const retryNeedsLinuxKey = retryableTargets.some((target) => target.os_type === "linux" && target.auth_method === "key");
+  const credentialTargets = confirmingResume ? interruptedTargets : retryableTargets;
+  const retryNeedsWindows = credentialTargets.some((target) => target.os_type === "windows");
+  const retryNeedsLinuxPassword = credentialTargets.some((target) => target.os_type === "linux" && target.auth_method !== "key");
+  const retryNeedsLinuxKey = credentialTargets.some((target) => target.os_type === "linux" && target.auth_method === "key");
 
   return (
     <div className="space-y-3">
@@ -191,6 +226,11 @@ function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentI
         {active ? (
           <Button type="button" variant="danger" size="sm" loading={cancelling} onClick={() => setConfirmingCancel(true)}>
             {t("Cancelar lote")}
+          </Button>
+        ) : null}
+        {detail.deployment.status === "interrupted" && interruptedTargets.length > 0 ? (
+          <Button type="button" size="sm" onClick={() => { setResumeError(""); setConfirmingResume(true); }}>
+            {t("Retomar lote ({count})", { count: interruptedTargets.length })}
           </Button>
         ) : null}
         {!active && retryableTargets.length > 0 ? (
@@ -242,6 +282,40 @@ function DeploymentDetail({ deploymentId, onFinished, onRetried }: { deploymentI
           {t("Os agentes instalados executam o autorregistro em segundo plano. Aprove os novos dispositivos na página Dispositivos para que passem a ser administrados.")}
         </Alert>
       )}
+      {confirmingResume ? (
+        <ConfirmDialog
+          title={t("Retomar lote interrompido")}
+          description={t("A retomada continua este mesmo lote executando somente os {count} dispositivos que estavam pendentes ou em andamento quando o servidor reiniciou. Sucessos, falhas e cancelamentos já conhecidos não são repetidos. As credenciais são efêmeras e não ficam gravadas no servidor — informe-as novamente.", { count: interruptedTargets.length })}
+          confirmLabel={t("Retomar lote")}
+          busy={resuming}
+          onConfirm={() => void resumeDeployment()}
+          onCancel={() => setConfirmingResume(false)}
+        >
+          <div className="space-y-3 text-left">
+            {resumeError ? <Alert variant="error">{resumeError}</Alert> : null}
+            {retryNeedsWindows ? (
+              <TextField label={t("Senha Windows")} type="password" value={retryWinPassword} onChange={(event) => setRetryWinPassword(event.target.value)} autoComplete="new-password" />
+            ) : null}
+            {retryNeedsLinuxPassword ? (
+              <TextField label={t("Senha SSH (Linux)")} type="password" value={retryLinPassword} onChange={(event) => setRetryLinPassword(event.target.value)} autoComplete="new-password" hint={t("Também usada no sudo quando necessário")} />
+            ) : null}
+            {retryNeedsLinuxKey ? (
+              <>
+                <div>
+                  <label className="mb-1 block text-sm text-slate-300">{t("Chave privada OpenSSH/PEM (Linux)")}</label>
+                  <textarea
+                    className="h-24 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100"
+                    value={retryLinPrivateKey}
+                    onChange={(event) => setRetryLinPrivateKey(event.target.value)}
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                  />
+                </div>
+                <TextField label={t("Senha da chave (opcional)")} type="password" value={retryLinPassphrase} onChange={(event) => setRetryLinPassphrase(event.target.value)} autoComplete="new-password" />
+              </>
+            ) : null}
+          </div>
+        </ConfirmDialog>
+      ) : null}
       {confirmingRetry ? (
         <ConfirmDialog
           title={t("Tentar novamente as instalações sem sucesso")}
@@ -321,6 +395,7 @@ export default function DeployPage() {
   const [linPassphrase, setLinPassphrase] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [scanningHostKeyFor, setScanningHostKeyFor] = useState(0);
   const [selectedDeploymentId, setSelectedDeploymentId] = useState("");
 
   async function loadData(showLoading = false) {
@@ -351,6 +426,27 @@ export default function DeployPage() {
 
   function updateRow(key: number, patch: Partial<TargetRow>) {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  async function scanLinuxHostKey(row: TargetRow) {
+    const host = row.host.trim();
+    if (!host || scanningHostKeyFor !== 0) {
+      return;
+    }
+    setError("");
+    setScanningHostKeyFor(row.key);
+    updateRow(row.key, { scan_error: "" });
+    try {
+      const response = await api<{ fingerprint_sha256: string; key_type: string }>("/remote-deployments/ssh-host-key-scan", {
+        method: "POST",
+        body: { host, port: row.port.trim() === "" ? 0 : Number.parseInt(row.port, 10) },
+      });
+      updateRow(row.key, { ssh_host_key_sha256: response.fingerprint_sha256, ssh_host_key_type: response.key_type, scan_error: "" });
+    } catch (cause) {
+      updateRow(row.key, { scan_error: cause instanceof Error ? cause.message : t("Não foi possível descobrir a host key SSH.") });
+    } finally {
+      setScanningHostKeyFor(0);
+    }
   }
 
   function removeRow(key: number) {
@@ -393,11 +489,16 @@ export default function DeployPage() {
         password: linPassword,
         private_key: linPrivateKey,
         passphrase: linPassphrase,
+        ssh_host_key_sha256: row.ssh_host_key_sha256.trim(),
       };
     });
     for (const target of targets) {
       if (!target.username) {
         setError(t("Informe o usuário das credenciais de {system}.", { system: target.os_type === "windows" ? "Windows" : "Linux" }));
+        return;
+      }
+      if (target.os_type === "linux" && !target.ssh_host_key_sha256) {
+        setError(t("Descubra e confira a host key SSH de {host} antes de implantar.", { host: target.host }));
         return;
       }
     }
@@ -475,31 +576,51 @@ export default function DeployPage() {
             </div>
             <div className="space-y-2">
               {rows.map((row) => (
-                <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border border-slate-800 p-2 sm:flex sm:flex-wrap sm:items-center sm:rounded-none sm:border-0 sm:p-0">
-                  <input
-                    className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 sm:w-64"
-                    placeholder={t("nome ou IP do dispositivo")}
-                    value={row.host}
-                    onChange={(event) => updateRow(row.key, { host: event.target.value })}
-                  />
-                  <select
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
-                    value={row.os_type}
-                    onChange={(event) => updateRow(row.key, { os_type: event.target.value as "windows" | "linux" })}
-                  >
-                    <option value="windows">Windows</option>
-                    <option value="linux">Linux</option>
-                  </select>
-                  <input
-                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 sm:w-24"
-                    placeholder={row.os_type === "windows" ? "5985" : "22"}
-                    value={row.port}
-                    onChange={(event) => updateRow(row.key, { port: event.target.value.replace(/[^0-9]/g, "") })}
-                    title={t("Porta (vazio = padrão)")}
-                  />
-                  <button type="button" className="min-h-10 justify-self-end rounded px-2 text-xs text-slate-500 hover:text-slate-300 sm:min-h-0" onClick={() => removeRow(row.key)}>
-                    {t("remover")}
-                  </button>
+                <div key={row.key} className="rounded-md border border-slate-800 p-2 sm:rounded-none sm:border-0 sm:p-0">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap sm:items-center">
+                    <input
+                      className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 sm:w-64"
+                      placeholder={t("nome ou IP do dispositivo")}
+                      value={row.host}
+                      onChange={(event) => updateRow(row.key, { host: event.target.value, ssh_host_key_sha256: "", ssh_host_key_type: "", scan_error: "" })}
+                    />
+                    <select
+                      className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100"
+                      value={row.os_type}
+                      onChange={(event) => updateRow(row.key, { os_type: event.target.value as "windows" | "linux", ssh_host_key_sha256: "", ssh_host_key_type: "", scan_error: "" })}
+                    >
+                      <option value="windows">Windows</option>
+                      <option value="linux">Linux</option>
+                    </select>
+                    <input
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 sm:w-24"
+                      placeholder={row.os_type === "windows" ? "5985" : "22"}
+                      value={row.port}
+                      onChange={(event) => updateRow(row.key, { port: event.target.value.replace(/[^0-9]/g, ""), ssh_host_key_sha256: "", ssh_host_key_type: "", scan_error: "" })}
+                      title={t("Porta (vazio = padrão)")}
+                    />
+                    <button type="button" className="min-h-10 justify-self-end rounded px-2 text-xs text-slate-500 hover:text-slate-300 sm:min-h-0" onClick={() => removeRow(row.key)}>
+                      {t("remover")}
+                    </button>
+                  </div>
+                  {row.os_type === "linux" ? (
+                    <div className="mt-2 space-y-1.5">
+                      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+                        <input
+                          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100"
+                          placeholder="SHA256:..."
+                          value={row.ssh_host_key_sha256}
+                          onChange={(event) => updateRow(row.key, { ssh_host_key_sha256: event.target.value, scan_error: "" })}
+                          title={t("Fingerprint SHA-256 da host key SSH")}
+                        />
+                        <Button type="button" variant="secondary" size="sm" loading={scanningHostKeyFor === row.key} disabled={scanningHostKeyFor !== 0 || row.host.trim() === ""} onClick={() => void scanLinuxHostKey(row)}>
+                          {row.ssh_host_key_sha256 ? t("Redescobrir host key") : t("Descobrir host key")}
+                        </Button>
+                      </div>
+                      {row.ssh_host_key_sha256 ? <p className="text-xs text-emerald-300">{t("Host key aprovada para este alvo ({type}). Confira o fingerprint por um canal confiável antes de implantar.", { type: row.ssh_host_key_type || "SSH" })}</p> : <p className="text-xs text-amber-300">{t("A instalação SSH exige aprovação explícita da host key; não há aceitação automática.")}</p>}
+                      {row.scan_error ? <p className="text-xs text-red-300">{row.scan_error}</p> : null}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>

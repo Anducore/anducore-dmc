@@ -79,7 +79,7 @@ func TestCancelRemoteDeploymentConvergesToCanceled(t *testing.T) {
 	batchCtx, cancelBatch := context.WithCancel(context.Background())
 	server.deploymentCancels.Store(deploymentID, cancelBatch)
 	cancelBatch()
-	go server.runRemoteDeployment(batchCtx, deploymentID, targets, targetIDs, deploy.Options{
+	go server.runRemoteDeployment(batchCtx, deploymentID, targets, targetIDs, 0, 0, deploy.Options{
 		ServerURL:      "http://127.0.0.1:8080",
 		EnrollmentCode: "TESTE-CODIGO",
 	})

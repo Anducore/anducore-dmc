@@ -7,7 +7,7 @@ import { Alert, Card, StatusBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
-import type { Device, DeviceDetailResponse, User } from "../types";
+import type { Device, DeviceDetailResponse, DeviceRemoteAccessResponse, User } from "../types";
 import FileExplorerPage from "./FileExplorerPage";
 import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
@@ -139,6 +139,7 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
 export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUserId, currentUserRole }: { deviceId: string; isAdmin?: boolean; currentUserId: string; currentUserRole: User["role"] }) {
   const { t } = usePreferences();
   const [detail, setDetail] = useState<DeviceDetailResponse | null>(null);
+  const [remoteAccess, setRemoteAccess] = useState<DeviceRemoteAccessResponse["access"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [openTabs, setOpenTabs] = useState<OpenableDeviceResource[]>(["monitor"]);
@@ -149,8 +150,12 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
       setLoading(true);
     }
     try {
-      const response = await api<DeviceDetailResponse>(`/devices/${encodeURIComponent(deviceId)}`);
+      const [response, accessResponse] = await Promise.all([
+        api<DeviceDetailResponse>(`/devices/${encodeURIComponent(deviceId)}`),
+        api<DeviceRemoteAccessResponse>(`/devices/${encodeURIComponent(deviceId)}/remote-access`).catch(() => null),
+      ]);
       setDetail(response);
+      setRemoteAccess(accessResponse?.access ?? null);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Não foi possível carregar o dispositivo."));
@@ -194,6 +199,8 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
     const remoteOperationsPlatform = device ? supportsRemoteOperationsOS(device.os_type) : false;
     const online = device?.status === "online";
     const filesSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 1, 39));
+    const terminalAllowed = Boolean(remoteAccess?.terminal.allowed);
+    const commandAllowed = Boolean(remoteAccess?.command.allowed);
     return [
       {
         id: "monitor",
@@ -203,7 +210,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         disabled: !device || device.status === "pending",
         disabledReason: t("Disponível após aprovação do dispositivo."),
       },
-      ...(isAdmin ? [{
+      ...(terminalAllowed ? [{
         id: "terminal" as const,
         label: t("Terminal remoto"),
         description: t("Shell interativo"),
@@ -236,7 +243,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         disabledReason: t("Este recurso ainda será implementado."),
         planned: true,
       },
-      ...(isAdmin ? [{
+      ...(commandAllowed ? [{
         id: "command" as const,
         label: t("Comando remoto"),
         description: t("Execução não interativa"),
@@ -245,7 +252,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.14+ online."),
       }] : []),
     ];
-  }, [device, isAdmin, t]);
+  }, [device, remoteAccess, t]);
 
   function openResource(resource: ResourceDefinition) {
     if (resource.disabled || resource.id === "remote-control") {

@@ -3,6 +3,8 @@ package deploy
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,12 +16,64 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// sshConfig monta a autenticação SSH. A verificação estrita de host key
-// (TOFU/pinning) é uma etapa posterior documentada na especificação 6.7.
+// HostKeyVerificationError indica que a host key apresentada pelo destino não
+// corresponde ao fingerprint previamente aprovado/persistido para o alvo.
+type HostKeyVerificationError struct {
+	Expected string
+	Actual   string
+}
+
+func (err *HostKeyVerificationError) Error() string {
+	return fmt.Sprintf("host key SSH divergente: esperado %s, recebido %s; a conexão foi recusada para evitar interceptação ou troca do dispositivo", err.Expected, err.Actual)
+}
+
+// NormalizeHostKeyFingerprint aceita fingerprint no formato OpenSSH
+// SHA256:<base64>, com ou sem o prefixo/padding, e devolve a forma canônica.
+func NormalizeHostKeyFingerprint(value string) (string, error) {
+	normalized := strings.TrimSpace(value)
+	normalized = strings.TrimPrefix(normalized, "SHA256:")
+	normalized = strings.TrimRight(normalized, "=")
+	if len(normalized) != 43 {
+		return "", errors.New("fingerprint de host key SSH inválido; use o formato SHA256:<base64>")
+	}
+	decoded, err := base64.RawStdEncoding.DecodeString(normalized)
+	if err != nil || len(decoded) != 32 {
+		return "", errors.New("fingerprint de host key SSH inválido; use o formato SHA256:<base64>")
+	}
+	return "SHA256:" + normalized, nil
+}
+
+func hostKeyFingerprintMatches(expected, actual string) bool {
+	normalizedExpected, err := NormalizeHostKeyFingerprint(expected)
+	if err != nil {
+		return false
+	}
+	expectedBytes, expectedErr := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(normalizedExpected, "SHA256:"))
+	actualBytes, actualErr := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(actual, "SHA256:"))
+	return expectedErr == nil && actualErr == nil && subtle.ConstantTimeCompare(expectedBytes, actualBytes) == 1
+}
+
+func sshHostKeyCallback(expectedFingerprint string) ssh.HostKeyCallback {
+	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
+		actual := ssh.FingerprintSHA256(key)
+		if !hostKeyFingerprintMatches(expectedFingerprint, actual) {
+			return &HostKeyVerificationError{Expected: expectedFingerprint, Actual: actual}
+		}
+		return nil
+	}
+}
+
+// sshConfig monta autenticação e verificação estrita de host key por pinning.
+// O fingerprint precisa ser descoberto/aprovado previamente pelo administrador;
+// nunca aceitamos uma chave desconhecida implicitamente.
 func sshConfig(target Target) (*ssh.ClientConfig, error) {
+	fingerprint, err := NormalizeHostKeyFingerprint(target.HostKeySHA256)
+	if err != nil {
+		return nil, errors.New("fingerprint da host key SSH não informado para este alvo; use a descoberta de host key antes de implantar")
+	}
 	config := &ssh.ClientConfig{
 		User:            target.Username,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // limitação documentada, ver especificação 6.7
+		HostKeyCallback: sshHostKeyCallback(fingerprint),
 		Timeout:         15 * time.Second,
 	}
 	switch target.AuthMethod {
@@ -240,6 +294,57 @@ func installLinux(ctx context.Context, target Target, opts Options, progress Pro
 		return fmt.Errorf("o serviço do agente não está ativo após a instalação (estado: %s)", strings.TrimSpace(stdout))
 	}
 	return nil
+}
+
+// ScanSSHHostKey consulta somente a host key pública do serviço SSH de um
+// destino. A sonda encerra o handshake logo após capturar a chave, antes de
+// tentar autenticação; portanto não requer nem recebe credenciais.
+func ScanSSHHostKey(ctx context.Context, host string, port int) (fingerprint, keyType string, err error) {
+	if port == 0 {
+		port = 22
+	}
+	address := net.JoinHostPort(host, fmt.Sprintf("%d", port))
+	dialer := net.Dialer{Timeout: 10 * time.Second}
+	connection, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return "", "", friendlyConnectError(err, Target{Host: host, OSType: "linux"}, port)
+	}
+	defer connection.Close()
+
+	var capturedKey ssh.PublicKey
+	probeFinished := errors.New("sonda de host key concluída")
+	config := &ssh.ClientConfig{
+		User:    "dmc-hostkey-probe",
+		Timeout: 10 * time.Second,
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			capturedKey = key
+			return probeFinished
+		},
+	}
+	type scanResult struct {
+		err error
+	}
+	resultChannel := make(chan scanResult, 1)
+	go func() {
+		sshConnection, _, _, connErr := ssh.NewClientConn(connection, address, config)
+		if sshConnection != nil {
+			_ = sshConnection.Close()
+		}
+		resultChannel <- scanResult{err: connErr}
+	}()
+	select {
+	case <-ctx.Done():
+		_ = connection.Close()
+		return "", "", ctx.Err()
+	case result := <-resultChannel:
+		if capturedKey != nil {
+			return ssh.FingerprintSHA256(capturedKey), capturedKey.Type(), nil
+		}
+		if result.err != nil {
+			return "", "", friendlyConnectError(result.err, Target{Host: host, OSType: "linux"}, port)
+		}
+		return "", "", errors.New("o serviço SSH não apresentou uma host key")
+	}
 }
 
 func sshUploadBytes(client *ssh.Client, data []byte, remotePath string) error {

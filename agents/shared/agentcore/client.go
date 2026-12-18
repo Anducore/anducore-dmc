@@ -142,6 +142,92 @@ type DeviceLockHandler interface {
 	ApplyDeviceLock(ctx context.Context, request *agentv1.DeviceLockRequest) *agentv1.DeviceLockResult
 }
 
+// LocalConsentRequest descreve uma operação sensível que pode precisar de
+// indicação ou autorização de um usuário interativo local antes de executar.
+type LocalConsentRequest struct {
+	Operation      string
+	Detail         string
+	RequestedBy    string
+	Mode           string
+	TimeoutSeconds uint32
+}
+
+// LocalConsentResult informa se a operação foi autorizada. Em modo notify a
+// operação não depende da entrega da notificação; em modo consent Approved
+// precisa ser true somente após resposta afirmativa explícita do usuário local.
+type LocalConsentResult struct {
+	Approved bool
+	Detail   string
+	Error    string
+}
+
+// LocalConsentHandler implementa indicação/consentimento na sessão interativa
+// local da plataforma. Implementações devem falhar fechadas em modo consent.
+type LocalConsentHandler interface {
+	Evaluate(ctx context.Context, request LocalConsentRequest) LocalConsentResult
+}
+
+// LocalIndication representa um aviso persistente na sessão local. Close é
+// idempotente e encerra o aviso em melhor esforço quando a sessão termina.
+type LocalIndication interface {
+	Close()
+}
+
+// LocalIndicationStarter é opcional para plataformas capazes de manter uma
+// indicação visível durante uma sessão interativa remota.
+type LocalIndicationStarter interface {
+	StartIndication(ctx context.Context, request LocalConsentRequest) (LocalIndication, error)
+}
+
+type closeOnceIndication struct {
+	once  sync.Once
+	close func()
+}
+
+func (i *closeOnceIndication) Close() {
+	i.once.Do(i.close)
+}
+
+type terminalStateIndicationReporter struct {
+	delegate   TerminalReporter
+	indication LocalIndication
+}
+
+func (r terminalStateIndicationReporter) Output(sessionID string, data []byte, sequence uint64) error {
+	return r.delegate.Output(sessionID, data, sequence)
+}
+
+func (r terminalStateIndicationReporter) State(sessionID, state, message string, exitCode int32) error {
+	err := r.delegate.State(sessionID, state, message, exitCode)
+	switch state {
+	case "exited", "failed", "closed", "unsupported":
+		r.indication.Close()
+	}
+	return err
+}
+
+type terminalIndicationHandler struct {
+	delegate   TerminalHandler
+	indication LocalIndication
+}
+
+func (h terminalIndicationHandler) Open(ctx context.Context, request *agentv1.TerminalOpenRequest, reporter TerminalReporter) {
+	h.delegate.Open(ctx, request, reporter)
+}
+
+func (h terminalIndicationHandler) Input(sessionID string, data []byte) {
+	h.delegate.Input(sessionID, data)
+}
+
+func (h terminalIndicationHandler) Resize(sessionID string, cols, rows uint32) {
+	h.delegate.Resize(sessionID, cols, rows)
+}
+
+func (h terminalIndicationHandler) Close(sessionID, reason string) {
+	h.indication.Close()
+	h.delegate.Close(sessionID, reason)
+}
+
 // OperationHandlers reúne capacidades operacionais dependentes de plataforma.
 type OperationHandlers struct {
 	Terminal        TerminalHandler
@@ -150,6 +236,68 @@ type OperationHandlers struct {
 	StartupPrograms StartupProgramHandler
 	Logs            LogQueryHandler
 	DeviceLock      DeviceLockHandler
+	LocalConsent    LocalConsentHandler
+}
+
+func evaluateLocalConsent(ctx context.Context, handler LocalConsentHandler, operation, detail, mode, requestedBy string, timeoutSeconds uint32) error {
+	normalizedMode := strings.ToLower(strings.TrimSpace(mode))
+	if normalizedMode == "" || normalizedMode == "disabled" {
+		return nil
+	}
+	if normalizedMode != "notify" && normalizedMode != "consent" {
+		return fmt.Errorf("política local de consentimento desconhecida")
+	}
+	if handler == nil {
+		if normalizedMode == "notify" {
+			return nil
+		}
+		return fmt.Errorf("este agente não suporta consentimento local interativo")
+	}
+	if timeoutSeconds < 15 {
+		timeoutSeconds = 15
+	}
+	if timeoutSeconds > 120 {
+		timeoutSeconds = 120
+	}
+	request := LocalConsentRequest{
+		Operation: operation, Detail: detail, RequestedBy: requestedBy, Mode: normalizedMode, TimeoutSeconds: timeoutSeconds,
+	}
+	if normalizedMode == "notify" {
+		go handler.Evaluate(ctx, request)
+		return nil
+	}
+	consentCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSeconds+5)*time.Second)
+	defer cancel()
+	result := handler.Evaluate(consentCtx, request)
+	if result.Approved {
+		return nil
+	}
+	message := strings.TrimSpace(result.Error)
+	if message == "" {
+		message = strings.TrimSpace(result.Detail)
+	}
+	if message == "" {
+		message = "o usuário local não autorizou a operação dentro do tempo limite"
+	}
+	return fmt.Errorf("consentimento local não concedido: %s", message)
+}
+
+func startTerminalLocalIndication(ctx context.Context, handler LocalConsentHandler, mode, detail, requestedBy string, timeoutSeconds uint32) LocalIndication {
+	normalizedMode := strings.ToLower(strings.TrimSpace(mode))
+	if normalizedMode == "" || normalizedMode == "disabled" {
+		return nil
+	}
+	starter, ok := handler.(LocalIndicationStarter)
+	if !ok || starter == nil {
+		return nil
+	}
+	indication, err := starter.StartIndication(ctx, LocalConsentRequest{
+		Operation: "terminal interativo ativo", Detail: detail, RequestedBy: requestedBy, Mode: "active", TimeoutSeconds: timeoutSeconds,
+	})
+	if err != nil || indication == nil {
+		return nil
+	}
+	return &closeOnceIndication{close: indication.Close}
 }
 
 func ConnectAndServe(ctx context.Context, cfg Config, info SystemInfo, agentVersion string) error {
@@ -267,7 +415,25 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					_ = terminalReporter.State(open.SessionId, "unsupported", "este agente não suporta terminal remoto", -1)
 					continue
 				}
-				go operations.Terminal.Open(connectionCtx, open, terminalReporter)
+				go func(request *agentv1.TerminalOpenRequest) {
+					detail := "shell " + request.GetShell()
+					if request.GetUsername() != "" {
+						detail += " no contexto do usuário " + request.GetUsername()
+					} else {
+						detail += " no contexto do serviço do agente"
+					}
+					if err := evaluateLocalConsent(connectionCtx, operations.LocalConsent, "terminal interativo", detail, request.GetConsentMode(), request.GetRequestedBy(), request.GetConsentTimeoutSeconds()); err != nil {
+						_ = terminalReporter.State(request.SessionId, "failed", err.Error(), -1)
+						return
+					}
+					terminalHandler := operations.Terminal
+					var reporter TerminalReporter = terminalReporter
+					if indication := startTerminalLocalIndication(connectionCtx, operations.LocalConsent, request.GetConsentMode(), detail, request.GetRequestedBy(), request.GetConsentTimeoutSeconds()); indication != nil {
+						reporter = terminalStateIndicationReporter{delegate: reporter, indication: indication}
+						terminalHandler = terminalIndicationHandler{delegate: terminalHandler, indication: indication}
+					}
+					terminalHandler.Open(connectionCtx, request, reporter)
+				}(open)
 				continue
 			}
 			if input := envelope.GetTerminalInput(); input != nil {
@@ -302,7 +468,14 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					_ = reporter(&agentv1.ExecuteCommandResult{State: "unsupported", Error: "este agente não suporta execução remota de comandos", ExitCode: -1})
 					continue
 				}
-				go operations.ExecuteCommand(connectionCtx, executeRequest, reporter)
+				go func(request *agentv1.ExecuteCommandRequest) {
+					detail := "execução não interativa pelo shell " + request.GetShell()
+					if err := evaluateLocalConsent(connectionCtx, operations.LocalConsent, "comando remoto", detail, request.GetConsentMode(), request.GetRequestedBy(), request.GetConsentTimeoutSeconds()); err != nil {
+						_ = reporter(&agentv1.ExecuteCommandResult{State: "failed", Error: err.Error(), ExitCode: -1})
+						return
+					}
+					operations.ExecuteCommand(connectionCtx, request, reporter)
+				}(executeRequest)
 				continue
 			}
 			if listRequest := envelope.GetFileList(); listRequest != nil {

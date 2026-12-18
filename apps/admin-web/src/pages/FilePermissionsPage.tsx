@@ -16,6 +16,7 @@ import type {
   UsersResponse,
 } from "../types";
 import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, SelectField, StatusBadge, TableHead, TableRow, TextField } from "../components/ui";
+import RemoteAccessPermissions from "../components/RemoteAccessPermissions";
 
 interface OverrideDraft {
   userId: string;
@@ -168,8 +169,8 @@ export default function FilePermissionsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title={t("Permissões de arquivos")}
-        description={t("Configure exceções por usuário em grupos de dispositivos ou computadores individuais. Nesta etapa a matriz cobre somente o módulo de arquivos.")}
+        title={t("Permissões de acesso")}
+        description={t("Configure a matriz granular de arquivos, terminal remoto e comandos por papel, grupo de dispositivos e dispositivo individual.")}
         actions={<span className="text-xs text-slate-500">{t("{count} exceção(ões)", { count: overrides.length })}</span>}
       />
 
@@ -258,6 +259,14 @@ export default function FilePermissionsPage() {
           </DataTable>
         ) : null}
       </Panel>
+
+      <div className="border-t border-slate-800 pt-5">
+        <h2 className="text-lg font-semibold text-slate-100">{t("Terminal e comandos")}</h2>
+        <p className="mt-1 text-sm text-slate-400">{t("Controle quem pode executar ações remotas de controle em cada computador.")}</p>
+        <div className="mt-4 space-y-5">
+          <RemoteAccessPermissions users={users} groups={groups} devices={devices} />
+        </div>
+      </div>
 
       {pendingDelete ? (
         <ConfirmDialog
