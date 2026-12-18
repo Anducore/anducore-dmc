@@ -5,6 +5,8 @@ import type { DevicesResponse, EnrollmentCodesResponse, ServerUpdateResponse, Se
 import { Alert, EmptyState, PageHeader, Panel, StatCard, StatusBadge } from "../components/ui";
 import { Icon, type IconName } from "../components/icons";
 
+const serverChangelogUrl = "https://portal.anducore.com/#/evolucao";
+
 interface DashboardPageProps {
   user: User;
 }
@@ -127,9 +129,14 @@ export default function DashboardPage({ user }: DashboardPageProps) {
       {serverUpdate?.status === "available" && serverUpdate.update ? (
         <Alert variant="info">
           {t("Uma nova versão do servidor DMC está disponível: {version}.", { version: serverUpdate.update.version })}{" "}
-          <a className="font-semibold underline underline-offset-2 hover:text-cyan-200" href="#/configuracoes">
-            {t("Revisar e atualizar em Configurações")}
-          </a>
+          <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
+            <a className="font-semibold underline underline-offset-2 hover:text-cyan-200" href="#/configuracoes">
+              {t("Revisar e atualizar em Configurações")}
+            </a>
+            <a className="font-semibold underline underline-offset-2 hover:text-cyan-200" href={serverChangelogUrl} target="_blank" rel="noreferrer">
+              {t("Ver novidades da versão")}
+            </a>
+          </span>
         </Alert>
       ) : null}
       {serverUpdate?.status === "downloading" || serverUpdate?.status === "installing" ? (

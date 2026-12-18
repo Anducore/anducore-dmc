@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-18 — Novidades da atualização e escala temporal dos gráficos 0.2.25
+
+- O aviso de nova versão do servidor passou a oferecer acesso direto à página pública `#/evolucao` do portal comercial na Visão geral e em Configurações, permitindo conferir o changelog antes de confirmar uma atualização sem alterar a confirmação manual nem o fluxo assinado existente.
+- Os gráficos de linha do Monitor de recursos passaram a informar horário inicial/final, quantidade de amostras e duração real da janela exibida. Os pontos passaram a ser posicionados proporcionalmente aos timestamps reportados, tornando lacunas e intervalos irregulares mais fiéis; quando timestamps utilizáveis não existem, a interface declara escala indisponível em vez de simular precisão.
+- O planejamento futuro passou a registrar explicitamente o agente Windows ARM64, com o Microsoft Surface Pro 11 do usuário disponível para compilação/teste quando priorizado, e a guia de baixa prioridade **Configurações do Dispositivo**, incluindo o futuro Monitor de Área de Transferência condicionado à disponibilidade legítima da plataforma, política explícita, permissão granular, consentimento/indicação, retenção mínima e auditoria.
+- A alteração é de apresentação/documentação, sem mudança de telemetria, APIs, protocolo, permissões ou retenção. O contrato OpenAPI foi versionado como 0.2.25 sem alteração de endpoints/schemas e a página pública `#/evolucao` recebeu a entrada da versão.
+- Validação concluída por `go vet`/`go test` completos, typecheck/build do portal web, typecheck, 42/42 testes e build do console administrativo, além de parse YAML do OpenAPI 0.2.25 com 94 caminhos.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.25.tar.gz` foram gerados. A validação conferiu `ProductVersion=0.2.25`, metadados dos DEBs, console web atualizado e manifestos incorporados, tamanhos/hashes dos seis artefatos e verificação criptográfica Ed25519 das seis assinaturas de atualização. SHA-256 do pacote do portal: `0bc2b902d0e4bc5b493095ce26eb147a40ae477256aa3dbfb5a749e5cb6be1b1`.
+
 ## 2026-12-18 — Host key SSH, retomada de lotes, RBAC de terminal/comandos e consentimento local 0.2.24
 
 - A implantação remota de agentes Linux passou a exigir fingerprint SHA-256 da host key SSH por alvo. O console permite descobrir o fingerprint antes do envio, mas apresenta o aviso correto de que essa descoberta não autenticada serve apenas para conferência humana; o valor é persistido como metadado não secreto e verificado com comparação em tempo constante antes da autenticação. Divergência ou ausência bloqueia a conexão, eliminando o comportamento anterior de aceitar qualquer host key.

@@ -264,6 +264,9 @@ Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e rec
 | Recurso | Planejamento de produto |
 |---|---|
 | Contenção avançada para perda/roubo | Evoluir além do bloqueio básico da Etapa 2 para integrações com MDM, políticas corporativas, mecanismos de plataforma ou recuperação/reativação mais robustos, sempre dentro das APIs legítimas de cada sistema. |
+| Agente Windows ARM64 | Criar suporte nativo futuro a computadores Windows ARM64, incluindo build, MSI, catálogo/atualização remota e validação de instalação. O usuário possui um Microsoft Surface Pro 11 com Windows ARM64 disponível para compilação/teste quando este item for priorizado. Emulação do agente x64, se possível, não substitui o suporte nativo validado. |
+| Guia Configurações do Dispositivo | Criar, no fim da fila planejada, uma guia na área do dispositivo para ajustar configurações conforme a disponibilidade de cada plataforma: planos de energia, redes Wi-Fi, endereços IP/gateway/DNS, data e hora, volume de áudio e outros recursos que serão detalhados no momento de implementação. Capacidades individuais podem surgir antes em módulos próprios, mas a guia unificada permanece expansão futura de baixa prioridade. |
+| Monitor de Área de Transferência | Como parte da futura guia Configurações do Dispositivo, exibir conteúdo copiado para a área de transferência do dispositivo somente quando a plataforma remota for compatível e permitir esse acesso. Por poder envolver senhas, dados pessoais ou conteúdo confidencial, o recurso dependerá de política explícita, permissão granular, consentimento/indicação aplicáveis, retenção mínima e auditoria; não deve ser coleta contínua implícita. |
 
 ## 4. Interface de gerenciamento
 
@@ -300,6 +303,7 @@ Modelo de operação de dispositivos aprovado para a interface:
 - A interface deve oferecer área de perfil para dados básicos, senha, e-mail e preferências de idioma/tema do usuário local.
 - A interface deve oferecer downloads operacionais de agentes e artefatos auxiliares de instalação gerados pelo servidor, restritos a usuários autorizados.
 - A área do dispositivo deve incluir um módulo de anotações persistido no servidor, visível conforme permissões, sem executar qualquer ação no dispositivo remoto.
+- Em expansão futura de baixa prioridade, a área do dispositivo poderá incluir a guia **Configurações do Dispositivo** para ajustes suportados pela plataforma — energia, rede, endereçamento IP, data/hora, áudio e demais controles detalhados posteriormente — incluindo o Monitor de Área de Transferência somente sob disponibilidade legítima, política explícita, consentimento/indicação aplicáveis, retenção mínima e auditoria.
 
 ## 5. Acesso remoto
 

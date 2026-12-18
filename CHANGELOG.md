@@ -4,6 +4,26 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.25] — 2026-12-18 — novidades da atualização e escala temporal dos gráficos
+
+### Adicionado
+
+- Link externo **Ver novidades da versão** no aviso de nova versão do servidor exibido na Visão geral e na área de atualização em Configurações. O link abre a página pública `#/evolucao` do portal comercial em nova guia, permitindo que o administrador confira o changelog antes de revisar/confirmar a atualização; a confirmação manual e todo o fluxo assinado de atualização permanecem inalterados.
+- Escala temporal explícita nos gráficos de linha do Monitor de recursos, tanto nos gráficos detalhados quanto nas miniaturas dos cartões. A interface passa a exibir horário inicial e final das amostras plotadas, quantidade de amostras e duração real da janela — por exemplo, 60 amostras ao longo de 59 minutos — usando os timestamps reportados pelo agente em vez de presumir que a janela representa um período fixo.
+- Posicionamento horizontal dos pontos dos gráficos proporcional aos timestamps das amostras. Lacunas e intervalos irregulares passam a ser representados visualmente com mais fidelidade; amostras antigas sem timestamp utilizável mantêm o espaçamento uniforme anterior e a escala é declarada indisponível em vez de simular precisão.
+
+### Alterado
+
+- O roteiro executivo, a visão de produto e a especificação técnica passaram a registrar explicitamente duas expansões futuras: o agente nativo Windows ARM64 — com hardware Microsoft Surface Pro 11 disponível para compilação/teste quando priorizado — e a guia **Configurações do Dispositivo** no fim da fila planejada, incluindo o futuro Monitor de Área de Transferência somente sob disponibilidade legítima da plataforma, política explícita, permissão granular, consentimento/indicação aplicáveis, retenção mínima e auditoria.
+- O contrato OpenAPI foi atualizado para a versão 0.2.25 sem alteração de endpoints ou schemas; a página pública `#/evolucao` recebeu a entrada correspondente.
+- Instaladores/pacotes passam à versão 0.2.25: servidor Windows x64, agente Windows x64, servidor Linux amd64/arm64 e agente Linux amd64/arm64, com manifestos Ed25519 e catálogo local do portal regenerados. A alteração é exclusivamente de apresentação/documentação; telemetria, protocolo agente-servidor, permissões, retenção e APIs permanecem inalterados.
+
+### Validação
+
+- `go vet ./...` e `go test ./...` passaram.
+- `npm run typecheck`, `npm test` (42/42) e `npm run build` do console administrativo passaram; o typecheck/build do portal web também passaram. O documento OpenAPI 3.1 foi parseado como YAML válido na versão `0.2.25` com 94 caminhos.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.25.tar.gz` foram gerados. A validação conferiu `ProductVersion=0.2.25` dos MSIs, SHA-256 sidecars, metadados `Version: 0.2.25`/arquitetura dos DEBs, presença do console web atualizado e dos manifestos de agentes nos DEBs do servidor, tamanhos/hashes dos seis artefatos do catálogo e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `0bc2b902d0e4bc5b493095ce26eb147a40ae477256aa3dbfb5a749e5cb6be1b1`.
+
 ## [0.2.24] — 2026-12-18 — host key SSH, retomada de implantações, RBAC de terminal/comandos e consentimento local
 
 ### Adicionado

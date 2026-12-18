@@ -6,7 +6,7 @@ Este documento transforma a fila conceitual de recursos em uma proposta de relea
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.2.17**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco, anotações operacionais do dispositivo, incrementos de produtividade/segurança do explorador de arquivos, monitoramento ampliado de hardware/sistema, teste de velocidade dispositivo–servidor, inventário ampliado de hardware interno/externo, dashboard expansível do dispositivo sem duplicação visual dos resumos ao expandir e gerenciamento inicial reversível de programas de inicialização.
+- Linha de base atual: **0.2.25**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco, anotações operacionais do dispositivo, monitoramento ampliado de hardware/sistema, dashboard expansível do dispositivo, gerenciamento inicial reversível de programas de inicialização, consulta de logs, bloqueio remoto básico, grupos de dispositivos, RBAC granular de arquivos/terminal/comandos, host key SSH obrigatória na implantação Linux, indicação/consentimento local e melhorias de apresentação da atualização/monitoramento.
 - Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
 - Como o projeto ainda está na linha `0.2.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
 - O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.
@@ -296,7 +296,9 @@ Não devem competir com as releases anteriores:
 - gamepad/streaming avançado;
 - integrações OIDC/SAML/LDAP;
 - automações e IA avançadas;
-- recursos mobile mais amplos conforme Android Enterprise/MDM e limitações de iOS/iPadOS.
+- recursos mobile mais amplos conforme Android Enterprise/MDM e limitações de iOS/iPadOS;
+- agente Windows ARM64, incluindo build, empacotamento MSI, seleção/publicação de artefato, atualização remota e validação de implantação em hardware real. O usuário possui um Microsoft Surface Pro 11 com Windows ARM64 disponível como hardware de compilação/teste quando este item for priorizado;
+- guia **Configurações do Dispositivo**, propositalmente posicionada no fim da fila, para ajustes remotos conforme a disponibilidade de cada plataforma — planos de energia, redes Wi-Fi, endereçamento IP/gateway/DNS, data e hora, volume de áudio e outros controles que serão detalhados quando a implementação for planejada. Essa guia também incluirá um **Monitor de Área de Transferência** capaz de exibir conteúdo copiado no dispositivo somente quando compatível e permitido pela plataforma remota, com escopo, consentimento, permissões, retenção e auditoria definidos antes da implementação por se tratar de dado potencialmente sensível.
 
 ## 16. Decisões de escopo que devem permanecer explícitas
 
@@ -307,3 +309,5 @@ Não devem competir com as releases anteriores:
 - A detecção automática de idioma usa preferências do navegador, não o idioma interno do sistema operacional.
 - Chat/áudio/vídeo não se aplicam da mesma forma a dispositivos unattended sem usuário local.
 - Recursos dependentes de hardware, como GPU/NPU, inventário de periféricos e sensores, devem mostrar “indisponível” quando a plataforma não expuser dados confiáveis.
+- O Monitor de Área de Transferência planejado como parte distante da guia Configurações do Dispositivo não deve coletar conteúdo continuamente por padrão: por envolver textos, credenciais ou dados pessoais copiados pelo usuário, sua implementação futura dependerá de disponibilidade legítima da plataforma, política explícita da instalação, permissão granular, indicação/consentimento aplicável, retenção mínima e auditoria.
+- O agente Windows ARM64 é expansão futura de plataforma e não deve ser tratado como suporte implícito do agente Windows x64 atual; emulação x64 em Windows ARM64, se utilizável em algum cenário, não substituirá build, pacote, atualização e validação nativos.

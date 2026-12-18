@@ -1,7 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
 import { buildDeviceDashboardModel, percentTone } from "../src/components/monitor/model.ts";
 import { englishTranslations } from "../src/lib/translations-en.ts";
+
+const testDirectory = path.dirname(fileURLToPath(import.meta.url));
+const appRoot = path.resolve(testDirectory, "..");
+
+async function withChartModule(callback) {
+  const vite = await createServer({
+    root: appRoot,
+    logLevel: "silent",
+    appType: "custom",
+    server: { middlewareMode: true },
+  });
+  try {
+    const module = await vite.ssrLoadModule("/src/components/monitor/charts.tsx");
+    return await callback(module);
+  } finally {
+    await vite.close();
+  }
+}
 
 function detailFixture(now) {
   return {
@@ -124,6 +147,48 @@ test("classifica percentuais operacionais por severidade", () => {
   assert.equal(percentTone(95, 80, 90), "error");
 });
 
+test("calcula a janela temporal real das amostras exibidas", async () => {
+  await withChartModule(({ buildMetricsTimeScale, formatCompactDuration }) => {
+    const start = 1_800_000_000_000;
+    const samples = Array.from({ length: 60 }, (_, index) => ({ timestampMs: start + index * 60_000 }));
+    const scale = buildMetricsTimeScale(samples);
+
+    assert.equal(scale.sampleCount, 60);
+    assert.equal(scale.timestampedSampleCount, 60);
+    assert.equal(scale.durationMs, 59 * 60_000);
+    assert.equal(formatCompactDuration(scale.durationMs), "59 min");
+  });
+});
+
+test("renderiza contagem, duração e extremos da escala temporal no gráfico", async () => {
+  await withChartModule(({ TrendChart }) => {
+    const start = 1_800_000_000_000;
+    const oldestFirst = Array.from({ length: 60 }, (_, index) => ({
+      timestampMs: start + index * 60_000,
+      cpuUsagePercent: 10 + index,
+    }));
+    const metricsNewestFirst = [...oldestFirst].reverse();
+    const originalDocument = globalThis.document;
+    globalThis.document = { documentElement: { lang: "pt-BR" } };
+    let html = "";
+    try {
+      html = renderToStaticMarkup(createElement(TrendChart, {
+        label: "Uso de CPU — amostras recentes",
+        metrics: metricsNewestFirst,
+        series: [{ label: "CPU", color: "#00ffff", selectValue: (metric) => metric.cpuUsagePercent }],
+      }));
+    } finally {
+      globalThis.document = originalDocument;
+    }
+
+    const endpointFormat = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    assert.ok(html.includes(endpointFormat.format(new Date(start))), html);
+    assert.ok(html.includes(endpointFormat.format(new Date(start + 59 * 60_000))), html);
+    assert.ok(html.includes("60 amostras • 59 min"), html);
+    assert.match(html, /polyline/);
+  });
+});
+
 test("possui traduções em inglês para o dashboard expansível do dispositivo", () => {
   for (const key of [
     "Visão geral do dispositivo",
@@ -147,6 +212,10 @@ test("possui traduções em inglês para o dashboard expansível do dispositivo"
     "Recolher",
     "Última métrica",
     "Sem dados de métricas ainda.",
+    "{count} amostras • {duration}",
+    "{count} amostras",
+    "Escala temporal indisponível",
+    "Ver novidades da versão",
     "Nenhum serviço com falha reportado",
     "Resumo atual",
     "Valores mais recentes reportados pelo agente.",

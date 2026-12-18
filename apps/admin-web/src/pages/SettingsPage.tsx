@@ -8,6 +8,8 @@ import { usePreferences } from "../lib/preferences";
 import type { ServerSettings, ServerSettingsResponse, ServerUpdateResponse, ServerUpdateState, UserInterfacePreferencesResponse } from "../types";
 import { Alert, Button, ConfirmDialog, PageHeader, Panel, SelectField, StatusBadge, TextField } from "../components/ui";
 
+const serverChangelogUrl = "https://portal.anducore.com/#/evolucao";
+
 function serverUpdatePlatformText(state: ServerUpdateState) {
   const osType = state.platform_os || state.update?.os_type || "";
   const arch = state.platform_arch || state.update?.arch || "";
@@ -439,9 +441,19 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
                       {t("Verificar agora")}
                     </Button>
                     {serverUpdate.status === "available" && serverUpdate.update ? (
-                      <Button type="button" size="sm" loading={applyingServerUpdate} disabled={checkingServerUpdate} onClick={() => setConfirmingServerUpdate(true)}>
-                        {t("Atualizar para {version}", { version: serverUpdate.update.version })}
-                      </Button>
+                      <>
+                        <Button type="button" size="sm" loading={applyingServerUpdate} disabled={checkingServerUpdate} onClick={() => setConfirmingServerUpdate(true)}>
+                          {t("Atualizar para {version}", { version: serverUpdate.update.version })}
+                        </Button>
+                        <a
+                          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-300/60 sm:min-h-8 sm:px-2.5 sm:py-1.5"
+                          href={serverChangelogUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {t("Ver novidades da versão")}
+                        </a>
+                      </>
                     ) : null}
                   </div>
                 </div>
