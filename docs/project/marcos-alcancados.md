@@ -8,6 +8,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O shutdown controlado passou a fechar explicitamente as sessões websocket dos agentes e aguardar sua finalização por até cinco segundos, permitindo persistir a transição offline e executar limpezas de terminais/operações dependentes; a importação de backup aplica a mesma reconciliação porque o banco restaurado pode conter presença obsoleta.
 - Validação: suítes Go completas verdes com testes de regressão de reconciliação seletiva e encerramento real de sessão websocket, typecheck de ambos os frontends, 46/46 testes do console administrativo e build do portal comercial.
 - Artefatos 0.2.29 gerados e validados: `ProductVersion=0.2.29` nos MSIs, agentes embutidos bit a bit idênticos aos artefatos independentes, console web embutido, hashes/tamanhos dos seis itens do catálogo e seis assinaturas Ed25519 verificadas criptograficamente. SHA-256 do pacote do portal: `8b1bfea10ae993817f886d5fda9ff8393dfcc40daebc6b159138e122e5766b0e`.
+- Portal comercial de produção publicado em 0.2.29 na VPS Contabo em 2026-12-19 — primeira publicação pós-cutover — com health `0.2.29`, entrada pública de evolução visível, seleção/download machine-to-machine validados para Windows x64, Linux amd64 e Linux arm64 com credencial temporária removida, backups pré/pós concluídos e monitoramento final 15/15 íntegro (seção 6.11.28 do runbook do portal).
 
 ## 2026-12-20 — 0.2.28: consentimento local funcional em Linux e política por dispositivo
 

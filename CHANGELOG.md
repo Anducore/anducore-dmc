@@ -4,6 +4,16 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-19 — publicação operacional do portal 0.2.29 na Contabo
+
+### Publicado
+
+- Primeira publicação de versão executada já na VPS Contabo definitiva, após o cutover Oracle→Contabo: catálogo com os seis artefatos 0.2.29 ativado por rename atômico após validação de presença/tamanho/SHA-256/assinaturas, `PORTAL_VERSION=0.2.29`, quatro imagens x86_64 construídas nativamente e todos os containers saudáveis.
+- Health externo passou a responder `0.2.29`; a página pública de evolução passou a exibir a entrada 0.2.29; downloads e seleção machine-to-machine continuam autenticados e foram exercitados com credencial temporária removida para Windows x64, Linux amd64 e Linux arm64, com downloads parciais HTTP 206 e cabeçalhos corretos.
+- A publicação também corrigiu o `PORTAL_VERSION` residual 0.2.3 no `.env` da Contabo, efeito colateral da recriação do arquivo durante o cutover, que fazia o health reportar versão incorreta apesar de o catálogo já estar em 0.2.28.
+- Uma falha transitória das verificações externas do monitoramento foi rastreada até cache DNS do `systemd-resolved` da própria VPS, que ainda resolvia o domínio para o IP antigo da Oracle; `resolvectl flush-caches` corrigiu imediatamente, sem alteração de aplicação/DNS/firewall. A armadilha foi registrada nos runbooks e em `docs/decisions/problemas-e-solucoes.md`.
+- Backup pré-deploy `portal-20261219T191200Z.pgdump.age` (60.293 bytes) e pós-recriação `portal-20261219T192310Z.pgdump.age` (60.428 bytes) concluídos; monitoramento final 15/15 verificações `ok`; cache Docker reconstruível de 2,949 GB removido e filesystem em 6%. Registro completo na seção 6.11.28 de `docs/runbooks/portal-api-desenvolvimento.md`.
+
 ## [0.2.29] — 2026-12-19 — correção da presença online/offline após reinício do servidor
 
 ### Corrigido

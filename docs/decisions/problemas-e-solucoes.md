@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-19 — Monitoramento externo falhou por cache DNS da VPS após o cutover
+
+**Problema.** Na primeira publicação de versão executada já na Contabo (0.2.29), as verificações `api-externa` e `tls` do `portal-monitor` falharam depois da recriação dos containers, embora o health público acessado fora da VPS estivesse íntegro. A investigação mostrou que o `systemd-resolved` da VPS ainda respondia `VPS-LEGACY` — o IP antigo da Oracle — para `portal.anducore.com`, enquanto `dig @8.8.8.8` já retornava `VPS-PORTAL`, o IP definitivo da Contabo. O monitoramento consulta o domínio público a partir da própria VPS, portanto herdou o cache DNS local obsoleto.
+
+**Solução adotada.** O cache foi limpo com `sudo resolvectl flush-caches`; imediatamente `portal.anducore.com` passou a resolver para o IP correto na VPS e a rodada seguinte do monitoramento reportou 15/15 verificações `ok`. Nenhuma alteração de aplicação, DNS, certificado ou firewall foi necessária. A armadilha foi incorporada ao runbook de disaster recovery porque é especialmente provável nas horas seguintes a um cutover de DNS.
+
+**Motivo da direção.** Tratar como falha de aplicação ou recriar certificado/firewall seria ação sem causa raiz e poderia introduzir risco operacional. A comparação entre o resolvedor local e um resolvedor público independente evidenciou que se tratava somente de cache de DNS; a limpeza explícita é a intervenção mínima, reversível e sem impacto nos dados ou no serviço.
+
 ## 2026-12-19 — Dispositivos desligados continuavam online após queda de energia do servidor
 
 **Problema.** Após uma queda de energia que afetou simultaneamente o servidor DMC e estações com agente, dois dispositivos desligados há mais de duas horas continuavam exibidos como `online` — um Ubuntu e uma estação Windows INSIDER — enquanto seus `last_seen_at` permaneciam parados no instante da queda. A investigação mostrou que o status persistido no SQLite só era revertido para `offline` no encerramento do handler websocket do agente. Quando o próprio servidor morria abruptamente, esse handler não executava; ao reiniciar, o hub de sessões em memória começava vazio, mas nenhuma reconciliação corrigia linhas persistidas como `online`. Como os agentes desligados nunca reconectavam, nenhum heartbeat posterior recriava o ciclo e o estado incorreto ficava indefinido. Havia agravante também no shutdown controlado: `http.Server.Shutdown` não fecha conexões websocket hijacked e o método existente `closeAll` não era chamado no encerramento do serviço, portanto até reinício limpo podia deixar o mesmo estado residual.

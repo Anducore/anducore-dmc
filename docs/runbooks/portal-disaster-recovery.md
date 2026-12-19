@@ -169,6 +169,7 @@ Itens marcados com ✅ foram observados e corrigidos no primeiro ensaio real (VP
 - **Reinstalação de OS na Contabo não troca o IPv4** (observado no ensaio, apesar do aviso do painel); o sshd reinstalado volta a aceitar senha root — o bootstrap precisa ser refeito após cada reinstall.
 - **Efeito colateral benigno do ensaio:** a VPS de teste também executa backups horários e os envia por e-mail como a produção — esperado; ao desativar o ensaio, os e-mails cessam.
 - ✅ **Reiniciar `netfilter-persistent` com Docker ativo derruba as cadeias dinâmicas do Docker:** o `iptables-restore` do template substitui a tabela filter inteira e apaga as chains `DOCKER*` que o daemon criou — containers passam a falhar ao iniciar com "No chain/target/match by that name". No boot normal não há problema (netfilter sobe antes do Docker), mas em reload manual/convergência o reparo é `sudo systemctl restart docker` e subir o compose novamente. Observado no cutover de 2026-12-19.
+- **Cache DNS do `systemd-resolved` após cutover:** a VPS nova pode continuar resolvendo o domínio de produção para o IP da VPS antiga mesmo depois de resolvedores públicos já apontarem o endereço novo; nesse caso as verificações externas/TLS do `portal-monitor` falham embora o serviço esteja íntegro. Compare `resolvectl query <domínio>` com `dig +short @8.8.8.8 <domínio> A` e execute `sudo resolvectl flush-caches` antes de suspeitar de aplicação, certificado ou firewall. Observado na primeira publicação pós-cutover (0.2.29, 2026-12-19).
 
 ## 10. Cutover definitivo executado (2026-12-19)
 
