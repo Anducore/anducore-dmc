@@ -4,6 +4,20 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-19 — cutover definitivo: portal de produção migrado da Oracle Cloud para a Contabo
+
+### Migração executada
+
+- Portal comercial de produção migrado definitivamente da VPS Oracle Cloud (ARM64) para a VPS Contabo (x86_64) no mesmo dia do ensaio validado: backup fresco de produção restaurado com contagens verificadas idênticas à base viva, convergência final `failed=0` com os domínios de produção, DNS de `portal.anducore.com`/`anducore.com`/`www.anducore.com` apontado para o novo IP e certificados Let's Encrypt de produção emitidos automaticamente.
+- Produção validada no provedor novo: health 200, certificado válido `CN=portal.anducore.com` e chave pública de licenciamento byte-idêntica — nenhum servidor DMC cliente percebe a migração nem precisa de reconfiguração, e os webhooks Paddle continuam resolvendo pelo mesmo domínio.
+- VPS Oracle preservada em standby com o serviço parado (eliminação de escrita split-brain durante a convergência do DNS); rollback documentado no runbook caso necessário nos próximos dias.
+- `host_vars/vps-contabo` passou a refletir os domínios de produção como configuração de referência versionada.
+
+### Documentado
+
+- `docs/runbooks/portal-disaster-recovery.md` ganhou a seção 10 com o registro do cutover executado e mais uma armadilha observada na operação real: reiniciar `netfilter-persistent` com Docker ativo derruba as cadeias dinâmicas do Docker (reparo: restart do daemon), inofensivo no boot normal.
+- Marco registrado em `docs/project/marcos-alcancados.md`; pendências de encerramento anotadas no runbook (remover DNS de teste ao desmontar o ensaio, liberar a Oracle após o standby).
+
 ## [Operacional] — 2026-12-19 — primeiro ensaio real de disaster recovery validado em VPS Contabo
 
 ### Validado em reconstrução bare-metal

@@ -168,6 +168,19 @@ Itens marcados com ✅ foram observados e corrigidos no primeiro ensaio real (VP
 - **`.env` com `force:false`:** se uma convergência gerar o `.env` com valores errados (ex.: variáveis de host ignoradas), corrija a causa e **remova o arquivo manualmente** antes de reexecutar — o playbook não sobrescreve por design.
 - **Reinstalação de OS na Contabo não troca o IPv4** (observado no ensaio, apesar do aviso do painel); o sshd reinstalado volta a aceitar senha root — o bootstrap precisa ser refeito após cada reinstall.
 - **Efeito colateral benigno do ensaio:** a VPS de teste também executa backups horários e os envia por e-mail como a produção — esperado; ao desativar o ensaio, os e-mails cessam.
+- ✅ **Reiniciar `netfilter-persistent` com Docker ativo derruba as cadeias dinâmicas do Docker:** o `iptables-restore` do template substitui a tabela filter inteira e apaga as chains `DOCKER*` que o daemon criou — containers passam a falhar ao iniciar com "No chain/target/match by that name". No boot normal não há problema (netfilter sobe antes do Docker), mas em reload manual/convergência o reparo é `sudo systemctl restart docker` e subir o compose novamente. Observado no cutover de 2026-12-19.
+
+## 10. Cutover definitivo executado (2026-12-19)
+
+A migração final Oracle Cloud → Contabo foi concluída nesta data, após o ensaio validado da seção 9:
+
+1. Backup fresco forçado na Oracle (`portal-20261219T184011Z.pgdump.age`) e restaurado na Contabo minutos depois com `restore.yml`; contagens verificadas **idênticas** à produção ao vivo (accounts=7, installations=6, licenses=28, activation_codes=10, audit_events=238).
+2. `host_vars/vps-contabo` ajustado para os domínios de produção e convergência final `failed=0` — `.env` regenerado com `portal.anducore.com`/`anducore.com`/`www.anducore.com`.
+3. DNS na HostGator apontado para `VPS-PORTAL`; o registro `portal` propagou para resolvedores públicos em minutos e o Caddy emitiu os certificados Let's Encrypt de produção automaticamente.
+4. Portal de produção validado no ar na Contabo: health 200 com a versão correta, certificado válido `CN=portal.anducore.com`, chave pública de licenciamento byte-idêntica.
+5. **VPS Oracle em standby:** o serviço `anducore-portal` foi parado (mas não desligado nem destruído) para eliminar escrita split-brain por clientes com DNS em cache — rollback, se necessário, é religar o serviço e reverter o DNS. Manter assim por alguns dias antes da liberação definitiva; dados criados na Contabo nesse ínterim precisariam ser conciliados em caso de rollback tardio.
+6. Baseline de integridade dos segredos do monitor renovada na máquina nova conforme o passo 10 do checklist.
+7. Pendências de encerramento: remover o registro DNS `portal-teste.anducore.com` quando o ambiente de ensaio for desmontado, liberar a VPS Oracle após o standby e registrar o marco em `docs/project/marcos-alcancados.md`.
 
 ## 9. Evidência do primeiro ensaio real (Contabo, dezembro/2026)
 
