@@ -150,9 +150,34 @@ Execute na ordem, anotando qualquer falha para correção do procedimento:
 
 ## 8. Falhas conhecidas e armadilhas
 
+Itens marcados com ✅ foram observados e corrigidos no primeiro ensaio real (VPS Contabo x86, dezembro/2026 — ver seção 9).
+
 - **ACME/Let's Encrypt não emite:** quase sempre é 80/443 não alcançáveis externamente (camada de rede do provedor ou iptables) ou DNS ainda não propagado. Acesso pela mesma rede local pode funcionar por NAT loopback mesmo quando a Internet não entra — teste de fora.
 - **iptables de imagem customizada do provedor:** algumas imagens Ubuntu de cloud trazem `/etc/iptables/rules.v4` com `REJECT` final; o template do playbook já considera o cenário Oracle — revise `templates/rules.v4.j2` ao mudar de provedor e valide com teste externo.
 - **Primeiro build lento:** a compilação nativa das quatro imagens em VPS de 2 vCPU pode levar dezenas de minutos; é normal e ocorre uma única vez por máquina.
 - **Baseline de integridade dos segredos:** o monitor alerta divergência após a gravação intencional — é esperado; renove a baseline como indicado no item 10 do checklist.
 - **Paddle em sandbox vs produção:** confira `PORTAL_PADDLE_ENVIRONMENT` e os preços no `.env`/vault da máquina nova — não misture credenciais de ambientes.
 - **Nunca deixe a chave privada age no servidor:** o `restore.yml` remove automaticamente; se fizer qualquer passo manual, aplique a mesma regra.
+- ✅ **`ansible.cfg` ignorado em `/mnt/c` (WSL):** o Ansible se recusa a ler configuração em diretório world-writable — sem ela, `become` não se aplica e o playbook falha no `apt`. Solução: copie `ansible.cfg` para `~/ansible.cfg` no home nativo do WSL, ajuste o caminho do `inventory` para absoluto e exporte `ANSIBLE_CONFIG=~/ansible.cfg` em todas as execuções.
+- ✅ **rsync ≥ 3.4 quebra `--rsync-path=sudo rsync`:** o sender novo divide os argumentos de forma incompatível e o `sudo` remoto recebe `--server` como opção própria ("unrecognized option"). O playbook instala `/usr/local/bin/rsync-sudo` no destino e usa esse wrapper — não reverta para a forma inline.
+- ✅ **`vars_files` com precedência maior que `host_vars`:** versões antigas do playbook carregavam `group_vars/all/vars.yml` via `vars_files`, o que tornava impossível sobrescrever qualquer default por host (segredos e artefatos ficavam desativados silenciosamente). Nunca reintroduza `vars_files` para group_vars — o inventário já os carrega com a precedência correta.
+- ✅ **`netfilter-persistent` não aceita `reload` no Ubuntu 24.04:** o handler original com `state: reloaded` falhava ("Job type reload is not applicable") — e nunca se notou na Oracle porque o firewall de lá foi aplicado manualmente antes do Ansible existir. Corrigido para `restarted` + `flush_handlers` imediato. Lição central do ensaio: convergência validada na máquina já existente não prova reprodução em máquina nova.
+- ✅ **`netfilter-persistent save` é operação destrutiva de configuração:** sobrescreve `/etc/iptables/rules.v4` com o estado vivo (majoritariamente regras do Docker). Nunca execute como "diagnóstico" — o template do Ansible é autoritativo e seria destruído.
+- ✅ **Price IDs e client token Paddle eram estado oculto de produção:** existiam apenas no `.env` manual da VPS Oracle; sem eles o portal-api entra em loop de restart ("configuração Paddle incompleta"). Agora estão em `group_vars/all/vars.yml` (não são segredos — são visíveis no navegador no checkout).
+- ✅ **Custódia de artefatos estava incompleta na estação:** a cópia local tinha 6 de 24 itens publicados. A sincronização de custódia produção→estação foi executada no ensaio; repita-a sempre que publicar versão nova (ou aceite que versões antigas indisponíveis na estação não serão repostas em DR — o `delete:false` preserva o que já estiver no destino).
+- **`.env` com `force:false`:** se uma convergência gerar o `.env` com valores errados (ex.: variáveis de host ignoradas), corrija a causa e **remova o arquivo manualmente** antes de reexecutar — o playbook não sobrescreve por design.
+- **Reinstalação de OS na Contabo não troca o IPv4** (observado no ensaio, apesar do aviso do painel); o sshd reinstalado volta a aceitar senha root — o bootstrap precisa ser refeito após cada reinstall.
+- **Efeito colateral benigno do ensaio:** a VPS de teste também executa backups horários e os envia por e-mail como a produção — esperado; ao desativar o ensaio, os e-mails cessam.
+
+## 9. Evidência do primeiro ensaio real (Contabo, dezembro/2026)
+
+Reconstrução completa validada em VPS Contabo Cloud VPS 4 (x86_64, 4 vCPU, 8 GB, Ubuntu 24.04), partindo de reinstalação limpa do sistema operacional:
+
+1. Convergência final `ok=28 changed=4 failed=0`; todas as imagens compiladas nativamente para x86 sem nenhum ajuste de Dockerfile.
+2. HTTPS público em `https://portal-teste.anducore.com` com certificado Let's Encrypt emitido automaticamente na primeira subida do Caddy.
+3. Restauração em modo teste e em modo produção executadas com backup real criptografado: contagens fiéis ao snapshot (accounts=7, installations=6, licenses=27, activation_codes=10, audit_events=228 — diferenças para a produção ao vivo correspondem a atividade posterior ao backup).
+4. **Identidade criptográfica preservada:** a chave pública de licenciamento servida pela VPS reconstruída é byte-idêntica à da produção — licenças assinadas antes ou depois da migração são intercambiáveis.
+5. Downloads respondem 401 sem autenticação; health público `{"status":"ok","version":"0.2.3"}`; firewall ativo idêntico ao de produção (sem cadeias específicas da Oracle graças ao template multi-provedor).
+6. Ciclo de backup restabelecido na máquina nova: primeiro backup horário executado automaticamente minutos após a convergência.
+
+Itens do checklist da seção 6 que dependem de interação do operador (login de conta real, MFA, painel interno, ativação de servidor DMC de laboratório) devem ser confirmados pelo operador no ambiente de ensaio antes do cutover.

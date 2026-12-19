@@ -4,6 +4,29 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-19 — primeiro ensaio real de disaster recovery validado em VPS Contabo
+
+### Validado em reconstrução bare-metal
+
+- Primeiro ensaio real do procedimento de disaster recovery executado em VPS Contabo Cloud VPS 4 (x86_64, 4 vCPU, 8 GB RAM, Ubuntu 24.04) partindo de reinstalação limpa do sistema operacional: convergência Ansible completa (`failed=0`), compilação nativa das quatro imagens Docker para x86 sem nenhum ajuste de Dockerfile, certificado Let's Encrypt emitido automaticamente para o domínio de ensaio `portal-teste.anducore.com` e portal no ar com health público íntegro.
+- Restauração do banco validada nos dois modos do `restore.yml` com backup real criptografado de produção: contagens fiéis ao snapshot em todas as tabelas centrais, religamento automático do portal-api com health 200 e remoção garantida da chave privada age do servidor.
+- **Identidade criptográfica de licenciamento preservada:** a chave pública Ed25519 servida pela VPS reconstruída é byte-idêntica à da produção Oracle — licenças assinadas antes ou depois de uma migração são intercambiáveis e os servidores DMC não percebem a troca.
+- Ciclo de proteção restabelecido na máquina nova: backup horário executado automaticamente minutos após a convergência; downloads respondem 401 sem autenticação; firewall ativo idêntico ao de produção.
+
+### Corrigido (defeitos reais encontrados pelo ensaio)
+
+- O `when` das tarefas de escrita de segredos e sincronização de artefatos nunca podia ser ativado por host: `vars_files` carregava os defaults de `group_vars` com precedência maior que `host_vars`. O carregamento manual foi removido — o inventário já carrega group_vars com a precedência correta.
+- Handler de firewall corrigido de `reloaded` para `restarted`: `netfilter-persistent` não implementa reload no Ubuntu 24.04 e a falha nunca apareceu na Oracle porque o firewall de lá foi aplicado manualmente antes do Ansible existir. Adicionado `flush_handlers` imediato para que execuções incompletas não deixem as regras escritas no disco mas inativas.
+- Sincronizações rsync passam a usar o wrapper `/usr/local/bin/rsync-sudo` instalado no destino: o rsync >= 3.4 do nó de controle quebra a divisão de argumentos de `--rsync-path=sudo rsync` e a sincronização falhava com "sudo: unrecognized option '--server'".
+- Price IDs e client token do Paddle sandbox — antes estado oculto existente apenas no `.env` manual da produção — passam a `group_vars/all/vars.yml` e o template de `.env` passa a renderizar o client token; sem eles o portal-api entrava em loop de restart na máquina reconstruída. Não são segredos: são identificadores visíveis no navegador durante o checkout.
+- Template de firewall multi-provedor: a cadeia `InstanceServices` (específica da Oracle Cloud) passa a ser condicional a `portal_provider == oracle`, com equivalência byte a byte validada para o render Oracle e render limpo para demais provedores.
+
+### Documentado
+
+- `docs/runbooks/portal-disaster-recovery.md` ganhou a seção de evidências do ensaio e oito novas armadilhas reais na seção de falhas conhecidas, incluindo: `ansible.cfg` ignorado em `/mnt/c` no WSL (solução com `ANSIBLE_CONFIG` no home nativo), `netfilter-persistent save` como operação destrutiva de configuração, necessidade de remover `.env` gerado com valores errados antes de reexecutar (`force:false` por design), comportamento da reinstalação de OS da Contabo (IPv4 preservado, bootstrap precisa ser refeito) e o efeito colateral benigno de a VPS de ensaio também emitir backups por e-mail.
+- `host_vars/vps-contabo/vars.yml` passa a ser versionado como referência de configuração de ambiente de ensaio (sem segredos).
+- Lacuna de custódia encontrada e corrigida: a cópia local do catálogo de artefatos tinha 6 de 24 itens publicados; custódia completa sincronizada da produção (394 MB) — sem ela, a reposição de artefatos em DR seria parcial.
+
 ## [0.2.28] — 2026-12-20 — consentimento local funcional em Linux e política por dispositivo
 
 ### Adicionado
