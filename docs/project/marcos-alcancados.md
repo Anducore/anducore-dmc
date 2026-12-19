@@ -8,6 +8,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - Política de consentimento local por dispositivo persistida (`000027_device_consent_policies.sql`), com endpoints administradores auditados e resolução efetiva aplicada a terminal, comandos e captura — atendendo servidores não supervisionados e terminais de monitoração sem enfraquecer o restante do parque.
 - Guia Consentimento local na área de trabalho do dispositivo no console, restrita a administradores, com visão da política global/vigente e gestão da exceção, traduzida para inglês.
 - Validação: suítes Go completas verdes com novos testes de ciclo da política e RBAC, testes unitários do diálogo, compilação cruzada Linux/Windows, typecheck/testes (46/46)/build do console e OpenAPI 0.2.28 válido; apresentação gráfica real do diálogo permanece como validação de campo na VM Ubuntu.
+- Artefatos validados (6/6 assinaturas Ed25519, ProductVersion=0.2.28, agentes embutidos bit a bit idênticos) e portal comercial de produção publicado em 0.2.28 em 2026-12-19: health, seleção/download machine-to-machine nas três plataformas com credencial temporária removida, backups pré/pós e monitoramento final 15/15 íntegro (seção 6.11.27 do runbook do portal).
 
 
 ## 2026-12-19 — Captura X11 nativa sem dependências e instalação remota assistida 0.2.27
