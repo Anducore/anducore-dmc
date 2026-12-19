@@ -137,6 +137,7 @@ func runServer(ctx context.Context, configPath string) int {
 		Prepare:   prepareServiceRestart,
 		Shutdown:  shutdownServer,
 	})
+	api.ReconcileDevicePresence(ctx)
 	api.ReconcileInterruptedDeployments(ctx)
 	api.ReconcileInterruptedFileTransfers(ctx)
 	api.ReconcileInterruptedFileCopyJobs(ctx)
@@ -171,8 +172,10 @@ func runServer(ctx context.Context, configPath string) int {
 	case <-serverCtx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			logger.Error("encerrar servidor HTTP", "error", err)
+		shutdownErr := server.Shutdown(shutdownCtx)
+		api.CloseAgentSessions(5 * time.Second)
+		if shutdownErr != nil {
+			logger.Error("encerrar servidor HTTP", "error", shutdownErr)
 			return 1
 		}
 		logger.Info("servidor DMC encerrado")

@@ -4,6 +4,26 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.29] — 2026-12-19 — correção da presença online/offline após reinício do servidor
+
+### Corrigido
+
+- Dispositivos que estavam persistidos como `online` no SQLite deixaram de permanecer incorretamente online indefinidamente quando o servidor DMC é encerrado abruptamente, sofre queda de energia ou reinicia antes que os handlers websocket executem a limpeza de presença. Na inicialização, antes de aceitar conexões, o servidor agora reconcilia todos os dispositivos persistidos como `online` para `offline`; agentes realmente ativos voltam a aparecer online automaticamente no primeiro heartbeat após reconectar.
+- O encerramento controlado do servidor passou a fechar explicitamente as sessões websocket dos agentes e aguardar sua finalização por até cinco segundos. Isso permite que os handlers executem as limpezas já existentes — marcação offline, encerramento de terminais e falha de operações dependentes — em vez de depender exclusivamente da reconciliação da próxima inicialização.
+- A importação de backup passou a aplicar a mesma reconciliação de presença após restaurar o banco, porque o backup pode ter sido exportado em um momento em que dispositivos constavam como online sem que essas sessões existam no processo atual.
+
+### Alterado
+
+- O contrato OpenAPI passa à versão 0.2.29; não houve alteração de endpoints, schemas ou protocolo de agentes.
+- A especificação técnica passou a documentar o comportamento definitivo de presença, heartbeat e reconciliação; a página pública `#/evolucao` recebeu a entrada 0.2.29.
+- Instaladores/pacotes passam à versão 0.2.29: servidor Windows x64, agente Windows x64, servidor Linux amd64/arm64 e agente Linux amd64/arm64, com manifestos Ed25519 e catálogo local do portal regenerados.
+
+### Validação
+
+- `go vet` e `go test ./...` passaram, incluindo novos testes de regressão que comprovam que a reconciliação converte somente dispositivos `online` — preservando `offline`, `pending` e `disabled` — e que o fechamento explícito encerra uma sessão websocket real de agente persistindo a transição para `offline`.
+- `npm run typecheck`, `npm run test:admin` (46/46) e `npm run build:portal` passaram; o console administrativo embutido foi compilado durante a geração dos instaladores.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.29.tar.gz` foram gerados. A validação conferiu `ProductVersion=0.2.29` dos MSIs, equivalência bit a bit dos agentes embutidos nos pacotes do servidor com os artefatos independentes, presença do console web embutido, hashes/tamanhos dos seis artefatos do manifesto do portal e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `8b1bfea10ae993817f886d5fda9ff8393dfcc40daebc6b159138e122e5766b0e`.
+
 ## [Operacional] — 2026-12-19 — cutover definitivo: portal de produção migrado da Oracle Cloud para a Contabo
 
 ### Migração executada

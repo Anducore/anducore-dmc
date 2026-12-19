@@ -50,6 +50,11 @@ SET status = 'offline', updated_at = sqlc.arg(updated_at)
 WHERE id = sqlc.arg(id)
   AND status IN ('online', 'offline');
 
+-- name: MarkOnlineDevicesOffline :execrows
+UPDATE devices
+SET status = 'offline', updated_at = sqlc.arg(updated_at)
+WHERE status = 'online';
+
 -- name: ApproveDevice :execrows
 UPDATE devices
 SET status = 'offline', group_key = 'DEFAULT', approved_at = sqlc.arg(approved_at), updated_at = sqlc.arg(updated_at)

@@ -25,6 +25,7 @@ type Server struct {
 	queries                      *storegen.Queries
 	version                      string
 	agents                       *agentHub
+	agentSessionsWg              sync.WaitGroup
 	remoteOps                    *remoteOperations
 	diskScanOps                  *diskScanOperations
 	speedTestOps                 *speedTestOperations

@@ -255,6 +255,20 @@ func (q *Queries) MarkDeviceOnline(ctx context.Context, arg MarkDeviceOnlinePara
 	return result.RowsAffected()
 }
 
+const markOnlineDevicesOffline = `-- name: MarkOnlineDevicesOffline :execrows
+UPDATE devices
+SET status = 'offline', updated_at = ?1
+WHERE status = 'online'
+`
+
+func (q *Queries) MarkOnlineDevicesOffline(ctx context.Context, updatedAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markOnlineDevicesOffline, updatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateDeviceAgentInfo = `-- name: UpdateDeviceAgentInfo :exec
 UPDATE devices
 SET hostname = ?1, os_type = ?2, os_version = ?3,

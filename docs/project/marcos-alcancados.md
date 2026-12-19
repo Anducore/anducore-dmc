@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-19 — 0.2.29: presença online/offline reconciliada após reinícios do servidor
+
+- O servidor passou a corrigir automaticamente presença residual na inicialização: qualquer dispositivo persistido como `online` sem sessão real é marcado `offline` antes de o serviço aceitar conexões, eliminando o estado incorreto deixado por quedas de energia, encerramento abrupto ou reinício do processo. Agentes ativos voltam a aparecer online no primeiro heartbeat após reconectar.
+- O shutdown controlado passou a fechar explicitamente as sessões websocket dos agentes e aguardar sua finalização por até cinco segundos, permitindo persistir a transição offline e executar limpezas de terminais/operações dependentes; a importação de backup aplica a mesma reconciliação porque o banco restaurado pode conter presença obsoleta.
+- Validação: suítes Go completas verdes com testes de regressão de reconciliação seletiva e encerramento real de sessão websocket, typecheck de ambos os frontends, 46/46 testes do console administrativo e build do portal comercial.
+- Artefatos 0.2.29 gerados e validados: `ProductVersion=0.2.29` nos MSIs, agentes embutidos bit a bit idênticos aos artefatos independentes, console web embutido, hashes/tamanhos dos seis itens do catálogo e seis assinaturas Ed25519 verificadas criptograficamente. SHA-256 do pacote do portal: `8b1bfea10ae993817f886d5fda9ff8393dfcc40daebc6b159138e122e5766b0e`.
+
 ## 2026-12-20 — 0.2.28: consentimento local funcional em Linux e política por dispositivo
 
 - Diálogo nativo de consentimento implementado no próprio agente Linux via protocolo X11 (xgb), executado como helper com as credenciais do usuário da sessão, sem dependência de zenity/kdialog nem de pacotes externos: funciona em X11 e em Wayland via Xwayland, com operação, solicitante, contagem regressiva e botões Permitir/Negar, negando por omissão em timeout, recusa, fechamento ou Escape.

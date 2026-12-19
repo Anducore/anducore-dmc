@@ -146,7 +146,40 @@ func readClientEnvelope(conn *websocket.Conn) (*agentv1.ClientEnvelope, error) {
 	return &envelope, nil
 }
 
+func (s *Server) ReconcileDevicePresence(ctx context.Context) {
+	now := time.Now().UnixMilli()
+	updated, err := s.queries.MarkOnlineDevicesOffline(ctx, now)
+	if err != nil {
+		s.logger.Error("reconciliar presença de dispositivos na inicialização", "error", err)
+		return
+	}
+	if updated > 0 {
+		s.logger.Info("dispositivos online reconciliados como offline na inicialização", "count", updated)
+	}
+}
+
+func (s *Server) CloseAgentSessions(timeout time.Duration) bool {
+	s.agents.closeAll()
+	done := make(chan struct{})
+	go func() {
+		s.agentSessionsWg.Wait()
+		close(done)
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		s.logger.Warn("encerramento de sessões de agentes excedeu o tempo limite", "timeout", timeout)
+		return false
+	}
+}
+
 func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
+	s.agentSessionsWg.Add(1)
+	defer s.agentSessionsWg.Done()
+
 	conn, err := agentUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return

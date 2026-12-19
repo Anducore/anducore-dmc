@@ -208,6 +208,7 @@ func (s *Server) handleImportBackup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.agents.closeAll()
+	s.ReconcileDevicePresence(context.Background())
 	actor := sql.NullString{}
 	if _, err := s.queries.GetUserByID(context.Background(), current.User.ID); err == nil {
 		actor = nullString(current.User.ID)

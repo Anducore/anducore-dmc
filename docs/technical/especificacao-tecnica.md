@@ -419,6 +419,8 @@ Regras do protocolo de agentes:
 
 gRPC não será o protocolo principal entre agente e servidor na primeira versão porque o canal persistente bidirecional e os streams interativos são mais simples de controlar diretamente sobre WSS. REST/JSON continuará sendo usado para operações administrativas e de licenciamento, onde simplicidade e interoperabilidade são mais importantes.
 
+Implementação de presença consolidada na versão 0.2.29: agentes aprovados enviam heartbeat pelo canal autenticado a cada 20 segundos e o servidor abandona a leitura de uma sessão sem mensagens após 75 segundos. Como o estado persistido no SQLite pode sobreviver a queda de energia ou encerramento abrupto do processo, a inicialização do servidor reconcilia todos os dispositivos persistidos como `online` para `offline` antes de aceitar conexões; agentes realmente ativos voltam a `online` no primeiro heartbeat após reconectar. No encerramento controlado, o servidor fecha explicitamente as sessões websocket de agentes e aguarda sua finalização por até cinco segundos para gravar a transição offline. A mesma reconciliação é aplicada após importação de backup, porque o banco restaurado pode conter presença obsoleta do momento da exportação.
+
 ### 5.4 Ausência de relay na primeira versão
 
 Não haverá componente separado de relay nem tentativa de NAT traversal ponto a ponto na primeira versão. Isso significa que:
