@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"strings"
 	"time"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
@@ -45,6 +46,7 @@ type normalizedCaptureRequest struct {
 	MaxWidth    uint32
 	MaxHeight   uint32
 	JPEGQuality uint32
+	Method      string
 }
 
 type platformCapture struct {
@@ -83,6 +85,7 @@ func normalizeRequest(request *agentv1.DesktopCaptureRequest) normalizedCaptureR
 	normalized.MaxWidth = clampUint32(normalized.MaxWidth, 320, maximumMaxWidth)
 	normalized.MaxHeight = clampUint32(normalized.MaxHeight, 240, maximumMaxHeight)
 	normalized.JPEGQuality = clampUint32(normalized.JPEGQuality, minimumJPEGQuality, maximumJPEGQuality)
+	normalized.Method = strings.ToLower(strings.TrimSpace(request.Method))
 	return normalized
 }
 
@@ -257,3 +260,80 @@ func (c *Capturer) CaptureDesktop(ctx context.Context, request *agentv1.DesktopC
 }
 
 var errPlatformUnsupported = errors.New("captura de desktop não suportada")
+
+// platformCapabilities descreve os mecanismos de captura utilizáveis na sessão
+// gráfica ativa, em formato neutro convertido para o contrato Protobuf.
+type platformCapabilities struct {
+	SessionType               string
+	SessionUsername           string
+	DesktopEnvironment        string
+	DistroID                  string
+	AvailableMethods          []string
+	GnomeScreenshotInstalled  bool
+	AptAvailable              bool
+	CanInstallGnomeScreenshot bool
+}
+
+// ProbeCaptureCapabilities sonda os mecanismos realmente disponíveis sem
+// executar nenhuma captura.
+func (c *Capturer) ProbeCaptureCapabilities(ctx context.Context, requestID string) *agentv1.DesktopCaptureCapabilitiesReport {
+	report := &agentv1.DesktopCaptureCapabilitiesReport{RequestId: requestID}
+	probeCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	capabilities, err := probePlatformCapabilities(probeCtx)
+	if err != nil {
+		report.State = "failed"
+		report.Error = err.Error()
+		return report
+	}
+	report.State = "ok"
+	report.SessionType = capabilities.SessionType
+	report.SessionUsername = capabilities.SessionUsername
+	report.DesktopEnvironment = capabilities.DesktopEnvironment
+	report.DistroId = capabilities.DistroID
+	report.AvailableMethods = capabilities.AvailableMethods
+	report.GnomeScreenshotInstalled = capabilities.GnomeScreenshotInstalled
+	report.AptAvailable = capabilities.AptAvailable
+	report.CanInstallGnomeScreenshot = capabilities.CanInstallGnomeScreenshot
+	return report
+}
+
+// InstallCaptureTool instala uma ferramenta de captura ausente usando somente
+// a whitelist estrita da plataforma; nomes arbitrários nunca são aceitos.
+func (c *Capturer) InstallCaptureTool(ctx context.Context, request *agentv1.DesktopCaptureToolInstallRequest) *agentv1.DesktopCaptureToolInstallResult {
+	result := &agentv1.DesktopCaptureToolInstallResult{TimestampMs: time.Now().UnixMilli()}
+	if request == nil {
+		result.State = "failed"
+		result.Error = "solicitação de instalação inválida"
+		return result
+	}
+	result.InstallId = request.InstallId
+	tool := strings.ToLower(strings.TrimSpace(request.Tool))
+	if tool != "gnome-screenshot" {
+		result.State = "unsupported"
+		result.Error = "ferramenta não permitida; somente gnome-screenshot pode ser instalada nesta etapa"
+		return result
+	}
+	installCtx, cancel := context.WithTimeout(ctx, 8*time.Minute)
+	defer cancel()
+	installed, outputTail, err := installPlatformCaptureTool(installCtx, tool)
+	result.OutputTail = outputTail
+	if err != nil {
+		result.State = "failed"
+		if errors.Is(err, errPlatformUnsupported) {
+			result.State = "unsupported"
+		}
+		result.Error = err.Error()
+	}
+	result.GnomeScreenshotInstalled = installed
+	if installed {
+		result.State = "ok"
+		result.Error = ""
+	} else if result.State == "" {
+		result.State = "failed"
+		if result.Error == "" {
+			result.Error = "ferramenta não ficou disponível após a instalação"
+		}
+	}
+	return result
+}

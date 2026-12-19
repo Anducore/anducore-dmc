@@ -71,6 +71,13 @@ test("possui traduções em inglês para captura de desktop", () => {
     "Captura de desktop exige agente 0.2.26 ou superior. Atualize o agente antes de usar este recurso.",
     "Nenhuma captura disponível",
     "Área de trabalho remota",
+    "Capacidades de captura do dispositivo",
+    "Método de captura",
+    "Automático (recomendado)",
+    "Instalar gnome-screenshot",
+    "Instalar gnome-screenshot no dispositivo?",
+    "Captura nativa X11 (sem dependências)",
+    "Sondar novamente",
   ]) {
     assert.ok(englishTranslations[key], `tradução ausente: ${key}`);
   }

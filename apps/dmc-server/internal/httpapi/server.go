@@ -19,31 +19,33 @@ import (
 )
 
 type Server struct {
-	cfg                  config.Config
-	logger               *slog.Logger
-	db                   *sql.DB
-	queries              *storegen.Queries
-	version              string
-	agents               *agentHub
-	remoteOps            *remoteOperations
-	diskScanOps          *diskScanOperations
-	speedTestOps         *speedTestOperations
-	startupOps           *startupProgramOperations
-	logQueryOps          *logQueryOperations
-	deviceLockOps        *deviceLockOperations
-	desktopCaptureOps    *desktopCaptureOperations
-	backupImportMu       sync.Mutex
-	fileTransferQueueMu  sync.Mutex
-	fileCopyJobMu        sync.Mutex
-	fileDeleteJobMu      sync.Mutex
-	fileDeleteRuns       sync.Map
-	serverUpdateMu       sync.Mutex
-	serverUpdateInstance string
-	emailSender          email.Sender
-	enrollmentCodeKeyMu  sync.Mutex
-	deploymentCancels    sync.Map
-	restartHooksMu       sync.RWMutex
-	restartHooks         ServerRestartHooks
+	cfg                          config.Config
+	logger                       *slog.Logger
+	db                           *sql.DB
+	queries                      *storegen.Queries
+	version                      string
+	agents                       *agentHub
+	remoteOps                    *remoteOperations
+	diskScanOps                  *diskScanOperations
+	speedTestOps                 *speedTestOperations
+	startupOps                   *startupProgramOperations
+	logQueryOps                  *logQueryOperations
+	deviceLockOps                *deviceLockOperations
+	desktopCaptureOps            *desktopCaptureOperations
+	desktopCapabilitiesProbes    *desktopCapabilitiesProbeRegistry
+	desktopCaptureToolInstallOps *desktopCaptureToolInstallOperations
+	backupImportMu               sync.Mutex
+	fileTransferQueueMu          sync.Mutex
+	fileCopyJobMu                sync.Mutex
+	fileDeleteJobMu              sync.Mutex
+	fileDeleteRuns               sync.Map
+	serverUpdateMu               sync.Mutex
+	serverUpdateInstance         string
+	emailSender                  email.Sender
+	enrollmentCodeKeyMu          sync.Mutex
+	deploymentCancels            sync.Map
+	restartHooksMu               sync.RWMutex
+	restartHooks                 ServerRestartHooks
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *storegen.Queries, version string) *Server {
@@ -60,7 +62,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
 		emailSender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), desktopCaptureOps: newDesktopCaptureOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), desktopCaptureOps: newDesktopCaptureOperations(), desktopCapabilitiesProbes: newDesktopCapabilitiesProbeRegistry(), desktopCaptureToolInstallOps: newDesktopCaptureToolInstallOperations(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -199,6 +201,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/devices/{id}/log-queries", s.handleListLogQueries)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/log-queries/{queryId}", s.handleGetLogQuery)
 			r.Post("/devices/{id}/desktop-captures", s.handleCreateDesktopCapture)
+			r.Get("/devices/{id}/desktop-capture-capabilities", s.handleGetDesktopCaptureCapabilities)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/desktop-capture-tool-installs", s.handleCreateDesktopCaptureToolInstall)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/desktop-capture-tool-installs", s.handleListDesktopCaptureToolInstalls)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/desktop-capture-tool-installs/{installId}", s.handleGetDesktopCaptureToolInstall)
 			r.Get("/devices/{id}/desktop-captures", s.handleListDesktopCaptures)
 			r.Get("/devices/{id}/desktop-captures/{captureId}", s.handleGetDesktopCapture)
 			r.Get("/devices/{id}/desktop-captures/{captureId}/image", s.handleGetDesktopCaptureImage)

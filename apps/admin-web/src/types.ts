@@ -926,3 +926,35 @@ export interface DesktopCapture {
 export interface DesktopCaptureResponse {
   capture: DesktopCapture;
 }
+
+export interface DesktopCaptureCapabilities {
+  state: string;
+  error?: string;
+  session_type?: string;
+  session_username?: string;
+  desktop_environment?: string;
+  distro_id?: string;
+  available_methods?: string[];
+  gnome_screenshot_installed: boolean;
+  apt_available: boolean;
+  can_install_gnome_screenshot: boolean;
+}
+
+export interface DesktopCaptureCapabilitiesResponse {
+  capabilities: DesktopCaptureCapabilities;
+}
+
+export interface DesktopCaptureToolInstall {
+  id: string;
+  device_id: string;
+  state: "running" | "ok" | "failed" | "unsupported";
+  error?: string;
+  output_tail?: string;
+  gnome_screenshot_installed: boolean;
+  created_at: number;
+  completed_at?: number;
+}
+
+export interface DesktopCaptureToolInstallResponse {
+  install: DesktopCaptureToolInstall;
+}

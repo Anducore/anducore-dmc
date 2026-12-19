@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.26
+  version: 0.2.27
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -3087,6 +3087,173 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-capture-capabilities:
+    get:
+      tags: [devices]
+      summary: Sonda os mecanismos de captura de desktop disponíveis no dispositivo
+      description: Disponível a usuários autenticados com permissão efetiva `desktop`; exige agente 0.2.27 ou superior online. A sondagem é somente de metadados (tipo de sessão, ambiente de desktop, distribuição, métodos utilizáveis e viabilidade de instalação do gnome-screenshot) e nunca executa captura nem expõe imagem. Em agentes mais antigos, a resposta é 200 com estado unsupported.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Capacidades de captura sondadas ou indisponibilidade explícita
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCaptureCapabilitiesResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Dispositivo offline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do envio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Agente não respondeu a sondagem dentro do tempo limite
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-capture-tool-installs:
+    post:
+      tags: [devices]
+      summary: Instala ferramenta de captura ausente no dispositivo (somente gnome-screenshot)
+      description: Restrito a administradores. Exige agente Linux 0.2.27 ou superior online. O agente aplica whitelist rígida aceitando somente gnome-screenshot, usa o gerenciador de pacotes apt do sistema com frontend não interativo, confirma a presença executável após a instalação e retorna somente o final sanitizado da saída. Solicitação e resultado são auditados. A operação é assíncrona e pode levar alguns minutos.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDesktopCaptureToolInstallRequest'
+      responses:
+        '202':
+          description: Instalação aceita e enviada ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCaptureToolInstallResponse'
+        '400':
+          description: Ferramenta fora da whitelist ou corpo inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Dispositivo offline, plataforma incompatível ou instalação já em andamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do envio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [devices]
+      summary: Lista instalações de ferramentas de captura recentes do dispositivo
+      description: Restrito a administradores. Registros ficam somente em memória e expiram em até dez minutos após a conclusão ou em reinício do servidor.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Instalações recentes do dispositivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCaptureToolInstallsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-capture-tool-installs/{installId}:
+    get:
+      tags: [devices]
+      summary: Consulta estado de uma instalação de ferramenta de captura
+      description: Restrito a administradores. Resultados são retidos somente em memória por até dez minutos após a conclusão.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: installId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado detalhado da instalação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopCaptureToolInstallResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Instalação não encontrada ou expirada
           content:
             application/json:
               schema:
@@ -6416,6 +6583,11 @@ components:
           maximum: 90
           default: 75
           description: Qualidade JPEG desejada. O agente pode reduzi-la para manter o limite seguro de 3 MiB.
+        method:
+          type: string
+          enum: [auto, native-x11, gnome-screenshot, grim, spectacle, imagemagick]
+          default: auto
+          description: Método de captura desejado. auto seleciona o melhor mecanismo da sessão; os demais forçam um mecanismo específico entre os anunciados pelas capacidades do dispositivo. Método inaplicável à sessão resulta em erro explícito do agente.
     DesktopCapture:
       type: object
       required: [id, device_id, state, created_at]
@@ -6482,6 +6654,87 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DesktopCapture'
+    DesktopCaptureCapabilities:
+      type: object
+      required: [state, gnome_screenshot_installed, apt_available, can_install_gnome_screenshot]
+      properties:
+        state:
+          type: string
+          enum: [ok, failed, unsupported]
+        error:
+          type: string
+        session_type:
+          type: string
+          description: Tipo da sessão gráfica ativa (x11, wayland, windows ou none quando não há sessão).
+        session_username:
+          type: string
+        desktop_environment:
+          type: string
+          description: Ambiente de desktop detectado em melhor esforço (gnome, kde, xfce ou vazio).
+        distro_id:
+          type: string
+          description: ID da distribuição conforme /etc/os-release.
+        available_methods:
+          type: array
+          items:
+            type: string
+          description: Métodos de captura realmente utilizáveis agora, com nomes estáveis (native-x11, gnome-screenshot, grim, spectacle, imagemagick).
+        gnome_screenshot_installed:
+          type: boolean
+        apt_available:
+          type: boolean
+        can_install_gnome_screenshot:
+          type: boolean
+          description: Verdadeiro somente quando o sistema usa apt e o gnome-screenshot ainda não está instalado.
+    DesktopCaptureCapabilitiesResponse:
+      type: object
+      properties:
+        capabilities:
+          $ref: '#/components/schemas/DesktopCaptureCapabilities'
+    CreateDesktopCaptureToolInstallRequest:
+      type: object
+      properties:
+        tool:
+          type: string
+          enum: [gnome-screenshot]
+          default: gnome-screenshot
+          description: Única ferramenta aceita nesta etapa; qualquer outro valor é recusado com 400.
+    DesktopCaptureToolInstall:
+      type: object
+      required: [id, device_id, state, gnome_screenshot_installed, created_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [running, ok, failed, unsupported]
+        error:
+          type: string
+        output_tail:
+          type: string
+          description: Final sanitizado da saída do gerenciador de pacotes, limitado a poucos KiB.
+        gnome_screenshot_installed:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+    DesktopCaptureToolInstallResponse:
+      type: object
+      properties:
+        install:
+          $ref: '#/components/schemas/DesktopCaptureToolInstall'
+    DesktopCaptureToolInstallsResponse:
+      type: object
+      properties:
+        installs:
+          type: array
+          items:
+            $ref: '#/components/schemas/DesktopCaptureToolInstall'
     CreateLogQueryRequest:
       type: object
       properties:

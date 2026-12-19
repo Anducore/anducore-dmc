@@ -29,6 +29,14 @@ func (h *fakeDesktopCaptureHandler) CaptureDesktop(_ context.Context, request *a
 	}
 }
 
+func (h *fakeDesktopCaptureHandler) ProbeCaptureCapabilities(_ context.Context, requestID string) *agentv1.DesktopCaptureCapabilitiesReport {
+	return &agentv1.DesktopCaptureCapabilitiesReport{RequestId: requestID, State: "ok", SessionType: "x11", AvailableMethods: []string{"native-x11"}}
+}
+
+func (h *fakeDesktopCaptureHandler) InstallCaptureTool(_ context.Context, request *agentv1.DesktopCaptureToolInstallRequest) *agentv1.DesktopCaptureToolInstallResult {
+	return &agentv1.DesktopCaptureToolInstallResult{InstallId: request.InstallId, State: "ok", GnomeScreenshotInstalled: true, TimestampMs: time.Now().UnixMilli()}
+}
+
 func testJPEGBytes(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, 320, 200))

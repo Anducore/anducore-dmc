@@ -147,6 +147,8 @@ type DeviceLockHandler interface {
 // estiver bloqueada, segura, headless ou indisponível; nunca deve simular.
 type DesktopCaptureHandler interface {
 	CaptureDesktop(ctx context.Context, request *agentv1.DesktopCaptureRequest) *agentv1.DesktopCaptureResult
+	ProbeCaptureCapabilities(ctx context.Context, requestID string) *agentv1.DesktopCaptureCapabilitiesReport
+	InstallCaptureTool(ctx context.Context, request *agentv1.DesktopCaptureToolInstallRequest) *agentv1.DesktopCaptureToolInstallResult
 }
 
 // LocalConsentRequest descreve uma operação sensível que pode precisar de
@@ -662,6 +664,39 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					}
 					_ = reporter(operations.DesktopCapture.CaptureDesktop(connectionCtx, request))
 				}(captureRequest)
+				continue
+			}
+			if capabilitiesRequest := envelope.GetDesktopCaptureCapabilities(); capabilitiesRequest != nil {
+				if operations.DesktopCapture == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopCaptureCapabilitiesReport{
+						DesktopCaptureCapabilitiesReport: &agentv1.DesktopCaptureCapabilitiesReport{RequestId: capabilitiesRequest.RequestId, State: "unsupported", Error: "este agente não suporta captura de desktop"},
+					}})
+					continue
+				}
+				go func(request *agentv1.DesktopCaptureCapabilitiesRequest) {
+					report := operations.DesktopCapture.ProbeCaptureCapabilities(connectionCtx, request.RequestId)
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopCaptureCapabilitiesReport{
+						DesktopCaptureCapabilitiesReport: report,
+					}})
+				}(capabilitiesRequest)
+				continue
+			}
+			if installRequest := envelope.GetDesktopCaptureToolInstall(); installRequest != nil {
+				reporter := func(result *agentv1.DesktopCaptureToolInstallResult) error {
+					if result.TimestampMs == 0 {
+						result.TimestampMs = time.Now().UnixMilli()
+					}
+					return writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopCaptureToolInstallResult{
+						DesktopCaptureToolInstallResult: result,
+					}})
+				}
+				if operations.DesktopCapture == nil {
+					_ = reporter(&agentv1.DesktopCaptureToolInstallResult{InstallId: installRequest.InstallId, State: "unsupported", Error: "este agente não suporta captura de desktop"})
+					continue
+				}
+				go func(request *agentv1.DesktopCaptureToolInstallRequest) {
+					_ = reporter(operations.DesktopCapture.InstallCaptureTool(connectionCtx, request))
+				}(installRequest)
 				continue
 			}
 			if readRequest := envelope.GetFileRead(); readRequest != nil {

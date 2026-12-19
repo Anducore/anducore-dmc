@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-19 — Captura X11 nativa sem dependências e instalação remota assistida 0.2.27
+
+- O agente Linux passa a capturar sessões X11 nativamente pelo protocolo X11 implementado no próprio binário (biblioteca Go pura xgb), sem nenhuma dependência de pacotes no dispositivo, executando como auxiliar com as credenciais do usuário da sessão e recusando explicitamente formatos de pixel fora do suportado. A captura nativa é o primeiro candidato em X11, antes de ImageMagick e demais ferramentas.
+- Nova sondagem de capacidades de captura (`GET /devices/{id}/desktop-capture-capabilities`) reporta tipo de sessão, usuário, ambiente de desktop, distribuição, métodos utilizáveis e viabilidade de instalação do gnome-screenshot, sem executar captura; o console exibe essas capacidades e permite ao operador escolher o método de captura entre os disponíveis, com automático como padrão.
+- Instalação remota assistida do gnome-screenshot em agentes Linux 0.2.27+ com apt: restrita a administradores, whitelist rígida de pacote único aplicada em servidor e agente, instalação não interativa com timeout e retentativa após `apt-get update`, verificação executável pós-instalação, saída sanitizada, auditoria de solicitação/resultado e botão no console visível somente quando a sondagem confirma aplicabilidade.
+- Laboratório confirmou que o GNOME/Wayland bloqueia deliberadamente captura silenciosa por terceiros — incluindo a interface D-Bus do próprio shell (`AccessDenied` no Ubuntu 26.04) — validando o desenho de instalação assistida em vez de tentativa de contorno da plataforma.
+- Validação: suítes Go completas, typecheck/testes/build do console (45/45), compilação cruzada Linux/Windows, testes de ponta a ponta em memória para repasse de método, sondagem, instalação, RBAC e whitelist. Pendência honesta: exercício em sessão X11 real e fluxo de instalação em campo permanecem como verificação operacional recomendada.
+
 ## 2026-12-18 — Captura estática autorizada da área de trabalho 0.2.26
 
 - A área de trabalho dedicada do dispositivo passou a oferecer visualização remota por captura estática sob demanda em Windows e Linux, primeira fatia preparatória do desktop remoto. Cada imagem exige ação explícita e confirmação do operador no console, com predefinições de qualidade/tamanho JPEG e opção de download; não há streaming contínuo nem controle de mouse/teclado nesta etapa.

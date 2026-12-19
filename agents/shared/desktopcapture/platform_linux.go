@@ -53,14 +53,14 @@ func capturePlatformDesktop(ctx context.Context, request normalizedCaptureReques
 	started := time.Now()
 	captureCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	captured, err := captureLinuxGraphicalScreen(captureCtx)
+	captured, err := captureLinuxGraphicalScreen(captureCtx, request.Method)
 	if err != nil {
 		return platformCapture{}, err
 	}
 	return platformCapture{ImagePNG: captured.data, Mechanism: captured.mechanism, CaptureDurationMS: uint64(time.Since(started).Milliseconds()), Warnings: captured.warnings}, nil
 }
 
-func captureLinuxGraphicalScreen(ctx context.Context) (linuxCapturedImage, error) {
+func captureLinuxGraphicalScreen(ctx context.Context, method string) (linuxCapturedImage, error) {
 	session, err := findLinuxGraphicalSession(ctx)
 	if err != nil {
 		return linuxCapturedImage{}, err
@@ -69,11 +69,25 @@ func captureLinuxGraphicalScreen(ctx context.Context) (linuxCapturedImage, error
 		return linuxCapturedImage{}, fmt.Errorf("a sessão gráfica está bloqueada; capture somente após o desbloqueio local")
 	}
 	candidates := linuxCaptureCandidates(session.Type)
+	if method != "" && method != "auto" {
+		selected := make([]linuxCaptureCandidate, 0, 1)
+		for _, candidate := range candidates {
+			if candidate.method == method {
+				selected = append(selected, candidate)
+			}
+		}
+		if len(selected) == 0 {
+			return linuxCapturedImage{}, fmt.Errorf("o método de captura %s não é aplicável à sessão %s deste dispositivo", method, session.Type)
+		}
+		candidates = selected
+	}
 	failures := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		if _, err := lookCapturePath(candidate.binary); err != nil {
-			failures = append(failures, candidate.label+": ferramenta indisponível")
-			continue
+		if !candidate.x11Native {
+			if _, err := lookCapturePath(candidate.binary); err != nil {
+				failures = append(failures, candidate.label+": ferramenta indisponível")
+				continue
+			}
 		}
 		output, err := captureWithLinuxCandidate(ctx, session, candidate)
 		if err == nil && len(output.data) >= 8 && bytes.Equal(output.data[:8], []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) {
@@ -96,19 +110,22 @@ type linuxCaptureCandidate struct {
 	args      []string
 	mechanism string
 	fileBased bool
+	x11Native bool
+	method    string
 }
 
 func linuxCaptureCandidates(sessionType string) []linuxCaptureCandidate {
 	wayland := []linuxCaptureCandidate{
-		{label: "grim", binary: "grim", args: []string{"-"}, mechanism: "linux_grim"},
-		{label: "gnome-screenshot", binary: "gnome-screenshot", mechanism: "linux_gnome_screenshot", fileBased: true},
-		{label: "spectacle", binary: "spectacle", mechanism: "linux_spectacle", fileBased: true},
+		{label: "grim", binary: "grim", args: []string{"-"}, mechanism: "linux_grim", method: "grim"},
+		{label: "gnome-screenshot", binary: "gnome-screenshot", mechanism: "linux_gnome_screenshot", fileBased: true, method: "gnome-screenshot"},
+		{label: "spectacle", binary: "spectacle", mechanism: "linux_spectacle", fileBased: true, method: "spectacle"},
 	}
 	x11 := []linuxCaptureCandidate{
-		{label: "import", binary: "import", args: []string{"-window", "root", "png:-"}, mechanism: "linux_imagemagick_import"},
-		{label: "magick-import", binary: "magick", args: []string{"import", "-window", "root", "png:-"}, mechanism: "linux_imagemagick_import"},
-		{label: "gnome-screenshot", binary: "gnome-screenshot", mechanism: "linux_gnome_screenshot", fileBased: true},
-		{label: "spectacle", binary: "spectacle", mechanism: "linux_spectacle", fileBased: true},
+		{label: "native-x11", mechanism: "linux_native_x11", x11Native: true, method: "native-x11"},
+		{label: "import", binary: "import", args: []string{"-window", "root", "png:-"}, mechanism: "linux_imagemagick_import", method: "imagemagick"},
+		{label: "magick-import", binary: "magick", args: []string{"import", "-window", "root", "png:-"}, mechanism: "linux_imagemagick_import", method: "imagemagick"},
+		{label: "gnome-screenshot", binary: "gnome-screenshot", mechanism: "linux_gnome_screenshot", fileBased: true, method: "gnome-screenshot"},
+		{label: "spectacle", binary: "spectacle", mechanism: "linux_spectacle", fileBased: true, method: "spectacle"},
 	}
 	if sessionType == "wayland" {
 		return wayland
@@ -118,6 +135,15 @@ func linuxCaptureCandidates(sessionType string) []linuxCaptureCandidate {
 
 func captureWithLinuxCandidate(ctx context.Context, session linuxGraphicalSession, candidate linuxCaptureCandidate) (linuxCapturedImage, error) {
 	args := append([]string(nil), candidate.args...)
+	binary := candidate.binary
+	if candidate.x11Native {
+		executable, err := os.Executable()
+		if err != nil {
+			return linuxCapturedImage{}, fmt.Errorf("localizar o próprio executável do agente: %w", err)
+		}
+		binary = executable
+		args = []string{"desktop-capture-helper", "x11"}
+	}
 	outputPath := ""
 	if candidate.fileBased {
 		path, err := temporaryCapturePath(session)
@@ -135,7 +161,7 @@ func captureWithLinuxCandidate(ctx context.Context, session linuxGraphicalSessio
 			return linuxCapturedImage{}, fmt.Errorf("mecanismo de captura por arquivo desconhecido")
 		}
 	}
-	output := runCaptureUserBinary(ctx, session, candidate.binary, args...)
+	output := runCaptureUserBinary(ctx, session, binary, args...)
 	if output.err != nil {
 		return linuxCapturedImage{}, fmt.Errorf("%s", compactCaptureCommandError(output.err, output.stderr))
 	}
@@ -317,7 +343,12 @@ func linuxCaptureSessionEnvironment(session linuxGraphicalSession, account *user
 	} else if display != "" {
 		environment = append(environment, "DISPLAY="+display)
 	}
-	for _, candidate := range []string{filepath.Join(account.HomeDir, ".Xauthority"), filepath.Join(runtimeDir, ".Xauthority")} {
+	for _, candidate := range []string{
+		filepath.Join(account.HomeDir, ".Xauthority"),
+		filepath.Join(runtimeDir, ".Xauthority"),
+		filepath.Join(runtimeDir, "gdm", "Xauthority"),
+		filepath.Join(runtimeDir, "sddm-xauth"),
+	} {
 		if stat, err := os.Stat(candidate); err == nil && !stat.IsDir() {
 			environment = append(environment, "XAUTHORITY="+candidate)
 			break

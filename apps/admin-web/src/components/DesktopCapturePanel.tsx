@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, downloadDesktopCaptureImage, saveBlobDownload } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { DesktopCapture, DesktopCaptureResponse, Device } from "../types";
+import type { DesktopCapture, DesktopCaptureCapabilities, DesktopCaptureCapabilitiesResponse, DesktopCaptureResponse, DesktopCaptureToolInstall, DesktopCaptureToolInstallResponse, Device } from "../types";
 import { versionAtLeast } from "./RemoteOperations";
 import { Alert, Button, ConfirmDialog, StatusBadge } from "./ui";
 
@@ -38,6 +38,8 @@ function mechanismLabel(mechanism: string | undefined, t: (message: string) => s
       return t("Windows GDI na sessão interativa");
     case "linux_imagemagick_import":
       return t("ImageMagick import em X11");
+    case "linux_native_x11":
+      return t("Captura nativa X11 (sem dependências)");
     case "linux_grim":
       return t("grim em Wayland/wlroots");
     case "linux_gnome_screenshot":
@@ -69,9 +71,17 @@ function captureDimensions(capture: DesktopCapture) {
   return `${capture.width}×${capture.height}`;
 }
 
-export default function DesktopCapturePanel({ device }: { device: Device }) {
+export default function DesktopCapturePanel({ device, isAdmin = false }: { device: Device; isAdmin?: boolean }) {
   const { t } = usePreferences();
   const [capture, setCapture] = useState<DesktopCapture | null>(null);
+  const [capabilities, setCapabilities] = useState<DesktopCaptureCapabilities | null>(null);
+  const [capabilitiesError, setCapabilitiesError] = useState("");
+  const [loadingCapabilities, setLoadingCapabilities] = useState(false);
+  const [method, setMethod] = useState("auto");
+  const [install, setInstall] = useState<DesktopCaptureToolInstall | null>(null);
+  const [installConfirmOpen, setInstallConfirmOpen] = useState(false);
+  const [installStarting, setInstallStarting] = useState(false);
+  const [installError, setInstallError] = useState("");
   const [imageURL, setImageURL] = useState("");
   const [imageBlob, setImageBlob] = useState<Blob | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -85,6 +95,11 @@ export default function DesktopCapturePanel({ device }: { device: Device }) {
   const osType = device.os_type?.toLowerCase() ?? "";
   const platformSupported = osType === "windows" || osType === "linux";
   const agentSupported = versionAtLeast(device.agent_version, 0, 2, 26);
+  const extrasSupported = versionAtLeast(device.agent_version, 0, 2, 27);
+  const isLinux = osType === "linux";
+  const canProbeCapabilities = extrasSupported && device.status === "online" && platformSupported;
+  const offerInstall = isAdmin && isLinux && capabilities?.state === "ok" && capabilities.can_install_gnome_screenshot && !capabilities.gnome_screenshot_installed;
+  const selectableMethods = capabilities?.state === "ok" && capabilities.available_methods?.length ? capabilities.available_methods : [];
   const canCapture = device.status === "online" && platformSupported && agentSupported && capture?.state !== "running";
 
   const unavailableReason = useMemo(() => {
@@ -107,6 +122,32 @@ export default function DesktopCapturePanel({ device }: { device: Device }) {
       }
     };
   }, [imageURL]);
+
+  async function loadCapabilities() {
+    if (!canProbeCapabilities || loadingCapabilities) {
+      return;
+    }
+    setLoadingCapabilities(true);
+    setCapabilitiesError("");
+    try {
+      const response = await api<DesktopCaptureCapabilitiesResponse>(`/devices/${encodeURIComponent(device.id)}/desktop-capture-capabilities`);
+      setCapabilities(response.capabilities);
+    } catch (cause) {
+      setCapabilitiesError(cause instanceof Error ? cause.message : t("Não foi possível sondar as capacidades de captura."));
+    } finally {
+      setLoadingCapabilities(false);
+    }
+  }
+
+  useEffect(() => {
+    setCapabilities(null);
+    setCapabilitiesError("");
+    setMethod("auto");
+    if (canProbeCapabilities) {
+      void loadCapabilities();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device.id, device.status, device.agent_version]);
 
   async function loadImage(captureID: string) {
     if (imageAttemptedFor.current === captureID) {
@@ -186,6 +227,7 @@ export default function DesktopCapturePanel({ device }: { device: Device }) {
           max_width: dimensions.width,
           max_height: dimensions.height,
           jpeg_quality: Number(quality),
+          method,
         },
       });
       setCapture(response.capture);
@@ -196,6 +238,58 @@ export default function DesktopCapturePanel({ device }: { device: Device }) {
       setStarting(false);
     }
   }
+
+  async function startInstall() {
+    if (installStarting) {
+      return;
+    }
+    setInstallStarting(true);
+    setInstallError("");
+    try {
+      const response = await api<DesktopCaptureToolInstallResponse>(`/devices/${encodeURIComponent(device.id)}/desktop-capture-tool-installs`, {
+        method: "POST",
+        body: { tool: "gnome-screenshot" },
+      });
+      setInstall(response.install);
+      setInstallConfirmOpen(false);
+    } catch (cause) {
+      setInstallError(cause instanceof Error ? cause.message : t("Não foi possível solicitar a instalação da ferramenta."));
+    } finally {
+      setInstallStarting(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!install || install.state !== "running") {
+      return;
+    }
+    let cancelled = false;
+    const interval = window.setInterval(() => {
+      void (async () => {
+        try {
+          const response = await api<DesktopCaptureToolInstallResponse>(`/devices/${encodeURIComponent(device.id)}/desktop-capture-tool-installs/${encodeURIComponent(install.id)}`);
+          if (!cancelled) {
+            setInstall(response.install);
+          }
+        } catch (cause) {
+          if (!cancelled) {
+            setInstallError(cause instanceof Error ? cause.message : t("Não foi possível acompanhar a instalação."));
+          }
+        }
+      })();
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [install, device.id, t]);
+
+  useEffect(() => {
+    if (install?.state === "ok") {
+      void loadCapabilities();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [install?.state]);
 
   function downloadImage() {
     if (!imageBlob || !capture) {
@@ -225,6 +319,86 @@ export default function DesktopCapturePanel({ device }: { device: Device }) {
         {unavailableReason ? <div className="mt-4"><Alert variant="info">{unavailableReason}</Alert></div> : null}
         {error ? <div className="mt-4"><Alert variant="error">{error}</Alert></div> : null}
         {capture?.error ? <div className="mt-4"><Alert variant={capture.state === "unsupported" ? "info" : "error"}>{capture.error}</Alert></div> : null}
+
+        {canProbeCapabilities ? (
+          <div className="mt-4 rounded-md border border-slate-800 bg-slate-950/50 px-3.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{t("Capacidades de captura do dispositivo")}</p>
+              <Button type="button" size="sm" variant="secondary" disabled={loadingCapabilities} onClick={() => void loadCapabilities()}>
+                {loadingCapabilities ? t("Sondando...") : t("Sondar novamente")}
+              </Button>
+            </div>
+            {capabilitiesError ? <div className="mt-2"><Alert variant="error">{capabilitiesError}</Alert></div> : null}
+            {capabilities ? (
+              <div className="mt-2 text-sm leading-6 text-slate-300">
+                {capabilities.state !== "ok" ? (
+                  <Alert variant="info">{capabilities.error || t("Sondagem de capacidades indisponível neste agente.")}</Alert>
+                ) : (
+                  <>
+                    <p>
+                      {t("Sessão")}: <span className="font-semibold text-slate-100">{capabilities.session_type || "—"}</span>
+                      {capabilities.session_username ? <> {t("de")} <span className="font-semibold text-slate-100">{capabilities.session_username}</span></> : null}
+                      {capabilities.desktop_environment ? <> · {capabilities.desktop_environment.toUpperCase()}</> : null}
+                      {capabilities.distro_id ? <> · {capabilities.distro_id}</> : null}
+                    </p>
+                    <p className="mt-1">
+                      {t("Métodos disponíveis")}:{" "}
+                      <span className="font-semibold text-slate-100">
+                        {capabilities.available_methods?.length ? capabilities.available_methods.join(", ") : t("nenhum método utilizável no momento")}
+                      </span>
+                    </p>
+                    {isLinux && capabilities.gnome_screenshot_installed ? (
+                      <p className="mt-1 text-xs text-slate-500">{t("gnome-screenshot instalado e utilizável como método alternativo.")}</p>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ) : loadingCapabilities ? (
+              <p className="mt-2 text-sm text-slate-400">{t("Sondando os mecanismos de captura do agente...")}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {offerInstall || install ? (
+          <div className="mt-4 rounded-md border border-slate-800 bg-slate-950/50 px-3.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{t("Instalação opcional do gnome-screenshot")}</p>
+                <p className="mt-1 text-sm leading-6 text-slate-400">
+                  {t("Em sessões GNOME/Wayland sem ferramenta de captura, o agente pode instalar o pacote gnome-screenshot pelo apt. A instalação altera o sistema do dispositivo e é auditada.")}
+                </p>
+              </div>
+              {offerInstall && (!install || install.state === "failed" || install.state === "unsupported") ? (
+                <Button type="button" size="sm" variant="secondary" onClick={() => setInstallConfirmOpen(true)}>
+                  {t("Instalar gnome-screenshot")}
+                </Button>
+              ) : null}
+            </div>
+            {installError ? <div className="mt-2"><Alert variant="error">{installError}</Alert></div> : null}
+            {install ? (
+              <div className="mt-2 text-sm leading-6">
+                {install.state === "running" ? (
+                  <div className="flex items-center gap-3 text-cyan-100">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-cyan-300" aria-hidden="true" />
+                    <span>{t("Instalando gnome-screenshot no dispositivo; isso pode levar alguns minutos...")}</span>
+                  </div>
+                ) : null}
+                {install.state === "ok" ? (
+                  <Alert variant="success">{t("gnome-screenshot instalado e confirmado pelo agente. O método já pode ser selecionado para captura.")}</Alert>
+                ) : null}
+                {install.state === "failed" || install.state === "unsupported" ? (
+                  <Alert variant="error">{install.error || t("A instalação não foi concluída.")}</Alert>
+                ) : null}
+                {install.output_tail ? (
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-xs text-slate-500 transition hover:text-slate-300">{t("Saída do gerenciador de pacotes")}</summary>
+                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded border border-slate-800 bg-slate-950 p-2 text-xs text-slate-400">{install.output_tail}</pre>
+                  </details>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {capture?.state === "running" ? (
           <div className="mt-4 rounded-md border border-cyan-500/20 bg-cyan-500/5 px-4 py-3">
@@ -323,8 +497,30 @@ export default function DesktopCapturePanel({ device }: { device: Device }) {
               </select>
             </label>
           </div>
+          {selectableMethods.length > 0 ? (
+            <label className="mt-3 block">
+              <span className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-slate-400">{t("Método de captura")}</span>
+              <select className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" value={method} onChange={(event) => setMethod(event.target.value)}>
+                <option value="auto">{t("Automático (recomendado)")}</option>
+                {selectableMethods.map((available) => (
+                  <option key={available} value={available}>{available}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <p className="mt-3 text-xs leading-5 text-slate-500">{t("Telas múltiplas são capturadas como a área virtual completa nesta etapa e reduzidas proporcionalmente para caber na dimensão escolhida, preservando monitores em orientação retrato ou paisagem.")}</p>
         </ConfirmDialog>
+      ) : null}
+
+      {installConfirmOpen ? (
+        <ConfirmDialog
+          title={t("Instalar gnome-screenshot no dispositivo?")}
+          description={t("O agente executará a instalação do pacote gnome-screenshot usando o gerenciador de pacotes apt do sistema, com privilégios de administrador no dispositivo. Somente este pacote específico pode ser instalado por este recurso. A operação é auditada e pode levar alguns minutos.")}
+          confirmLabel={t("Instalar ferramenta")}
+          busy={installStarting}
+          onConfirm={() => void startInstall()}
+          onCancel={() => setInstallConfirmOpen(false)}
+        />
       ) : null}
     </div>
   );

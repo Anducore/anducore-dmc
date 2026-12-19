@@ -54,6 +54,7 @@ type desktopCaptureRequestBody struct {
 	MaxWidth    uint32 `json:"max_width"`
 	MaxHeight   uint32 `json:"max_height"`
 	JPEGQuality uint32 `json:"jpeg_quality"`
+	Method      string `json:"method"`
 }
 
 type desktopCaptureSnapshot struct {
@@ -452,6 +453,14 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid_capture_options", validationMessage)
 		return
 	}
+	method := strings.ToLower(strings.TrimSpace(body.Method))
+	if method == "" {
+		method = "auto"
+	}
+	if !desktopCaptureMethodAllowed(method) {
+		writeError(w, http.StatusBadRequest, "invalid_capture_method", "método de captura inválido; use auto ou um dos métodos anunciados pelas capacidades do dispositivo")
+		return
+	}
 	device, status, code, message := s.desktopCaptureDeviceForUser(r.Context(), current.User, deviceID)
 	if code != "" {
 		writeError(w, status, code, message)
@@ -494,7 +503,7 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 	request := &agentv1.DesktopCaptureRequest{
 		CaptureId: captureID, MaxWidth: maxWidth, MaxHeight: maxHeight, JpegQuality: quality,
 		ConsentMode: consentSettings.RemoteAccessConsentMode, ConsentTimeoutSeconds: consentSettings.RemoteAccessConsentTimeoutSeconds,
-		RequestedBy: remoteAccessRequesterName(current.User),
+		RequestedBy: remoteAccessRequesterName(current.User), Method: method,
 	}
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopCapture{DesktopCapture: request}}); err != nil {
 		s.desktopCaptureOps.remove(captureID)
@@ -504,10 +513,20 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.desktop_capture_requested", "device", device.ID, map[string]any{
 		"capture_id": captureID, "max_width": maxWidth, "max_height": maxHeight, "jpeg_quality": quality,
 		"consent_mode": consentSettings.RemoteAccessConsentMode, "consent_timeout_seconds": consentSettings.RemoteAccessConsentTimeoutSeconds,
+		"method": method,
 	}, requestIP(r))
 	go s.desktopCaptureTimeout(captureID)
 	snapshot, _ := s.desktopCaptureOps.snapshot(captureID)
 	writeJSON(w, http.StatusAccepted, map[string]any{"capture": snapshot})
+}
+
+var desktopCaptureAllowedMethods = map[string]bool{
+	"auto": true, "native-x11": true, "gnome-screenshot": true,
+	"grim": true, "spectacle": true, "imagemagick": true,
+}
+
+func desktopCaptureMethodAllowed(method string) bool {
+	return desktopCaptureAllowedMethods[method]
 }
 
 func desktopCaptureVisibleTo(user storegen.User, ownerUserID string) bool {

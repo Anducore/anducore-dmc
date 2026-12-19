@@ -64,3 +64,35 @@ func TestCaptureDesktopMapsUnsupportedPlatform(t *testing.T) {
 		t.Fatalf("resultado unsupported inesperado: %#v", result)
 	}
 }
+
+func TestNormalizeRequestPreservesCaptureMethod(t *testing.T) {
+	normalized := normalizeRequest(&agentv1.DesktopCaptureRequest{Method: "  Native-X11  "})
+	if normalized.Method != "native-x11" {
+		t.Fatalf("método não normalizado para minúsculas: %q", normalized.Method)
+	}
+	empty := normalizeRequest(&agentv1.DesktopCaptureRequest{})
+	if empty.Method != "" {
+		t.Fatalf("método vazio deveria permanecer vazio para seleção automática: %q", empty.Method)
+	}
+}
+
+func TestInstallCaptureToolRejectsToolsOutsideWhitelist(t *testing.T) {
+	capturer := NewCapturer()
+	for _, tool := range []string{"ffmpeg", "grim", "../../etc/passwd", "gnome-screenshot; rm -rf /", ""} {
+		result := capturer.InstallCaptureTool(context.Background(), &agentv1.DesktopCaptureToolInstallRequest{InstallId: "inst-test", Tool: tool})
+		if result.State != "unsupported" {
+			t.Fatalf("ferramenta %q não recusada pela whitelist: %#v", tool, result)
+		}
+		if result.Error == "" {
+			t.Fatalf("recusa de %q sem explicação operacional", tool)
+		}
+	}
+}
+
+func TestInstallCaptureToolRejectsNilRequest(t *testing.T) {
+	capturer := NewCapturer()
+	result := capturer.InstallCaptureTool(context.Background(), nil)
+	if result.State != "failed" || result.Error == "" {
+		t.Fatalf("solicitação nula deveria falhar explicitamente: %#v", result)
+	}
+}
