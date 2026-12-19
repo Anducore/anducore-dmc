@@ -219,6 +219,22 @@ Contém:
 
 Use este arquivo quando precisar instalar, validar, atualizar ou diagnosticar o servidor DMC em Ubuntu/Debian com systemd.
 
+### `docs/runbooks/portal-disaster-recovery.md`
+
+Runbook consolidado de disaster recovery e migração de VPS do portal comercial.
+
+Contém:
+
+- pré-requisitos de custódia de segredos e backups fora da VPS;
+- requisitos de contratação de VPS nova;
+- sequência única de reconstrução completa com Ansible: provisionamento, segredos via Vault, sincronização/verificação de artefatos e restauração automatizada do banco com `restore.yml`;
+- configuração de domínio temporário para ensaios sem afetar a produção;
+- checklist de validação ponta a ponta;
+- procedimento de cutover definitivo de DNS, rollback e encerramento do standby;
+- falhas conhecidas e armadilhas por provedor.
+
+Use este arquivo quando precisar reconstruir o portal do zero em outra VPS, migrar de provedor, ensaiar disaster recovery ou verificar se os pré-requisitos de custódia estão em dia.
+
 ### `docs/project/marcos-alcancados.md`
 
 Registro cronológico dos marcos efetivamente alcançados no projeto.
@@ -366,7 +382,7 @@ Regras estruturais:
 - Backups com XChaCha20-Poly1305 em formato streaming/chunked.
 - Pacotes Windows MSI e Linux DEB/systemd na primeira versão.
 - Portal comercial em Go + React + PostgreSQL, inicialmente hospedado em VPS Oracle Cloud ARM64 controlada pela Anducore.
-- Na fase inicial em VPS, o portal usa Ubuntu 24.04, Docker Compose e Caddy; Ansible continua como automação desejada/pendente. AWS/cloud gerenciada ou arquitetura equivalente de maior disponibilidade será destino futuro quando maturidade, escala ou disponibilidade justificarem.
+- Na fase inicial em VPS, o portal usa Ubuntu 24.04, Docker Compose e Caddy; o provisionamento reproduzível com Ansible está implementado em `infra/portal/ansible/` e validado por convergência/idempotência na VPS real, restando o exercício de reconstrução bare-metal — procedimento consolidado em `docs/runbooks/portal-disaster-recovery.md`. AWS/cloud gerenciada ou arquitetura equivalente de maior disponibilidade será destino futuro quando maturidade, escala ou disponibilidade justificarem.
 - A chave privada de licenciamento deve permanecer protegida em KMS/HSM antes de beta pública ou produção formal. AWS KMS é a opção preferencial; chave em arquivo de software é aceita somente para desenvolvimento interno e no ambiente operacional controlado atual, não como solução final.
 - Paddle como processador de pagamento principal e Postmark como provedor inicial de e-mail transacional.
 - Não há microsserviços, Redis, RabbitMQ, Kubernetes ou relay independente obrigatórios na primeira versão.

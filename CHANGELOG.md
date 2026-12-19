@@ -4,6 +4,24 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-18 — automação de disaster recovery e migração de VPS do portal
+
+### Adicionado
+
+- Escrita opcional de segredos operacionais a partir do Ansible Vault no `infra/portal/ansible/playbook.yml`: com `portal_write_secrets=true`, a chave Ed25519 de licenciamento, a chave pública age de backups, a senha SMTP, as credenciais Paddle e a configuração rclone definidos no vault cifrado são gravados em `/opt/anducore-portal/secrets/` com `root:10001`/0640 e `no_log`, eliminando a restauração manual de segredos em reconstruções. O modelo `vault.yml.example` foi reescrito documentando cada item e a possibilidade de definir `portal_postgres_password` no vault — viável porque `pg_dump` não carrega senhas de roles, permitindo senha nova na máquina nova.
+- Sincronização opcional do catálogo de artefatos publicados com `portal_sync_artifacts=true`: rsync de `dist/portal-artifacts/` do nó de controle com `--chown=root:10001` e `delete:false` por segurança, seguida de verificação automática de presença/tamanho/SHA-256 de todos os itens do manifesto ativo pelo novo `infra/portal/ansible/files/verify_artifacts.py`, com falha da execução em qualquer divergência.
+- Novo playbook `infra/portal/ansible/restore.yml` de restauração automatizada do banco PostgreSQL do portal: copia backup criptografado e chave privada age somente durante a execução, interrompe o `portal-api` no modo produção, executa o `restore.sh` versionado, reporta contagens exatas das tabelas centrais, religa o serviço, aguarda health e remove todo material sensível do container e do host mesmo em caso de falha. Restauração de produção exige confirmação textual `-e portal_restore_confirm=RESTAURAR`; o modo `-e portal_restore_test_mode=true` restaura em `portal_restore_test` sem interromper o serviço.
+- Novo runbook consolidado `docs/runbooks/portal-disaster-recovery.md` com a sequência única de reconstrução completa/migração de VPS: pré-requisitos de custódia, requisitos de contratação, convergência Ansible, restauração do banco, checklist de validação ponta a ponta, cutover definitivo de DNS, rollback e armadilhas conhecidas por provedor. O runbook registra honestamente que a automação de segredos/artefatos/restauração ainda não foi exercitada em máquina real e deve ser validada/corrigida no primeiro ensaio bare-metal.
+
+### Alterado
+
+- A seção 6.11.3 de `docs/runbooks/portal-api-desenvolvimento.md` passa a documentar as três automações novas e reduz os passos manuais restantes de reconstrução total a criação da VPS/regras de rede no provedor, acesso SSH inicial e ajuste do `.env` para o domínio correto. O texto da seção 6 que ainda listava Ansible/backups/monitoramento como pendentes foi corrigido para refletir o estado implementado.
+- `AGENTS.md` registra o novo runbook no mapa de documentos e atualiza a baseline técnica para refletir o provisionamento Ansible implementado.
+
+### Validação
+
+- `ansible-playbook --syntax-check` passou para `playbook.yml` e `restore.yml` com ansible-core e coleção `ansible.posix` instalados no WSL; sintaxe YAML dos group_vars validada por parse completo. O formato octal `--chmod=D0750,F0640` do rsync e a opção `--chown` foram verificados empiricamente produzindo exatamente os modos esperados, e o script `verify_artifacts.py` foi confirmado em line endings LF. A validação em máquina real permanece pendente por depender de VPS nova e ocorrerá no ensaio de migração planejado.
+
 ## [0.2.26] — 2026-12-18 — captura estática autorizada da área de trabalho
 
 ### Adicionado
