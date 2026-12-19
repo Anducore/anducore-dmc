@@ -280,6 +280,22 @@ func linuxLastLoggedInUser(ctx context.Context) (string, error) {
 	return parseLinuxLastLoggedInUser(output), nil
 }
 
+func linuxLastLoggedInUserFromSessions(sessions []linuxUserSession) string {
+	best := ""
+	var bestLogonMs int64 = -1
+	for _, session := range sessions {
+		username := strings.TrimSpace(session.username)
+		if username == "" {
+			continue
+		}
+		if bestLogonMs < 0 || session.logonMs >= bestLogonMs {
+			best = username
+			bestLogonMs = session.logonMs
+		}
+	}
+	return best
+}
+
 func collectLinuxUserSessions(ctx context.Context) *agentv1.UserSessionsReport {
 	now := time.Now()
 	report := &agentv1.UserSessionsReport{
@@ -288,10 +304,18 @@ func collectLinuxUserSessions(ctx context.Context) *agentv1.UserSessionsReport {
 		SupportsDisconnectedSessions: false,
 	}
 	lastUser, lastErr := linuxLastLoggedInUser(ctx)
-	report.LastLoggedInUser = lastUser
 	collection, sessionsErr := collectLinuxSessions(ctx, now)
 	if sessionsErr != nil {
+		report.LastLoggedInUser = lastUser
 		return report
+	}
+	// Em sistemas com systemd recente o utmp/wtmp não é mais gravado, então o
+	// `last` fica vazio ou desatualizado; as sessões vivas do logind passam a
+	// ser a única fonte confiável de usuário recente e prevalecem quando existem.
+	if sessionUser := linuxLastLoggedInUserFromSessions(collection.sessions); sessionUser != "" {
+		report.LastLoggedInUser = sessionUser
+	} else {
+		report.LastLoggedInUser = lastUser
 	}
 	for _, session := range collection.sessions {
 		if strings.TrimSpace(session.username) == "" {
@@ -305,7 +329,8 @@ func collectLinuxUserSessions(ctx context.Context) *agentv1.UserSessionsReport {
 			LogonTimeMs: session.logonMs,
 		})
 	}
-	if lastErr != nil || collection.partial {
+	usedSessionUser := report.LastLoggedInUser != "" && report.LastLoggedInUser == linuxLastLoggedInUserFromSessions(collection.sessions)
+	if (lastErr != nil && !usedSessionUser) || collection.partial {
 		report.CollectionState = "partial"
 	} else {
 		report.CollectionState = "ok"

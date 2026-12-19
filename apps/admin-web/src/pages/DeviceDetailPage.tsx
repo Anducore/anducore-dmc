@@ -141,8 +141,17 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
   );
 }
 
+function openedInNewTab() {
+  const queryIndex = window.location.hash.indexOf("?");
+  if (queryIndex < 0) {
+    return false;
+  }
+  return new URLSearchParams(window.location.hash.slice(queryIndex + 1)).get("nt") === "1";
+}
+
 export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUserId, currentUserRole }: { deviceId: string; isAdmin?: boolean; currentUserId: string; currentUserRole: User["role"] }) {
   const { t } = usePreferences();
+  const hideBackButton = openedInNewTab();
   const [detail, setDetail] = useState<DeviceDetailResponse | null>(null);
   const [remoteAccess, setRemoteAccess] = useState<DeviceRemoteAccessResponse["access"] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -293,14 +302,16 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
       <header className="flex shrink-0 flex-col border-b border-slate-800 bg-slate-900/80 lg:flex-row">
         <div className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 sm:px-4 sm:py-3 lg:w-80 lg:border-b-0 lg:border-e">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <a
-              href="#/dispositivos"
-              aria-label={t("Dispositivos")}
-              title={t("Dispositivos")}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950/70 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
-            >
-              <Icon name="chevron-left" size={17} />
-            </a>
+            {!hideBackButton ? (
+              <a
+                href="#/dispositivos"
+                aria-label={t("Dispositivos")}
+                title={t("Dispositivos")}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950/70 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+              >
+                <Icon name="chevron-left" size={17} />
+              </a>
+            ) : null}
             <div className="min-w-0">
               <div className="hidden text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500 sm:block">Anducore DMC</div>
               <h1 className="truncate text-base font-semibold text-slate-50 sm:mt-1 sm:text-lg" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
@@ -333,6 +344,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 title={resource.disabled ? resource.disabledReason : resource.description}
                 disabled={resource.disabled}
                 onClick={() => openResource(resource)}
+                aria-label={resource.label}
                 className={`flex min-h-10 min-w-max items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 ${
                   isOpen
                     ? "border-cyan-400/60 bg-cyan-400/10 text-cyan-100"
@@ -340,7 +352,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 }`}
               >
                 <ResourceIcon name={resource.icon} />
-                <span>{resource.label}</span>
+                <span className="hidden xl:inline">{resource.label}</span>
                 {resource.planned ? <span className="rounded border border-slate-600 px-1 text-[10px] text-slate-400">{t("futuro")}</span> : null}
               </button>
             );
@@ -365,11 +377,13 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-label={resource?.label ?? tab}
+                title={resource?.label ?? tab}
                 className="flex items-center gap-2 px-3 py-2"
                 onClick={() => setActiveTab(tab)}
               >
                 {resource ? <ResourceIcon name={resource.icon} className="h-3.5 w-3.5" /> : null}
-                <span>{resource?.label ?? tab}</span>
+                <span className="hidden xl:inline">{resource?.label ?? tab}</span>
               </button>
               <button
                 type="button"

@@ -4,6 +4,35 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.31] — 2026-12-19 — melhorias de uso do console e último usuário em Linux
+
+### Adicionado
+
+- Preferência por usuário **Abrir em nova guia** na lista de dispositivos: marcada, as páginas de dispositivos abrem em nova guia do navegador (comportamento anterior, mantido como padrão); desmarcada, abrem na guia atual. A preferência é persistida no servidor junto às demais preferências de interface (`open_devices_in_new_tab`).
+- Seletor de unidade no explorador de arquivos para dispositivos Windows: a unidade passa a ser escolhida em uma lista das letras disponíveis derivadas do inventário de discos do agente, em vez de exigir digitação manual da letra no caminho; a digitação de caminho completo permanece possível no campo ao lado.
+
+### Corrigido
+
+- Dispositivos Linux não exibiam o último usuário logado: o systemd 258 não grava mais utmp/wtmp, esvaziando o `last` em distribuições novas (como o Ubuntu 26.04 do laboratório). O agente passa a derivar o último usuário da sessão de usuário mais recente reportada pelo systemd-logind, mantendo o `last` somente como fallback histórico quando não há sessão viva; a falha do `last` também deixou de rebaixar a coleta para `partial` quando o logind já responde pelo usuário.
+- O explorador de arquivos embutido na página de um dispositivo exibia transferências, cópias e exclusões de todos os dispositivos do servidor; nesse contexto as listas passam a mostrar somente operações que envolvem o dispositivo da página (como origem ou destino), preservando a visibilidade das cópias entre dispositivos iniciadas pelo painel.
+
+### Alterado
+
+- Página de dispositivo aberta em nova guia (identificada pelo parâmetro de navegação) não exibe mais o botão de voltar no canto superior esquerdo, pois a lista de dispositivos está em outra guia.
+- Na página do dispositivo, os botões de recursos e os nomes das guias abertas passam a exibir somente os ícones em larguras abaixo de 1280px, eliminando a rolagem horizontal da barra em telas estreitas; rótulos continuam acessíveis por `title`/`aria-label`.
+- A lista de dispositivos em modo estreito/vertical passa a exibir somente nome, status, último contato e último usuário por dispositivo (além das ações administrativas), tornando os cartões compactos.
+
+
+### Validação
+
+- `go vet` e `go test ./...` do servidor passaram; compilação cruzada Linux amd64/arm64 e Windows do agente verificada; novo teste unitário `TestLinuxLastLoggedInUserFromSessions` cobre a derivação do último usuário pelas sessões do logind.
+- `npm run typecheck`, `npm test` (46/46) e `npm run build:portal` passaram.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.31.tar.gz` foram gerados; as seis assinaturas Ed25519 dos manifestos de atualização foram verificadas criptograficamente com a chave pública de release e os seis artefatos do catálogo conferiram presença/tamanho/SHA-256. SHA-256 do pacote do portal: `fb8216256ab24ecd23035d85bd532dd1ca04aef94f1df3b3c673ccaa375f9ad3`.
+
+## [Operacional] — 2026-12-19 — publicação operacional do portal 0.2.31 na Contabo
+
+- Publicação dos seis artefatos 0.2.31 na VPS Contabo concluída: catálogo ativado por rename atômico após validação de presença/tamanho/SHA-256 com o `verify_artifacts.py` versionado, seis assinaturas Ed25519 verificadas criptograficamente na estação, `PORTAL_VERSION=0.2.31`, imagens x86_64 construídas nativamente, containers saudáveis, health externo `0.2.31`, chave pública de licenciamento inalterada, endpoints de download/atualização protegidos e backups pré/pós concluídos. Registro completo na seção 6.11.30 do runbook do portal.
+
 ## [Operacional] — 2026-12-19 — publicação operacional do portal 0.2.30 na Contabo
 
 - Publicação dos seis artefatos 0.2.30 na VPS Contabo concluída: catálogo ativado por rename atômico após validação de presença/tamanho/SHA-256 com o `verify_artifacts.py` versionado, `PORTAL_VERSION=0.2.30`, quatro imagens x86_64 construídas nativamente, containers saudáveis, health externo `0.2.30`, endpoints de download autenticados e monitoramento final 15/15. Registro completo na seção 6.11.29 do runbook do portal.

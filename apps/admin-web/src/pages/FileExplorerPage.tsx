@@ -7,6 +7,7 @@ import { usePreferences } from "../lib/preferences";
 import { versionAtLeast } from "../components/RemoteOperations";
 import type {
   Device,
+  DeviceDetailResponse,
   DeviceFileAccessGrant,
   DeviceFileAccessGrantAccess,
   DeviceFileAccessGrantRole,
@@ -821,6 +822,8 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
   const [browserTransfers, setBrowserTransfers] = useState<BrowserTransferItem[]>([]);
   const [diskScanSession, setDiskScanSession] = useState<{ device: Device; scan: DiskScan; requestedPath: string } | null>(null);
   const [policyEditorOpen, setPolicyEditorOpen] = useState<Record<PaneSide, boolean>>({ left: false, right: false });
+  const [driveOptionsByDevice, setDriveOptionsByDevice] = useState<Record<string, string[]>>({});
+  const driveFetchRef = useRef(new Set<string>());
   const initializedRef = useRef(false);
   const panesRef = useRef(panes);
   const deleteJobStatesRef = useRef(new Map<string, string>());
@@ -830,6 +833,15 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
 
   const deviceById = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
   const onlineDevices = useMemo(() => devices.filter((device) => device.status === "online"), [devices]);
+  const visibleTransfers = useMemo(() => initialDeviceId
+    ? transfers.filter((transfer) => transfer.source_device_id === initialDeviceId || transfer.target_device_id === initialDeviceId)
+    : transfers, [transfers, initialDeviceId]);
+  const visibleCopyJobs = useMemo(() => initialDeviceId
+    ? copyJobs.filter((job) => job.source_device_id === initialDeviceId || job.target_device_id === initialDeviceId)
+    : copyJobs, [copyJobs, initialDeviceId]);
+  const visibleDeleteJobs = useMemo(() => initialDeviceId
+    ? deleteJobs.filter((job) => job.device_id === initialDeviceId)
+    : deleteJobs, [deleteJobs, initialDeviceId]);
 
   const updatePane = useCallback((side: PaneSide, patch: Partial<PaneState>) => {
     setPanes((current) => ({ ...current, [side]: { ...current[side], ...patch } }));
@@ -868,6 +880,25 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     }
   }, [t, updatePane]);
 
+  const ensureDriveOptions = useCallback((deviceId: string, osType?: string) => {
+    if (!deviceId || osType?.toLowerCase() === "linux" || driveFetchRef.current.has(deviceId)) {
+      return;
+    }
+    driveFetchRef.current.add(deviceId);
+    void api<DeviceDetailResponse>(`/devices/${encodeURIComponent(deviceId)}`).then((response) => {
+      const letters = new Set<string>();
+      for (const disk of response.inventory?.disks ?? []) {
+        const match = /^([A-Za-z]):[\\/]?$/.exec((disk.mountPoint ?? "").trim());
+        if (match) {
+          letters.add(`${match[1].toUpperCase()}:\\`);
+        }
+      }
+      if (letters.size > 0) {
+        setDriveOptionsByDevice((current) => ({ ...current, [deviceId]: [...letters].sort() }));
+      }
+    }).catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     async function loadDevices() {
@@ -887,6 +918,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
               ...current,
               left: { ...current.left, deviceId: initial.id, path: initialPath, pathInput: initialPath },
             }));
+            ensureDriveOptions(initial.id, initial.os_type);
             void loadPane("left", initial.id, initialPath);
           }
         }
@@ -900,7 +932,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     return () => {
       cancelled = true;
     };
-  }, [initialDeviceId, loadPane, t]);
+  }, [initialDeviceId, loadPane, ensureDriveOptions, t]);
 
   useEffect(() => {
     panesRef.current = panes;
@@ -1060,6 +1092,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     const path = defaultPathForOS(device?.os_type);
     updatePane(side, { deviceId, path, pathInput: path, entries: [], selectedEntry: undefined, fileSelection: emptyFileSelection, error: "", parentPath: undefined });
     setPolicyEditorOpen((current) => ({ ...current, [side]: false }));
+    ensureDriveOptions(deviceId, device?.os_type);
     void loadPane(side, deviceId, path);
   }
 
@@ -1532,6 +1565,20 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     const files = pane.entries.filter((entry) => !entry.is_dir);
     const rootPath = defaultPathForOS(device?.os_type);
     const paneDeviceOptions = deviceOptionsForPane(pane);
+    const isWindowsDevice = Boolean(device && device.os_type?.toLowerCase() !== "linux");
+    const currentDriveMatch = /^([A-Za-z]):/.exec(pane.path.trim());
+    const currentDrive = currentDriveMatch ? `${currentDriveMatch[1].toUpperCase()}:\\` : "";
+    const driveLetters = new Set<string>();
+    if (isWindowsDevice && device) {
+      driveLetters.add("C:\\");
+      for (const letter of driveOptionsByDevice[device.id] ?? []) {
+        driveLetters.add(letter);
+      }
+      if (currentDrive) {
+        driveLetters.add(currentDrive);
+      }
+    }
+    const driveOptions = [...driveLetters].sort();
     return (
       <Panel
         title={title}
@@ -1572,17 +1619,34 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
         </div>
 
         <form
-          className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+          className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             navigateTo(side, pane.pathInput);
           }}
         >
+          {driveOptions.length > 0 ? (
+            <select
+              aria-label={t("Unidade")}
+              title={t("Unidade a ser acessada")}
+              className="shrink-0 rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+              value={currentDrive}
+              disabled={!pane.deviceId || pane.loading}
+              onChange={(event) => {
+                if (event.target.value) {
+                  navigateTo(side, event.target.value);
+                }
+              }}
+            >
+              {currentDrive === "" ? <option value="">{t("Unidade")}</option> : null}
+              {driveOptions.map((drive) => <option key={drive} value={drive}>{drive}</option>)}
+            </select>
+          ) : null}
           <Button type="button" variant="secondary" size="sm" onClick={() => pane.parentPath && navigateTo(side, pane.parentPath)} disabled={!pane.parentPath || pane.loading}>
             {t("Subir")}
           </Button>
           <input
-            className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
+            className="min-w-0 flex-1 basis-44 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:opacity-60"
             value={pane.pathInput}
             onChange={(event) => updatePane(side, { pathInput: event.target.value })}
             disabled={!pane.deviceId || pane.loading}
@@ -1590,7 +1654,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
             aria-label={t("Caminho")}
           />
           <Button type="submit" size="sm" disabled={!pane.deviceId || pane.loading || pane.pathInput.trim() === ""}>{t("Ir")}</Button>
-          <Button type="button" variant="secondary" size="sm" className="col-span-3 md:col-span-1" onClick={() => navigateTo(side, pane.path)} disabled={!pane.deviceId || pane.loading}>{t("Atualizar")}</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => navigateTo(side, pane.path)} disabled={!pane.deviceId || pane.loading}>{t("Atualizar")}</Button>
         </form>
 
         {pane.error ? <Alert variant="error">{pane.error}</Alert> : null}
@@ -1816,14 +1880,14 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
         </Card>
       ) : null}
 
-      {deleteJobs.length > 0 ? (
+      {visibleDeleteJobs.length > 0 ? (
         <Card className="p-5">
           <div>
             <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Exclusões de pastas")}</h2>
             <p className="mt-1 text-xs text-slate-500">{t("Exclusões recursivas continuam no agente com acompanhamento persistente no servidor. O cancelamento é cooperativo: entradas já removidas não podem ser recuperadas.")}</p>
           </div>
           <div className="mt-5 space-y-3">
-            {deleteJobs.map((job) => {
+            {visibleDeleteJobs.map((job) => {
               const percent = job.state === "completed" ? 100 : job.entries_discovered > 0 ? Math.min(100, (job.entries_processed / job.entries_discovered) * 100) : 0;
               const device = deviceById.get(job.device_id);
               return (
@@ -1867,14 +1931,14 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
         </Card>
       ) : null}
 
-      {copyJobs.length > 0 ? (
+      {visibleCopyJobs.length > 0 ? (
         <Card className="p-5">
           <div>
             <h2 className="text-sm font-semibold tracking-wide text-slate-100">{t("Cópias de pastas")}</h2>
             <p className="mt-1 text-xs text-slate-500">{t("A expansão recursiva, a fila e o acompanhamento agora ficam no servidor; a página pode ser fechada sem interromper a cópia.")}</p>
           </div>
           <div className="mt-5 space-y-3">
-            {copyJobs.map((job) => {
+            {visibleCopyJobs.map((job) => {
               const percent = job.total_bytes > 0 ? Math.min(100, (job.transferred_bytes / job.total_bytes) * 100) : job.state === "completed" ? 100 : 0;
               const sourceDevice = deviceById.get(job.source_device_id);
               const targetDevice = deviceById.get(job.target_device_id);
@@ -1932,11 +1996,11 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
           </div>
         </div>
         {transferError ? <div className="mt-4"><Alert variant="error">{transferError}</Alert></div> : null}
-        {transfers.length === 0 ? (
+        {visibleTransfers.length === 0 ? (
           <p className="mt-5 text-sm text-slate-400">{t("Nenhuma transferência registrada.")}</p>
         ) : (
           <div className="mt-5 space-y-3">
-            {transfers.map((transfer) => {
+            {visibleTransfers.map((transfer) => {
               const percent = transfer.size_bytes > 0 ? Math.min(100, (transfer.transferred_bytes / transfer.size_bytes) * 100) : transfer.state === "completed" ? 100 : 0;
               const sourceDevice = deviceById.get(transfer.source_device_id);
               const targetDevice = deviceById.get(transfer.target_device_id);

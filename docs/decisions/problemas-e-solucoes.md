@@ -4,6 +4,20 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-19 — systemd 258 não grava mais utmp/wtmp e esvazia o `last` em distribuições novas
+
+### Problema
+
+Dispositivos Linux não exibiam o último usuário logado na lista de dispositivos. A coleta implementada na 0.2.10 derivava esse dado do comando `last`, que lê o wtmp; porém o systemd a partir da versão 258 removeu o suporte a utmp/wtmp, então em distribuições novas — como o Ubuntu 26.04 do laboratório de campo — nenhum login passa a ser registrado nesse banco e o `last` fica vazio ou congelado em entradas antigas. O mesmo enfraquecimento atinge o `who`, usado apenas como fallback de sessões.
+
+### Solução aplicada
+
+O agente Linux passa a derivar o último usuário preferencialmente da sessão de usuário mais recente reportada pelo systemd-logind (por `loginctl`, com horário de logon), que continua sendo a fonte viva e confiável nesses sistemas. O `last` permanece apenas como fallback histórico para quando não existe nenhuma sessão viva — útil em distribuições antigas com utmp funcional e usuário deslogado. A falha do `last` também deixou de rebaixar o estado da coleta para `partial` quando a fonte logind já respondeu pelo usuário. A limitação residual é conceitual: sem utmp, não há como conhecer logins já encerrados em sistemas modernos quando ninguém está logado no momento da coleta; o valor reflete a sessão viva mais recente.
+
+### Direção registrada
+
+Interfaces históricas de Unix como utmp/wtmp estão em desuso ativo nos sistemas-alvo modernos. Fontes de sessão devem ser o systemd-logind ou APIs equivalentes da plataforma; arquivos legados só podem complementar histórico, nunca servir de fonte primária.
+
 ## 2026-12-19 — Versão de agente com sufixo textual bloqueia todas as operações remotas do dispositivo
 
 **Problema.** Durante a validação de campo da captura Wayland, um binário de agente de teste foi instalado na VM com a versão embutida `0.2.30-test` por ldflags. A partir da reconexão, o servidor passou a recusar **todas** as operações remotas do dispositivo — execução de comandos, terminal, operações de arquivo e captura — com erros de "agente não suporta; atualize a versão". A causa: `updatemeta.CompareVersions` rejeita versões com qualquer caractere não numérico ("versão deve conter apenas números e pontos"), e todos os portões de capacidade do servidor compartilham esse comparador — `0.2.30-test` falha o parse e cada portão trata a falha como versão insuficiente. O bloqueio é total e circular: nem mesmo a atualização remota do agente pode ser acionada, porque o portão de update usa o mesmo comparador e `IsNewer` falha igualmente. O destravamento exigiu intervenção local na máquina (restauração manual do binário anterior e restart do serviço).

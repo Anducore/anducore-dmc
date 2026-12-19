@@ -6,11 +6,13 @@ export type InterfaceTheme = "dark" | "light" | "system";
 export interface UserInterfacePreferences {
   language: InterfaceLanguage;
   theme: InterfaceTheme;
+  open_devices_in_new_tab?: boolean;
 }
 
 export const defaultUserInterfacePreferences: UserInterfacePreferences = {
   language: "pt-BR",
   theme: "dark",
+  open_devices_in_new_tab: true,
 };
 
 export function translate(language: InterfaceLanguage, message: string, replacements: Record<string, string | number> = {}) {

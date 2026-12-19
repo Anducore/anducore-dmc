@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DeviceGroup, DeviceGroupsResponse, DevicesResponse } from "../types";
+import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DeviceGroup, DeviceGroupsResponse, DevicesResponse, UserInterfacePreferencesResponse } from "../types";
 import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
 import { Icon } from "../components/icons";
 import { formatOperatingSystem, formatTimestamp } from "../lib/format";
@@ -152,7 +152,8 @@ const filterSelectClasses =
   "w-full min-w-0 rounded-md border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 sm:w-36 sm:py-1.5";
 
 export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) {
-  const { t } = usePreferences();
+  const { preferences, setPreferences, t } = usePreferences();
+  const openInNewTab = preferences.open_devices_in_new_tab ?? true;
   const [devices, setDevices] = useState<Device[]>([]);
   const [groups, setGroups] = useState<DeviceGroup[]>([]);
   const [agentUpdates, setAgentUpdates] = useState<AgentUpdateInfo[]>([]);
@@ -267,6 +268,25 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
     setStatusFilter("all");
     setGroupFilter("all");
     setOSFilter("all");
+  }
+
+  function deviceLinkProps(device: Device) {
+    const base = `#/dispositivos/${encodeURIComponent(device.id)}`;
+    if (openInNewTab) {
+      return { href: `${base}?nt=1`, target: "_blank" as const, rel: "noopener noreferrer" };
+    }
+    return { href: base };
+  }
+
+  async function toggleOpenInNewTab(checked: boolean) {
+    const next = { ...preferences, open_devices_in_new_tab: checked };
+    setPreferences(next);
+    try {
+      const response = await api<UserInterfacePreferencesResponse>("/users/me/preferences", { method: "PUT", body: next });
+      setPreferences(response.preferences);
+    } catch {
+      setPreferences(preferences);
+    }
   }
 
   async function loadData(showLoading = false) {
@@ -482,6 +502,15 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                 {t("Limpar filtros")}
               </Button>
             ) : null}
+            <label className="flex items-center gap-1.5 self-start text-xs text-slate-400 sm:self-auto" title={t("Quando marcado, as páginas dos dispositivos abrem em uma nova guia do navegador.")}>
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-950 accent-cyan-400"
+                checked={openInNewTab}
+                onChange={(event) => void toggleOpenInNewTab(event.target.checked)}
+              />
+              {t("Abrir em nova guia")}
+            </label>
           </div>
         </div>
 
@@ -502,36 +531,21 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
           <>
             <div className="divide-y divide-slate-800 md:hidden">
               {filteredDevices.map((device) => (
-                <article key={device.id} className="space-y-3 px-4 py-3.5">
-                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                    <div className="min-w-0 flex-1 basis-40">
-                      <h3 className="truncate text-sm font-medium text-slate-100">
-                        <a className="transition hover:text-cyan-300" target="_blank" rel="noopener noreferrer" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
-                      </h3>
-                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">{device.hostname ?? t("Hostname não informado")}</p>
-                    </div>
+                <article key={device.id} className="space-y-2.5 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                    <h3 className="min-w-0 flex-1 basis-32 truncate text-sm font-medium text-slate-100">
+                      <a className="transition hover:text-cyan-300" {...deviceLinkProps(device)}>{device.name}</a>
+                    </h3>
                     <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge>
                   </div>
-                  <dl className="grid gap-1.5 text-xs">
-                    <div className="flex items-start justify-between gap-4">
-                      <dt className="text-slate-500">{t("Sistema")}</dt>
-                      <dd className="text-right text-slate-300">{formatDeviceSystem(device) || "—"}</dd>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <dt className="text-slate-500">{t("Grupos")}</dt>
-                      <dd className="text-right"><DeviceGroupBadges device={device} emptyLabel={t("Sem grupo")} /></dd>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <dt className="text-slate-500">{t("Agente")}</dt>
-                      <dd className="text-right font-mono text-slate-300">{device.agent_version ?? "—"}</dd>
-                    </div>
-                    <div className="flex items-start justify-between gap-4">
-                      <dt className="text-slate-500">{t("Último usuário")}</dt>
-                      <dd className="text-right text-slate-300">{device.last_logged_in_user ?? "—"}</dd>
-                    </div>
+                  <dl className="grid gap-1 text-xs">
                     <div className="flex items-start justify-between gap-4">
                       <dt className="text-slate-500">{t("Último contato")}</dt>
                       <dd className="text-right text-slate-300">{formatTimestamp(device.last_seen_at)}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="text-slate-500">{t("Último usuário")}</dt>
+                      <dd className="break-all text-right text-slate-300">{device.last_logged_in_user ?? "—"}</dd>
                     </div>
                   </dl>
                   {renderDeviceActions(device)}
@@ -556,7 +570,7 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
                   {filteredDevices.map((device) => (
                     <TableRow key={device.id}>
                       <Td className="font-medium">
-                        <a className="text-slate-100 transition hover:text-cyan-300" target="_blank" rel="noopener noreferrer" href={`#/dispositivos/${encodeURIComponent(device.id)}`}>{device.name}</a>
+                        <a className="text-slate-100 transition hover:text-cyan-300" {...deviceLinkProps(device)}>{device.name}</a>
                         <div className="mt-1"><DeviceGroupBadges device={device} emptyLabel={t("Sem grupo")} /></div>
                       </Td>
                       <Td>

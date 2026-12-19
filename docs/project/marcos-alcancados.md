@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-19 — 0.2.31: console mais ágil no dia a dia e último usuário confiável em Linux
+
+- Preferência por usuário **Abrir em nova guia** persistida no servidor (`open_devices_in_new_tab`): marcada, dispositivos abrem em nova guia (padrão anterior); desmarcada, na guia atual. Páginas abertas em nova guia deixam de exibir o botão de voltar, identificadas pelo parâmetro de navegação.
+- Último usuário logado em Linux corrigido na causa raiz: o systemd 258 removeu a gravação de utmp/wtmp, esvaziando o `last` nas distribuições atuais; o agente passa a derivar o dado da sessão viva mais recente do systemd-logind, com o `last` como fallback histórico, e a falha do `last` deixou de rebaixar a coleta quando o logind responde.
+- Explorador de arquivos embutido na página do dispositivo deixou de misturar transferências, cópias e exclusões de outros dispositivos; unidade Windows passou a ser escolhida em lista das letras disponíveis do inventário de discos, sem digitação.
+- Responsividade do console: lista de dispositivos em modo estreito reduzida a nome, status, último contato e último usuário; botões de recursos e guias da página do dispositivo passam a ícones abaixo de 1280px, eliminando rolagem horizontal.
+- Validação: suítes Go verdes com novo teste da derivação pelo logind, compilação cruzada Linux/Windows do agente, typecheck/testes (46/46)/build do console; seis artefatos com assinaturas Ed25519 verificadas criptograficamente e catálogo íntegro em presença/tamanho/SHA-256.
+- Portal comercial de produção publicado em 0.2.31 na VPS Contabo em 2026-12-19: health `0.2.31`, entrada pública de evolução visível no bundle, chave pública de licenciamento inalterada, catálogo ativado por rename atômico após validação íntegra, backups pré/pós e monitor saudável (seção 6.11.30 do runbook do portal). Atualização assistida do laboratório ficou como exercício operacional posterior pelo console.
+
 ## 2026-12-19 — 0.2.30: captura Wayland pelo portal XDG validada em campo
 
 - Captura de área de trabalho em sessões Wayland implementada pelo portal XDG (`org.freedesktop.portal.Screenshot`) com cliente D-Bus nativo em Go no próprio agente, sem nenhuma dependência de pacotes: helper executado na sessão do usuário semeia a permissão no permission store, captura não interativa com sinal de resposta e tempo limite, leitura do PNG e limpeza do resíduo. Método `portal-xdg` como primeiro candidato automático em Wayland e sondagem real de presença do portal nas capacidades.

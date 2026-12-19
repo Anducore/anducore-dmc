@@ -13,12 +13,18 @@ import (
 const interfacePreferencesSettingKey = "interface_preferences"
 
 type userInterfacePreferences struct {
-	Language string `json:"language"`
-	Theme    string `json:"theme"`
+	Language            string `json:"language"`
+	Theme               string `json:"theme"`
+	OpenDevicesInNewTab *bool  `json:"open_devices_in_new_tab,omitempty"`
+}
+
+func defaultOpenDevicesInNewTab() *bool {
+	value := true
+	return &value
 }
 
 func defaultUserInterfacePreferences() userInterfacePreferences {
-	return userInterfacePreferences{Language: "pt-BR", Theme: "dark"}
+	return userInterfacePreferences{Language: "pt-BR", Theme: "dark", OpenDevicesInNewTab: defaultOpenDevicesInNewTab()}
 }
 
 func validUserInterfacePreferences(preferences userInterfacePreferences) bool {
@@ -44,6 +50,9 @@ func (s *Server) readUserInterfacePreferences(r *http.Request, userID string) us
 		s.logger.Warn("preferências de interface inválidas no banco", "user_id", userID)
 		return defaultUserInterfacePreferences()
 	}
+	if preferences.OpenDevicesInNewTab == nil {
+		preferences.OpenDevicesInNewTab = defaultOpenDevicesInNewTab()
+	}
 	return preferences
 }
 
@@ -61,6 +70,9 @@ func (s *Server) handlePutUserInterfacePreferences(w http.ResponseWriter, r *htt
 	if !validUserInterfacePreferences(preferences) {
 		writeError(w, http.StatusBadRequest, "invalid_preferences", "idioma ou tema de interface inválido")
 		return
+	}
+	if preferences.OpenDevicesInNewTab == nil {
+		preferences.OpenDevicesInNewTab = defaultOpenDevicesInNewTab()
 	}
 	encoded, err := json.Marshal(preferences)
 	if err != nil {

@@ -1,4 +1,7 @@
 export const englishTranslations: Record<string, string> = {
+  "Quando marcado, as páginas dos dispositivos abrem em uma nova guia do navegador.": "When checked, device pages open in a new browser tab.",
+  "Unidade": "Drive",
+  "Unidade a ser acessada": "Drive to access",
   "Consentimento local": "Local consent",
   "Política de consentimento por dispositivo": "Per-device consent policy",
   "Política de consentimento local do dispositivo": "Device local consent policy",

@@ -222,3 +222,18 @@ func TestParseLinuxModeLine(t *testing.T) {
 		t.Error("linha vazia não deveria ser modo")
 	}
 }
+
+func TestLinuxLastLoggedInUserFromSessions(t *testing.T) {
+	if got := linuxLastLoggedInUserFromSessions(nil); got != "" {
+		t.Fatalf("sem sessões deveria retornar vazio, obteve %q", got)
+	}
+	sessions := []linuxUserSession{
+		{username: "andre", logonMs: 1000},
+		{username: "maria", logonMs: 3000},
+		{username: "", logonMs: 5000},
+		{username: "joao", logonMs: 2000},
+	}
+	if got := linuxLastLoggedInUserFromSessions(sessions); got != "maria" {
+		t.Fatalf("usuário mais recente incorreto: %q", got)
+	}
+}

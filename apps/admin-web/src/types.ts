@@ -26,6 +26,7 @@ export interface UserInterfacePreferencesResponse {
   preferences: {
     language: "pt-BR" | "en";
     theme: "dark" | "light" | "system";
+    open_devices_in_new_tab?: boolean;
   };
 }
 
