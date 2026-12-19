@@ -4,6 +4,11 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Operacional] — 2026-12-19 — publicação operacional do portal 0.2.30 na Contabo
+
+- Publicação dos seis artefatos 0.2.30 na VPS Contabo concluída: catálogo ativado por rename atômico após validação de presença/tamanho/SHA-256 com o `verify_artifacts.py` versionado, `PORTAL_VERSION=0.2.30`, quatro imagens x86_64 construídas nativamente, containers saudáveis, health externo `0.2.30`, endpoints de download autenticados e monitoramento final 15/15. Registro completo na seção 6.11.29 do runbook do portal.
+- Cadeia de atualização dos ambientes exercida integralmente pelos mecanismos do produto: o servidor DMC de laboratório (Windows x64) detectou a 0.2.30 pela verificação machine-to-machine real contra o portal de produção e se autoatualizou com download/verificação/instalação assistidos; o agente Linux da VM de campo foi atualizado pela atualização remota assinada, substituindo o binário de desenvolvimento pelo artefato oficial bit a bit. Teste final de captura com método explícito `portal-xdg` concluído com imagem real do desktop.
+
 ## [Operacional] — 2026-12-19 — publicação operacional do portal 0.2.29 na Contabo
 
 ### Publicado
