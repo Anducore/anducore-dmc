@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-19 — 0.2.30: captura Wayland pelo portal XDG validada em campo
+
+- Captura de área de trabalho em sessões Wayland implementada pelo portal XDG (`org.freedesktop.portal.Screenshot`) com cliente D-Bus nativo em Go no próprio agente, sem nenhuma dependência de pacotes: helper executado na sessão do usuário semeia a permissão no permission store, captura não interativa com sinal de resposta e tempo limite, leitura do PNG e limpeza do resíduo. Método `portal-xdg` como primeiro candidato automático em Wayland e sondagem real de presença do portal nas capacidades.
+- Correção do painel de consentimento por dispositivo no console, que tinha o pedido rejeitado por dupla serialização de JSON no componente.
+- **Validação de campo completa em VM Ubuntu 26.04 GNOME/Wayland**: duas capturas consecutivas concluídas com mecanismo `linux_portal_xdg` em modo automático, entregando ao console a imagem real e atual do desktop sem interação na máquina e sem pacotes instalados; nesta mesma sessão de campo, o diálogo nativo de consentimento X11 da 0.2.28 foi confirmado renderizando corretamente com texto, botões e contagem regressiva, com os caminhos de aprovação e negação exercitados pelo usuário local.
+- Investigação documentada: o GNOME atual restringe a interface privada de captura do shell aos backends de portal — nem o gnome-screenshot funciona mais — tornando o portal XDG o único caminho legítimo em Wayland; o incidente do sufixo textual de versão em build de teste, que bloqueia todos os portões de capacidade do servidor, está registrado com as lições de laboratório em `docs/decisions/problemas-e-solucoes.md`.
+
 ## 2026-12-19 — 0.2.29: presença online/offline reconciliada após reinícios do servidor
 
 - O servidor passou a corrigir automaticamente presença residual na inicialização: qualquer dispositivo persistido como `online` sem sessão real é marcado `offline` antes de o serviço aceitar conexões, eliminando o estado incorreto deixado por quedas de energia, encerramento abrupto ou reinício do processo. Agentes ativos voltam a aparecer online no primeiro heartbeat após reconectar.

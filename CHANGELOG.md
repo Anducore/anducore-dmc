@@ -14,6 +14,23 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Uma falha transitória das verificações externas do monitoramento foi rastreada até cache DNS do `systemd-resolved` da própria VPS, que ainda resolvia o domínio para o IP antigo da Oracle; `resolvectl flush-caches` corrigiu imediatamente, sem alteração de aplicação/DNS/firewall. A armadilha foi registrada nos runbooks e em `docs/decisions/problemas-e-solucoes.md`.
 - Backup pré-deploy `portal-20261219T191200Z.pgdump.age` (60.293 bytes) e pós-recriação `portal-20261219T192310Z.pgdump.age` (60.428 bytes) concluídos; monitoramento final 15/15 verificações `ok`; cache Docker reconstruível de 2,949 GB removido e filesystem em 6%. Registro completo na seção 6.11.28 de `docs/runbooks/portal-api-desenvolvimento.md`.
 
+## [0.2.30] — 2026-12-19 — captura Wayland pelo portal XDG e correção do painel de consentimento
+
+### Adicionado
+
+- Captura de área de trabalho em sessões Wayland pelo portal XDG (`org.freedesktop.portal.Screenshot`), implementada no próprio agente Linux com cliente D-Bus nativo em Go (`godbus/dbus`), sem nenhuma dependência de pacotes no dispositivo. Este é o único mecanismo legítimo remanescente no GNOME atual: a interface privada do shell passou a aceitar exclusivamente os backends de portal e o daemon de teclas de mídia — nem mesmo o `gnome-screenshot` consegue mais capturar, conforme comprovado em laboratório no Ubuntu 26.04 (a chamada falha com `AccessDenied` mesmo quando o chamador possui o nome de barramento historicamente confiável). O agente reexecuta a si mesmo como helper dentro da sessão gráfica com as credenciais do usuário — o mesmo desenho da captura X11 nativa — e conversa diretamente com o portal: semeia a permissão `yes` do app-id vazio no permission store da sessão (sem a qual o backend GNOME exibiria um diálogo interativo a cada captura, inviabilizando máquinas não supervisionadas), solicita a captura não interativa, aguarda o sinal de resposta com tempo limite, lê o PNG produzido e remove o resíduo da pasta de imagens do usuário. A semeadura é decisão consciente do produto: o agente é software de gerenciamento instalado pelo administrador e a autorização efetiva ao usuário local continua governada integralmente pela política de consentimento do DMC acima desta camada.
+- Novo método de captura `portal-xdg` selecionável pelo operador e primeiro candidato automático em sessões Wayland, à frente de grim/gnome-screenshot/spectacle; a sondagem de capacidades verifica de fato a presença do `org.freedesktop.portal.Desktop` no barramento da sessão executando o subcomando `portal-probe` como o usuário gráfico, sem realizar captura. O servidor passa a aceitar `portal-xdg` na validação de métodos; o console exibe rótulos amigáveis de todos os métodos no seletor e o mecanismo `linux_portal_xdg` nos resultados, com traduções em inglês.
+
+### Corrigido
+
+- O painel **Consentimento local** do console não conseguia gravar a exceção por dispositivo: o componente serializava o corpo da requisição em JSON manualmente e o helper `api()` serializava novamente, fazendo o servidor rejeitar o pedido com `invalid_json`. A dupla serialização foi removida; o endpoint em si sempre esteve correto, como comprovam os testes de backend.
+
+### Validação em campo
+
+- Fluxo completo validado em VM real Ubuntu 26.04.1 LTS com sessão GNOME/Wayland e agente 0.2.30: duas capturas consecutivas concluídas com mecanismo `linux_portal_xdg` em modo automático, imagem JPEG com o conteúdo real e atual do desktop entregue ao console, sem nenhuma interação na máquina e sem nenhum pacote instalado — incluindo a primeira captura, na qual o helper semeia a permissão sozinho.
+- `go vet` e `go test ./...` passaram; compilação cruzada Linux amd64/arm64 do agente verificada; `npm run typecheck` e `npm test` do console passaram (46/46).
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.30.tar.gz` foram gerados; a validação conferiu versões, assinaturas e equivalência dos agentes embutidos conforme o procedimento das versões anteriores. SHA-256 do pacote do portal: `ba810cf2a10465dd1a5a759a133a35f1533c5d13c1a098997b951612444a3bd2`.
+
 ## [0.2.29] — 2026-12-19 — correção da presença online/offline após reinício do servidor
 
 ### Corrigido

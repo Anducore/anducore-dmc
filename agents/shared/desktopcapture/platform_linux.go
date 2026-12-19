@@ -83,7 +83,7 @@ func captureLinuxGraphicalScreen(ctx context.Context, method string) (linuxCaptu
 	}
 	failures := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		if !candidate.x11Native {
+		if candidate.helperMode == "" {
 			if _, err := lookCapturePath(candidate.binary); err != nil {
 				failures = append(failures, candidate.label+": ferramenta indisponível")
 				continue
@@ -105,23 +105,24 @@ func captureLinuxGraphicalScreen(ctx context.Context, method string) (linuxCaptu
 }
 
 type linuxCaptureCandidate struct {
-	label     string
-	binary    string
-	args      []string
-	mechanism string
-	fileBased bool
-	x11Native bool
-	method    string
+	label      string
+	binary     string
+	args       []string
+	mechanism  string
+	fileBased  bool
+	helperMode string
+	method     string
 }
 
 func linuxCaptureCandidates(sessionType string) []linuxCaptureCandidate {
 	wayland := []linuxCaptureCandidate{
+		{label: "portal-xdg", mechanism: "linux_portal_xdg", helperMode: "portal", method: "portal-xdg"},
 		{label: "grim", binary: "grim", args: []string{"-"}, mechanism: "linux_grim", method: "grim"},
 		{label: "gnome-screenshot", binary: "gnome-screenshot", mechanism: "linux_gnome_screenshot", fileBased: true, method: "gnome-screenshot"},
 		{label: "spectacle", binary: "spectacle", mechanism: "linux_spectacle", fileBased: true, method: "spectacle"},
 	}
 	x11 := []linuxCaptureCandidate{
-		{label: "native-x11", mechanism: "linux_native_x11", x11Native: true, method: "native-x11"},
+		{label: "native-x11", mechanism: "linux_native_x11", helperMode: "x11", method: "native-x11"},
 		{label: "import", binary: "import", args: []string{"-window", "root", "png:-"}, mechanism: "linux_imagemagick_import", method: "imagemagick"},
 		{label: "magick-import", binary: "magick", args: []string{"import", "-window", "root", "png:-"}, mechanism: "linux_imagemagick_import", method: "imagemagick"},
 		{label: "gnome-screenshot", binary: "gnome-screenshot", mechanism: "linux_gnome_screenshot", fileBased: true, method: "gnome-screenshot"},
@@ -136,13 +137,13 @@ func linuxCaptureCandidates(sessionType string) []linuxCaptureCandidate {
 func captureWithLinuxCandidate(ctx context.Context, session linuxGraphicalSession, candidate linuxCaptureCandidate) (linuxCapturedImage, error) {
 	args := append([]string(nil), candidate.args...)
 	binary := candidate.binary
-	if candidate.x11Native {
+	if candidate.helperMode != "" {
 		executable, err := os.Executable()
 		if err != nil {
 			return linuxCapturedImage{}, fmt.Errorf("localizar o próprio executável do agente: %w", err)
 		}
 		binary = executable
-		args = []string{"desktop-capture-helper", "x11"}
+		args = []string{"desktop-capture-helper", candidate.helperMode}
 	}
 	outputPath := ""
 	if candidate.fileBased {

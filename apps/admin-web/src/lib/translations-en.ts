@@ -1419,6 +1419,7 @@ export const englishTranslations: Record<string, string> = {
   "Windows GDI na sessão interativa": "Windows GDI in the interactive session",
   "gnome-screenshot": "gnome-screenshot",
   "grim em Wayland/wlroots": "grim on Wayland/wlroots",
+  "Portal XDG (Wayland)": "XDG portal (Wayland)",
   "Área de trabalho remota": "Remote desktop",
   "Remover {permission}? A alteração vale imediatamente para novas operações remotas.": "Remove {permission}? The change applies immediately to new remote operations.",
   "Terminal remoto, comandos e visualização da área de trabalho são permissões independentes. Administradores sempre têm acesso; operator começa sem acesso e pode receber concessão base por dispositivo ou exceção por grupo/dispositivo. Nesta primeira etapa, viewer não pode receber essas permissões nem por exceção por se tratarem de controle remoto ou visualização potencialmente sensível. A precedência é individual, depois grupo mais restritivo, depois política base.": "Remote terminal, commands, and desktop viewing are independent permissions. Administrators always have access; operators start without access and can receive a base grant per device or an exception by group/device. In this first stage, viewers cannot receive these permissions even by exception because they involve remote control or potentially sensitive viewing. Precedence is individual, then most restrictive group, then base policy.",

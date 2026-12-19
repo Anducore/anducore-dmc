@@ -42,12 +42,33 @@ function mechanismLabel(mechanism: string | undefined, t: (message: string) => s
       return t("Captura nativa X11 (sem dependências)");
     case "linux_grim":
       return t("grim em Wayland/wlroots");
+    case "linux_portal_xdg":
+      return t("Portal XDG (Wayland)");
     case "linux_gnome_screenshot":
       return t("gnome-screenshot");
     case "linux_spectacle":
       return t("KDE Spectacle");
     default:
       return mechanism || "—";
+  }
+}
+
+function captureMethodLabel(method: string, t: (message: string) => string) {
+  switch (method) {
+    case "native-x11":
+      return t("Captura nativa X11 (sem dependências)");
+    case "portal-xdg":
+      return t("Portal XDG (Wayland)");
+    case "imagemagick":
+      return t("ImageMagick import");
+    case "gnome-screenshot":
+      return t("gnome-screenshot");
+    case "grim":
+      return t("grim");
+    case "spectacle":
+      return t("KDE Spectacle");
+    default:
+      return method;
   }
 }
 
@@ -503,7 +524,7 @@ export default function DesktopCapturePanel({ device, isAdmin = false }: { devic
               <select className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20" value={method} onChange={(event) => setMethod(event.target.value)}>
                 <option value="auto">{t("Automático (recomendado)")}</option>
                 {selectableMethods.map((available) => (
-                  <option key={available} value={available}>{available}</option>
+                  <option key={available} value={available}>{captureMethodLabel(available, t)}</option>
                 ))}
               </select>
             </label>

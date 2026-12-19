@@ -57,7 +57,7 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
         if (selection === "consent" && customTimeout.trim() !== "") {
           body.consent_timeout_seconds = Number(customTimeout);
         }
-        await api<DeviceConsentPolicyResponse>(`/devices/${encodeURIComponent(device.id)}/consent-policy`, { method: "PUT", body: JSON.stringify(body) });
+        await api<DeviceConsentPolicyResponse>(`/devices/${encodeURIComponent(device.id)}/consent-policy`, { method: "PUT", body });
         setFeedback(t("Política de consentimento do dispositivo atualizada."));
       }
       await load();

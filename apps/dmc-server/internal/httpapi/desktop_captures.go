@@ -522,7 +522,7 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 
 var desktopCaptureAllowedMethods = map[string]bool{
 	"auto": true, "native-x11": true, "gnome-screenshot": true,
-	"grim": true, "spectacle": true, "imagemagick": true,
+	"grim": true, "spectacle": true, "imagemagick": true, "portal-xdg": true,
 }
 
 func desktopCaptureMethodAllowed(method string) bool {

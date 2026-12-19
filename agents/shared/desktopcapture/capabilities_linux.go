@@ -33,7 +33,7 @@ func probePlatformCapabilities(ctx context.Context) (platformCapabilities, error
 		capabilities.SessionType = session.Type
 		capabilities.SessionUsername = session.Username
 		capabilities.DesktopEnvironment = detectLinuxDesktopEnvironment(session)
-		capabilities.AvailableMethods = probeLinuxAvailableMethods(session.Type)
+		capabilities.AvailableMethods = probeLinuxAvailableMethods(ctx, session)
 	} else {
 		capabilities.SessionType = "none"
 		capabilities.AvailableMethods = []string{}
@@ -42,9 +42,9 @@ func probePlatformCapabilities(ctx context.Context) (platformCapabilities, error
 	return capabilities, nil
 }
 
-func probeLinuxAvailableMethods(sessionType string) []string {
+func probeLinuxAvailableMethods(ctx context.Context, session linuxGraphicalSession) []string {
 	methods := make([]string, 0, 4)
-	if sessionType == "x11" {
+	if session.Type == "x11" {
 		methods = append(methods, "native-x11")
 		if _, err := lookCapturePath("import"); err == nil {
 			methods = append(methods, "imagemagick")
@@ -52,7 +52,13 @@ func probeLinuxAvailableMethods(sessionType string) []string {
 			methods = append(methods, "imagemagick")
 		}
 	}
-	if sessionType == "wayland" {
+	if session.Type == "wayland" {
+		// A presença do portal é verificada de fato dentro da sessão do usuário:
+		// ele é o mecanismo de captura primário em Wayland, mas depende do
+		// serviço xdg-desktop-portal existir no ambiente de desktop.
+		if probePortalPresenceInSession(ctx, session) {
+			methods = append(methods, "portal-xdg")
+		}
 		if _, err := lookCapturePath("grim"); err == nil {
 			methods = append(methods, "grim")
 		}
@@ -64,6 +70,18 @@ func probeLinuxAvailableMethods(sessionType string) []string {
 		methods = append(methods, "spectacle")
 	}
 	return methods
+}
+
+// probePortalPresenceInSession executa o subcomando portal-probe do próprio
+// binário dentro da sessão gráfica, verificando se xdg-desktop-portal está
+// presente no barramento da sessão sem realizar nenhuma captura.
+func probePortalPresenceInSession(ctx context.Context, session linuxGraphicalSession) bool {
+	executable, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	output := runCaptureUserBinary(ctx, session, executable, "desktop-capture-helper", "portal-probe")
+	return output.err == nil
 }
 
 // detectLinuxDesktopEnvironment identifica o ambiente de desktop por processos
