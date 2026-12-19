@@ -39,6 +39,15 @@ type Device struct {
 	LastLoggedInUser sql.NullString `json:"last_logged_in_user"`
 }
 
+type DeviceConsentPolicy struct {
+	DeviceID              string         `json:"device_id"`
+	ConsentMode           string         `json:"consent_mode"`
+	ConsentTimeoutSeconds sql.NullInt64  `json:"consent_timeout_seconds"`
+	CreatedBy             sql.NullString `json:"created_by"`
+	CreatedAt             int64          `json:"created_at"`
+	UpdatedAt             int64          `json:"updated_at"`
+}
+
 type DeviceFilePolicy struct {
 	DeviceID       string         `json:"device_id"`
 	ReadMode       string         `json:"read_mode"`

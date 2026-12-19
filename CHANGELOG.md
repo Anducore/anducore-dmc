@@ -4,6 +4,31 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.2.28] — 2026-12-20 — consentimento local funcional em Linux e política por dispositivo
+
+### Adicionado
+
+- Diálogo nativo de consentimento local implementado no próprio agente Linux sobre o protocolo X11 (xgb), eliminando a dependência de zenity/kdialog como caminho primário. O agente reexecuta a si mesmo como `remote-consent-helper` dentro da sessão gráfica com as credenciais do usuário — o mesmo desenho já comprovado no Windows — e apresenta janela própria com a descrição da operação, o solicitante, contagem regressiva visível e botões explícitos **Permitir**/**Negar** (ou aviso passivo com **OK** nos modos de indicação). Por usar X11 puro, o diálogo funciona tanto em sessões X11 quanto em sessões Wayland através do Xwayland presente por padrão nas distribuições com ambiente gráfico, sem nenhum pacote adicional no dispositivo. A descoberta da conexão tenta displays presentes em `/tmp/.X11-unix` e combinações de cookies Xauthority — incluindo os arquivos `.mutter-Xwaylandauth.*` que o GNOME/Wayland cria para o Xwayland e os caminhos de GDM — até obter conexão autenticada. zenity/kdialog permanecem como contingência somente quando o diálogo nativo não consegue conexão com o servidor X; quando nenhum caminho é possível, a operação falha fechada com erro explícito.
+- Política de consentimento local por dispositivo, persistida pela migração `000027_device_consent_policies.sql` e gerenciada pelos endpoints administradores `GET/PUT/DELETE /devices/{id}/consent-policy`. A exceção por dispositivo prevalece sobre a política global do servidor nos três modos (`disabled`, `notify`, `consent`) e o tempo limite pode ser próprio ou herdado; a ausência de exceção significa herança integral da política global. A finalidade declarada são servidores não supervisionados e terminais de monitoração em locais inacessíveis, que não têm usuário local disponível para consentir — sem abrir mão da exigência de consentimento no restante do parque. A resolução efetiva é aplicada na criação de terminal remoto, execução de comandos e captura de área de trabalho, inclusive na verificação `local_consent_unsupported` para agentes antigos.
+- Guia **Consentimento local** na área de trabalho dedicada do dispositivo no console administrativo, visível somente para administradores: exibe a política global, a política vigente no dispositivo com indicação de herança/exceção e permite gravar, alterar ou remover a exceção com feedback imediato. Textos traduzidos para inglês.
+
+### Segurança e auditoria
+
+- Reduzir ou eliminar consentimento enfraquece a proteção do usuário local, por isso a exceção por dispositivo é restrita a administradores e toda alteração é auditada em `device.consent_policy_updated` e `device.consent_policy_removed` com modo anterior/novo e tempo limite.
+- O diálogo nativo executa com `syscall.Credential` do usuário da sessão gráfica, nunca como root; o helper é o próprio binário do agente localizado por `os.Executable`, sem caminhos controláveis por terceiros; o conteúdo do comando não é exibido localmente porque pode conter segredos; ausência de resposta dentro do tempo limite, recusa, fechamento da janela ou tecla Escape negam a operação — a decisão segura é sempre a ausência de consentimento.
+
+### Alterado
+
+- O contrato OpenAPI passa à versão 0.2.28 com os três endpoints de política de consentimento por dispositivo e os schemas correspondentes.
+- A política efetiva de consentimento deixou de ser exclusivamente global no servidor: terminal, comandos e captura passam a resolver primeiro a exceção do dispositivo e só então a política global. A página pública `#/evolucao` recebeu a entrada 0.2.28.
+- Instaladores/pacotes passam à versão 0.2.28: servidor Windows x64, agente Windows x64, servidor Linux amd64/arm64 e agente Linux amd64/arm64, com manifestos Ed25519 e catálogo local do portal regenerados.
+
+### Validação
+
+- `go vet` e `go test` passaram, incluindo novos testes de backend: ciclo completo da política por dispositivo (herança inicial, validação de modo/tempo limite inválidos, exceção de consentimento com herança do tempo limite global, tempo limite próprio, exceção desativada para máquina não supervisionada, remoção com retorno à herança, 404 em segunda remoção e em dispositivo inexistente) e recusa de todos os métodos para operadores não administradores; testes unitários do agente cobrem a conversão Latin-1 dos acentos de português e a quebra de linhas do diálogo. Compilação cruzada Linux/Windows do agente confirmada, `npm run typecheck`, `npm test` (46/46) e build do console passaram.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.2.28.tar.gz` foram gerados. A validação conferiu `ProductVersion=0.2.28` dos MSIs, equivalência bit a bit dos agentes embutidos nos pacotes do servidor (Linux amd64/arm64 e Windows x64) com os artefatos independentes, console web incorporado, hashes/tamanhos dos seis artefatos do manifesto do portal e verificação criptográfica Ed25519 das seis assinaturas — três de servidor com o esquema `dmc.server.update/v1` e três de agentes com `dmc.agent.update/v1`. SHA-256 do pacote do portal: `72b70b24a1bf4ea33343546b08cf6ff12d97e2e1d59d76720eeeb2ed8f6123ab`.
+- Pendência consciente: o diálogo nativo X11 foi implementado contra a especificação do protocolo e validado em compilação/testes unitários, mas sua apresentação real — renderização, foco, cliques e contagem regressiva em sessão gráfica X11 e em Wayland via Xwayland — depende de validação de campo na VM Ubuntu de laboratório antes de ser considerado comprovado; em sessões Wayland sem Xwayland (incomuns) o caminho nativo não se aplica e restam zenity/kdialog como contingência.
+
 ## [Operacional] — 2026-12-18 — automação de disaster recovery e migração de VPS do portal
 
 ### Adicionado

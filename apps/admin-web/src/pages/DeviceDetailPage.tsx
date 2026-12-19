@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import DesktopCapturePanel from "../components/DesktopCapturePanel";
+import DeviceConsentPolicyPanel from "../components/DeviceConsentPolicyPanel";
 import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
 import DeviceNotesPanel from "../components/DeviceNotesPanel";
 import { RemoteCommandPanel, supportsRemoteOperations, versionAtLeast } from "../components/RemoteOperations";
@@ -12,7 +13,7 @@ import type { Device, DeviceDetailResponse, DeviceRemoteAccessResponse, User } f
 import FileExplorerPage from "./FileExplorerPage";
 import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
-type DeviceResource = "monitor" | "terminal" | "files" | "notes" | "remote-control" | "command";
+type DeviceResource = "monitor" | "terminal" | "files" | "notes" | "remote-control" | "command" | "consent";
 type OpenableDeviceResource = DeviceResource;
 type TerminalConnectionState = "disconnected" | "connecting" | "connected";
 
@@ -20,7 +21,7 @@ interface ResourceDefinition {
   id: DeviceResource;
   label: string;
   description: string;
-  icon: "monitor" | "terminal" | "files" | "notes" | "screen" | "command";
+  icon: "monitor" | "terminal" | "files" | "notes" | "screen" | "command" | "shield";
   disabled: boolean;
   disabledReason?: string;
   planned?: boolean;
@@ -60,6 +61,9 @@ function ResourceIcon({ name, className = "h-4 w-4" }: { name: ResourceDefinitio
   }
   if (name === "screen") {
     return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8" /><path d="M12 16v4" /></svg>;
+  }
+  if (name === "shield") {
+    return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6Z" /><path d="m9 12 2 2 4-4" /></svg>;
   }
   return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" {...common}><path d="m8 6-5 6 5 6" /><path d="m16 6 5 6-5 6" /><path d="m13 4-2 16" /></svg>;
 }
@@ -253,8 +257,16 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         disabled: !device || !online || !remoteOperationsSupported,
         disabledReason: !remoteOperationsPlatform ? t("Plataforma não suportada.") : t("Requer agente 0.1.14+ online."),
       }] : []),
+      ...(isAdmin ? [{
+        id: "consent" as const,
+        label: t("Consentimento local"),
+        description: t("Política de consentimento por dispositivo"),
+        icon: "shield" as const,
+        disabled: !device,
+        disabledReason: t("Disponível quando o dispositivo estiver carregado."),
+      }] : []),
     ];
-  }, [device, remoteAccess, t]);
+  }, [device, remoteAccess, isAdmin, t]);
 
   function openResource(resource: ResourceDefinition) {
     if (resource.disabled) {
@@ -415,6 +427,11 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 <Card className="p-5">
                   <RemoteCommandPanel device={device} supported={supportsRemoteOperations(device)} />
                 </Card>
+              </section>
+            ) : null}
+            {openTabs.includes("consent") && isAdmin ? (
+              <section className={activeTab === "consent" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
+                <DeviceConsentPolicyPanel device={device} />
               </section>
             ) : null}
             {visibleTabs.length === 0 ? (

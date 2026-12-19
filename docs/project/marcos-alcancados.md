@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-20 — 0.2.28: consentimento local funcional em Linux e política por dispositivo
+
+- Diálogo nativo de consentimento implementado no próprio agente Linux via protocolo X11 (xgb), executado como helper com as credenciais do usuário da sessão, sem dependência de zenity/kdialog nem de pacotes externos: funciona em X11 e em Wayland via Xwayland, com operação, solicitante, contagem regressiva e botões Permitir/Negar, negando por omissão em timeout, recusa, fechamento ou Escape.
+- Política de consentimento local por dispositivo persistida (`000027_device_consent_policies.sql`), com endpoints administradores auditados e resolução efetiva aplicada a terminal, comandos e captura — atendendo servidores não supervisionados e terminais de monitoração sem enfraquecer o restante do parque.
+- Guia Consentimento local na área de trabalho do dispositivo no console, restrita a administradores, com visão da política global/vigente e gestão da exceção, traduzida para inglês.
+- Validação: suítes Go completas verdes com novos testes de ciclo da política e RBAC, testes unitários do diálogo, compilação cruzada Linux/Windows, typecheck/testes (46/46)/build do console e OpenAPI 0.2.28 válido; apresentação gráfica real do diálogo permanece como validação de campo na VM Ubuntu.
+
+
 ## 2026-12-19 — Captura X11 nativa sem dependências e instalação remota assistida 0.2.27
 
 - O agente Linux passa a capturar sessões X11 nativamente pelo protocolo X11 implementado no próprio binário (biblioteca Go pura xgb), sem nenhuma dependência de pacotes no dispositivo, executando como auxiliar com as credenciais do usuário da sessão e recusando explicitamente formatos de pixel fora do suportado. A captura nativa é o primeiro candidato em X11, antes de ImageMagick e demais ferramentas.

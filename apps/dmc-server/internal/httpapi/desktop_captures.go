@@ -489,7 +489,7 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
-	consentSettings := s.readServerSettings(r.Context())
+	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
 	operation := &desktopCaptureOperation{
 		id: captureID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r),
 		maxWidth: maxWidth, maxHeight: maxHeight, jpegQuality: quality,

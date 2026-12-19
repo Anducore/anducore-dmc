@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.27
+  version: 0.2.28
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -2060,6 +2060,104 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           $ref: '#/components/responses/Conflict'
+  /devices/{id}/consent-policy:
+    get:
+      tags: [devices]
+      summary: Consulta a política de consentimento local efetiva do dispositivo
+      description: Disponível somente para administradores. Retorna a política global do servidor, a exceção própria do dispositivo quando existente e a política efetiva resultante. A exceção por dispositivo atende servidores não supervisionados e terminais de monitoração sem usuário local, prevalecendo sobre a política global; tempo limite nulo na exceção herda o tempo limite global.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Política efetiva, exceção e política global
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceConsentPolicyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags: [devices]
+      summary: Cria ou substitui a exceção de consentimento local do dispositivo
+      description: Disponível somente para administradores. O modo precisa ser `disabled`, `notify` ou `consent`. O tempo limite é opcional e, quando informado, deve ficar entre 15 e 120 segundos; omitido, herda o tempo limite global. A exceção vale para terminal remoto, execução de comandos e captura de área de trabalho. Alterações são auditadas porque reduzir consentimento enfraquece a proteção do usuário local.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDeviceConsentPolicyRequest'
+      responses:
+        '200':
+          description: Política efetiva após a gravação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceConsentPolicyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Remove a exceção de consentimento e restaura a herança da política global
+      description: Disponível somente para administradores. Remove a exceção gravada do dispositivo, que volta a herdar integralmente a política global do servidor; a alteração é auditada. Responde 404 quando o dispositivo não possui exceção própria.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Política efetiva após a remoção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceConsentPolicyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo ou exceção não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/file-access-grants:
     get:
       tags: [devices]
@@ -5803,6 +5901,52 @@ components:
           $ref: '#/components/schemas/DeviceFileAccessRule'
         write:
           $ref: '#/components/schemas/DeviceFileAccessRule'
+    ConsentModeTimeoutPair:
+      type: object
+      properties:
+        consent_mode:
+          type: string
+          enum: [disabled, notify, consent]
+        consent_timeout_seconds:
+          type: integer
+    DeviceConsentPolicyResponse:
+      type: object
+      properties:
+        policy:
+          type: object
+          properties:
+            inherited:
+              type: boolean
+              description: Verdadeiro quando o dispositivo não possui exceção própria e herda a política global
+            effective:
+              $ref: '#/components/schemas/ConsentModeTimeoutPair'
+            override:
+              type: object
+              properties:
+                consent_mode:
+                  type: string
+                  enum: [disabled, notify, consent]
+                consent_timeout_seconds:
+                  type: integer
+                  nullable: true
+                created_at:
+                  type: integer
+                updated_at:
+                  type: integer
+        global:
+          $ref: '#/components/schemas/ConsentModeTimeoutPair'
+    PutDeviceConsentPolicyRequest:
+      type: object
+      required: [consent_mode]
+      properties:
+        consent_mode:
+          type: string
+          enum: [disabled, notify, consent]
+        consent_timeout_seconds:
+          type: integer
+          minimum: 15
+          maximum: 120
+          description: Opcional; omitido, herda o tempo limite global
     DeviceFilePolicyResponse:
       type: object
       required: [policy]

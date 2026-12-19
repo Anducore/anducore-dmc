@@ -5,6 +5,8 @@ package remoteconsent
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -266,6 +268,78 @@ func (i *linuxLocalIndication) Close() {
 	})
 }
 
+
+func encodeLinuxPromptPayload(request agentcore.LocalConsentRequest) (string, error) {
+	payloadBytes, err := json.Marshal(linuxInteractivePromptPayload{
+		Mode: request.Mode, Operation: request.Operation, Detail: request.Detail,
+		RequestedBy: request.RequestedBy, TimeoutSeconds: request.TimeoutSeconds,
+	})
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(payloadBytes), nil
+}
+
+// startHelperProcessAsUser executa o proprio binario do agente como usuario da
+// sessao grafica, no modo remote-consent-helper, sem depender de nenhuma
+// ferramenta externa instalada no dispositivo.
+func (h *Handler) startHelperProcessAsUser(session linuxConsentSession, payload string) (*exec.Cmd, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("localizar executável do agente: %w", err)
+	}
+	account, err := user.Lookup(session.Username)
+	if err != nil {
+		return nil, fmt.Errorf("localizar conta da sessão gráfica: %w", err)
+	}
+	uid, gid, err := linuxUserIDs(account)
+	if err != nil {
+		return nil, fmt.Errorf("identificar credenciais da sessão gráfica: %w", err)
+	}
+	environment, err := linuxSessionEnvironment(session, account)
+	if err != nil {
+		return nil, err
+	}
+	command := exec.Command(executable, "remote-consent-helper", payload)
+	command.Env = environment
+	command.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: gid}}
+	if err := command.Start(); err != nil {
+		return nil, err
+	}
+	return command, nil
+}
+
+// runNativeConsentPrompt aguarda o dialogo nativo ate resposta, tempo limite
+// ou encerramento. O segundo retorno distingue falha de exibicao (sem conexao
+// com o servidor X), que habilita o caminho legado zenity/kdialog.
+func (h *Handler) runNativeConsentPrompt(ctx context.Context, session linuxConsentSession, payload string) (approved bool, displayFailed bool, err error) {
+	command, err := h.startHelperProcessAsUser(session, payload)
+	if err != nil {
+		return false, true, err
+	}
+	waitDone := make(chan error, 1)
+	go func() { waitDone <- command.Wait() }()
+	select {
+	case <-ctx.Done():
+		if command.Process != nil {
+			_ = command.Process.Kill()
+		}
+		<-waitDone
+		return false, false, fmt.Errorf("solicitação de consentimento cancelada")
+	case waitErr := <-waitDone:
+		if waitErr == nil {
+			return true, false, nil
+		}
+		if exitErr, ok := waitErr.(*exec.ExitError); ok {
+			if exitErr.ExitCode() == 3 {
+				return false, true, fmt.Errorf("diálogo nativo sem conexão com o servidor X da sessão")
+			}
+			return false, false, nil
+		}
+		return false, false, fmt.Errorf("executar diálogo de consentimento: %w", waitErr)
+	}
+}
+
 func (h *Handler) StartIndication(ctx context.Context, request agentcore.LocalConsentRequest) (agentcore.LocalIndication, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -277,6 +351,13 @@ func (h *Handler) StartIndication(ctx context.Context, request agentcore.LocalCo
 		return nil, err
 	}
 	text := promptText(request)
+	indicationRequest := request
+	indicationRequest.Mode = "active"
+	if payload, err := encodeLinuxPromptPayload(indicationRequest); err == nil {
+		if command, err := h.startHelperProcessAsUser(session, payload); err == nil {
+			return &linuxLocalIndication{command: command}, nil
+		}
+	}
 	if _, err := h.lookPath("zenity"); err == nil {
 		command, err := h.startProcessAsUser(session, "zenity", "--info", "--title", "Anducore DMC — terminal remoto ativo", "--text", text)
 		if err != nil {
@@ -291,7 +372,7 @@ func (h *Handler) StartIndication(ctx context.Context, request agentcore.LocalCo
 		}
 		return &linuxLocalIndication{command: command}, nil
 	}
-	return nil, fmt.Errorf("zenity/kdialog não está disponível para manter indicação na sessão gráfica")
+	return nil, fmt.Errorf("não foi possível manter indicação na sessão gráfica")
 }
 
 func (h *Handler) Evaluate(ctx context.Context, request agentcore.LocalConsentRequest) agentcore.LocalConsentResult {
@@ -306,10 +387,36 @@ func (h *Handler) Evaluate(ctx context.Context, request agentcore.LocalConsentRe
 	}
 	text := promptText(request)
 	if request.Mode == "notify" {
+		payload, payloadErr := encodeLinuxPromptPayload(request)
+		if payloadErr == nil {
+			if command, spawnErr := h.startHelperProcessAsUser(session, payload); spawnErr == nil {
+				go func() {
+					_ = command.Wait()
+				}()
+				return agentcore.LocalConsentResult{Approved: true, Detail: "indicação local enviada à sessão gráfica"}
+			}
+		}
 		if err := h.startAsUser(session, "notify-send", "Anducore DMC — acesso remoto", text); err != nil {
 			return agentcore.LocalConsentResult{Approved: true, Detail: "não foi possível entregar a notificação gráfica local"}
 		}
 		return agentcore.LocalConsentResult{Approved: true, Detail: "indicação local enviada à sessão gráfica"}
+	}
+
+	// Modo consentimento: o diálogo nativo do agente é o caminho primário por
+	// não depender de nenhuma ferramenta externa instalada; zenity/kdialog
+	// permanecem como contingência quando não há conexão com o servidor X.
+	payload, payloadErr := encodeLinuxPromptPayload(request)
+	if payloadErr == nil {
+		approved, displayFailed, promptErr := h.runNativeConsentPrompt(ctx, session, payload)
+		if promptErr != nil && !displayFailed {
+			return agentcore.LocalConsentResult{Approved: false, Error: promptErr.Error()}
+		}
+		if !displayFailed {
+			if approved {
+				return agentcore.LocalConsentResult{Approved: true, Detail: "usuário local autorizou explicitamente a operação"}
+			}
+			return agentcore.LocalConsentResult{Approved: false, Error: "usuário local recusou ou não respondeu dentro do tempo limite"}
+		}
 	}
 
 	timeout := strconv.FormatUint(uint64(request.TimeoutSeconds), 10)
@@ -327,5 +434,5 @@ func (h *Handler) Evaluate(ctx context.Context, request agentcore.LocalConsentRe
 		}
 		return agentcore.LocalConsentResult{Approved: false, Error: "usuário local recusou, não respondeu dentro do tempo limite ou a caixa de consentimento falhou"}
 	}
-	return agentcore.LocalConsentResult{Approved: false, Error: "zenity/kdialog não está disponível para solicitar consentimento na sessão gráfica"}
+	return agentcore.LocalConsentResult{Approved: false, Error: "não foi possível exibir a solicitação de consentimento na sessão gráfica"}
 }

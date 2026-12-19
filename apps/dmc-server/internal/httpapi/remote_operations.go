@@ -387,7 +387,7 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "terminal_unsupported", "este agente não suporta terminal remoto; atualize o agente para a versão 0.1.14 ou superior")
 		return
 	}
-	consentSettings := s.readServerSettings(r.Context())
+	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
 	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
 		return
@@ -698,7 +698,7 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "commands_unsupported", "este agente não suporta execução remota; atualize o agente para a versão 0.1.14 ou superior")
 		return
 	}
-	consentSettings := s.readServerSettings(r.Context())
+	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
 	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
 		return

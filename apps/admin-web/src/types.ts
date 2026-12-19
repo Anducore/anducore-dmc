@@ -648,6 +648,15 @@ export interface RemoteAccessOverrideResponse {
   override: RemoteAccessOverride;
 }
 
+export interface DeviceConsentPolicyResponse {
+  policy: {
+    inherited: boolean;
+    effective: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number };
+    override?: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number | null; created_at: number; updated_at: number };
+  };
+  global: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number };
+}
+
 export interface DeviceRemoteAccessResponse {
   device_id: string;
   access: Record<RemoteAccessPermission, {
