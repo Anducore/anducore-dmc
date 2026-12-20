@@ -1172,3 +1172,56 @@ O provisionamento foi reexecutado com `docker exec -i`, permitindo que o SQL che
 
 Toda automação que alimenta um processo em container por pipe deve preservar explicitamente o modo interativo de stdin (`docker exec -i`) e confirmar contagens ou identificadores criados antes de tirar conclusões sobre o comportamento da aplicação. Uma falha de transporte da automação não deve ser confundida com falha funcional do sistema validado.
 
+## 2025-12-20 — Implantação do helper H.264 no OMEN: três falhas de campo encadeadas
+
+### Contexto
+
+Validação de campo da fatia WebRTC/H.264 (0.5.0 em desenvolvimento): instalação
+do MSI de desenvolvimento no OMEN através do comando remoto do produto.
+
+### Falha 1 — parar o serviço dentro do próprio comando mata a árvore
+
+O primeiro comando de implantação começava com `Stop-Service DMCAgent` executado
+**dentro de um processo filho do próprio agente**. Ao parar, o serviço levou a
+árvore de processos do comando junto — nada depois do `Stop-Service` executou de
+forma confiável. Lição: toda operação que afeta o próprio agente (parar serviço,
+trocar binário, reinstalar) precisa ser desacoplada em tarefa agendada ou processo
+desanexado — é o padrão que o mecanismo de atualização remota já usa, e qualquer
+implantação manual deve segui-lo.
+
+### Falha 2 — propriedades de linha de comando do MSI não chegaram ao registro
+
+`msiexec /i pacote.msi SERVERURL=... ENROLLMENTCODE=... ALLOWINSECUREHTTP=1`
+instalou, mas os valores chegaram vazios/padrão ao registro (ServerUrl vazio,
+AllowInsecureHTTP 0, EnrollmentCode ausente) e o agente encerrava sem configuração
+com a falha genérica NET HELPMSG 3534 do SCM. Contorno aplicado: gravar os valores
+diretamente no registro. A causa exata (quoting de propriedades na linha de comando
+vs. escrita condicional do componente WiX) fica como investigação pendente do
+empacotamento — o instalador interativo/documentado precisa ser revalidado antes
+da 0.5.0.
+
+### Falha 3 (bug de produto, crítico) — upgrade por MSI entra em modo de manutenção
+
+O log de instalação mostrou `Skipping RemoveExistingProducts action: current
+configuration is maintenance mode or an uninstall`: o MSI 0.5.0 instalado sobre o
+0.4.1 **não substituiu nenhum arquivo** — o produto instalado seguiu em 0.4.1 com
+serviço registrado. Hipótese principal: o código de produto auto-gerado pelo WiX v4
+é estável por UpgradeCode (não por versão), fazendo todo `msiexec /i` de versão nova
+cair em modo de manutenção em vez de major upgrade. Se confirmado, **o caminho
+documentado de upgrade manual por MSI está quebrado para todas as versões** — e o
+canal de atualização remota, que usa o mesmo MSI, pode estar igualmente afetado
+(a autoatualização observada na frota 0.4.0→0.4.1 precisa ser re-verificada: ela
+pode ter funcionado por outro caminho ou não ter funcionado de fato em todos os
+casos). Correção provável: forçar ProductCode novo por versão no empacotamento
+(WiX v4 gera automaticamente quando a versão muda *se* o pacote for construído com
+versionamento correto) e adicionar teste de upgrade real à validação de release.
+Registrado como requisito de saída bloqueante da 0.5.0.
+
+### O que funcionou
+
+- Substituição manual de binários por tarefa agendada como SYSTEM (padrão
+  desacoplado), com espera da morte do processo e retry de cópia — o executável em
+  execução fica bloqueado alguns segundos após o Stop-Service.
+- Validação final no OMEN: H.264/WebRTC a 1920×1080, 5fps plenos, ~30 KiB/s com
+  vídeo em movimento na tela — contra ~317 KiB/frame do MJPEG medido no mesmo
+  hardware na 0.4.x.
