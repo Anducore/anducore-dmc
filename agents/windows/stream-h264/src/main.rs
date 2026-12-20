@@ -11,6 +11,7 @@
 
 mod capture;
 mod convert;
+mod dxgi;
 mod encoder;
 
 use std::io::{Read, Write};
@@ -73,6 +74,17 @@ fn run() -> i32 {
     }
 }
 
+struct FrameRef<'a> {
+    pixels: &'a [u8],
+    width: usize,
+    height: usize,
+}
+
+enum Backend {
+    Dxgi(dxgi::DxgiCapture),
+    Gdi(capture::GdiCapture),
+}
+
 fn stream_loop() -> Result<(), String> {
     let stdin = std::io::stdin();
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>();
@@ -124,13 +136,27 @@ fn stream_loop() -> Result<(), String> {
     });
 
     let mut params = Params::default();
-    let mut capture = capture::GdiCapture::new();
+    // DXGI Desktop Duplication é o backend primário: captura atômica sem
+    // tearing, custo de CPU muito menor que BitBlt e repouso real em tela
+    // estática. GDI permanece como fallback para sessões/plataformas sem
+    // suporte à duplicação.
+    let mut backend = match dxgi::DxgiCapture::new() {
+        Ok(c) => {
+            eprintln!("captura: DXGI Desktop Duplication");
+            Backend::Dxgi(c)
+        }
+        Err(e) => {
+            eprintln!("DXGI indisponível ({e}) — fallback GDI");
+            Backend::Gdi(capture::GdiCapture::new())
+        }
+    };
+    let mut last_encode_at: Option<Instant> = None;
     let mut encoder: Option<encoder::H264Encoder> = None;
     let mut sequence: u64 = 0;
     let stdout = std::io::stdout();
     let mut output = stdout.lock();
 
-    loop {
+    'stream: loop {
         // Drena todo o controle pendente antes de cada quadro.
         let mut stop = false;
         let mut disconnected = false;
@@ -177,21 +203,75 @@ fn stream_loop() -> Result<(), String> {
         }
 
         let frame_start = Instant::now();
-        let frame = match capture.capture() {
-            Ok(frame) => frame,
-            Err(e) => {
-                // Falhas transitórias (troca de sessão, bloqueio de tela) não
-                // derrubam o stream — mesmo critério do helper Go.
-                eprintln!("captura: {e}");
-                std::thread::sleep(Duration::from_millis(500));
-                continue;
+        let frame_budget = Duration::from_secs_f64(1.0 / params.fps as f64);
+        // Aquisição depende do backend: no DXGI, o timeout do
+        // AcquireNextFrame é o próprio repouso — tela estática bloqueia sem
+        // consumir CPU e nenhum quadro é produzido (nada mudou, nada a
+        // mostrar). Quadros que chegam antes de 85% do orçamento são
+        // descartados sem custo algum: cada aquisição carrega a imagem
+        // completa e cumulativa da tela, então esperar a próxima nunca
+        // perde conteúdo — é o mecanismo que limita a taxa efetiva ao fps
+        // configurado mesmo com a tela atualizando mais rápido.
+        let (pixels, width, height, capture_ms) = 'acquire: loop {
+            match &mut backend {
+                Backend::Dxgi(c) => {
+                    let timeout = frame_budget.as_millis().max(1) as u32;
+                    match c.capture(timeout) {
+                        Ok(Some(f)) => {
+                            let due = last_encode_at
+                                .map(|t| t.elapsed() >= frame_budget.mul_f64(0.85))
+                                .unwrap_or(true);
+                            if due {
+                                break 'acquire (
+                                    f.pixels,
+                                    f.width,
+                                    f.height,
+                                    frame_start.elapsed().as_millis() as u64,
+                                );
+                            }
+                            // Cedo demais para o fps-alvo: descarta sem custo
+                            // e volta ao topo, onde o controle é processado.
+                            continue 'stream;
+                        }
+                        // Timeout sem mudança de tela: nada a produzir. O
+                        // retorno ao topo garante que stop/updates de
+                        // controle sejam processados mesmo com a tela
+                        // estática — o repouso continua sendo o bloqueio do
+                        // próprio AcquireNextFrame.
+                        Ok(None) => continue 'stream,
+                        Err(e) => {
+                            eprintln!("dxgi: {e} — fallback GDI permanente");
+                            backend = Backend::Gdi(capture::GdiCapture::new());
+                            continue 'stream;
+                        }
+                    }
+                }
+                Backend::Gdi(c) => match c.capture() {
+                    Ok(f) => {
+                        break 'acquire (
+                            f.pixels,
+                            f.width,
+                            f.height,
+                            frame_start.elapsed().as_millis() as u64,
+                        )
+                    }
+                    Err(e) => {
+                        // Falhas transitórias (troca de sessão, bloqueio de
+                        // tela) não derrubam o stream — mesmo critério do
+                        // helper Go.
+                        eprintln!("captura: {e}");
+                        std::thread::sleep(Duration::from_millis(500));
+                        continue 'stream;
+                    }
+                },
             }
         };
-        let capture_ms = frame_start.elapsed().as_millis() as u64;
+        let frame = FrameRef { pixels: &pixels, width, height };
+        last_encode_at = Some(Instant::now());
 
         let encode_start = Instant::now();
         let (width, height, nv12) = convert::bgra_to_nv12(
-            &frame.pixels,
+            frame.pixels,
             frame.width,
             frame.height,
             params.max_width as usize,
@@ -250,8 +330,9 @@ fn stream_loop() -> Result<(), String> {
             }
         }
 
-        // Ritmo alvo: compensa o tempo já gasto no quadro.
-        let frame_budget = Duration::from_secs_f64(1.0 / params.fps as f64);
+        // Ritmo alvo: compensa o tempo já gasto no quadro. No backend DXGI o
+        // próprio AcquireNextFrame já absorve a maior parte do pacing; esta
+        // compensação cobre o backend GDI e sobras residuais.
         let elapsed = frame_start.elapsed();
         if elapsed < frame_budget {
             std::thread::sleep(frame_budget - elapsed);
