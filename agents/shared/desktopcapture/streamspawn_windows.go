@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -24,6 +26,14 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 	session, err := selectWindowsCaptureSession()
 	if err != nil {
 		return nil, "", err
+	}
+
+	if directExecutable, directErr := os.Executable(); directErr == nil {
+		if stat, statErr := os.Stat(directExecutable); statErr == nil && !stat.IsDir() {
+			if ownSession, sessErr := windowsProcessSessionId(); sessErr == nil && ownSession == session.SessionID {
+				return spawnDesktopStreamHelperDirect(directExecutable, params)
+			}
+		}
 	}
 
 	sessionToken, err := queryWTSCaptureUserToken(session.SessionID)
@@ -129,6 +139,53 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 					return nil
 				}
 			}
+		},
+	}, "windows_gdi_stream_helper", nil
+}
+
+// windowsProcessSessionId retorna o ID da sessão do próprio processo.
+func windowsProcessSessionId() (uint32, error) {
+	var sessionID uint32
+	if err := windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &sessionID); err != nil {
+		return 0, err
+	}
+	return sessionID, nil
+}
+
+// spawnDesktopStreamHelperDirect dispara o helper como filho direto quando o
+// agente já executa dentro da sessão interativa alvo (modo foreground, sem
+// serviço). O contexto de segurança é idêntico ao do processo pai — não há
+// isolamento adicional a obter por token, apenas pipes e controle de vida.
+func spawnDesktopStreamHelperDirect(executable string, params streamParams) (*desktopStreamProcess, string, error) {
+	command := exec.Command(executable, "desktop-stream-helper",
+		strconv.Itoa(params.FPS), strconv.Itoa(params.Quality),
+		strconv.Itoa(params.MaxWidth), strconv.Itoa(params.MaxHeight))
+	stdinPipe, err := command.StdinPipe()
+	if err != nil {
+		return nil, "", fmt.Errorf("criar pipe de controle do streaming: %w", err)
+	}
+	stdoutPipe, err := command.StdoutPipe()
+	if err != nil {
+		return nil, "", fmt.Errorf("criar pipe de frames do streaming: %w", err)
+	}
+	stderrPipe, err := command.StderrPipe()
+	if err != nil {
+		return nil, "", fmt.Errorf("criar pipe de diagnóstico do streaming: %w", err)
+	}
+	if err := command.Start(); err != nil {
+		return nil, "", fmt.Errorf("iniciar streaming na sessão interativa: %w", err)
+	}
+	return &desktopStreamProcess{
+		Stdin: stdinPipe, Stdout: stdoutPipe, Stderr: stderrPipe,
+		Kill: func() error {
+			if command.Process == nil {
+				return nil
+			}
+			return command.Process.Kill()
+		},
+		Wait: func() error {
+			_, err := command.Process.Wait()
+			return err
 		},
 	}, "windows_gdi_stream_helper", nil
 }

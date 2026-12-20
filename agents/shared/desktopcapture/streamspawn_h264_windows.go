@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"unsafe"
 
@@ -48,6 +49,9 @@ func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*de
 	session, err := selectWindowsCaptureSession()
 	if err != nil {
 		return nil, err
+	}
+	if ownSession, sessErr := windowsProcessSessionId(); sessErr == nil && ownSession == session.SessionID {
+		return spawnH264HelperDirect(helper, params)
 	}
 	sessionToken, err := queryWTSCaptureUserToken(session.SessionID)
 	if err != nil {
@@ -142,6 +146,51 @@ func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*de
 		BitrateKbps: params.BitrateKbps, Keyframe: true,
 	}
 	encoder := &streamControlWriter{writer: stdinWrite}
+	if err := encoder.send(initial); err != nil {
+		_ = process.Kill()
+		return nil, fmt.Errorf("enviar configuração inicial ao helper h264: %w", err)
+	}
+	return process, nil
+}
+
+// spawnH264HelperDirect dispara o helper nativo como filho direto quando o
+// agente já executa dentro da sessão interativa alvo — mesmo raciocínio do
+// fallback GDI em streamspawn_windows.go.
+func spawnH264HelperDirect(helper string, params streamParams) (*desktopStreamProcess, error) {
+	command := exec.Command(helper)
+	stdinPipe, err := command.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("criar pipe de controle do streaming h264: %w", err)
+	}
+	stdoutPipe, err := command.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("criar pipe de frames do streaming h264: %w", err)
+	}
+	stderrPipe, err := command.StderrPipe()
+	if err != nil {
+		return nil, fmt.Errorf("criar pipe de diagnóstico do streaming h264: %w", err)
+	}
+	if err := command.Start(); err != nil {
+		return nil, fmt.Errorf("disparar helper h264 na sessão interativa: %w", err)
+	}
+	process := &desktopStreamProcess{
+		Stdin: stdinPipe, Stdout: stdoutPipe, Stderr: stderrPipe,
+		Kill: func() error {
+			if command.Process == nil {
+				return nil
+			}
+			return command.Process.Kill()
+		},
+		Wait: func() error {
+			_, err := command.Process.Wait()
+			return err
+		},
+	}
+	initial := streamParams{
+		FPS: params.FPS, MaxWidth: params.MaxWidth, MaxHeight: params.MaxHeight,
+		BitrateKbps: params.BitrateKbps, Keyframe: true,
+	}
+	encoder := &streamControlWriter{writer: stdinPipe}
 	if err := encoder.send(initial); err != nil {
 		_ = process.Kill()
 		return nil, fmt.Errorf("enviar configuração inicial ao helper h264: %w", err)
