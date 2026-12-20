@@ -55,6 +55,14 @@ type desktopStreamSession struct {
 	startedAt   time.Time
 	endedAt     time.Time
 
+	// Tetos de restauração da adaptação automática: a seleção do operador é
+	// o teto de fps e o bitrate inicial é o teto de bitrate. A degradação
+	// nunca passa desses valores ao restaurar.
+	ceilingFPS          int
+	initialBitrateKbps  int
+	initialQuality      int
+	adaptGoodWindows    int
+
 	state     string
 	error     string
 	mechanism string
@@ -557,6 +565,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		fps: body.FPS, quality: body.Quality, maxWidth: body.MaxWidth, maxHeight: body.MaxHeight,
 		method: method, consentMode: consentSettings.RemoteAccessConsentMode, codec: codec,
 		bitrateKbps: body.BitrateKbps,
+		ceilingFPS: body.FPS, initialBitrateKbps: body.BitrateKbps, initialQuality: body.Quality,
 		state: "starting", createdAt: time.Now(), done: make(chan struct{}),
 	}
 	if err := s.desktopStreams.register(session); err != nil {
@@ -822,6 +831,8 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 				s.desktopStreams.mu.Lock()
 				if fps > 0 {
 					session.fps = fps
+					session.ceilingFPS = fps
+					session.adaptGoodWindows = 0
 				}
 				if quality > 0 {
 					session.quality = quality
@@ -839,6 +850,15 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 // estatísticas do navegador: fps medido consistentemente abaixo de 60% do alvo
 // reduz fps e depois qualidade; recuperação sustentada acima de 95% restaura
 // em direção aos parâmetros originais. Limites rígidos evitam oscilação.
+//
+// O desenho é o controle de fluxo fechado inspirado na análise comparativa
+// do DWService (docs/decisions/analise-comparativa-dwservice.md): a produção
+// acompanha o consumo real do cliente nos dois sentidos — degrada imediatamente
+// sob congestão e restaura automaticamente quando o consumo sustenta a taxa,
+// nunca ultrapassando o teto escolhido pelo operador nem o bitrate inicial.
+// A histerese é assimétrica: degrada na primeira janela ruim (lag percebido é
+// pior que qualidade reduzida) e exige duas janelas boas consecutivas (~10s)
+// para cada degrau de restauração.
 func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, decodeMS float64) {
 	if session.state != "started" || measuredFPS <= 0 {
 		return
@@ -848,6 +868,7 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 	ratio := measuredFPS / target
 	var newFPS, newQuality, newBitrate int
 	if ratio < 0.6 {
+		session.adaptGoodWindows = 0
 		if session.codec == "h264" {
 			// No codec h264 a qualidade visual é função do bitrate: degrada
 			// primeiro o bitrate até o piso, depois a taxa de quadros.
@@ -867,9 +888,50 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 				newQuality = session.quality - 10
 			}
 		}
+	} else if ratio >= 0.9 {
+		session.adaptGoodWindows++
+		if session.adaptGoodWindows >= 2 {
+			if session.codec == "h264" {
+				// Restaura primeiro o bitrate (qualidade visual por custo menor
+				// que quadros adicionais), depois a taxa até o teto do operador.
+				if session.initialBitrateKbps > 0 && session.bitrateKbps < session.initialBitrateKbps {
+					restored := session.bitrateKbps * 4 / 3
+					if restored > session.initialBitrateKbps {
+						restored = session.initialBitrateKbps
+					}
+					if restored > session.bitrateKbps {
+						newBitrate = restored
+					}
+				} else if session.ceilingFPS > 0 && session.fps < session.ceilingFPS {
+					newFPS = session.fps + 2
+					if newFPS > session.ceilingFPS {
+						newFPS = session.ceilingFPS
+					}
+				}
+			} else {
+				// jpeg-tiles: restaura qualidade primeiro, depois fps — mesma
+				// assimetria do h264 transposta ao custo dominante do codec.
+				if session.initialQuality > 0 && session.quality < session.initialQuality {
+					newQuality = session.quality + 10
+					if newQuality > session.initialQuality {
+						newQuality = session.initialQuality
+					}
+				} else if session.ceilingFPS > 0 && session.fps < session.ceilingFPS {
+					newFPS = session.fps + 2
+					if newFPS > session.ceilingFPS {
+						newFPS = session.ceilingFPS
+					}
+				}
+			}
+			if newFPS > 0 || newQuality > 0 || newBitrate > 0 {
+				session.adaptGoodWindows = 0
+			}
+		}
+	} else {
+		// Zona neutra (60%-90%): produção parcialmente acompanhada, sem ação —
+		// e a prova de sustentação reinicia.
+		session.adaptGoodWindows = 0
 	}
-	// A restauração é deliberadamente conservadora nesta primeira etapa: só
-	// manual, pelo operador. Evita oscilação de qualidade perceptível.
 	if newFPS == 0 && newQuality == 0 && newBitrate == 0 {
 		s.desktopStreams.mu.Unlock()
 		return

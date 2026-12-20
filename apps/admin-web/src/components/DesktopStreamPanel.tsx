@@ -70,7 +70,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const [phase, setPhase] = useState<StreamPhase>("idle");
   const [streamError, setStreamError] = useState("");
   const [mechanism, setMechanism] = useState("");
-  const [fpsTarget, setFpsTarget] = useState(5);
+  const [fpsTarget, setFpsTarget] = useState(15);
   const [quality, setQuality] = useState(75);
   const [stats, setStats] = useState({ fps: 0, kbps: 0, width: 0, height: 0, dropped: 0 });
 
@@ -494,7 +494,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             onChange={(event) => adjustQuality(Number(event.target.value), quality)}
             disabled={false}
           >
-            {(codec === "h264" ? [5, 10, 15, 24, 30] : [2, 5, 8, 12]).map((fps) => (
+            {[2, 5, 10, 15].map((fps) => (
               <option key={fps} value={fps}>{fps} fps</option>
             ))}
           </select>

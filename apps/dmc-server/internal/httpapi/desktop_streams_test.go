@@ -339,3 +339,91 @@ func TestDesktopStreamListCollection(t *testing.T) {
 		t.Fatalf("listagem deveria conter a sessão criada: %#v", streams)
 	}
 }
+
+func TestDesktopStreamAdaptationBidirectional(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	streamHandler := newFakeDesktopStreamHandler()
+	cancel, _ := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumDesktopStreamAgentVersion, agentcore.OperationHandlers{DesktopStream: streamHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criar stream status=%d body=%s", response.Code, response.Body.String())
+	}
+	streamID := decodeResponse(t, response)["stream"].(map[string]any)["id"].(string)
+	select {
+	case <-streamHandler.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu início de stream")
+	}
+
+	wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/v1/devices/" + deviceID + "/desktop-streams/" + streamID + "/ws"
+	header := http.Header{}
+	header.Add("Cookie", cookie.Name+"="+cookie.Value)
+	socket, _, err := websocket.DefaultDialer.Dial(wsURL, header)
+	if err != nil {
+		t.Fatalf("websocket do navegador falhou: %v", err)
+	}
+	defer socket.Close()
+	streamHandler.emitStarted()
+	// Drena o estado inicial e confirma que a sessão entrou em started.
+	time.Sleep(200 * time.Millisecond)
+
+	sendStats := func(fps float64) {
+		t.Helper()
+		if err := socket.WriteJSON(map[string]any{"type": "stats", "measured_fps": fps, "decode_ms": 0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expectUpdate := func(wantFPS uint32, label string) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			select {
+			case update := <-streamHandler.updated:
+				if update.TargetFps == wantFPS {
+					return
+				}
+				t.Fatalf("%s: atualização inesperada fps=%d quality=%d (queria fps=%d)", label, update.TargetFps, update.JpegQuality, wantFPS)
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+		t.Fatalf("%s: agente não recebeu atualização esperada fps=%d", label, wantFPS)
+	}
+	expectNoUpdate := func(label string) {
+		t.Helper()
+		select {
+		case update := <-streamHandler.updated:
+			t.Fatalf("%s: atualização não deveria ter sido emitida: %#v", label, update)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+
+	// Degradação imediata: consumo a 40% do alvo reduz fps na primeira janela.
+	sendStats(2.0)
+	expectUpdate(4, "degradação 5→4")
+	sendStats(2.0)
+	expectUpdate(3, "degradação 4→3")
+
+	// Primeira janela boa não restaura — histerese exige duas consecutivas.
+	sendStats(3.0)
+	expectNoUpdate("janela boa 1")
+	// Segunda janela boa consecutiva restaura +2 em direção ao teto do operador.
+	sendStats(3.0)
+	expectUpdate(5, "restauração 3→5")
+
+	// No teto, janelas boas adicionais não produzem novas atualizações.
+	sendStats(5.0)
+	sendStats(5.0)
+	expectNoUpdate("teto alcançado")
+
+	// Nova degradação responde imediatamente — bidirecionalidade confirmada.
+	sendStats(1.0)
+	expectUpdate(4, "degradação após restauração")
+}

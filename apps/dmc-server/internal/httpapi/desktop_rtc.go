@@ -337,9 +337,17 @@ func (s *Server) runRTCViewer(conn *websocket.Conn, session *desktopStreamSessio
 			if fps < 0 || fps > desktopStreamMaxFPS || bitrate < 0 || bitrate > 20000 {
 				continue
 			}
-			if fps > 0 {
+			if fps > 0 || bitrate > 0 {
 				s.desktopStreams.mu.Lock()
-				session.fps = fps
+				if fps > 0 {
+					session.fps = fps
+					session.ceilingFPS = fps
+				}
+				if bitrate > 0 {
+					session.bitrateKbps = bitrate
+					session.initialBitrateKbps = bitrate
+				}
+				session.adaptGoodWindows = 0
 				s.desktopStreams.mu.Unlock()
 			}
 			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
