@@ -192,8 +192,63 @@ if (-not $SkipRustHelper) {
 
 Write-Host "Compilando servidor e agente Windows versão $Version..."
 New-Item -ItemType Directory -Force -Path dist | Out-Null
-Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey -X main.licensePublicKey=$LicensePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
-Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
+
+# Recurso de versão Win32 embutido — obrigatório para que o MSI substitua os
+# binários em upgrades (arquivos sem versão caem na regra ambígua de "modificado
+# pelo usuário" e nunca são substituídos; ver docs/decisions/problemas-e-solucoes.md).
+function Write-VersionResource {
+    param(
+        [string]$PackageDir,
+        [string]$OriginalFilename,
+        [string]$ProductName,
+        [string]$FileDescription
+    )
+    $nums = @($Version.Split(".") | ForEach-Object { [int]$_ })
+    while ($nums.Count -lt 4) { $nums += 0 }
+    $json = @{
+        FixedFileInfo = @{
+            FileVersion    = @{ Major = $nums[0]; Minor = $nums[1]; Patch = $nums[2]; Build = $nums[3] }
+            ProductVersion = @{ Major = $nums[0]; Minor = $nums[1]; Patch = $nums[2]; Build = $nums[3] }
+            FileFlagsMask  = "3f"
+            FileFlags      = "00"
+            FileOS         = "040004"
+            FileType       = "01"
+            FileSubType    = "00"
+        }
+        StringFileInfo = @{
+            CompanyName      = "Anducore"
+            FileDescription  = $FileDescription
+            FileVersion      = $Version
+            InternalName     = [System.IO.Path]::GetFileNameWithoutExtension($OriginalFilename)
+            LegalCopyright   = "Anducore"
+            OriginalFilename = $OriginalFilename
+            ProductName      = $ProductName
+            ProductVersion   = $Version
+        }
+        VarFileInfo = @{
+            Translation = @{ LangID = "0416"; CharsetID = "04B0" }
+        }
+    } | ConvertTo-Json -Depth 6
+    $jsonPath = Join-Path $PackageDir "versioninfo.build.json"
+    [System.IO.File]::WriteAllText($jsonPath, $json, [System.Text.UTF8Encoding]::new($false))
+    $gvi = Resolve-Executable "goversioninfo" (Join-Path $env:USERPROFILE "go\bin\goversioninfo.exe")
+    Invoke-Checked $gvi @("-64", "-o", (Join-Path $PackageDir "resource.syso"), $jsonPath)
+}
+
+$serverPackageDir = Join-Path $RepoRoot "apps\dmc-server\cmd\dmc-server"
+$agentPackageDir = Join-Path $RepoRoot "agents\windows\cmd\dmc-agent"
+Write-VersionResource -PackageDir $serverPackageDir -OriginalFilename "dmc-server.exe" -ProductName "Anducore DMC Server" -FileDescription "Servidor Device Management Center"
+Write-VersionResource -PackageDir $agentPackageDir -OriginalFilename "dmc-agent.exe" -ProductName "Anducore DMC Agent" -FileDescription "Agente Device Management Center"
+try {
+    Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey -X main.licensePublicKey=$LicensePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
+    Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
+}
+finally {
+    Remove-Item (Join-Path $serverPackageDir "resource.syso") -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $agentPackageDir "resource.syso") -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $serverPackageDir "versioninfo.build.json") -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $agentPackageDir "versioninfo.build.json") -Force -ErrorAction SilentlyContinue
+}
 
 $packagingRoot = Join-Path $RepoRoot "dist\packaging"
 $serverPayload = Join-Path $packagingRoot "server"

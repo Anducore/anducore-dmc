@@ -71,3 +71,5 @@ tmp/
 *.sqlite
 *.sqlite3
 *.db
+resource.syso
+versioninfo.build.json

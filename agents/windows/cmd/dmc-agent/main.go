@@ -18,9 +18,9 @@ import (
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
 	"github.com/superard/anducore-dmc/agents/shared/logs"
 	"github.com/superard/anducore-dmc/agents/shared/remoteconsent"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
 	"github.com/superard/anducore-dmc/agents/windows/agent/terminal"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 var version = "0.1.0-dev"
@@ -122,11 +122,24 @@ func loadServiceConfig(configPath string) (agentcore.Config, error) {
 func runAgent(ctx context.Context, configPath string) error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg, err := loadServiceConfig(configPath)
-	if cfg.ServerURL == "" {
+	// Um agente sem configuração nenhuma não deve encerrar: se o processo morre,
+	// o Windows Installer interpreta a falha de start do serviço como fatal e
+	// reverte a instalação inteira (erro 1920/1603). O comportamento correto de
+	// um agente de gerenciamento é permanecer ativo aguardando configuração —
+	// por arquivo, por registro de enrollment ou por edição posterior — e
+	// recarregá-la periodicamente.
+	for cfg.ServerURL == "" {
 		if err != nil {
-			return fmt.Errorf("ler configuração do agente: %w", err)
+			logger.Warn("agente sem configuração; aguardando configuração válida", "error", err, "retry_in", "15s")
+		} else {
+			logger.Warn("agente sem server_url; aguardando configuração", "retry_in", "15s")
 		}
-		return errors.New("server_url não configurado")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(15 * time.Second):
+		}
+		cfg, err = loadServiceConfig(configPath)
 	}
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
