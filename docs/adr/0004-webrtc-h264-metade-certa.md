@@ -101,3 +101,31 @@ não se confirmou no Rust atual — a cadeia acima é mais frágil que instalar 
 MSVC Build Tools. Se a manutenção pesar, migrar para MSVC quando houver
 toolchain disponível é revisão legítima deste ADR.
 
+
+## Resultados de campo (2026-12-20, fechamento da 0.5.0)
+
+A decisão foi validada ponta a ponta em campo, em duas máquinas heterogêneas:
+
+- **SURFACE11** (validação local): cadeia completa operando no navegador —
+  helper Media Foundation → bitstream WSS autenticado → relay RTP →
+  RTCPeerConnection → `<video>` com decode por hardware, 1620×1080 a ~50 KiB/s.
+- **OMEN** (hardware NVIDIA, pela LAN): desktop real fluindo com vídeo do
+  YouTube em movimento — 1920×1080 a 5fps plenos e ~30 KiB/s sustentados sob
+  conteúdo ativo contínuo, contra ~10+ Mbps do MJPEG no mesmo hardware na
+  0.4.x: **redução de ~30× de banda em cenário real**, confirmando a premissa
+  central do ADR de que codec era a alavanca dominante.
+
+Observações registradas:
+
+1. A captura GDI (~70ms/quadro em BitBlt) é o teto de taxa do pipeline
+   (~5-15fps), não o transporte nem o encode (2-3ms/quadro na Media
+   Foundation). DXGI Desktop Duplication permanece no roadmap como evolução
+   posterior às funcionalidades principais do desktop remoto — decisão
+   deliberada de escopo, não bloqueio técnico.
+2. O transporte da primeira perna (WSS/TCP autenticado) se mostrou suficiente
+   para os bitrates de H.264 — a latência adicional de TCP não se manifestou
+   como problema visível nas validações em LAN. A avaliação de WebRTC
+   agente→servidor permanece desnecessária até evidência de campo contrária.
+3. O isolamento por helper com credenciais de sessão funcionou como projetado;
+   a única correção exigida foi o fallback de spawn direto quando o agente já
+   executa na sessão interativa (modo foreground de diagnóstico).

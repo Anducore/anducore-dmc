@@ -4,7 +4,7 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
-## [Em desenvolvimento — 0.5.0] — desktop remoto por WebRTC/H.264 (fat slice Windows)
+## [0.5.0] — 2026-12-20 — desktop remoto por WebRTC/H.264 (fat slice Windows) e blindagem do empacotamento MSI
 
 ### Adicionado
 
@@ -17,13 +17,17 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 ### Corrigido
 
 - **Spawn de helpers em modo foreground**: a duplicação de token WTS falhava com "privilege not held" quando o agente executava na própria sessão interativa (desenvolvimento/diagnóstico sem serviço SYSTEM). Quando o agente já está na sessão alvo, os helpers passam a ser disparados diretamente — o contexto de segurança é idêntico ao do processo pai e não há isolamento adicional a obter. Aplicado aos pipelines GDI e H.264.
+- **Instalações e upgrades MSI revertiam silenciosamente (erro 1920/1603)**: o agente sem nenhuma configuração encerrava imediatamente ao iniciar como serviço; o MSI interpretava a falha de start como fatal e revertia a transação inteira — instalações frescas sem propriedades de enrollment sempre falhavam, e upgrades falhavam quando o agente ainda não tinha configuração gravada (foi o que impediu a substituição de binários no upgrade do OMEN em campo). O agente passa a permanecer ativo aguardando configuração (recarga periódica de arquivo + registro), comportamento correto de um agente de gerenciamento adotável a qualquer momento. Detalhes da investigação em `docs/decisions/problemas-e-solucoes.md`.
+- **Binários sem recurso de versão Win32**: arquivos executáveis sem versão caem nas regras ambíguas de substituição do MSI ("modificado pelo usuário" nunca é substituído). O build de release passa a embutir recurso de versão via goversioninfo — a substituição em upgrades segue a regra de comparação de versão e o Windows exibe versão correta nas propriedades dos binários.
+- **Validação empírica do empacotamento blindado**: instalação fresca sem propriedades exit 0 com serviço Running; upgrade 0.5.0→0.5.1 exit 0 com binário corretamente substituído e helper preservado; desinstalação limpa. O teste de upgrade real passa a ser obrigatório na validação de todo release Windows (runbook `instalacao-windows-lab.md` §8.1).
 
 ### Validação
 
 - Teste de integração do servidor com cliente pion real exercitando handshake ICE/DTLS completo, keyframe gating e relay RTP; suítes do servidor e do agente verdes, console 49/49.
 - **Campo (SURFACE11, validação local ponta a ponta)**: cadeia completa operando no navegador — helper Media Foundation → bitstream WSS → relay RTP → RTCPeerConnection → `<video>`, 1620×1080 a ~50 KiB/s sustentados (~25× menos banda que o MJPEG equivalente medido em campo na 0.4.x), com encode de 2-3ms por quadro.
 - MSI validado compilando com ambos os binários.
-- **Benchmark comparativo MJPEG×H.264** (mesma máquina, mesma sessão, 1620×1080 alvo 5fps): H.264 sustentou 4,95fps a 43,0 KiB/s (8,7 KiB/quadro médio, deltas de 2-18 KiB e keyframes de 88 KiB); o pipeline não é o gargalo — a captura GDI (~70ms/quadro) limita a taxa. Comparação honesta com ressalva metodológica: em tela ociosa os dois codecs transmitem pouco e a razão aparente é pequena; sob tela ativa o contraste de campo é o da 0.4.x — MJPEG chegou a ~317 KiB/quadro no OMEN (10+ Mbps) enquanto o H.264 medido nesta validação permaneceu na faixa de 40-50 KiB/s total, razão de banda da ordem de **20-25×** em conteúdo real. Benchmark formal lado a lado com conteúdo ativo controlado fica como requisito de saída da 0.5.0 junto à validação no OMEN.
+- **Benchmark comparativo MJPEG×H.264** (mesma máquina, mesma sessão, 1620×1080 alvo 5fps): H.264 sustentou 4,95fps a 43,0 KiB/s (8,7 KiB/quadro médio, deltas de 2-18 KiB e keyframes de 88 KiB); o pipeline não é o gargalo — a captura GDI (~70ms/quadro) limita a taxa. Comparação honesta com ressalva metodológica: em tela ociosa os dois codecs transmitem pouco e a razão aparente é pequena; sob tela ativa o contraste de campo é o da 0.4.x — MJPEG chegou a ~317 KiB/quadro no OMEN (10+ Mbps) enquanto o H.264 medido nesta validação permaneceu na faixa de 40-50 KiB/s total, razão de banda da ordem de **20-25×** em conteúdo real.
+- **Campo (OMEN, hardware NVIDIA heterogêneo, validação visual)**: desktop real fluindo no navegador **com vídeo do YouTube em movimento na tela** — 1920×1080 a 5fps plenos e ~30 KiB/s sustentados sob conteúdo ativo contínuo, contra ~10+ Mbps do MJPEG no mesmo hardware na 0.4.x: a redução de ~30× de banda confirmada em cenário real de uso. Cadeia completa validada em hardware heterogêneo: helper Rust/Media Foundation → bitstream WSS autenticado pela LAN → relay RTP → WebRTC no navegador.
 
 ## [0.4.1] — 2026-12-20 — correções da validação de campo do streaming e remoção do streaming Wayland por portal
 

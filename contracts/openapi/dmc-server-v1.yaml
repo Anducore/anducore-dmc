@@ -7018,6 +7018,18 @@ components:
         method:
           type: string
           description: Método de captura forçado (native-x11 ou windows-gdi); auto ou vazio usa a seleção automática do agente. portal-xdg não é método de streaming desde a 0.4.1 — a captura contínua pela API Screenshot do portal foi removida por derrubar o xdg-desktop-portal-gnome; o método permanece válido apenas para captura estática. Streaming contínuo em sessões Wayland não está disponível nesta etapa.
+        codec:
+          type: string
+          enum: [jpeg-tiles, h264]
+          default: jpeg-tiles
+          description: Codec de transporte do streaming. jpeg-tiles é o fluxo clássico de tiles JPEG sobre WebSocket, disponível em todas as plataformas suportadas. h264 usa bitstream H.264 produzido pelo helper nativo do agente e entregue ao navegador por WebRTC — exige agente Windows 0.5.0 ou superior e o gateway WebRTC habilitado no servidor (webrtc_udp_port); caso contrário a criação falha com conflito. Vazio ou auto equivale a jpeg-tiles.
+        bitrate_kbps:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 20000
+          default: 0
+          description: Bitrate alvo do encoder H.264 em kbps; zero usa a seleção automática do agente. Ignorado no codec jpeg-tiles.
     DesktopStream:
       type: object
       required: [id, device_id, state, created_at]
@@ -7050,6 +7062,9 @@ components:
           format: int32
         method:
           type: string
+        codec:
+          type: string
+          description: Codec efetivo da sessão (jpeg-tiles ou h264). Em sessões h264 o mecanismo reportado é windows_mf_h264_helper e o vídeo é entregue ao navegador por WebRTC; o endpoint /ws da sessão carrega a sinalização SDP/ICE em vez de tiles JPEG.
         consent_mode:
           type: string
           enum: [disabled, notify, consent]
