@@ -267,6 +267,7 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer s.failDeviceLocksForDevice(device.ID, "agente desconectado durante a operação de bloqueio/desbloqueio")
 	defer s.failDesktopCapturesForDevice(device.ID, "agente desconectado durante a captura de desktop")
 	defer s.failDesktopCaptureToolInstallsForDevice(device.ID, "agente desconectado durante a instalação da ferramenta de captura")
+	defer s.failDesktopStreamsForDevice(device.ID, "agente desconectado durante a visualização remota")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
@@ -359,6 +360,14 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if toolInstallResult := envelope.GetDesktopCaptureToolInstallResult(); toolInstallResult != nil {
 			s.completeDesktopCaptureToolInstall(device.ID, toolInstallResult)
+			continue
+		}
+		if streamFrame := envelope.GetDesktopStreamFrame(); streamFrame != nil {
+			s.relayDesktopStreamFrame(device.ID, streamFrame)
+			continue
+		}
+		if streamState := envelope.GetDesktopStreamState(); streamState != nil {
+			s.completeDesktopStreamState(device.ID, streamState)
 			continue
 		}
 		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {

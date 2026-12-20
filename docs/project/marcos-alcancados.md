@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-20 — 0.4.0: visualização remota contínua — fundação do desktop remoto
+
+- Primeira fatia interativa do desktop remoto entregue: **visualização da área de trabalho em tempo real no navegador**, somente leitura, com streaming MJPEG por tiles de 64×64 sobre o canal autenticado agente–servidor (ADR `0003-desktop-remoto-mjpeg-antes-webrtc.md`) — escolha que reúsa cerca de 90% da infraestrutura na migração futura para WebRTC/H.264 e já entrega valor imediato.
+- Pipeline completo de captura contínua por plataforma: helper GDI dedicado na sessão interativa no Windows, helper X11 nativo sem dependências em Linux, e modo degradado pelo portal XDG em GNOME/Wayland (limitação legítima da plataforma; streaming pleno em Wayland fica para o PipeWire em etapa posterior). Núcleo compartilhado com diff de tiles, keyframes de sincronização, scaling proporcional e heartbeats de tela parada.
+- Governança de streaming no servidor: uma sessão por dispositivo com limite global, frames somente em memória (nunca persistidos), descarte para visualizadores lentos sem bloquear o agente, watchdogs de início e de fluxo, encerramento automático quando o visualizador desconecta, consentimento/indicação local e RBAC `desktop` estendidos, auditoria de início/fim/anexos. Controle adaptativo de taxa/qualidade alimentado por estatísticas de decodificação do navegador, com ajustes manuais aplicados ao vivo sem reiniciar a sessão.
+- Console com renderização canvas dos tiles, controles de fps/qualidade, indicadores de resolução/fps/banda/mecanismo, tela cheia e aviso explícito de somente leitura nesta etapa.
+- Validação: suítes Go verdes incluindo pipeline ponta a ponta com agente simulado (relay binário no formato do visualizador, parada confirmada, recusas de versão/permissão/parâmetros), testes unitários do núcleo de tiles/JPEG, compilação cruzada Windows/Linux, console 49/49 com testes do painel e traduções; OpenAPI 0.4.0.
+
 ## 2026-12-19 — 0.2.31: console mais ágil no dia a dia e último usuário confiável em Linux
 
 - Preferência por usuário **Abrir em nova guia** persistida no servidor (`open_devices_in_new_tab`): marcada, dispositivos abrem em nova guia (padrão anterior); desmarcada, na guia atual. Páginas abertas em nova guia deixam de exibir o botão de voltar, identificadas pelo parâmetro de navegação.

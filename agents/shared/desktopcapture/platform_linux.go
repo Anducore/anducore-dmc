@@ -444,14 +444,3 @@ func compactCaptureCommandError(err error, stderr string) string {
 	return compactCaptureError(errors.New(message), 180)
 }
 
-func compactCaptureError(err error, limit int) string {
-	if err == nil {
-		return "erro desconhecido"
-	}
-	message := strings.Join(strings.Fields(err.Error()), " ")
-	if len([]rune(message)) > limit {
-		runes := []rune(message)
-		message = string(runes[:limit-1]) + "…"
-	}
-	return message
-}

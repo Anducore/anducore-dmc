@@ -1,0 +1,300 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+)
+
+type fakeDesktopStreamHandler struct {
+	mu       sync.Mutex
+	started  chan *agentv1.DesktopStreamStart
+	updated  chan *agentv1.DesktopStreamUpdate
+	stopped  chan string
+	reporter agentcore.DesktopStreamReporter
+	streamID string
+}
+
+func newFakeDesktopStreamHandler() *fakeDesktopStreamHandler {
+	return &fakeDesktopStreamHandler{
+		started: make(chan *agentv1.DesktopStreamStart, 1),
+		updated: make(chan *agentv1.DesktopStreamUpdate, 4),
+		stopped: make(chan string, 1),
+	}
+}
+
+func (h *fakeDesktopStreamHandler) StartStream(_ context.Context, request *agentv1.DesktopStreamStart, reporter agentcore.DesktopStreamReporter) error {
+	h.mu.Lock()
+	h.reporter = reporter
+	h.streamID = request.StreamId
+	h.mu.Unlock()
+	h.started <- request
+	return nil
+}
+
+func (h *fakeDesktopStreamHandler) UpdateStream(request *agentv1.DesktopStreamUpdate) {
+	h.updated <- request
+}
+
+func (h *fakeDesktopStreamHandler) StopStream(streamID, _ string) {
+	h.stopped <- streamID
+	// O agente real confirma o encerramento com estado terminal — reproduzir
+	// esse comportamento exercita o caminho completo de finalização.
+	h.mu.Lock()
+	reporter := h.reporter
+	h.mu.Unlock()
+	if reporter != nil {
+		reporter.EmitStreamState(&agentv1.DesktopStreamState{
+			StreamId: streamID, State: "ended", TimestampMs: time.Now().UnixMilli(),
+		})
+	}
+}
+
+func (h *fakeDesktopStreamHandler) emitStarted() {
+	h.mu.Lock()
+	reporter, streamID := h.reporter, h.streamID
+	h.mu.Unlock()
+	reporter.EmitStreamState(&agentv1.DesktopStreamState{
+		StreamId: streamID, State: "started", Mechanism: "fake_stream",
+		TimestampMs: time.Now().UnixMilli(),
+	})
+}
+
+func (h *fakeDesktopStreamHandler) emitFrame(seq uint64, tilePayload []byte) {
+	h.mu.Lock()
+	reporter, streamID := h.reporter, h.streamID
+	h.mu.Unlock()
+	reporter.EmitStreamFrame(&agentv1.DesktopStreamFrame{
+		StreamId: streamID, Sequence: seq, Width: 320, Height: 200, Keyframe: seq == 1,
+		Tiles:      []*agentv1.DesktopStreamTile{{X: 0, Y: 0, Width: 320, Height: 200, Jpeg: tilePayload}},
+		CaptureDurationMs: 5, EncodeDurationMs: 3, TimestampMs: time.Now().UnixMilli(),
+	})
+}
+
+func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	streamHandler := newFakeDesktopStreamHandler()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumDesktopStreamAgentVersion, agentcore.OperationHandlers{DesktopStream: streamHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criar stream status=%d body=%s", response.Code, response.Body.String())
+	}
+	created := decodeResponse(t, response)["stream"].(map[string]any)
+	streamID := created["id"].(string)
+
+	var start *agentv1.DesktopStreamStart
+	select {
+	case start = <-streamHandler.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu início de stream")
+	}
+	if start.TargetFps != 5 || start.JpegQuality != 70 || start.ConsentMode != remoteAccessConsentDisabled || start.RequestedBy == "" {
+		t.Fatalf("parâmetros entregues ao agente inesperados: %#v", start)
+	}
+
+	// Segundo stream no mesmo dispositivo deve ser recusado enquanto o primeiro está ativo.
+	conflict := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if conflict.Code != http.StatusTooManyRequests {
+		t.Fatalf("segundo stream deveria ser recusado por concorrência, status=%d body=%s", conflict.Code, conflict.Body.String())
+	}
+
+	// Navegador conecta ao WebSocket do servidor.
+	wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/v1/devices/" + deviceID + "/desktop-streams/" + streamID + "/ws"
+	header := http.Header{}
+	header.Add("Cookie", cookie.Name+"="+cookie.Value)
+	socket, wsResponse, err := websocket.DefaultDialer.Dial(wsURL, header)
+	if err != nil {
+		status := 0
+		if wsResponse != nil {
+			status = wsResponse.StatusCode
+		}
+		t.Fatalf("websocket do navegador falhou status=%d err=%v", status, err)
+	}
+	defer socket.Close()
+
+	streamHandler.emitStarted()
+
+	// O cliente reporta estado inicial e ajuste de parâmetros pelo canal.
+	if err := socket.WriteJSON(map[string]any{"type": "set_params", "fps": 8, "quality": 80}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case update := <-streamHandler.updated:
+		if update.TargetFps != 8 || update.JpegQuality != 80 {
+			t.Fatalf("atualização de parâmetros inesperada: %#v", update)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu atualização de parâmetros")
+	}
+
+	// Frame emitido pelo agente deve chegar ao navegador como mensagem binária
+	// no formato [u32 jsonlen][json][payload].
+	streamHandler.emitFrame(1, []byte{0xFF, 0xD8, 0xFF, 0xD9})
+	deadline := time.Now().Add(2 * time.Second)
+	gotFrame := false
+	for time.Now().Before(deadline) && !gotFrame {
+		_ = socket.SetReadDeadline(time.Now().Add(2 * time.Second))
+		messageType, payload, err := socket.ReadMessage()
+		if err != nil {
+			t.Fatalf("leitura do websocket falhou: %v", err)
+		}
+		if messageType != websocket.BinaryMessage {
+			continue
+		}
+		if len(payload) < 4 {
+			t.Fatal("frame binário curto demais")
+		}
+		metaLength := binary.BigEndian.Uint32(payload[:4])
+		if int(metaLength) > len(payload)-4 {
+			t.Fatal("metadados de frame estouram o envelope")
+		}
+		var meta map[string]any
+		if err := json.Unmarshal(payload[4:4+metaLength], &meta); err != nil {
+			t.Fatalf("metadados do frame inválidos: %v", err)
+		}
+		if meta["width"] != float64(320) || meta["height"] != float64(200) || meta["keyframe"] != true {
+			t.Fatalf("metadados do frame inesperados: %#v", meta)
+		}
+		tiles, ok := meta["tiles"].([]any)
+		if !ok || len(tiles) != 1 {
+			t.Fatalf("tiles do frame inesperados: %#v", meta)
+		}
+		tile := tiles[0].(map[string]any)
+		tileLength := int(tile["len"].(float64))
+		tileBytes := payload[4+int(metaLength) : 4+int(metaLength)+tileLength]
+		if len(tileBytes) != 4 || tileBytes[0] != 0xFF || tileBytes[3] != 0xD9 {
+			t.Fatalf("payload do tile inesperado: %x", tileBytes)
+		}
+		gotFrame = true
+	}
+	if !gotFrame {
+		t.Fatal("nenhum frame binário chegou ao navegador")
+	}
+
+	// O estado REST deve refletir a sessão iniciada.
+	stateResponse := performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/"+deviceID+"/desktop-streams/"+streamID, nil, cookie, false)
+	if stateResponse.Code != http.StatusOK {
+		t.Fatalf("consultar stream status=%d", stateResponse.Code)
+	}
+	stream := decodeResponse(t, stateResponse)["stream"].(map[string]any)
+	if stream["state"] != "started" || stream["mechanism"] != "fake_stream" {
+		t.Fatalf("estado do stream inesperado: %#v", stream)
+	}
+	if stream["frames_relayed"].(float64) == 0 {
+		t.Fatalf("contadores de relay zerados: %#v", stream)
+	}
+
+	// DELETE encerra a sessão e o agente recebe a parada.
+	deleteResponse := performJSONRequest(t, handler, http.MethodDelete, "/api/v1/devices/"+deviceID+"/desktop-streams/"+streamID, nil, cookie, true)
+	if deleteResponse.Code != http.StatusOK {
+		t.Fatalf("encerrar stream status=%d body=%s", deleteResponse.Code, deleteResponse.Body.String())
+	}
+	select {
+	case stoppedID := <-streamHandler.stopped:
+		if stoppedID != streamID {
+			t.Fatalf("parada entregue ao agente com id inesperado: %s", stoppedID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu parada de stream")
+	}
+
+	finished := waitDesktopStreamState(t, handler, cookie, deviceID, streamID, "ended")
+	if finished["end_reason"] == "" {
+		t.Fatalf("stream finalizado sem razão: %#v", finished)
+	}
+
+	cancel()
+	select {
+	case <-agentDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente de teste não encerrou")
+	}
+}
+
+func waitDesktopStreamState(t *testing.T, handler http.Handler, cookie *http.Cookie, deviceID, streamID, wanted string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		response := performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/"+deviceID+"/desktop-streams/"+streamID, nil, cookie, false)
+		if response.Code == http.StatusOK {
+			stream := decodeResponse(t, response)["stream"].(map[string]any)
+			if stream["state"] == wanted {
+				return stream
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("stream não chegou ao estado %s", wanted)
+	return nil
+}
+
+func TestDesktopStreamRejectsOldAgent(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.2.31")
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.2.31", agentcore.OperationHandlers{})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+	defer func() {
+		cancel()
+		select {
+		case <-agentDone:
+		case <-time.After(2 * time.Second):
+		}
+	}()
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("agente antigo deveria ser recusado, status=%d body=%s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "desktop_stream_unsupported") {
+		t.Fatalf("código de erro inesperado: %s", response.Body.String())
+	}
+}
+
+func TestDesktopStreamRejectsInvalidParams(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	for _, body := range []string{`{"fps":99,"quality":70}`, `{"fps":5,"quality":5}`} {
+		response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(body), cookie, true)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("parâmetros %s deveriam ser recusados, status=%d body=%s", body, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestDesktopStreamViewerWithoutDeviceAccessRejected(t *testing.T) {
+	handler, db := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	// Usuário visualizador sem permissão de acesso remoto não pode criar stream.
+	viewerCookie := createVerifiedCopiedUserSession(t, handler, db, "viewerstream", "viewer")
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), viewerCookie, true)
+	if response.Code == http.StatusAccepted || response.Code == http.StatusOK {
+		t.Fatalf("usuário sem permissão não deveria iniciar stream, status=%d", response.Code)
+	}
+}

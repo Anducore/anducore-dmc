@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.2.31
+  version: 0.4.0
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -2060,6 +2060,198 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           $ref: '#/components/responses/Conflict'
+  /devices/{id}/desktop-streams:
+    post:
+      tags: [devices]
+      summary: Inicia sessão de visualização remota contínua da área de trabalho
+      description: Disponível a usuários autenticados com permissão efetiva `desktop` no dispositivo; exige agente Windows/Linux 0.4.0 ou superior online. O servidor admite uma sessão ativa por dispositivo e um limite global de concorrência, aplica a política de indicação/consentimento local vigente (global com exceção por dispositivo) e audita início, encerramento e anexos de visualizadores. Nesta etapa a sessão é somente de visualização — nenhum evento de mouse/teclado é transmitido. Frames transitam somente em memória pelo servidor (relay para o WebSocket do visualizador) e nunca são gravados em banco ou disco; o término da sessão pelo operador, pelo agente, pela desconexão do visualizador ou por watchdog encerra a captura no dispositivo.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDesktopStreamRequest'
+      responses:
+        '202':
+          description: Sessão aceita e pedido enviado ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopStreamResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente offline/antigo ou plataforma incompatível
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Já existe sessão ativa no dispositivo ou limite global atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Agente desconectado antes do envio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [devices]
+      summary: Lista sessões de visualização remota recentes de um dispositivo
+      description: Disponível a usuários autenticados com permissão efetiva `desktop`. Contém somente metadados das sessões (estado, parâmetros, contadores e mecanismo) — nunca conteúdo de frames. Registros de sessões terminadas são retidos por poucos minutos em memória e expiram em reinício.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sessões recentes visíveis ao usuário
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopStreamsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-streams/{streamId}:
+    get:
+      tags: [devices]
+      summary: Consulta metadados de uma sessão de visualização remota
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Metadados da sessão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopStreamResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Sessão ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Encerra uma sessão de visualização remota
+      description: Envia parada ao agente e encerra o relay. Se o agente não confirmar em cinco segundos, o servidor finaliza a sessão por conta própria — o operador nunca fica preso em estado intermediário.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Encerramento solicitado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopStreamResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Sessão ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/desktop-streams/{streamId}/ws:
+    get:
+      tags: [devices]
+      summary: WebSocket do visualizador de uma sessão de visualização remota
+      description: 'Upgrade WebSocket autenticado por cookie de sessão com verificação de origem. O servidor envia mensagens binárias de frames no formato `[u32 big-endian de tamanho do JSON][JSON de metadados][payloads JPEG dos tiles concatenados]` e mensagens textuais de controle/estado. O visualizador envia mensagens JSON de texto — `stats` a cada janela de medição e `set_params` para ajuste manual — que alimentam o controle adaptativo e a reconfiguração ao vivo do fluxo. O fechamento do WebSocket pelo visualizador encerra a sessão: captura contínua sem observador não tem propósito nem autorização para continuar.'
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: streamId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '101':
+          description: Upgrade para WebSocket concluído
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Sessão ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Sessão já terminada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/consent-policy:
     get:
       tags: [devices]
@@ -6798,6 +6990,104 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DesktopCapture'
+    CreateDesktopStreamRequest:
+      type: object
+      properties:
+        fps:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 15
+          default: 5
+          description: Taxa de quadros alvo do streaming. Em sessões Wayland degradadas o portal XDG impõe um teto efetivo menor.
+        quality:
+          type: integer
+          format: int32
+          minimum: 30
+          maximum: 95
+          default: 75
+          description: Qualidade JPEG dos tiles.
+        max_width:
+          type: integer
+          format: int32
+          description: Largura máxima do quadro escalado; zero usa o padrão do produto.
+        max_height:
+          type: integer
+          format: int32
+          description: Altura máxima do quadro escalado; zero usa o padrão do produto.
+        method:
+          type: string
+          description: Método de captura forçado (por exemplo x11 ou portal em Linux); auto ou vazio usa a seleção automática do agente.
+    DesktopStream:
+      type: object
+      required: [id, device_id, state, created_at]
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [starting, started, ended, failed]
+        error:
+          type: string
+        end_reason:
+          type: string
+        mechanism:
+          type: string
+          description: Mecanismo real de streaming, por exemplo windows_gdi_stream_helper, linux_x11_stream_helper ou linux_portal_stream_helper.
+        fps:
+          type: integer
+          format: int32
+        quality:
+          type: integer
+          format: int32
+        max_width:
+          type: integer
+          format: int32
+        max_height:
+          type: integer
+          format: int32
+        method:
+          type: string
+        consent_mode:
+          type: string
+          enum: [disabled, notify, consent]
+        frames_relayed:
+          type: integer
+          format: int64
+        frames_dropped:
+          type: integer
+          format: int64
+          description: Frames descartados pelo relay por visualizador lento — o streaming nunca bloqueia o agente.
+        bytes_received:
+          type: integer
+          format: int64
+        viewer_attached:
+          type: boolean
+        created_at:
+          type: integer
+          format: int64
+        started_at:
+          type: integer
+          format: int64
+        ended_at:
+          type: integer
+          format: int64
+    DesktopStreamResponse:
+      type: object
+      required: [stream]
+      properties:
+        stream:
+          $ref: '#/components/schemas/DesktopStream'
+    DesktopStreamsResponse:
+      type: object
+      required: [streams]
+      properties:
+        streams:
+          type: array
+          items:
+            $ref: '#/components/schemas/DesktopStream'
     DesktopCaptureCapabilities:
       type: object
       required: [state, gnome_screenshot_installed, apt_available, can_install_gnome_screenshot]

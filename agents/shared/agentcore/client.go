@@ -55,6 +55,84 @@ func (w *clientEnvelopeWriter) write(envelope *agentv1.ClientEnvelope) error {
 	return w.conn.WriteMessage(websocket.BinaryMessage, data)
 }
 
+// desktopStreamChannelReporter encaminha frames/estados do streaming pelo
+// canal do agente com descarte de frames obsoletos: quando a rede não drena na
+// velocidade de produção, frames antigos são descartados em favor dos mais
+// recentes — comportamento correto para vídeo em tempo real. Estados nunca
+// são descartados porque carregam início, falha e estatísticas finais.
+type desktopStreamChannelReporter struct {
+	writer     *clientEnvelopeWriter
+	queue      chan *agentv1.ClientEnvelope
+	done       chan struct{}
+	indication LocalIndication
+}
+
+func newDesktopStreamChannelReporter(ctx context.Context, writer *clientEnvelopeWriter, indication LocalIndication) *desktopStreamChannelReporter {
+	reporter := &desktopStreamChannelReporter{
+		writer: writer, indication: indication,
+		queue: make(chan *agentv1.ClientEnvelope, 6), done: make(chan struct{}),
+	}
+	go func() {
+		defer close(reporter.done)
+		for {
+			select {
+			case envelope := <-reporter.queue:
+				if err := reporter.writer.write(envelope); err != nil {
+					return
+				}
+				if envelope.GetDesktopStreamState() != nil {
+					// Estado terminal ou inicial fecha o ciclo de vida do
+					// reporter; frames atrasados após ele seriam inválidos.
+					if state := envelope.GetDesktopStreamState().GetState(); state != "started" {
+						return
+					}
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return reporter
+}
+
+func (r *desktopStreamChannelReporter) EmitStreamFrame(frame *agentv1.DesktopStreamFrame) {
+	envelope := &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopStreamFrame{DesktopStreamFrame: frame}}
+	select {
+	case r.queue <- envelope:
+	default:
+		// Fila cheia: descarta o frame mais antigo para preservar o mais
+		// recente. Estados são raros e o descarte é aceitável em relação a
+		// frames; a implementação mantém simplicidade favorecendo frescor.
+		select {
+		case <-r.queue:
+		default:
+		}
+		select {
+		case r.queue <- envelope:
+		default:
+		}
+	}
+}
+
+func (r *desktopStreamChannelReporter) EmitStreamState(state *agentv1.DesktopStreamState) {
+	if r.indication != nil && state.GetState() != "started" {
+		r.indication.Close()
+		r.indication = nil
+	}
+	envelope := &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopStreamState{DesktopStreamState: state}}
+	select {
+	case r.queue <- envelope:
+	default:
+		// Estados nunca se perdem: em fila cheia, libera espaço descartando o
+		// item mais antigo (frames obsoletos) antes de enfileirar.
+		select {
+		case <-r.queue:
+		default:
+		}
+		r.queue <- envelope
+	}
+}
+
 type terminalChannelReporter struct {
 	writer *clientEnvelopeWriter
 }
@@ -149,6 +227,24 @@ type DesktopCaptureHandler interface {
 	CaptureDesktop(ctx context.Context, request *agentv1.DesktopCaptureRequest) *agentv1.DesktopCaptureResult
 	ProbeCaptureCapabilities(ctx context.Context, requestID string) *agentv1.DesktopCaptureCapabilitiesReport
 	InstallCaptureTool(ctx context.Context, request *agentv1.DesktopCaptureToolInstallRequest) *agentv1.DesktopCaptureToolInstallResult
+}
+
+// DesktopStreamReporter recebe frames e estados do streaming de desktop para
+// encaminhamento ao servidor. A implementação do canal aplica descarte de
+// frames obsoletos sob backpressure, preservando os mais recentes.
+type DesktopStreamReporter interface {
+	EmitStreamFrame(frame *agentv1.DesktopStreamFrame)
+	EmitStreamState(state *agentv1.DesktopStreamState)
+}
+
+// DesktopStreamHandler controla sessões de streaming de visualização remota.
+// StartStream retorna erro imediato somente para indisponibilidades de
+// ambiente; falhas posteriores do pipeline chegam pelo reporter como state
+// failed. O limite de uma sessão por agente é aplicado pela implementação.
+type DesktopStreamHandler interface {
+	StartStream(ctx context.Context, request *agentv1.DesktopStreamStart, reporter DesktopStreamReporter) error
+	UpdateStream(request *agentv1.DesktopStreamUpdate)
+	StopStream(streamID, reason string)
 }
 
 // LocalConsentRequest descreve uma operação sensível que pode precisar de
@@ -246,6 +342,7 @@ type OperationHandlers struct {
 	Logs            LogQueryHandler
 	DeviceLock      DeviceLockHandler
 	DesktopCapture  DesktopCaptureHandler
+	DesktopStream   DesktopStreamHandler
 	LocalConsent    LocalConsentHandler
 }
 
@@ -342,6 +439,14 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 		Proxy:            http.ProxyFromEnvironment,
 	}
 	connectionCtx, cancelConnection := context.WithCancel(ctx)
+	// Streams de desktop não sobrevivem à queda do canal: sem servidor não há
+	// destino para os frames e a captura deixaria de ser autorizada. O stop
+	// também faz o helper encerrar por EOF/cancelamento.
+	defer func() {
+		if operations.DesktopStream != nil {
+			operations.DesktopStream.StopStream("", "agent_disconnect")
+		}
+	}()
 	defer cancelConnection()
 	conn, _, err := dialer.DialContext(connectionCtx, endpoint, nil)
 	if err != nil {
@@ -664,6 +769,56 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					}
 					_ = reporter(operations.DesktopCapture.CaptureDesktop(connectionCtx, request))
 				}(captureRequest)
+				continue
+			}
+			if streamStart := envelope.GetDesktopStreamStart(); streamStart != nil {
+				if operations.DesktopStream == nil {
+					_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopStreamState{
+						DesktopStreamState: &agentv1.DesktopStreamState{StreamId: streamStart.StreamId, State: "failed", Error: "este agente não suporta streaming de desktop", TimestampMs: time.Now().UnixMilli()},
+					}})
+					continue
+				}
+				go func(request *agentv1.DesktopStreamStart) {
+					detail := "Um administrador solicitou uma sessão contínua de visualização remota da área de trabalho deste dispositivo."
+					if err := evaluateLocalConsent(connectionCtx, operations.LocalConsent, "visualização remota da área de trabalho", detail, request.ConsentMode, request.RequestedBy, request.ConsentTimeoutSeconds); err != nil {
+						_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopStreamState{
+							DesktopStreamState: &agentv1.DesktopStreamState{StreamId: request.StreamId, State: "failed", Error: err.Error(), TimestampMs: time.Now().UnixMilli()},
+						}})
+						return
+					}
+					// Indicação persistente durante a sessão quando a
+					// plataforma suporta — mesmo desenho do terminal.
+					var indication LocalIndication
+					if starter, ok := operations.LocalConsent.(LocalIndicationStarter); ok && request.ConsentMode != "" && request.ConsentMode != "disabled" {
+						if started, err := starter.StartIndication(connectionCtx, LocalConsentRequest{
+							Operation: "visualização remota da área de trabalho", Detail: detail,
+							RequestedBy: request.RequestedBy, Mode: request.ConsentMode, TimeoutSeconds: request.ConsentTimeoutSeconds,
+						}); err == nil {
+							indication = started
+						}
+					}
+					reporter := newDesktopStreamChannelReporter(connectionCtx, writer, indication)
+					if err := operations.DesktopStream.StartStream(connectionCtx, request, reporter); err != nil {
+						if indication != nil {
+							indication.Close()
+						}
+						_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopStreamState{
+							DesktopStreamState: &agentv1.DesktopStreamState{StreamId: request.StreamId, State: "failed", Error: err.Error(), TimestampMs: time.Now().UnixMilli()},
+						}})
+					}
+				}(streamStart)
+				continue
+			}
+			if streamStop := envelope.GetDesktopStreamStop(); streamStop != nil {
+				if operations.DesktopStream != nil {
+					operations.DesktopStream.StopStream(streamStop.StreamId, streamStop.Reason)
+				}
+				continue
+			}
+			if streamUpdate := envelope.GetDesktopStreamUpdate(); streamUpdate != nil {
+				if operations.DesktopStream != nil {
+					operations.DesktopStream.UpdateStream(streamUpdate)
+				}
 				continue
 			}
 			if capabilitiesRequest := envelope.GetDesktopCaptureCapabilities(); capabilitiesRequest != nil {

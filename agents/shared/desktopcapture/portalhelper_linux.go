@@ -117,8 +117,16 @@ func capturePortalXDG(output io.Writer) error {
 	); err != nil {
 		return fmt.Errorf("registrar escuta de resposta do portal: %w", err)
 	}
+	return capturePortalXDGOnBus(conn, output)
+}
+
+// capturePortalXDGOnBus executa uma captura única reutilizando uma conexão de
+// barramento já aberta e com a escuta de resposta registrada. O streaming
+// contínuo usa este caminho para não repetir autenticação D-Bus por frame.
+func capturePortalXDGOnBus(conn *dbus.Conn, output io.Writer) error {
 	signals := make(chan *dbus.Signal, 8)
 	conn.Signal(signals)
+	defer conn.RemoveSignal(signals)
 
 	tokenBytes := make([]byte, 8)
 	if _, err := rand.Read(tokenBytes); err != nil {

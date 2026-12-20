@@ -3,7 +3,6 @@
 package desktopcapture
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -357,6 +356,3 @@ func parseWindowsCaptureHelperOutput(data []byte) (windowsCaptureHelperOutput, e
 	return windowsCaptureHelperOutput{metadata: metadata, image: imageData}, nil
 }
 
-func jpegData(data []byte) bool {
-	return len(data) >= 2 && bytes.Equal(data[:2], []byte{0xff, 0xd8})
-}

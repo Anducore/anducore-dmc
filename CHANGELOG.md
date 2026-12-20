@@ -4,6 +4,23 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.4.0] — 2026-12-20 — fundação do desktop remoto: visualização contínua somente leitura
+
+### Adicionado
+
+- **Visualização remota contínua da área de trabalho (somente leitura)**: primeira fatia do desktop remoto completo (roadmap 0.4.x), com decisões registradas no ADR `0003-desktop-remoto-mjpeg-antes-webrtc.md`. O operador inicia uma sessão na guia de controle remoto do dispositivo e passa a ver a tela em tempo real no navegador, renderizada em canvas a partir de tiles JPEG; controles de taxa de quadros (2/5/8/12 fps) e qualidade (econômica/equilibrada/nítida) valem para novas sessões e também se aplicam ao vivo à sessão em curso. Indicadores de resolução, fps medidos, taxa de transferência e mecanismo de captura acompanham a sessão, com opção de tela cheia. Nenhum evento de mouse/teclado é transmitido nesta etapa.
+- **Pipeline de streaming no agente** (Windows e Linux): captura contínua executada por helper dedicado na sessão gráfica do usuário — GDI na sessão interativa no Windows, X11 nativo sem dependências em Linux, e portal XDG em loop no GNOME/Wayland (modo degradado de menor taxa, plataforma que não oferece mecanismo legítimo de streaming silencioso sem PipeWire). O núcleo compartilhado detecta mudanças por tiles de 64×64 pixels sobre o quadro escalado, codifica somente os tiles alterados em JPEG e envia heartbeats vazios com a tela parada. Redimensionamento de tela produz keyframe de sincronização e o quadro é escalado proporcionalmente dentro dos limites configurados.
+- **Relay e governança no servidor**: uma sessão ativa por dispositivo com limite global de concorrência; frames transitam somente em memória (nunca em banco ou disco) e são retransmitidos ao visualizador pelo WebSocket autenticado com verificação de origem, com descarte de frames antigos para visualizadores lentos — o streaming jamais bloqueia o agente. Watchdogs encerram sessões que não iniciam ou cujo fluxo de frames para. Desligar o visualizador encerra a sessão: captura contínua sem observador não tem propósito nem autorização para continuar. Início, encerramento e anexos de visualizadores são auditados.
+- **Consentimento e permissões estendidos ao streaming**: a visualização contínua honra a mesma política de indicação/consentimento local de terminal/comandos/captura estática (global com exceção por dispositivo) e a permissão RBAC `desktop` já existente; exige agente 0.4.0 ou superior.
+- **Controle adaptativo de fluxo**: o visualizador reporta estatísticas de decodificação e fps medidos a cada cinco segundos; o servidor ajusta automaticamente a taxa/qualidade do fluxo quando o visualizador não acompanha, e repassa os ajustes manuais do operador ao agente em tempo real sem reiniciar a sessão.
+- Endpoints REST/WebSocket documentados no OpenAPI 0.4.0: criação, consulta, listagem, encerramento e canal do visualizador de sessões de visualização remota.
+
+### Validação
+
+- `go vet` e `go test ./...` do servidor passaram, incluindo pipeline completo de streaming com agente simulado (criação, conflito de concorrência, relay binário no formato do visualizador, ajuste de parâmetros ao vivo, parada confirmada pelo agente, recusa de agente antigo/parâmetros inválidos/usuário sem permissão); compilação cruzada Windows/Linux do agente verificada; testes unitários do núcleo de tiles/diff/JPEG do agente passaram.
+- `npm run typecheck`, `npm test` (49/49) e build do console passaram, incluindo renderização do painel de visualização, requisito de versão e traduções em inglês.
+- Instaladores Windows, DEBs Linux amd64/arm64 de servidor/agente, manifestos Ed25519, catálogo local do portal e pacote `portal-artifacts-0.4.0.tar.gz` foram gerados; as seis assinaturas Ed25519 dos manifestos de atualização (três de agente, três de servidor) foram verificadas criptograficamente com a chave pública de release e os seis artefatos do catálogo conferiram presença/tamanho/SHA-256 com o `verify_artifacts.py` versionado. SHA-256 do pacote do portal: `24b9fb594570ad0cdf188712bce380f6bbed1420be6b5ed91049a7bd46b67e2b`.
+
 ## [0.2.31] — 2026-12-19 — melhorias de uso do console e último usuário em Linux
 
 ### Adicionado

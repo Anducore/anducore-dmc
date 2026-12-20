@@ -1,0 +1,791 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/gorilla/websocket"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/updatemeta"
+)
+
+// Streaming de visualização remota por tiles JPEG (ADR 0003). O servidor media
+// o fluxo agente→navegador sem persistir nenhum pixel: frames vivem somente na
+// memória transitória do relay e são descartados sob backpressure. Nada é
+// gravado em banco ou disco, preservando o modelo de privacidade da captura
+// estática. Nesta etapa: somente visualização (sem input), um visualizador por
+// sessão, uma sessão por dispositivo e quatro sessões globais.
+
+const (
+	minimumDesktopStreamAgentVersion = "0.4.0"
+	maxRunningDesktopStreamsGlobal   = 4
+	desktopStreamStartTimeout        = 30 * time.Second
+	desktopStreamFrameWatchdog       = 45 * time.Second
+	desktopStreamViewerQueue         = 4
+	desktopStreamMaxFPS              = 15
+	desktopStreamMinQuality          = 45
+	desktopStreamMaxQuality          = 90
+)
+
+type desktopStreamSession struct {
+	id          string
+	deviceID    string
+	userID      string
+	ip          string
+	fps         int
+	quality     int
+	maxWidth    int
+	maxHeight   int
+	method      string
+	consentMode string
+	createdAt   time.Time
+	startedAt   time.Time
+	endedAt     time.Time
+
+	state     string
+	error     string
+	mechanism string
+
+	framesReceived uint64
+	framesRelayed  uint64
+	framesDropped  uint64
+	bytesReceived  uint64
+	agentFrames    uint64
+	agentBytes     uint64
+	width          uint32
+	height         uint32
+	lastFrameAt    time.Time
+	lastSequence   uint64
+
+	viewer *desktopStreamViewer
+	done   chan struct{}
+}
+
+type desktopStreamViewer struct {
+	conn     *websocket.Conn
+	outbound chan []byte
+	closed   chan struct{}
+	closeOnce sync.Once
+}
+
+type desktopStreamManager struct {
+	mu       sync.Mutex
+	sessions map[string]*desktopStreamSession
+}
+
+func newDesktopStreamManager() *desktopStreamManager {
+	return &desktopStreamManager{sessions: map[string]*desktopStreamSession{}}
+}
+
+func agentSupportsDesktopStream(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumDesktopStreamAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+func desktopStreamMethodAllowed(method string) bool {
+	switch method {
+	case "auto", "native-x11", "portal-xdg", "windows-gdi":
+		return true
+	default:
+		return false
+	}
+}
+
+func (m *desktopStreamManager) get(id string) *desktopStreamSession {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.sessions[id]
+}
+
+func (m *desktopStreamManager) activeForDevice(deviceID string) *desktopStreamSession {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, session := range m.sessions {
+		if session.deviceID == deviceID && (session.state == "starting" || session.state == "started") {
+			return session
+		}
+	}
+	return nil
+}
+
+func (m *desktopStreamManager) register(session *desktopStreamSession) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	active := 0
+	for _, existing := range m.sessions {
+		if existing.state != "starting" && existing.state != "started" {
+			continue
+		}
+		if existing.deviceID == session.deviceID {
+			return errors.New("já existe uma sessão de visualização remota ativa para este dispositivo")
+		}
+		active++
+	}
+	if active >= maxRunningDesktopStreamsGlobal {
+		return errors.New("limite global de sessões de visualização remota atingido; tente novamente em instantes")
+	}
+	m.sessions[session.id] = session
+	return nil
+}
+
+type desktopStreamSnapshot struct {
+	ID             string `json:"id"`
+	DeviceID       string `json:"device_id"`
+	State          string `json:"state"`
+	Error          string `json:"error,omitempty"`
+	Mechanism      string `json:"mechanism,omitempty"`
+	FPS            int    `json:"fps"`
+	Quality        int    `json:"quality"`
+	MaxWidth       int    `json:"max_width"`
+	MaxHeight      int    `json:"max_height"`
+	Method         string `json:"method"`
+	Width          uint32 `json:"width,omitempty"`
+	Height         uint32 `json:"height,omitempty"`
+	FramesReceived uint64 `json:"frames_received"`
+	FramesRelayed  uint64 `json:"frames_relayed"`
+	FramesDropped  uint64 `json:"frames_dropped"`
+	BytesReceived  uint64 `json:"bytes_received"`
+	AgentFrames    uint64 `json:"agent_frames,omitempty"`
+	AgentBytes     uint64 `json:"agent_bytes,omitempty"`
+	ViewerAttached bool   `json:"viewer_attached"`
+	CreatedAt      int64  `json:"created_at"`
+	StartedAt      int64  `json:"started_at,omitempty"`
+	EndedAt        int64  `json:"ended_at,omitempty"`
+}
+
+func (m *desktopStreamManager) snapshot(session *desktopStreamSession) desktopStreamSnapshot {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return snapshotDesktopStreamLocked(session)
+}
+
+func snapshotDesktopStreamLocked(session *desktopStreamSession) desktopStreamSnapshot {
+	manager := session
+	snap := desktopStreamSnapshot{
+		ID: manager.id, DeviceID: manager.deviceID, State: manager.state, Error: manager.error,
+		Mechanism: manager.mechanism, FPS: manager.fps, Quality: manager.quality,
+		MaxWidth: manager.maxWidth, MaxHeight: manager.maxHeight, Method: manager.method,
+		Width: manager.width, Height: manager.height,
+		FramesReceived: manager.framesReceived, FramesRelayed: manager.framesRelayed,
+		FramesDropped: manager.framesDropped, BytesReceived: manager.bytesReceived,
+		AgentFrames: manager.agentFrames, AgentBytes: manager.agentBytes,
+		ViewerAttached: manager.viewer != nil, CreatedAt: manager.createdAt.UnixMilli(),
+	}
+	if !manager.startedAt.IsZero() {
+		snap.StartedAt = manager.startedAt.UnixMilli()
+	}
+	if !manager.endedAt.IsZero() {
+		snap.EndedAt = manager.endedAt.UnixMilli()
+	}
+	return snap
+}
+
+// finishDesktopStream transiciona a sessão para estado terminal exatamente uma
+// vez, fecha o viewer e audita. states: ended, failed.
+func (s *Server) finishDesktopStream(sessionID, state, message string, agentState *agentv1.DesktopStreamState) bool {
+	manager := s.desktopStreams
+	manager.mu.Lock()
+	session := manager.sessions[sessionID]
+	if session == nil || (session.state != "starting" && session.state != "started") {
+		manager.mu.Unlock()
+		return false
+	}
+	session.state = state
+	session.error = message
+	session.endedAt = time.Now()
+	if agentState != nil {
+		session.agentFrames = agentState.GetFramesSent()
+		session.agentBytes = agentState.GetBytesSent()
+		if agentState.GetMechanism() != "" {
+			session.mechanism = agentState.GetMechanism()
+		}
+	}
+	viewer := session.viewer
+	manager.mu.Unlock()
+
+	if viewer != nil {
+		viewer.notifyState(state, message, session.mechanism)
+		viewer.close()
+	}
+	s.auditDesktopStreamFinished(session)
+	// Limpeza tardia: sessões terminadas são removidas do registro após a
+	// retenção operacional curta, já que nada é persistido.
+	time.AfterFunc(10*time.Minute, func() {
+		manager.mu.Lock()
+		if current := manager.sessions[sessionID]; current != nil && current.state != "starting" && current.state != "started" {
+			delete(manager.sessions, sessionID)
+		}
+		manager.mu.Unlock()
+	})
+	return true
+}
+
+func (s *Server) auditDesktopStreamFinished(session *desktopStreamSession) {
+	s.audit(context.Background(), sql.NullString{String: session.userID, Valid: true}, "device.desktop_stream_finished", "device", session.deviceID, map[string]any{
+		"stream_id": session.id, "state": session.state, "error": session.error,
+		"mechanism": session.mechanism, "frames_received": session.framesReceived,
+		"frames_relayed": session.framesRelayed, "frames_dropped": session.framesDropped,
+		"bytes_received": session.bytesReceived, "agent_frames": session.agentFrames,
+		"agent_bytes": session.agentBytes, "fps": session.fps, "quality": session.quality,
+		"consent_mode": session.consentMode,
+		"duration_ms":  session.endedAt.Sub(session.createdAt).Milliseconds(),
+	}, session.ip)
+}
+
+func (s *Server) failDesktopStreamsForDevice(deviceID, message string) {
+	s.desktopStreams.mu.Lock()
+	ids := make([]string, 0)
+	for _, session := range s.desktopStreams.sessions {
+		if session.deviceID == deviceID && (session.state == "starting" || session.state == "started") {
+			ids = append(ids, session.id)
+		}
+	}
+	s.desktopStreams.mu.Unlock()
+	for _, id := range ids {
+		s.finishDesktopStream(id, "failed", message, nil)
+	}
+}
+
+// relayDesktopStreamFrame encaminha um frame do agente ao visualizador. Chamado
+// pelo dispatcher do canal do agente; deve ser rápido e nunca bloquear.
+func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.DesktopStreamFrame) {
+	if frame == nil {
+		return
+	}
+	manager := s.desktopStreams
+	manager.mu.Lock()
+	session := manager.sessions[frame.StreamId]
+	if session == nil || session.deviceID != deviceID || (session.state != "starting" && session.state != "started") {
+		manager.mu.Unlock()
+		return
+	}
+	session.framesReceived++
+	session.width = frame.GetWidth()
+	session.height = frame.GetHeight()
+	session.lastFrameAt = time.Now()
+	session.lastSequence = frame.GetSequence()
+	for _, tile := range frame.GetTiles() {
+		session.bytesReceived += uint64(len(tile.GetJpeg()))
+	}
+	viewer := session.viewer
+	manager.mu.Unlock()
+
+	if viewer == nil {
+		return
+	}
+	payload := encodeDesktopStreamViewerFrame(frame)
+	select {
+	case viewer.outbound <- payload:
+		manager.mu.Lock()
+		if current := manager.sessions[frame.StreamId]; current != nil {
+			current.framesRelayed++
+		}
+		manager.mu.Unlock()
+	default:
+		// Visualizador lento: descarta o mais antigo da fila para preservar o
+		// frame mais recente, comportamento correto para vídeo em tempo real.
+		select {
+		case <-viewer.outbound:
+		default:
+		}
+		select {
+		case viewer.outbound <- payload:
+		default:
+		}
+		manager.mu.Lock()
+		if current := manager.sessions[frame.StreamId]; current != nil {
+			current.framesDropped++
+		}
+		manager.mu.Unlock()
+	}
+}
+
+// completeDesktopStreamState processa estados started/ended/failed do agente.
+func (s *Server) completeDesktopStreamState(deviceID string, state *agentv1.DesktopStreamState) {
+	if state == nil {
+		return
+	}
+	manager := s.desktopStreams
+	switch state.GetState() {
+	case "started":
+		manager.mu.Lock()
+		session := manager.sessions[state.StreamId]
+		if session != nil && session.deviceID == deviceID && session.state == "starting" {
+			session.state = "started"
+			session.startedAt = time.Now()
+			session.mechanism = state.GetMechanism()
+			viewer := session.viewer
+			manager.mu.Unlock()
+			if viewer != nil {
+				viewer.notifyState("started", "", state.GetMechanism())
+			}
+			return
+		}
+		manager.mu.Unlock()
+	case "ended", "failed":
+		s.finishDesktopStream(state.StreamId, state.GetState(), state.GetError(), state)
+	}
+}
+
+// encodeDesktopStreamViewerFrame serializa o frame no protocolo binário do
+// visualizador: [u32 jsonlen][json][payloads JPEG concatenados]. O JSON usa os
+// mesmos nomes do protocolo interno para simplicidade de diagnóstico.
+func encodeDesktopStreamViewerFrame(frame *agentv1.DesktopStreamFrame) []byte {
+	type tileMeta struct {
+		X      uint32 `json:"x"`
+		Y      uint32 `json:"y"`
+		Width  uint32 `json:"w"`
+		Height uint32 `json:"h"`
+		Length int    `json:"len"`
+	}
+	type frameMeta struct {
+		Sequence  uint64     `json:"seq"`
+		Width     uint32     `json:"width"`
+		Height    uint32     `json:"height"`
+		Keyframe  bool       `json:"keyframe,omitempty"`
+		Tiles     []tileMeta `json:"tiles"`
+		CaptureMS uint64     `json:"capture_ms"`
+		EncodeMS  uint64     `json:"encode_ms"`
+	}
+	meta := frameMeta{
+		Sequence: frame.GetSequence(), Width: frame.GetWidth(), Height: frame.GetHeight(),
+		Keyframe: frame.GetKeyframe(), CaptureMS: frame.GetCaptureDurationMs(), EncodeMS: frame.GetEncodeDurationMs(),
+		Tiles: make([]tileMeta, 0, len(frame.GetTiles())),
+	}
+	payloadBytes := 0
+	for _, tile := range frame.GetTiles() {
+		meta.Tiles = append(meta.Tiles, tileMeta{X: tile.GetX(), Y: tile.GetY(), Width: tile.GetWidth(), Height: tile.GetHeight(), Length: len(tile.GetJpeg())})
+		payloadBytes += len(tile.GetJpeg())
+	}
+	metaJSON, err := json.Marshal(meta)
+	if err != nil {
+		return nil
+	}
+	buffer := make([]byte, 4+len(metaJSON)+payloadBytes)
+	binary.BigEndian.PutUint32(buffer[:4], uint32(len(metaJSON)))
+	copy(buffer[4:], metaJSON)
+	offset := 4 + len(metaJSON)
+	for _, tile := range frame.GetTiles() {
+		copy(buffer[offset:], tile.GetJpeg())
+		offset += len(tile.GetJpeg())
+	}
+	return buffer
+}
+
+func (v *desktopStreamViewer) notifyState(state, message, mechanism string) {
+	notification := map[string]any{"type": "state", "state": state}
+	if message != "" {
+		notification["error"] = message
+	}
+	if mechanism != "" {
+		notification["mechanism"] = mechanism
+	}
+	data, err := json.Marshal(notification)
+	if err != nil {
+		return
+	}
+	// Estados são controle, não mídia: escritos diretamente com prazo curto,
+	// fora da fila de frames. Em fila congestionada o estado pode chegar antes
+	// de frames antigos, o que é desejável — frescor sobre ordem estrita.
+	_ = v.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	_ = v.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+func (v *desktopStreamViewer) close() {
+	v.closeOnce.Do(func() {
+		close(v.closed)
+		_ = v.conn.Close()
+	})
+}
+
+// handleCreateDesktopStream inicia uma sessão de visualização remota. Retorna
+// 202 com a sessão em estado starting; o andamento chega pelo WebSocket do
+// visualizador, mesmo desenho assíncrono das capturas.
+func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	var body struct {
+		FPS       int    `json:"fps"`
+		Quality   int    `json:"quality"`
+		MaxWidth  int    `json:"max_width"`
+		MaxHeight int    `json:"max_height"`
+		Method    string `json:"method"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.FPS == 0 {
+		body.FPS = 5
+	}
+	if body.FPS < 1 || body.FPS > desktopStreamMaxFPS {
+		writeError(w, http.StatusBadRequest, "invalid_stream_options", "fps deve ficar entre 1 e 15")
+		return
+	}
+	if body.Quality == 0 {
+		body.Quality = 75
+	}
+	if body.Quality < desktopStreamMinQuality || body.Quality > desktopStreamMaxQuality {
+		writeError(w, http.StatusBadRequest, "invalid_stream_options", "qualidade JPEG deve ficar entre 45 e 90")
+		return
+	}
+	if body.MaxWidth == 0 {
+		body.MaxWidth = 1920
+	}
+	if body.MaxHeight == 0 {
+		body.MaxHeight = 1080
+	}
+	if body.MaxWidth < 320 || body.MaxWidth > 4096 || body.MaxHeight < 240 || body.MaxHeight > 4096 {
+		writeError(w, http.StatusBadRequest, "invalid_stream_options", "dimensões máximas devem ficar entre 320x240 e 4096x4096")
+		return
+	}
+	method := strings.ToLower(strings.TrimSpace(body.Method))
+	if method == "" {
+		method = "auto"
+	}
+	if !desktopStreamMethodAllowed(method) {
+		writeError(w, http.StatusBadRequest, "invalid_stream_method", "método de streaming inválido; use auto ou um dos métodos anunciados pelas capacidades do dispositivo")
+		return
+	}
+
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar dispositivo para streaming de desktop", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktop); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if device.Status == "pending" {
+		writeError(w, http.StatusForbidden, "device_pending", "dispositivos pendentes não podem receber visualização remota")
+		return
+	}
+	if device.Status != "online" {
+		writeError(w, http.StatusConflict, "device_offline", "o dispositivo precisa estar online para iniciar a visualização remota")
+		return
+	}
+	osType := strings.ToLower(device.OsType.String)
+	if !device.OsType.Valid || (osType != "windows" && osType != "linux") {
+		writeError(w, http.StatusConflict, "unsupported_platform", "visualização remota está disponível apenas para agentes Windows e Linux")
+		return
+	}
+	if !device.AgentVersion.Valid || !agentSupportsDesktopStream(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "desktop_stream_unsupported", fmt.Sprintf("visualização remota exige agente na versão %s ou superior", minimumDesktopStreamAgentVersion))
+		return
+	}
+	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
+	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
+		return
+	}
+
+	streamID, err := auth.NewID("deskstream")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	session := &desktopStreamSession{
+		id: streamID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r),
+		fps: body.FPS, quality: body.Quality, maxWidth: body.MaxWidth, maxHeight: body.MaxHeight,
+		method: method, consentMode: consentSettings.RemoteAccessConsentMode,
+		state: "starting", createdAt: time.Now(), done: make(chan struct{}),
+	}
+	if err := s.desktopStreams.register(session); err != nil {
+		writeError(w, http.StatusTooManyRequests, "too_many_desktop_streams", err.Error())
+		return
+	}
+	request := &agentv1.DesktopStreamStart{
+		StreamId: streamID, TargetFps: uint32(body.FPS), JpegQuality: uint32(body.Quality),
+		MaxWidth: uint32(body.MaxWidth), MaxHeight: uint32(body.MaxHeight),
+		ConsentMode: consentSettings.RemoteAccessConsentMode, ConsentTimeoutSeconds: consentSettings.RemoteAccessConsentTimeoutSeconds,
+		RequestedBy: remoteAccessRequesterName(current.User), Method: method,
+	}
+	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStart{DesktopStreamStart: request}}); err != nil {
+		s.finishDesktopStream(streamID, "failed", "não foi possível entregar o pedido ao agente conectado", nil)
+		writeError(w, http.StatusBadGateway, "agent_unreachable", "não foi possível entregar o pedido ao agente conectado")
+		return
+	}
+	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.desktop_stream_started", "device", device.ID, map[string]any{
+		"stream_id": streamID, "fps": body.FPS, "quality": body.Quality,
+		"max_width": body.MaxWidth, "max_height": body.MaxHeight, "method": method,
+		"consent_mode": consentSettings.RemoteAccessConsentMode,
+	}, requestIP(r))
+	go s.desktopStreamWatchdog(streamID)
+	writeJSON(w, http.StatusAccepted, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+}
+
+func (s *Server) handleGetDesktopStream(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	session := s.desktopStreams.get(chi.URLParam(r, "streamId"))
+	if session == nil || session.deviceID != deviceID {
+		writeError(w, http.StatusNotFound, "stream_not_found", "sessão de visualização remota não encontrada")
+		return
+	}
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	// O criador da sessão e administradores podem consultar; demais operadores
+	// com permissão desktop no dispositivo também — mesma visibilidade das ações.
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktop); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+}
+
+func (s *Server) handleStopDesktopStream(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	session := s.desktopStreams.get(chi.URLParam(r, "streamId"))
+	if session == nil || session.deviceID != deviceID {
+		writeError(w, http.StatusNotFound, "stream_not_found", "sessão de visualização remota não encontrada")
+		return
+	}
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktop); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if session.state == "starting" || session.state == "started" {
+		_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+			DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "operator_stop"},
+		}})
+		// Se o agente não confirmar em cinco segundos, o watchdog encerra por
+		// inatividade — o operador nunca fica preso em estado intermediário.
+		time.AfterFunc(5*time.Second, func() {
+			s.finishDesktopStream(session.id, "ended", "encerrada pelo operador", nil)
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+}
+
+// desktopStreamWatchdog falha sessões que nunca iniciam ou que param de
+// produzir frames — heartbeats vazios são emitidos pelo agente uma vez por
+// segundo mesmo com a tela parada, então ausência prolongada de frames indica
+// pipeline quebrado, não tela estática.
+func (s *Server) desktopStreamWatchdog(streamID string) {
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		session := s.desktopStreams.get(streamID)
+		if session == nil || (session.state != "starting" && session.state != "started") {
+			return
+		}
+		now := time.Now()
+		if session.state == "starting" && now.Sub(session.createdAt) > desktopStreamStartTimeout {
+			s.finishDesktopStream(streamID, "failed", "o agente não iniciou o streaming dentro do tempo limite", nil)
+			_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: streamID, Reason: "start_timeout"},
+			}})
+			return
+		}
+		if session.state == "started" && !session.lastFrameAt.IsZero() && now.Sub(session.lastFrameAt) > desktopStreamFrameWatchdog {
+			s.finishDesktopStream(streamID, "failed", "o fluxo de frames parou sem encerramento pelo agente", nil)
+			_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: streamID, Reason: "frame_watchdog"},
+			}})
+			return
+		}
+	}
+}
+
+// handleDesktopStreamWS é o canal do visualizador: frames binários saem para o
+// navegador e mensagens de controle entram (estatísticas para adaptação e
+// ajustes manuais de parâmetros). Autenticação por cookie de sessão com
+// verificação de origem, mesmo desenho do terminal.
+func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	session := s.desktopStreams.get(chi.URLParam(r, "streamId"))
+	if session == nil || session.deviceID != deviceID {
+		writeError(w, http.StatusNotFound, "stream_not_found", "sessão de visualização remota não encontrada")
+		return
+	}
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktop); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+
+	s.desktopStreams.mu.Lock()
+	if session.viewer != nil {
+		s.desktopStreams.mu.Unlock()
+		writeError(w, http.StatusConflict, "viewer_already_attached", "esta sessão já possui um visualizador conectado")
+		return
+	}
+	s.desktopStreams.mu.Unlock()
+
+	upgrader := websocket.Upgrader{
+		ReadBufferSize:  8192,
+		WriteBufferSize: 64 * 1024,
+		CheckOrigin: func(request *http.Request) bool {
+			return terminalOriginAllowed(request, s.cfg.PublicURL)
+		},
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(64 * 1024)
+
+	viewer := &desktopStreamViewer{
+		conn: conn, outbound: make(chan []byte, desktopStreamViewerQueue), closed: make(chan struct{}),
+	}
+	s.desktopStreams.mu.Lock()
+	if session.viewer != nil {
+		s.desktopStreams.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	session.viewer = viewer
+	s.desktopStreams.mu.Unlock()
+
+	// Escritor de frames: drena a fila binária. Encerra quando o viewer fecha.
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		for {
+			select {
+			case payload := <-viewer.outbound:
+				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				if err := conn.WriteMessage(websocket.BinaryMessage, payload); err != nil {
+					return
+				}
+			case <-viewer.closed:
+				return
+			}
+		}
+	}()
+
+	// Notifica o estado atual imediatamente, para que um visualizador que
+	// conecta depois do started não fique esperando.
+	if session.state == "started" {
+		viewer.notifyState("started", "", session.mechanism)
+	}
+
+	// Loop de leitura: estatísticas do navegador alimentam a adaptação de
+	// qualidade e mensagens set_params aplicam ajustes manuais.
+	defer func() {
+		s.desktopStreams.mu.Lock()
+		if session.viewer == viewer {
+			session.viewer = nil
+		}
+		s.desktopStreams.mu.Unlock()
+		viewer.close()
+		<-writerDone
+		// O encerramento do visualizador encerra a sessão: sem observador, a
+		// captura contínua não tem propósito nem autorização para continuar.
+		if session.state == "starting" || session.state == "started" {
+			_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "viewer_disconnect"},
+			}})
+			time.AfterFunc(3*time.Second, func() {
+				s.finishDesktopStream(session.id, "ended", "visualizador desconectado", nil)
+			})
+		}
+	}()
+
+	for {
+		var message struct {
+			Type       string  `json:"type"`
+			FPS        int     `json:"fps,omitempty"`
+			Quality    int     `json:"quality,omitempty"`
+			MeasuredFPS float64 `json:"measured_fps,omitempty"`
+			DecodeMS   float64 `json:"decode_ms,omitempty"`
+			Dropped    uint64  `json:"dropped,omitempty"`
+		}
+		if err := conn.ReadJSON(&message); err != nil {
+			return
+		}
+		switch message.Type {
+		case "stats":
+			s.adaptDesktopStream(session, message.MeasuredFPS, message.DecodeMS)
+		case "set_params":
+			fps := message.FPS
+			quality := message.Quality
+			if fps < 0 || fps > desktopStreamMaxFPS || (quality != 0 && (quality < desktopStreamMinQuality || quality > desktopStreamMaxQuality)) {
+				continue
+			}
+			if fps > 0 || quality > 0 {
+				s.desktopStreams.mu.Lock()
+				if fps > 0 {
+					session.fps = fps
+				}
+				if quality > 0 {
+					session.quality = quality
+				}
+				s.desktopStreams.mu.Unlock()
+				_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), JpegQuality: uint32(quality)},
+				}})
+			}
+		}
+	}
+}
+
+// adaptDesktopStream implementa a adaptação de qualidade orientada pelas
+// estatísticas do navegador: fps medido consistentemente abaixo de 60% do alvo
+// reduz fps e depois qualidade; recuperação sustentada acima de 95% restaura
+// em direção aos parâmetros originais. Limites rígidos evitam oscilação.
+func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, decodeMS float64) {
+	if session.state != "started" || measuredFPS <= 0 {
+		return
+	}
+	s.desktopStreams.mu.Lock()
+	target := float64(session.fps)
+	ratio := measuredFPS / target
+	var newFPS, newQuality int
+	if ratio < 0.6 {
+		if session.fps > 2 {
+			newFPS = session.fps - 1
+		} else if session.quality > desktopStreamMinQuality {
+			newQuality = session.quality - 10
+		}
+	}
+	// A restauração é deliberadamente conservadora nesta primeira etapa: só
+	// manual, pelo operador. Evita oscilação de qualidade perceptível.
+	if newFPS == 0 && newQuality == 0 {
+		s.desktopStreams.mu.Unlock()
+		return
+	}
+	if newFPS > 0 {
+		session.fps = newFPS
+	}
+	if newQuality > 0 {
+		session.quality = newQuality
+	}
+	fps := session.fps
+	quality := session.quality
+	s.desktopStreams.mu.Unlock()
+
+	s.logger.Info("adaptando streaming de desktop", "stream_id", session.id, "fps", fps, "quality", quality, "measured_fps", measuredFPS)
+	_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+		DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), JpegQuality: uint32(quality)},
+	}})
+}

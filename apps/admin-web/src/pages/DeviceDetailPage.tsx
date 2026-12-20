@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import DesktopCapturePanel from "../components/DesktopCapturePanel";
+import { DesktopStreamPanel } from "../components/DesktopStreamPanel";
 import DeviceConsentPolicyPanel from "../components/DeviceConsentPolicyPanel";
 import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
 import DeviceNotesPanel from "../components/DeviceNotesPanel";
@@ -433,7 +434,10 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
             ) : null}
             {openTabs.includes("remote-control") ? (
               <section className={activeTab === "remote-control" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
-                <DesktopCapturePanel device={device} isAdmin={isAdmin} />
+                <DesktopStreamPanel device={device} />
+                <div className="max-h-72 shrink-0 overflow-y-auto border-t border-slate-800">
+                  <DesktopCapturePanel device={device} isAdmin={isAdmin} />
+                </div>
               </section>
             ) : null}
             {openTabs.includes("command") ? (

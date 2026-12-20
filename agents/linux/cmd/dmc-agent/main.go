@@ -22,6 +22,7 @@ import (
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
 	"github.com/superard/anducore-dmc/agents/shared/logs"
 	"github.com/superard/anducore-dmc/agents/shared/remoteconsent"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 var version = "0.1.0-dev"
@@ -30,6 +31,9 @@ var updatePublicKey = ""
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "desktop-capture-helper" {
 		os.Exit(desktopcapture.RunDesktopCaptureHelper(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "desktop-stream-helper" {
+		os.Exit(desktopcapture.RunDesktopStreamHelper(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "remote-consent-helper" {
 		os.Exit(remoteconsent.RunInteractiveHelper(os.Args[2:]))
@@ -114,7 +118,7 @@ func runAgent(ctx context.Context, configPath string) error {
 	info := currentSystemInfo()
 	telemetryCollector := inventory.NewCollector()
 	terminalManager := terminal.NewManager()
-	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier(), DeviceLock: devicelock.NewController(), DesktopCapture: desktopcapture.NewCapturer(), LocalConsent: remoteconsent.NewHandler()}
+	operationHandlers := agentcore.OperationHandlers{Terminal: terminalManager, ExecuteCommand: commands.Execute, Files: agentcore.NewFileManager(), Logs: logs.NewPlatformQuerier(), DeviceLock: devicelock.NewController(), DesktopCapture: desktopcapture.NewCapturer(), DesktopStream: desktopStreamHandlerAdapter{streamer: desktopcapture.NewDesktopStreamer()}, LocalConsent: remoteconsent.NewHandler()}
 	if startupPrograms, ok := telemetryCollector.(agentcore.StartupProgramHandler); ok {
 		operationHandlers.StartupPrograms = startupPrograms
 	}
@@ -168,4 +172,23 @@ func runAgent(ctx context.Context, configPath string) error {
 func fallbackSystemInfo() agentcore.SystemInfo {
 	hostname, _ := os.Hostname()
 	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS, OSArch: runtime.GOARCH}
+}
+
+// desktopStreamHandlerAdapter adapta o streamer de desktop ao handler do
+// agentcore. As interfaces de reporter são estruturalmente idênticas nos dois
+// pacotes, então o repasse é direto.
+type desktopStreamHandlerAdapter struct {
+	streamer *desktopcapture.DesktopStreamer
+}
+
+func (a desktopStreamHandlerAdapter) StartStream(ctx context.Context, request *agentv1.DesktopStreamStart, reporter agentcore.DesktopStreamReporter) error {
+	return a.streamer.StartStream(ctx, request, reporter)
+}
+
+func (a desktopStreamHandlerAdapter) UpdateStream(request *agentv1.DesktopStreamUpdate) {
+	a.streamer.UpdateStream(request)
+}
+
+func (a desktopStreamHandlerAdapter) StopStream(streamID, reason string) {
+	a.streamer.StopStream(streamID, reason)
 }
