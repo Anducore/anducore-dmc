@@ -4,6 +4,27 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Em desenvolvimento — 0.5.0] — desktop remoto por WebRTC/H.264 (fat slice Windows)
+
+### Adicionado
+
+- **Streaming de desktop por WebRTC/H.264 na perna servidor↔navegador** (ADR `0004-webrtc-h264-metade-certa.md`): o agente produz bitstream H.264 pelo canal WSS autenticado já existente e o servidor repacotiza em RTP para o navegador via pion/webrtc — UDP com recuperação de jitter/perda e decode por hardware no browser, sem ICE/DTLS/TURN no dispositivo e sem nenhum requisito novo de rede para agentes em redes corporativas restritivas. O contrato de bitstream é agnóstico de transporte e preserva a evolução futura da primeira perna caso a medição de campo o justifique.
+- **Helper nativo Windows em Rust (Media Foundation)**: captura GDI da sessão interativa, conversão BGRA→NV12 paralela e encode H.264 pelo Media Foundation do próprio Windows — sem nenhum codec distribuído nem obrigação de royalties (a licença de patentes é da Microsoft como parte do OS). Bitstream Annex-B com SPS/PPS in-band a cada keyframe, keyframes sob demanda por PLI do navegador e bitrate adaptativo. Mesmo desenho de isolamento do pipeline GDI: o helper executa com as credenciais do usuário da sessão, nunca como SYSTEM.
+- **Console com player WebRTC**: `<video>` nativo do navegador alimentado por RTCPeerConnection, fallback automático para jpeg-tiles quando o dispositivo/instalação não suporta H.264, estatísticas por `getStats` e presets de qualidade mapeados para bitrate.
+- **Servidor**: gateway WebRTC com ICE-lite e multiplexação UDP em porto único configurável (`webrtc_udp_port`, padrão 49999; zero desabilita), sinalização por WebSocket dedicado, keyframe gating (nada é exibido antes do primeiro keyframe), PLI→solicitação de keyframe ao agente e adaptação de bitrate codec-aware. Criação de sessão com `codec: h264` exige Windows e agente ≥ 0.5.0.
+- **Empacotamento**: MSI do agente passa a instalar `dmc-stream-h264.exe` junto ao executável — como o MSI é o próprio pacote de atualização, o helper chega aos dispositivos pelo canal de update remoto já existente. O build de release compila o helper Rust automaticamente (`-SkipRustHelper` preserva o fluxo de emergência) e a cadeia de toolchain zig/mingw está documentada e versionada em `tools/rust-mingw-toolchain/`.
+
+### Corrigido
+
+- **Spawn de helpers em modo foreground**: a duplicação de token WTS falhava com "privilege not held" quando o agente executava na própria sessão interativa (desenvolvimento/diagnóstico sem serviço SYSTEM). Quando o agente já está na sessão alvo, os helpers passam a ser disparados diretamente — o contexto de segurança é idêntico ao do processo pai e não há isolamento adicional a obter. Aplicado aos pipelines GDI e H.264.
+
+### Validação
+
+- Teste de integração do servidor com cliente pion real exercitando handshake ICE/DTLS completo, keyframe gating e relay RTP; suítes do servidor e do agente verdes, console 49/49.
+- **Campo (SURFACE11, validação local ponta a ponta)**: cadeia completa operando no navegador — helper Media Foundation → bitstream WSS → relay RTP → RTCPeerConnection → `<video>`, 1620×1080 a ~50 KiB/s sustentados (~25× menos banda que o MJPEG equivalente medido em campo na 0.4.x), com encode de 2-3ms por quadro.
+- MSI validado compilando com ambos os binários.
+- **Benchmark comparativo MJPEG×H.264** (mesma máquina, mesma sessão, 1620×1080 alvo 5fps): H.264 sustentou 4,95fps a 43,0 KiB/s (8,7 KiB/quadro médio, deltas de 2-18 KiB e keyframes de 88 KiB); o pipeline não é o gargalo — a captura GDI (~70ms/quadro) limita a taxa. Comparação honesta com ressalva metodológica: em tela ociosa os dois codecs transmitem pouco e a razão aparente é pequena; sob tela ativa o contraste de campo é o da 0.4.x — MJPEG chegou a ~317 KiB/quadro no OMEN (10+ Mbps) enquanto o H.264 medido nesta validação permaneceu na faixa de 40-50 KiB/s total, razão de banda da ordem de **20-25×** em conteúdo real. Benchmark formal lado a lado com conteúdo ativo controlado fica como requisito de saída da 0.5.0 junto à validação no OMEN.
+
 ## [0.4.1] — 2026-12-20 — correções da validação de campo do streaming e remoção do streaming Wayland por portal
 
 ### Corrigido

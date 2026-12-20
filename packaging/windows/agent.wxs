@@ -20,6 +20,7 @@
 
     <Feature Id="Main" Title="Anducore DMC Agent" Level="1">
       <ComponentRef Id="AgentExecutable" />
+      <ComponentRef Id="AgentH264Helper" />
       <ComponentRef Id="AgentEnrollmentRegistry" />
     </Feature>
   </Package>
@@ -45,6 +46,12 @@
                         Remove="uninstall"
                         Name="DMCAgent"
                         Wait="true" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="AgentH264Helper" Guid="7C2A1F3E-9B4D-4E6A-A1C5-5D8E2F0B3A47" Bitness="always64">
+        <File Id="DmcStreamH264Exe" Source="$(var.AgentPayload)\dmc-stream-h264.exe" KeyPath="yes" />
       </Component>
     </DirectoryRef>
 

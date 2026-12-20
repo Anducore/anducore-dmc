@@ -1,7 +1,8 @@
 param(
     [Parameter(Position = 0)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = "0.1.0"
+    [string]$Version = "0.1.0",
+    [switch]$SkipRustHelper
 )
 
 $ErrorActionPreference = "Stop"
@@ -164,6 +165,31 @@ finally {
 Write-Host "Compilando interface administrativa..."
 Invoke-Checked $NpmExe @("run", "build:admin")
 
+# Helper nativo H.264 (Rust/Media Foundation) — a cadeia de build esta
+# documentada em tools/rust-mingw-toolchain/README.md e no ADR 0004. O build
+# exige zig + shims + CRT msys2 na maquina; -SkipRustHelper preserva o fluxo
+# antigo para builds de emergencia sem streaming H.264.
+$helperExe = Join-Path $env:USERPROFILE "rust-target\stream-h264\x86_64-pc-windows-gnu\release\dmc-stream-h264.exe"
+if (-not $SkipRustHelper) {
+    Write-Host "Compilando helper nativo H.264 (Rust)..."
+    $gccwrap = Join-Path $env:USERPROFILE "gccwrap"
+    $dllshim = Join-Path $env:USERPROFILE "dlltool-shim"
+    $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+    $env:PATH = "$gccwrap;$dllshim;$cargoBin;$env:PATH"
+    $env:RUSTFLAGS = "-C linker=x86_64-w64-mingw32-gcc -C link-self-contained=no"
+    $env:CARGO_TARGET_DIR = Join-Path $env:USERPROFILE "rust-target\stream-h264"
+    Push-Location (Join-Path $RepoRoot "agents\windows\stream-h264")
+    try {
+        Invoke-Checked "cargo" @("build", "--release", "--target", "x86_64-pc-windows-gnu")
+    }
+    finally {
+        Pop-Location
+    }
+    if (-not (Test-Path $helperExe)) {
+        throw "helper H.264 nao encontrado apos o build: $helperExe"
+    }
+}
+
 Write-Host "Compilando servidor e agente Windows versão $Version..."
 New-Item -ItemType Directory -Force -Path dist | Out-Null
 Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey -X main.licensePublicKey=$LicensePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
@@ -182,6 +208,9 @@ Copy-Item "dist\dmc-server.exe" $serverPayload
 Copy-Item "apps\admin-web\dist\*" (Join-Path $serverPayload "web") -Recurse
 Remove-Item (Join-Path $serverPayload "web\.gitkeep") -Force -ErrorAction SilentlyContinue
 Copy-Item "dist\dmc-agent.exe" $agentPayload
+if (-not $SkipRustHelper) {
+    Copy-Item $helperExe $agentPayload
+}
 
 $serverConfig = [ordered]@{
     http_address   = "0.0.0.0:8080"
@@ -192,6 +221,7 @@ $serverConfig = [ordered]@{
     secure_cookies = $false
     web_root       = "C:/Program Files/Anducore/DMC Server/web"
     update_root    = "C:/Program Files/Anducore/DMC Server/updates"
+    webrtc_udp_port = 49999
     license_portal_url = "https://portal.anducore.com"
     license_public_key = ""
     email_delivery   = "disabled"
