@@ -65,6 +65,13 @@ type desktopStreamChannelReporter struct {
 	queue      chan *agentv1.ClientEnvelope
 	done       chan struct{}
 	indication LocalIndication
+	// H.264 não tolera perda parcial de GOP: qualquer quadro descartado
+	// corrompe a cadeia de referência do decoder até o próximo keyframe.
+	// videoRecovery sinaliza que houve perda e somente um keyframe pode
+	// retomar o encaminhamento; keyframeRecoveryRequest registra o pedido de
+	// keyframe imediato ao encoder, consumido pelo loop de leitura do helper.
+	videoRecovery           atomic.Bool
+	keyframeRecoveryRequest atomic.Bool
 }
 
 func newDesktopStreamChannelReporter(ctx context.Context, writer *clientEnvelopeWriter, indication LocalIndication) *desktopStreamChannelReporter {
@@ -115,21 +122,59 @@ func (r *desktopStreamChannelReporter) EmitStreamFrame(frame *agentv1.DesktopStr
 }
 
 func (r *desktopStreamChannelReporter) EmitVideoFrame(frame *agentv1.DesktopVideoFrame) {
+	// Em recuperação pós-perda, quadros não-keyframe são indecodificáveis:
+	// encaminhá-los só gastaria banda produzindo lixo visual até o keyframe.
+	if r.videoRecovery.Load() {
+		if !frame.GetKeyframe() {
+			return
+		}
+		r.videoRecovery.Store(false)
+	}
 	envelope := &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopVideoFrame{DesktopVideoFrame: frame}}
 	select {
 	case r.queue <- envelope:
 	default:
-		// Mesma disciplina dos frames de tiles: frescor sobre completude —
-		// descarta o item mais antigo para preservar o bitstream recente.
-		select {
-		case <-r.queue:
-		default:
+		// Fila cheia: frescor continua valendo, mas o descarte de H.264 só é
+		// seguro em GOP inteiro. Drena os quadros obsoletos (preservando
+		// estados, que nunca se perdem) e entra em recuperação: descarta
+		// tudo até o próximo keyframe e pede keyframe imediato ao encoder,
+		// limitando a janela de tela congelada a um intervalo de quadro em
+		// vez do GOP completo.
+		var kept []*agentv1.ClientEnvelope
+	drain:
+		for {
+			select {
+			case pending := <-r.queue:
+				if pending.GetDesktopStreamState() != nil {
+					kept = append(kept, pending)
+				}
+			default:
+				break drain
+			}
 		}
-		select {
-		case r.queue <- envelope:
-		default:
+		for _, pending := range kept {
+			select {
+			case r.queue <- pending:
+			default:
+			}
 		}
+		if frame.GetKeyframe() {
+			select {
+			case r.queue <- envelope:
+			default:
+			}
+			return
+		}
+		r.videoRecovery.Store(true)
+		r.keyframeRecoveryRequest.Store(true)
 	}
+}
+
+// ConsumeKeyframeRecoveryRequest relê e limpa o pedido de keyframe imediato
+// gerado por descarte na fila. O loop de leitura do helper o converte em
+// mensagem de controle ao encoder, encurtando a recuperação do bitstream.
+func (r *desktopStreamChannelReporter) ConsumeKeyframeRecoveryRequest() bool {
+	return r.keyframeRecoveryRequest.CompareAndSwap(true, false)
 }
 
 func (r *desktopStreamChannelReporter) EmitStreamState(state *agentv1.DesktopStreamState) {

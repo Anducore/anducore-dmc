@@ -307,5 +307,11 @@ func (s *DesktopStreamer) readH264Loop(ctx context.Context, session *desktopStre
 			CaptureDurationMs: meta.CaptureMS, EncodeDurationMs: meta.EncodeMS,
 			TimestampMs: time.Now().UnixMilli(),
 		})
+		// Descarte na fila do canal corrompe a cadeia de referência do
+		// bitstream: o sink sinaliza e o encoder força keyframe imediato,
+		// limitando a recuperação a um intervalo de quadro.
+		if recovery, ok := sink.(interface{ ConsumeKeyframeRecoveryRequest() bool }); ok && recovery.ConsumeKeyframeRecoveryRequest() {
+			_ = session.control.send(streamParams{Keyframe: true})
+		}
 	}
 }
