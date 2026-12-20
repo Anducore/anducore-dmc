@@ -75,8 +75,12 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const [stats, setStats] = useState({ fps: 0, kbps: 0, width: 0, height: 0, dropped: 0 });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const codecRef = useRef<"jpeg-tiles" | "h264">("jpeg-tiles");
+  const [codec, setCodec] = useState<"jpeg-tiles" | "h264">("jpeg-tiles");
   const streamRef = useRef<StreamSession | null>(null);
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<ArrayBuffer | null>(null);
@@ -93,8 +97,20 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     }
   }, []);
 
+  const closePeerConnection = useCallback(() => {
+    if (pcRef.current) {
+      try {
+        pcRef.current.close();
+      } catch {
+        // ignorado
+      }
+      pcRef.current = null;
+    }
+  }, []);
+
   const stopStream = useCallback(async () => {
     const stream = streamRef.current;
+    closePeerConnection();
     closeWebSocket();
     if (stream) {
       try {
@@ -105,7 +121,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     }
     streamRef.current = null;
     setPhase((current) => (current === "starting" || current === "started" ? "ended" : current));
-  }, [closeWebSocket, device.id]);
+  }, [closePeerConnection, closeWebSocket, device.id]);
 
   // Encerramento da guia/recurso interrompe a sessão: captura contínua sem
   // observador não tem propósito nem autorização para continuar.
@@ -116,6 +132,14 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         void api(`/devices/${device.id}/desktop-streams/${stream.id}`, { method: "DELETE" }).catch(() => undefined);
       }
       closeWebSocket();
+      if (pcRef.current) {
+        try {
+          pcRef.current.close();
+        } catch {
+          // ignorado
+        }
+        pcRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [device.id]);
@@ -192,9 +216,41 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     if (phase !== "started") {
       return undefined;
     }
+    const rtcBytesRef = { lastBytes: 0, lastAt: 0 };
     const interval = window.setInterval(() => {
-      const counters = statsRef.current;
       const now = performance.now();
+      if (codecRef.current === "h264" && pcRef.current) {
+        // No pipeline WebRTC as métricas reais do decode chegam pelo getStats
+        // da própria RTCPeerConnection — mais fiéis que contagem de frames.
+        const pc = pcRef.current;
+        void pc.getStats().then((report) => {
+          let measuredFPS = 0;
+          let bytesReceived = 0;
+          let width = 0;
+          let height = 0;
+          report.forEach((entry) => {
+            if (entry.type === "inbound-rtp" && (entry as RTCInboundRtpStreamStats).kind === "video") {
+              const inbound = entry as RTCInboundRtpStreamStats & { framesPerSecond?: number; frameWidth?: number; frameHeight?: number };
+              measuredFPS = inbound.framesPerSecond || 0;
+              bytesReceived = inbound.bytesReceived || 0;
+              width = inbound.frameWidth || 0;
+              height = inbound.frameHeight || 0;
+            }
+          });
+          const elapsed = rtcBytesRef.lastAt > 0 ? (now - rtcBytesRef.lastAt) / 1000 : 5;
+          const kbps = elapsed > 0 && bytesReceived >= rtcBytesRef.lastBytes
+            ? (bytesReceived - rtcBytesRef.lastBytes) / elapsed
+            : 0;
+          rtcBytesRef.lastBytes = bytesReceived;
+          rtcBytesRef.lastAt = now;
+          setStats((current) => ({ ...current, fps: Math.round(measuredFPS * 10) / 10, kbps, width: width || current.width, height: height || current.height }));
+          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify({ type: "stats", measured_fps: measuredFPS, decode_ms: 0 }));
+          }
+        }).catch(() => undefined);
+        return;
+      }
+      const counters = statsRef.current;
       const elapsed = counters.windowStart > 0 ? (now - counters.windowStart) / 1000 : 5;
       const measuredFPS = elapsed > 0 ? counters.frames / elapsed : 0;
       const kbps = elapsed > 0 ? counters.bytes / elapsed : 0;
@@ -209,16 +265,136 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     return () => window.clearInterval(interval);
   }, [phase]);
 
+  const waitSocketOpen = useCallback((socket: WebSocket) => {
+    return new Promise<void>((resolve, reject) => {
+      if (socket.readyState === WebSocket.OPEN) {
+        resolve();
+        return;
+      }
+      socket.addEventListener("open", () => resolve(), { once: true });
+      socket.addEventListener("error", () => reject(new Error("websocket")), { once: true });
+    });
+  }, []);
+
+  // Anexo WebRTC: sinalização JSON pelo WebSocket dedicado do servidor, com
+  // ICE trickle nas duas direções. A mídia chega por RTP/UDP direto do
+  // servidor até o navegador, com decode por hardware.
+  const attachRTCViewer = useCallback(async (stream: StreamSession) => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/devices/${device.id}/desktop-streams/${stream.id}/rtc`);
+    wsRef.current = socket;
+
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    pcRef.current = pc;
+
+    pc.ontrack = (event) => {
+      const video = videoRef.current;
+      if (video) {
+        video.srcObject = event.streams[0];
+        void video.play().catch(() => undefined);
+      }
+    };
+    pc.onicecandidate = (event) => {
+      if (event.candidate && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "ice", candidate: event.candidate.toJSON() }));
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed") {
+        setStreamError(t("A conexão de vídeo com o servidor falhou. Verifique se a porta UDP de WebRTC está acessível."));
+        setPhase((current) => (current === "starting" || current === "started" ? "failed" : current));
+      }
+    };
+
+    socket.onmessage = (event) => {
+      if (typeof event.data !== "string") {
+        return;
+      }
+      try {
+        const message = JSON.parse(event.data);
+        if (message.type === "answer" && message.sdp) {
+          void pc.setRemoteDescription({ type: "answer", sdp: message.sdp }).catch(() => undefined);
+        } else if (message.type === "ice" && message.candidate) {
+          void pc.addIceCandidate(message.candidate).catch(() => undefined);
+        } else if (message.type === "state") {
+          if (message.mechanism) {
+            setMechanism(message.mechanism);
+          }
+          if (message.state === "started") {
+            setPhase("started");
+          } else if (message.state === "ended" || message.state === "failed") {
+            setPhase(message.state);
+            setStreamError(message.error || "");
+            closeWebSocket();
+          }
+        } else if (message.type === "error") {
+          setPhase("failed");
+          setStreamError(message.error || t("Falha na sessão de vídeo."));
+        }
+      } catch {
+        // mensagem inválida é ignorada
+      }
+    };
+    socket.onclose = () => {
+      setPhase((current) => {
+        if (current === "starting" || current === "started") {
+          return "ended";
+        }
+        return current;
+      });
+    };
+    socket.onerror = () => {
+      setStreamError(t("Falha na conexão do visualizador com o servidor."));
+    };
+
+    await waitSocketOpen(socket);
+    pc.addTransceiver("video", { direction: "recvonly" });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.send(JSON.stringify({ type: "offer", sdp: pc.localDescription?.sdp || "" }));
+  }, [closeWebSocket, device.id, t, waitSocketOpen]);
+
   const startStream = useCallback(async () => {
     setStreamError("");
     setPhase("starting");
     try {
-      const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
-        method: "POST",
-        body: { fps: fpsTarget, quality, method: "auto" },
-      });
-      const stream = response.stream;
+      // Codec preferido: H.264/WebRTC em dispositivos Windows com agente
+      // 0.5.0+, decodificado por hardware no navegador. Qualquer recusa cai
+      // para o pipeline de tiles JPEG, que continua universal.
+      const h264Capable = versionAtLeast(device.agent_version, 0, 5, 0)
+        && /windows/i.test(device.os_type || "")
+        && typeof RTCPeerConnection !== "undefined";
+      const bitrateForQuality = (value: number) => (value >= 85 ? 4000 : value >= 70 ? 1500 : 600);
+
+      let stream: StreamSession | null = null;
+      let usedCodec: "jpeg-tiles" | "h264" = "jpeg-tiles";
+      if (h264Capable) {
+        try {
+          const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
+            method: "POST",
+            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateForQuality(quality) },
+          });
+          stream = response.stream;
+          usedCodec = "h264";
+        } catch {
+          // recusa do servidor/agente cai no pipeline universal abaixo
+        }
+      }
+      if (!stream) {
+        const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
+          method: "POST",
+          body: { fps: fpsTarget, quality, method: "auto" },
+        });
+        stream = response.stream;
+      }
       streamRef.current = stream;
+      codecRef.current = usedCodec;
+      setCodec(usedCodec);
+
+      if (usedCodec === "h264") {
+        await attachRTCViewer(stream);
+        return;
+      }
 
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/devices/${device.id}/desktop-streams/${stream.id}/ws`);
@@ -266,13 +442,19 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       setPhase("failed");
       setStreamError(error instanceof Error ? error.message : t("Não foi possível iniciar a visualização remota."));
     }
-  }, [closeWebSocket, device.id, fpsTarget, processFrameQueue, quality, t]);
+  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, processFrameQueue, quality, t]);
 
   const adjustQuality = useCallback((newFPS: number, newQuality: number) => {
     setFpsTarget(newFPS);
     setQuality(newQuality);
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: "set_params", fps: newFPS, quality: newQuality }));
+      const message: Record<string, number | string> = { type: "set_params", fps: newFPS, quality: newQuality };
+      if (codecRef.current === "h264") {
+        // No H.264 a qualidade visual é função do bitrate do encoder, não de
+        // um parâmetro JPEG — os presets são mapeados para kbps.
+        message.bitrate_kbps = newQuality >= 85 ? 4000 : newQuality >= 70 ? 1500 : 600;
+      }
+      wsRef.current.send(JSON.stringify(message));
     }
   }, []);
 
@@ -312,7 +494,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             onChange={(event) => adjustQuality(Number(event.target.value), quality)}
             disabled={false}
           >
-            {[2, 5, 8, 12].map((fps) => (
+            {(codec === "h264" ? [5, 10, 15, 24, 30] : [2, 5, 8, 12]).map((fps) => (
               <option key={fps} value={fps}>{fps} fps</option>
             ))}
           </select>
@@ -361,7 +543,11 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-black"
       >
         {active || phase === "ended" ? (
-          <canvas ref={canvasRef} className="max-h-full max-w-full object-contain" />
+          codec === "h264" ? (
+            <video ref={videoRef} className="max-h-full max-w-full object-contain" autoPlay playsInline muted />
+          ) : (
+            <canvas ref={canvasRef} className="max-h-full max-w-full object-contain" />
+          )
         ) : (
           <div className="p-8 text-center text-sm text-slate-500">
             {t("A visualização remota exibe a área de trabalho do dispositivo em tempo real, somente leitura nesta etapa. Nenhuma imagem é gravada no servidor ou no navegador.")}

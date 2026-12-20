@@ -16,6 +16,7 @@ import (
 // bloquear indefinidamente).
 type DesktopStreamSink interface {
 	EmitStreamFrame(frame *agentv1.DesktopStreamFrame)
+	EmitVideoFrame(frame *agentv1.DesktopVideoFrame)
 	EmitStreamState(state *agentv1.DesktopStreamState)
 }
 
@@ -32,6 +33,7 @@ type desktopStreamProcess struct {
 type desktopStreamSession struct {
 	id        string
 	mechanism string
+	codec     string
 	process   *desktopStreamProcess
 	control   *streamControlWriter
 	cancel    context.CancelFunc
@@ -74,14 +76,31 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 		MaxWidth:  int(request.MaxWidth),
 		MaxHeight: int(request.MaxHeight),
 	})
-	process, mechanism, err := spawnDesktopStreamHelper(ctx, params, request.Method)
+	params.BitrateKbps = int(request.BitrateKbps)
+	if params.BitrateKbps <= 0 {
+		params.BitrateKbps = 1500
+	}
+
+	codec := request.Codec
+	var process *desktopStreamProcess
+	var mechanism string
+	var err error
+	if codec == "h264" {
+		// Codec H.264: pipeline exclusivamente Windows nesta etapa (Media
+		// Foundation, ADR 0004). Outras plataformas recusam explicitamente.
+		process, err = spawnDesktopStreamH264Helper(ctx, params)
+		mechanism = "windows_mf_h264_helper"
+	} else {
+		codec = "jpeg-tiles"
+		process, mechanism, err = spawnDesktopStreamHelper(ctx, params, request.Method)
+	}
 	if err != nil {
 		return err
 	}
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	session := &desktopStreamSession{
-		id: request.StreamId, mechanism: mechanism, process: process,
+		id: request.StreamId, mechanism: mechanism, codec: codec, process: process,
 		control: &streamControlWriter{writer: process.Stdin}, cancel: cancel, done: make(chan struct{}),
 	}
 	s.mu.Lock()
@@ -111,6 +130,7 @@ func (s *DesktopStreamer) UpdateStream(request *agentv1.DesktopStreamUpdate) {
 	_ = active.control.send(streamParams{
 		FPS: int(request.TargetFps), Quality: int(request.JpegQuality),
 		MaxWidth: int(request.MaxWidth), MaxHeight: int(request.MaxHeight),
+		BitrateKbps: int(request.BitrateKbps), Keyframe: request.ForceKeyframe,
 	})
 }
 
@@ -189,39 +209,10 @@ func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStream
 	}()
 	_ = killTimer
 
-readLoop:
-	for {
-		meta, tiles, err := readStreamFrame(session.process.Stdout)
-		if err != nil {
-			if ctx.Err() == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-				streamErr = fmt.Errorf("ler frames do helper de streaming: %v", err)
-			} else if ctx.Err() == nil && !started {
-				streamErr = fmt.Errorf("helper de streaming encerrou antes de produzir frames")
-			}
-			break readLoop
-		}
-		if !started {
-			started = true
-			sink.EmitStreamState(&agentv1.DesktopStreamState{
-				StreamId: session.id, State: "started", Mechanism: session.mechanism,
-				TimestampMs: time.Now().UnixMilli(),
-			})
-		}
-		frame := &agentv1.DesktopStreamFrame{
-			StreamId: session.id, Sequence: meta.Sequence,
-			Width: uint32(meta.Width), Height: uint32(meta.Height), Keyframe: meta.Keyframe,
-			CaptureDurationMs: meta.CaptureMS, EncodeDurationMs: meta.EncodeMS,
-			TimestampMs: time.Now().UnixMilli(),
-		}
-		for index, tile := range meta.Tiles {
-			frame.Tiles = append(frame.Tiles, &agentv1.DesktopStreamTile{
-				X: uint32(tile.X), Y: uint32(tile.Y), Width: uint32(tile.Width), Height: uint32(tile.Height),
-				Jpeg: tiles[index],
-			})
-			bytesSent += uint64(tile.Length)
-		}
-		framesSent++
-		sink.EmitStreamFrame(frame)
+	if session.codec == "h264" {
+		s.readH264Loop(ctx, session, sink, &framesSent, &bytesSent, &started, &streamErr)
+	} else {
+		s.readTilesLoop(ctx, session, sink, &framesSent, &bytesSent, &started, &streamErr)
 	}
 
 	// Encerra o helper se ainda estiver vivo e aguarda a saída com graça curta.
@@ -247,4 +238,74 @@ readLoop:
 		StreamId: session.id, State: state, Error: errorMessage, Mechanism: session.mechanism,
 		FramesSent: framesSent, BytesSent: bytesSent, TimestampMs: time.Now().UnixMilli(),
 	})
+}
+
+// readTilesLoop consome o pipeline de tiles JPEG do stdout do helper.
+func (s *DesktopStreamer) readTilesLoop(ctx context.Context, session *desktopStreamSession, sink DesktopStreamSink, framesSent, bytesSent *uint64, started *bool, streamErr *error) {
+	for {
+		meta, tiles, err := readStreamFrame(session.process.Stdout)
+		if err != nil {
+			if ctx.Err() == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				*streamErr = fmt.Errorf("ler frames do helper de streaming: %v", err)
+			} else if ctx.Err() == nil && !*started {
+				*streamErr = fmt.Errorf("helper de streaming encerrou antes de produzir frames")
+			}
+			return
+		}
+		if !*started {
+			*started = true
+			sink.EmitStreamState(&agentv1.DesktopStreamState{
+				StreamId: session.id, State: "started", Mechanism: session.mechanism,
+				TimestampMs: time.Now().UnixMilli(),
+			})
+		}
+		frame := &agentv1.DesktopStreamFrame{
+			StreamId: session.id, Sequence: meta.Sequence,
+			Width: uint32(meta.Width), Height: uint32(meta.Height), Keyframe: meta.Keyframe,
+			CaptureDurationMs: meta.CaptureMS, EncodeDurationMs: meta.EncodeMS,
+			TimestampMs: time.Now().UnixMilli(),
+		}
+		for index, tile := range meta.Tiles {
+			frame.Tiles = append(frame.Tiles, &agentv1.DesktopStreamTile{
+				X: uint32(tile.X), Y: uint32(tile.Y), Width: uint32(tile.Width), Height: uint32(tile.Height),
+				Jpeg: tiles[index],
+			})
+			*bytesSent += uint64(tile.Length)
+		}
+		*framesSent++
+		sink.EmitStreamFrame(frame)
+	}
+}
+
+// readH264Loop consome o pipeline H.264 do helper nativo: cada registro é um
+// access unit Annex-B pronto para repacotização RTP no servidor. O sink aplica
+// a mesma disciplina de frescor do pipeline de tiles na fila do canal.
+func (s *DesktopStreamer) readH264Loop(ctx context.Context, session *desktopStreamSession, sink DesktopStreamSink, framesSent, bytesSent *uint64, started *bool, streamErr *error) {
+	for {
+		meta, payload, err := readStreamVideoFrame(session.process.Stdout)
+		if err != nil {
+			if ctx.Err() == nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				*streamErr = fmt.Errorf("ler quadros de vídeo do helper h264: %v", err)
+			} else if ctx.Err() == nil && !*started {
+				*streamErr = fmt.Errorf("helper h264 encerrou antes de produzir quadros")
+			}
+			return
+		}
+		if !*started {
+			*started = true
+			sink.EmitStreamState(&agentv1.DesktopStreamState{
+				StreamId: session.id, State: "started", Mechanism: session.mechanism,
+				TimestampMs: time.Now().UnixMilli(),
+			})
+		}
+		*bytesSent += uint64(len(payload))
+		*framesSent++
+		sink.EmitVideoFrame(&agentv1.DesktopVideoFrame{
+			StreamId: session.id, Sequence: meta.Sequence,
+			Width: uint32(meta.Width), Height: uint32(meta.Height), Keyframe: meta.Keyframe,
+			Annexb:            payload,
+			CaptureDurationMs: meta.CaptureMS, EncodeDurationMs: meta.EncodeMS,
+			TimestampMs: time.Now().UnixMilli(),
+		})
+	}
 }

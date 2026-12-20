@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"net"
 	"bytes"
 	"crypto/ed25519"
 	"database/sql"
@@ -64,8 +65,20 @@ func newTestServerWithoutLicense(t *testing.T) (*Server, *sql.DB) {
 	cfg := config.Default()
 	licensePublicKey, _ := testLicenseKeys(t)
 	cfg.LicensePublicKey = licensePublicKey
+	// Cada instância de teste recebe um porto UDP próprio para o gateway
+	// WebRTC — o porto padrão fixo colidiria entre servidores de testes
+	// concorrentes no mesmo processo.
+	if probe, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0}); err == nil {
+		cfg.WebRTCUDPPort = probe.LocalAddr().(*net.UDPAddr).Port
+		_ = probe.Close()
+	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	server := NewServer(cfg, logger, db, storegen.New(db), "test-version")
+	t.Cleanup(func() {
+		if server.rtc != nil {
+			server.rtc.close()
+		}
+	})
 	return server, db
 }
 

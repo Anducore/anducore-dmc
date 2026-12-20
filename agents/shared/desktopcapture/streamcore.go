@@ -42,11 +42,13 @@ const (
 )
 
 type streamParams struct {
-	FPS       int `json:"fps"`
-	Quality   int `json:"quality"`
-	MaxWidth  int `json:"max_width"`
-	MaxHeight int `json:"max_height"`
-	Stop      bool `json:"stop,omitempty"`
+	FPS         int  `json:"fps"`
+	Quality     int  `json:"quality"`
+	MaxWidth    int  `json:"max_width"`
+	MaxHeight   int  `json:"max_height"`
+	BitrateKbps int  `json:"bitrate_kbps,omitempty"`
+	Keyframe    bool `json:"keyframe,omitempty"`
+	Stop        bool `json:"stop,omitempty"`
 }
 
 func normalizeStreamParams(params streamParams) streamParams {
@@ -554,3 +556,52 @@ func compactCaptureError(err error, limit int) string {
 	}
 	return message
 }
+
+// Metadados de um quadro H.264 do helper nativo, mesmo envelope binário do
+// pipeline de tiles: [u32 BE jsonlen][json][payload Annex-B].
+type streamVideoMeta struct {
+	Sequence  uint64 `json:"seq"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	Keyframe  bool   `json:"keyframe,omitempty"`
+	CaptureMS uint64 `json:"capture_ms"`
+	EncodeMS  uint64 `json:"encode_ms"`
+}
+
+// readStreamVideoFrame decodifica um quadro H.264 do stdout do helper nativo.
+func readStreamVideoFrame(reader io.Reader) (streamVideoMeta, []byte, error) {
+	var meta streamVideoMeta
+	length := make([]byte, 4)
+	if _, err := io.ReadFull(reader, length); err != nil {
+		return meta, nil, err
+	}
+	metaLength := int(binary.BigEndian.Uint32(length[:]))
+	if metaLength <= 0 || metaLength > 4096 {
+		return meta, nil, fmt.Errorf("metadados de quadro de vídeo com tamanho inválido: %d", metaLength)
+	}
+	header := make([]byte, metaLength+4)
+	copy(header, length)
+	if _, err := io.ReadFull(reader, header[4:]); err != nil {
+		return meta, nil, err
+	}
+	metaJSON := header[4:]
+	if err := json.Unmarshal(metaJSON, &meta); err != nil {
+		return meta, nil, fmt.Errorf("metadados de vídeo inválidos: %v", err)
+	}
+	// O payload Annex-B segue até o próximo cabeçalho: o helper escreve um
+	// quadro por registro, sem comprimento explícito — então o comprimento
+	// precisa estar nos metadados. O helper Rust registra o tamanho exato em
+	// "len" para permitir o enquadramento.
+	var lenField struct {
+		Length int `json:"len"`
+	}
+	if err := json.Unmarshal(metaJSON, &lenField); err != nil || lenField.Length <= 0 || lenField.Length > 16*1024*1024 {
+		return meta, nil, fmt.Errorf("comprimento de payload de vídeo inválido: %d", lenField.Length)
+	}
+	payload := make([]byte, lenField.Length)
+	if _, err := io.ReadFull(reader, payload); err != nil {
+		return meta, nil, err
+	}
+	return meta, payload, nil
+}
+

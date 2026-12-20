@@ -35,6 +35,7 @@ message ClientEnvelope {
     DesktopCaptureToolInstallResult desktop_capture_tool_install_result = 26;
     DesktopStreamFrame desktop_stream_frame = 27;
     DesktopStreamState desktop_stream_state = 28;
+    DesktopVideoFrame desktop_video_frame = 29;
   }
 }
 
@@ -323,6 +324,14 @@ message DesktopStreamStart {
   uint32 consent_timeout_seconds = 7;
   string requested_by = 8;
   string method = 9;
+  // codec seleciona o formato de vídeo da sessão: vazio/jpeg-tiles usa o
+  // pipeline de tiles JPEG da primeira fatia; h264 usa bitstream H.264
+  // transportado em DesktopVideoFrame (a partir da 0.5.0, inicialmente
+  // somente Windows com encoder Media Foundation — ver ADR 0004).
+  string codec = 10;
+  // bitrate_kbps é o teto de bits por segundo do bitstream H.264; zero usa
+  // o padrão do agente. Não se aplica ao codec jpeg-tiles.
+  uint32 bitrate_kbps = 11;
 }
 
 // DesktopStreamStop encerra uma sessão de streaming em andamento. reason é
@@ -342,6 +351,13 @@ message DesktopStreamUpdate {
   uint32 jpeg_quality = 3;
   uint32 max_width = 4;
   uint32 max_height = 5;
+  // bitrate_kbps ajusta o teto do bitstream H.264 ao vivo (codec h264);
+  // zero mantém o valor atual.
+  uint32 bitrate_kbps = 6;
+  // force_keyframe pede a produção imediata de um quadro IDR no codec h264,
+  // usado quando um visualizador se anexa no meio da sessão ou reporta perda
+  // de referência (RTCP PLI). Não se aplica ao codec jpeg-tiles.
+  bool force_keyframe = 7;
 }
 
 // DesktopStreamTile é uma região retangular alterada da imagem, codificada em
@@ -371,6 +387,27 @@ message DesktopStreamFrame {
   uint64 capture_duration_ms = 7;
   uint64 encode_duration_ms = 8;
   int64 timestamp_ms = 9;
+}
+
+// DesktopVideoFrame carrega uma unidade de acesso H.264 (um quadro codificado)
+// do bitstream produzido pelo helper nativo, no codec h264 (ADR 0004). O
+// payload contém os NAL units do quadro concatenados em formato Annex-B
+// (prefixados por start codes), incluindo SPS/PPS em keyframes conforme
+// produzidos pelo encoder. sequence é monotônica por sessão; timestamp_ms é o
+// instante de captura; keyframe=true marca quadros IDR que permitem entrada de
+// visualizador sem histórico. width/height descrevem o quadro codificado.
+// O bitstream é agnóstico de transporte: o servidor repacotiza os NAL units
+// em RTP para a perna WebRTC do navegador sem recodificar nada.
+message DesktopVideoFrame {
+  string stream_id = 1;
+  uint64 sequence = 2;
+  bytes annexb = 3;
+  bool keyframe = 4;
+  uint32 width = 5;
+  uint32 height = 6;
+  int64 timestamp_ms = 7;
+  uint64 capture_duration_ms = 8;
+  uint64 encode_duration_ms = 9;
 }
 
 // DesktopStreamState informa início, encerramento ou falha da sessão. States:

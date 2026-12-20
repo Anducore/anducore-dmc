@@ -1,0 +1,260 @@
+//! Helper nativo de streaming H.264 do Anducore DMC para Windows.
+//!
+//! Protocolo idêntico em espírito ao dos helpers Go do agente:
+//! - stdin: fluxo de objetos JSON de controle concatenados
+//!   {"fps":N, "bitrate_kbps":N, "max_width":N, "max_height":N, "keyframe":true, "stop":true}
+//! - stdout: quadros em framing binário [u32 BE jsonlen][json meta][payload Annex-B]
+//! - stderr: diagnóstico
+//!
+//! O agente orquestra este processo dentro da sessão interativa do usuário e
+//! publica os access units como DesktopVideoFrame no canal protobuf.
+
+mod capture;
+mod convert;
+mod encoder;
+
+use std::io::{Read, Write};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+
+#[derive(Deserialize, Default, Clone)]
+struct ControlMessage {
+    fps: Option<u32>,
+    bitrate_kbps: Option<u32>,
+    max_width: Option<u32>,
+    max_height: Option<u32>,
+    keyframe: Option<bool>,
+    stop: Option<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct Params {
+    fps: u32,
+    bitrate_kbps: u32,
+    max_width: u32,
+    max_height: u32,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self {
+            fps: 15,
+            bitrate_kbps: 1500,
+            max_width: 1920,
+            max_height: 1080,
+        }
+    }
+}
+
+fn main() {
+    let code = run();
+    std::process::exit(code);
+}
+
+fn run() -> i32 {
+    // DPI awareness para capturar as dimensões reais da área de trabalho.
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::SetProcessDPIAware();
+    }
+    if let Err(e) = encoder::mf_startup() {
+        eprintln!("{e}");
+        return 1;
+    }
+    let result = stream_loop();
+    encoder::mf_shutdown();
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
+fn stream_loop() -> Result<(), String> {
+    let stdin = std::io::stdin();
+    let (control_tx, control_rx) = mpsc::channel::<ControlMessage>();
+    std::thread::spawn(move || {
+        let mut input = stdin.lock();
+        // Mensagens JSON concatenadas, mesmo desenho do helper Go. O canal
+        // fecha no EOF — a morte do processo pai encerra o stdin.
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 4096];
+        loop {
+            match input.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    buffer.extend_from_slice(&chunk[..n]);
+                    loop {
+                        match serde_json::from_slice::<serde_json::Value>(&buffer) {
+                            Ok(value) => {
+                                // Determinar quantos bytes a mensagem consumiu
+                                // reparseando com o desserializador de stream.
+                                let mut de = serde_json::Deserializer::from_slice(&buffer).into_iter::<serde_json::Value>();
+                                if let Some(Ok(_)) = de.next() {
+                                    let consumed = de.byte_offset();
+                                    if let Ok(message) = serde_json::from_value::<ControlMessage>(value) {
+                                        if control_tx.send(message).is_err() {
+                                            return;
+                                        }
+                                    }
+                                    buffer.drain(..consumed);
+                                } else {
+                                    break;
+                                }
+                            }
+                            Err(e) if e.is_eof() => break,
+                            Err(_) => {
+                                // JSON irrecuperável: descarta um byte para
+                                // tentar ressincronizar, mesmo critério do
+                                // pipeline de tolerância a ruído.
+                                if !buffer.is_empty() {
+                                    buffer.remove(0);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // EOF: fecha o canal descartando o transmissor.
+        drop(control_tx);
+    });
+
+    let mut params = Params::default();
+    let mut capture = capture::GdiCapture::new();
+    let mut encoder: Option<encoder::H264Encoder> = None;
+    let mut sequence: u64 = 0;
+    let stdout = std::io::stdout();
+    let mut output = stdout.lock();
+
+    loop {
+        // Drena todo o controle pendente antes de cada quadro.
+        let mut stop = false;
+        let mut disconnected = false;
+        let mut keyframe_requested = false;
+        loop {
+            match control_rx.try_recv() {
+                Ok(message) => {
+                    if message.stop == Some(true) {
+                        stop = true;
+                    }
+                    if let Some(fps) = message.fps {
+                        if fps > 0 && fps <= 60 {
+                            params.fps = fps;
+                        }
+                    }
+                    if let Some(bitrate) = message.bitrate_kbps {
+                        if (200..=20000).contains(&bitrate) {
+                            params.bitrate_kbps = bitrate;
+                        }
+                    }
+                    if let Some(width) = message.max_width {
+                        if width > 0 {
+                            params.max_width = width;
+                        }
+                    }
+                    if let Some(height) = message.max_height {
+                        if height > 0 {
+                            params.max_height = height;
+                        }
+                    }
+                    if message.keyframe == Some(true) {
+                        keyframe_requested = true;
+                    }
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    disconnected = true;
+                    break;
+                }
+            }
+        }
+        if stop || disconnected {
+            return Ok(());
+        }
+
+        let frame_start = Instant::now();
+        let frame = match capture.capture() {
+            Ok(frame) => frame,
+            Err(e) => {
+                // Falhas transitórias (troca de sessão, bloqueio de tela) não
+                // derrubam o stream — mesmo critério do helper Go.
+                eprintln!("captura: {e}");
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+        };
+        let capture_ms = frame_start.elapsed().as_millis() as u64;
+
+        let encode_start = Instant::now();
+        let (width, height, nv12) = convert::bgra_to_nv12(
+            &frame.pixels,
+            frame.width,
+            frame.height,
+            params.max_width as usize,
+            params.max_height as usize,
+        );
+
+        let needs_new_encoder = match &encoder {
+            None => true,
+            Some(enc) => enc.width() != width as u32 || enc.height() != height as u32,
+        };
+        if needs_new_encoder {
+            match encoder::H264Encoder::create(width as u32, height as u32, params.fps, params.bitrate_kbps) {
+                Ok(enc) => encoder = Some(enc),
+                Err(e) => {
+                    return Err(format!("encoder: {e}"));
+                }
+            }
+        }
+        let enc = encoder.as_mut().unwrap();
+        if enc.bitrate_kbps() != params.bitrate_kbps {
+            enc.set_bitrate_kbps(params.bitrate_kbps);
+        }
+        if keyframe_requested {
+            enc.request_keyframe();
+        }
+
+        let units = match enc.encode(&nv12) {
+            Ok(units) => units,
+            Err(e) => {
+                eprintln!("encode: {e} — recriando encoder");
+                encoder = None;
+                continue;
+            }
+        };
+        let encode_ms = encode_start.elapsed().as_millis() as u64;
+
+        for unit in units {
+            sequence += 1;
+            let meta = serde_json::json!({
+                "seq": sequence,
+                "width": width,
+                "height": height,
+                "keyframe": unit.keyframe,
+                "capture_ms": capture_ms,
+                "encode_ms": encode_ms,
+                "len": unit.data.len(),
+            });
+            let meta_bytes = meta.to_string().into_bytes();
+            let len = (meta_bytes.len() as u32).to_be_bytes();
+            if output.write_all(&len).is_err()
+                || output.write_all(&meta_bytes).is_err()
+                || output.write_all(&unit.data).is_err()
+                || output.flush().is_err()
+            {
+                return Ok(()); // stdout fechado: o pai morreu
+            }
+        }
+
+        // Ritmo alvo: compensa o tempo já gasto no quadro.
+        let frame_budget = Duration::from_secs_f64(1.0 / params.fps as f64);
+        let elapsed = frame_start.elapsed();
+        if elapsed < frame_budget {
+            std::thread::sleep(frame_budget - elapsed);
+        }
+    }
+}

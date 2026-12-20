@@ -370,6 +370,10 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 			s.completeDesktopStreamState(device.ID, streamState)
 			continue
 		}
+		if videoFrame := envelope.GetDesktopVideoFrame(); videoFrame != nil {
+			s.relayDesktopVideoFrame(device.ID, videoFrame)
+			continue
+		}
 		if fileOperationResult := envelope.GetFileOperationResult(); fileOperationResult != nil {
 			s.remoteOps.completeFileOperationResult(device.ID, fileOperationResult)
 			continue

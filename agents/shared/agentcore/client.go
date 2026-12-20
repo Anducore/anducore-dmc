@@ -114,6 +114,24 @@ func (r *desktopStreamChannelReporter) EmitStreamFrame(frame *agentv1.DesktopStr
 	}
 }
 
+func (r *desktopStreamChannelReporter) EmitVideoFrame(frame *agentv1.DesktopVideoFrame) {
+	envelope := &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopVideoFrame{DesktopVideoFrame: frame}}
+	select {
+	case r.queue <- envelope:
+	default:
+		// Mesma disciplina dos frames de tiles: frescor sobre completude —
+		// descarta o item mais antigo para preservar o bitstream recente.
+		select {
+		case <-r.queue:
+		default:
+		}
+		select {
+		case r.queue <- envelope:
+		default:
+		}
+	}
+}
+
 func (r *desktopStreamChannelReporter) EmitStreamState(state *agentv1.DesktopStreamState) {
 	if r.indication != nil && state.GetState() != "started" {
 		r.indication.Close()
@@ -234,6 +252,7 @@ type DesktopCaptureHandler interface {
 // frames obsoletos sob backpressure, preservando os mais recentes.
 type DesktopStreamReporter interface {
 	EmitStreamFrame(frame *agentv1.DesktopStreamFrame)
+	EmitVideoFrame(frame *agentv1.DesktopVideoFrame)
 	EmitStreamState(state *agentv1.DesktopStreamState)
 }
 

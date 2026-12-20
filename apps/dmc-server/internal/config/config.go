@@ -33,6 +33,10 @@ type Config struct {
 	SMTPPassword     string `json:"smtp_password"`
 	SMTPPasswordFile string `json:"smtp_password_file"`
 	SMTPTLSMode      string `json:"smtp_tls_mode"`
+	// WebRTCUDPPort é o porto UDP multiplexado das sessões WebRTC do console
+	// (perna servidor↔navegador, ADR 0004). Zero desabilita o gateway WebRTC
+	// e o streaming cai para o pipeline de tiles JPEG.
+	WebRTCUDPPort int `json:"webrtc_udp_port"`
 }
 
 // Default retorna uma configuração segura para desenvolvimento local.
@@ -53,6 +57,7 @@ func Default() Config {
 		EmailFrom:        "no-reply@localhost",
 		SMTPPort:         587,
 		SMTPTLSMode:      "starttls",
+		WebRTCUDPPort:    49999,
 	}
 }
 

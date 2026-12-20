@@ -1,0 +1,419 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/gorilla/websocket"
+	"github.com/pion/ice/v4"
+	"github.com/pion/interceptor"
+	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+)
+
+// Gateway WebRTC da perna servidor↔navegador (ADR 0004). O agente produz o
+// bitstream H.264 e o envia pelo canal WSS autenticado; este gateway repacotiza
+// os NAL units em RTP e os entrega ao navegador por WebRTC — decode por
+// hardware, jitter buffer e adaptação a perda nativos do browser. O agente não
+// fala WebRTC: zero requisito novo de rede/firewall na perna do dispositivo.
+
+type rtcGateway struct {
+	api    *webrtc.API
+	udpMux ice.UDPMux
+}
+
+// close encerra o multiplexador UDP do gateway. Em produção o gateway vive
+// pelo processo inteiro; o fechamento existe para testes, que criam várias
+// instâncias de servidor na mesma máquina.
+func (g *rtcGateway) close() {
+	if g.udpMux != nil {
+		_ = g.udpMux.Close()
+	}
+}
+
+func newRTCGateway(udpPort int) (*rtcGateway, error) {
+	mediaEngine := &webrtc.MediaEngine{}
+	// Registra H.264 nos perfis constrained baseline e high para maximizar a
+	// correspondência com as ofertas dos navegadores. O bitstream real é
+	// produzido pelo encoder Media Foundation do dispositivo; browsers
+	// modernos decodificam o perfil efetivo independentemente do anunciado.
+	for _, fmtp := range []string{
+		"level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+		"level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f",
+	} {
+		if err := mediaEngine.RegisterCodec(webrtc.RTPCodecParameters{
+			RTPCodecCapability: webrtc.RTPCodecCapability{
+				MimeType:     webrtc.MimeTypeH264,
+				ClockRate:    90000,
+				SDPFmtpLine:  fmtp,
+				RTCPFeedback: []webrtc.RTCPFeedback{{Type: "nack"}, {Type: "nack", Parameter: "pli"}, {Type: "goog-remb"}},
+			},
+			PayloadType: 0,
+		}, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, fmt.Errorf("registrar codec H.264: %w", err)
+		}
+	}
+	interceptorRegistry := &interceptor.Registry{}
+	if err := webrtc.RegisterDefaultInterceptors(mediaEngine, interceptorRegistry); err != nil {
+		return nil, fmt.Errorf("registrar interceptors padrão: %w", err)
+	}
+	settingEngine := webrtc.SettingEngine{}
+	udpMux, err := ice.NewMultiUDPMuxFromPort(udpPort)
+	if err != nil {
+		return nil, fmt.Errorf("abrir porto UDP %d do gateway WebRTC: %w", udpPort, err)
+	}
+	settingEngine.SetICEUDPMux(udpMux)
+	// ICE-lite: o gateway atua somente como answeredor, coerente com a
+	// topologia self-hosted em que a perna servidor↔navegador presume
+	// alcançabilidade direta (LAN/VPN). Sem STUN/TURN nesta etapa.
+	settingEngine.SetLite(true)
+	api := webrtc.NewAPI(
+		webrtc.WithMediaEngine(mediaEngine),
+		webrtc.WithSettingEngine(settingEngine),
+		webrtc.WithInterceptorRegistry(interceptorRegistry),
+	)
+	return &rtcGateway{api: api, udpMux: udpMux}, nil
+}
+
+// Mensagens de sinalização trocadas no WebSocket do visualizador RTC.
+type rtcSignalMessage struct {
+	Type        string          `json:"type"`
+	SDP         string          `json:"sdp,omitempty"`
+	Candidate   json.RawMessage `json:"candidate,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	FPS         int             `json:"fps,omitempty"`
+	BitrateKbps int             `json:"bitrate_kbps,omitempty"`
+	MeasuredFPS float64         `json:"measured_fps,omitempty"`
+	DecodeMS    float64         `json:"decode_ms,omitempty"`
+}
+
+// rtcViewer encapsula o PeerConnection de um visualizador e a track RTP.
+type rtcViewer struct {
+	pc            *webrtc.PeerConnection
+	track         *webrtc.TrackLocalStaticSample
+	conn          *websocket.Conn
+	connected     chan struct{}
+	closed        chan struct{}
+	closeOnce     sync.Once
+	writeMu       sync.Mutex
+	mu            sync.Mutex
+	wroteKeyframe bool
+}
+
+// writeSignal serializa escritas de sinalização no WebSocket — gorilla exige
+// um único escritor concorrente. Estados da sessão e candidatos ICE chegam de
+// goroutines distintas.
+func (v *rtcViewer) writeSignal(message rtcSignalMessage) {
+	v.writeMu.Lock()
+	defer v.writeMu.Unlock()
+	_ = v.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = v.conn.WriteJSON(message)
+}
+
+// notifyState espelha os eventos de estado da sessão no canal de sinalização,
+// mesmo vocabulário do visualizador de tiles.
+func (v *rtcViewer) notifyState(state, message, mechanism string) {
+	payload := map[string]any{"type": "state", "state": state}
+	if message != "" {
+		payload["error"] = message
+	}
+	if mechanism != "" {
+		payload["mechanism"] = mechanism
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	v.writeMu.Lock()
+	defer v.writeMu.Unlock()
+	_ = v.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	_ = v.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+func (s *Server) handleDesktopStreamRTC(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	session := s.desktopStreams.get(chi.URLParam(r, "streamId"))
+	if session == nil || session.deviceID != deviceID {
+		writeError(w, http.StatusNotFound, "stream_not_found", "sessão de visualização remota não encontrada")
+		return
+	}
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktop); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	if s.rtc == nil {
+		writeError(w, http.StatusConflict, "rtc_unavailable", "o gateway WebRTC não está habilitado neste servidor (webrtc_udp_port)")
+		return
+	}
+	if session.codec != "h264" {
+		writeError(w, http.StatusConflict, "codec_mismatch", "esta sessão não usa codec h264; anexe pelo WebSocket de tiles")
+		return
+	}
+	s.desktopStreams.mu.Lock()
+	if session.h264Viewer != nil {
+		s.desktopStreams.mu.Unlock()
+		writeError(w, http.StatusConflict, "viewer_already_attached", "esta sessão já possui um visualizador conectado")
+		return
+	}
+	s.desktopStreams.mu.Unlock()
+
+	upgrader := websocket.Upgrader{
+		ReadBufferSize:  8192,
+		WriteBufferSize: 8192,
+		CheckOrigin: func(request *http.Request) bool {
+			return terminalOriginAllowed(request, s.cfg.PublicURL)
+		},
+	}
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(256 * 1024)
+	s.runRTCViewer(conn, session, device.ID)
+}
+
+func (s *Server) runRTCViewer(conn *websocket.Conn, session *desktopStreamSession, deviceID string) {
+	defer conn.Close()
+	// Todas as escritas no canal passam pelo writeSignal do viewer após sua
+	// criação; antes disso ainda não há goroutines concorrentes de escrita.
+	var viewerRef *rtcViewer
+	fail := func(err error) {
+		if v := viewerRef; v != nil {
+			v.writeSignal(rtcSignalMessage{Type: "error", Error: err.Error()})
+			return
+		}
+		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = conn.WriteJSON(rtcSignalMessage{Type: "error", Error: err.Error()})
+	}
+
+	pc, err := s.rtc.api.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		fail(fmt.Errorf("criar peer connection: %w", err))
+		return
+	}
+	track, err := webrtc.NewTrackLocalStaticSample(
+		webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000},
+		"video", "dmc-desktop-"+session.id,
+	)
+	if err != nil {
+		fail(fmt.Errorf("criar track de vídeo: %w", err))
+		_ = pc.Close()
+		return
+	}
+	rtpSender, err := pc.AddTrack(track)
+	if err != nil {
+		fail(fmt.Errorf("anexar track: %w", err))
+		_ = pc.Close()
+		return
+	}
+
+	viewer := &rtcViewer{pc: pc, track: track, conn: conn, connected: make(chan struct{}), closed: make(chan struct{})}
+	viewerRef = viewer
+
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		if state == webrtc.PeerConnectionStateConnected {
+			close(viewer.connected)
+			// Visualizador recém-conectado precisa de um IDR para iniciar o
+			// decode — o bitstream H.264 não permite entrada no meio do GOP.
+			s.requestDesktopStreamKeyframe(session, deviceID)
+		}
+		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed {
+			viewer.closeOnce.Do(func() { close(viewer.closed) })
+		}
+	})
+	// Drena RTCP e reage a PLI com pedido de keyframe ao agente.
+	go func() {
+		buffer := make([]byte, 1500)
+		for {
+			n, _, err := rtpSender.Read(buffer)
+			if err != nil {
+				return
+			}
+			packets, err := rtcp.Unmarshal(buffer[:n])
+			if err != nil {
+				continue
+			}
+			for _, packet := range packets {
+				if _, isPLI := packet.(*rtcp.PictureLossIndication); isPLI {
+					s.requestDesktopStreamKeyframe(session, deviceID)
+				}
+			}
+		}
+	}()
+
+	pc.OnICECandidate(func(candidate *webrtc.ICECandidate) {
+		if candidate == nil {
+			return
+		}
+		if payload, err := json.Marshal(candidate.ToJSON()); err == nil {
+			viewer.writeSignal(rtcSignalMessage{Type: "ice", Candidate: payload})
+		}
+	})
+
+	s.desktopStreams.mu.Lock()
+	if session.h264Viewer != nil {
+		s.desktopStreams.mu.Unlock()
+		_ = pc.Close()
+		return
+	}
+	session.h264Viewer = viewer
+	alreadyStarted := session.state == "started"
+	s.desktopStreams.mu.Unlock()
+
+	// Visualizador que conecta depois do started precisa do estado imediato,
+	// mesmo desenho do pipeline de tiles.
+	if alreadyStarted {
+		viewer.notifyState("started", "", session.mechanism)
+	}
+
+	defer func() {
+		s.desktopStreams.mu.Lock()
+		if session.h264Viewer == viewer {
+			session.h264Viewer = nil
+		}
+		s.desktopStreams.mu.Unlock()
+		_ = pc.Close()
+		// Desconexão do visualizador encerra a sessão, mesmo desenho do
+		// pipeline de tiles: captura sem observador não deve continuar.
+		if session.state == "starting" || session.state == "started" {
+			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "viewer_disconnect"},
+			}})
+			time.AfterFunc(3*time.Second, func() {
+				s.finishDesktopStream(session.id, "ended", "visualizador desconectado", nil)
+			})
+		}
+	}()
+
+	// Loop de sinalização: a primeira mensagem relevante é a oferta SDP.
+	for {
+		var message rtcSignalMessage
+		if err := conn.ReadJSON(&message); err != nil {
+			return
+		}
+		switch message.Type {
+		case "offer":
+			if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: message.SDP}); err != nil {
+				fail(fmt.Errorf("aplicar oferta: %w", err))
+				return
+			}
+			answer, err := pc.CreateAnswer(nil)
+			if err != nil {
+				fail(fmt.Errorf("criar resposta: %w", err))
+				return
+			}
+			if err := pc.SetLocalDescription(answer); err != nil {
+				fail(fmt.Errorf("aplicar resposta local: %w", err))
+				return
+			}
+			viewer.writeSignal(rtcSignalMessage{Type: "answer", SDP: pc.LocalDescription().SDP})
+		case "ice":
+			if len(message.Candidate) == 0 {
+				continue
+			}
+			var init webrtc.ICECandidateInit
+			if err := json.Unmarshal(message.Candidate, &init); err != nil {
+				continue
+			}
+			// Candidatos atrasados após o fechamento são normais; ignora erros.
+			_ = pc.AddICECandidate(init)
+		case "stats":
+			s.adaptDesktopStream(session, message.MeasuredFPS, message.DecodeMS)
+		case "set_params":
+			fps := message.FPS
+			bitrate := message.BitrateKbps
+			if fps < 0 || fps > desktopStreamMaxFPS || bitrate < 0 || bitrate > 20000 {
+				continue
+			}
+			if fps > 0 {
+				s.desktopStreams.mu.Lock()
+				session.fps = fps
+				s.desktopStreams.mu.Unlock()
+			}
+			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+				DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), BitrateKbps: uint32(bitrate)},
+			}})
+		}
+	}
+}
+
+// relayDesktopVideoFrame repacotiza um quadro H.264 recebido do agente na
+// track RTP do visualizador. O payloader H.264 do pion aceita o formato
+// Annex-B e produz a fragmentação STAP-A/FU-A conforme a MTU.
+func (s *Server) relayDesktopVideoFrame(deviceID string, frame *agentv1.DesktopVideoFrame) {
+	if frame == nil || len(frame.GetAnnexb()) == 0 {
+		return
+	}
+	manager := s.desktopStreams
+	manager.mu.Lock()
+	session := manager.sessions[frame.StreamId]
+	if session == nil || session.deviceID != deviceID || (session.state != "starting" && session.state != "started") {
+		manager.mu.Unlock()
+		return
+	}
+	session.framesReceived++
+	session.width = frame.GetWidth()
+	session.height = frame.GetHeight()
+	session.lastFrameAt = time.Now()
+	session.lastSequence = frame.GetSequence()
+	session.bytesReceived += uint64(len(frame.GetAnnexb()))
+	viewer := session.h264Viewer
+	lastSampleAt := session.lastVideoSampleAt
+	session.lastVideoSampleAt = time.Now()
+	manager.mu.Unlock()
+
+	if viewer == nil {
+		return
+	}
+	// Só escreve quando o peer está conectado; antes disso os frames seriam
+	// descartados na negociação DTLS de qualquer forma.
+	select {
+	case <-viewer.connected:
+	default:
+		return
+	}
+	// Bitstream H.264 não permite entrada no meio do GOP: só começa a escrever
+	// na track a partir do primeiro keyframe visto.
+	viewer.mu.Lock()
+	if frame.GetKeyframe() {
+		viewer.wroteKeyframe = true
+	}
+	started := viewer.wroteKeyframe
+	viewer.mu.Unlock()
+	if !started {
+		return
+	}
+
+	duration := time.Second / 30
+	if !lastSampleAt.IsZero() {
+		if delta := time.Since(lastSampleAt); delta > 0 && delta < 2*time.Second {
+			duration = delta
+		}
+	}
+	if err := viewer.track.WriteSample(media.Sample{Data: frame.GetAnnexb(), Duration: duration}); err != nil {
+		return
+	}
+	manager.mu.Lock()
+	if current := manager.sessions[frame.StreamId]; current != nil {
+		current.framesRelayed++
+	}
+	manager.mu.Unlock()
+}
+
+func (s *Server) requestDesktopStreamKeyframe(session *desktopStreamSession, deviceID string) {
+	_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+		DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ForceKeyframe: true},
+	}})
+}

@@ -27,14 +27,16 @@ import (
 // sessão, uma sessão por dispositivo e quatro sessões globais.
 
 const (
-	minimumDesktopStreamAgentVersion = "0.4.0"
-	maxRunningDesktopStreamsGlobal   = 4
-	desktopStreamStartTimeout        = 30 * time.Second
-	desktopStreamFrameWatchdog       = 45 * time.Second
-	desktopStreamViewerQueue         = 4
-	desktopStreamMaxFPS              = 15
-	desktopStreamMinQuality          = 45
-	desktopStreamMaxQuality          = 90
+	minimumDesktopStreamAgentVersion     = "0.4.0"
+	minimumDesktopStreamH264AgentVersion = "0.5.0"
+
+	maxRunningDesktopStreamsGlobal = 4
+	desktopStreamStartTimeout      = 30 * time.Second
+	desktopStreamFrameWatchdog     = 45 * time.Second
+	desktopStreamViewerQueue       = 4
+	desktopStreamMaxFPS            = 15
+	desktopStreamMinQuality        = 45
+	desktopStreamMaxQuality        = 90
 )
 
 type desktopStreamSession struct {
@@ -48,6 +50,7 @@ type desktopStreamSession struct {
 	maxHeight   int
 	method      string
 	consentMode string
+	bitrateKbps int
 	createdAt   time.Time
 	startedAt   time.Time
 	endedAt     time.Time
@@ -55,6 +58,10 @@ type desktopStreamSession struct {
 	state     string
 	error     string
 	mechanism string
+	codec     string
+
+	lastVideoSampleAt time.Time
+	h264Viewer        *rtcViewer
 
 	framesReceived uint64
 	framesRelayed  uint64
@@ -72,9 +79,9 @@ type desktopStreamSession struct {
 }
 
 type desktopStreamViewer struct {
-	conn     *websocket.Conn
-	outbound chan []byte
-	closed   chan struct{}
+	conn      *websocket.Conn
+	outbound  chan []byte
+	closed    chan struct{}
 	closeOnce sync.Once
 }
 
@@ -89,6 +96,11 @@ func newDesktopStreamManager() *desktopStreamManager {
 
 func agentSupportsDesktopStream(version string) bool {
 	comparison, err := updatemeta.CompareVersions(version, minimumDesktopStreamAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+func agentSupportsDesktopStreamH264(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumDesktopStreamH264AgentVersion)
 	return err == nil && comparison >= 0
 }
 
@@ -147,6 +159,7 @@ type desktopStreamSnapshot struct {
 	State          string `json:"state"`
 	Error          string `json:"error,omitempty"`
 	Mechanism      string `json:"mechanism,omitempty"`
+	Codec          string `json:"codec,omitempty"`
 	FPS            int    `json:"fps"`
 	Quality        int    `json:"quality"`
 	MaxWidth       int    `json:"max_width"`
@@ -177,12 +190,13 @@ func snapshotDesktopStreamLocked(session *desktopStreamSession) desktopStreamSna
 	snap := desktopStreamSnapshot{
 		ID: manager.id, DeviceID: manager.deviceID, State: manager.state, Error: manager.error,
 		Mechanism: manager.mechanism, FPS: manager.fps, Quality: manager.quality,
+		Codec: manager.codec,
 		MaxWidth: manager.maxWidth, MaxHeight: manager.maxHeight, Method: manager.method,
 		Width: manager.width, Height: manager.height,
 		FramesReceived: manager.framesReceived, FramesRelayed: manager.framesRelayed,
 		FramesDropped: manager.framesDropped, BytesReceived: manager.bytesReceived,
 		AgentFrames: manager.agentFrames, AgentBytes: manager.agentBytes,
-		ViewerAttached: manager.viewer != nil, CreatedAt: manager.createdAt.UnixMilli(),
+		ViewerAttached: manager.viewer != nil || manager.h264Viewer != nil, CreatedAt: manager.createdAt.UnixMilli(),
 	}
 	if !manager.startedAt.IsZero() {
 		snap.StartedAt = manager.startedAt.UnixMilli()
@@ -214,11 +228,15 @@ func (s *Server) finishDesktopStream(sessionID, state, message string, agentStat
 		}
 	}
 	viewer := session.viewer
+	rtcViewer := session.h264Viewer
 	manager.mu.Unlock()
 
 	if viewer != nil {
 		viewer.notifyState(state, message, session.mechanism)
 		viewer.close()
+	}
+	if rtcViewer != nil {
+		rtcViewer.notifyState(state, message, session.mechanism)
 	}
 	s.auditDesktopStreamFinished(session)
 	// Limpeza tardia: sessões terminadas são removidas do registro após a
@@ -328,9 +346,13 @@ func (s *Server) completeDesktopStreamState(deviceID string, state *agentv1.Desk
 			session.startedAt = time.Now()
 			session.mechanism = state.GetMechanism()
 			viewer := session.viewer
+			rtcViewer := session.h264Viewer
 			manager.mu.Unlock()
 			if viewer != nil {
 				viewer.notifyState("started", "", state.GetMechanism())
+			}
+			if rtcViewer != nil {
+				rtcViewer.notifyState("started", "", state.GetMechanism())
 			}
 			return
 		}
@@ -418,11 +440,13 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	current, _ := currentAuth(r)
 	deviceID := chi.URLParam(r, "id")
 	var body struct {
-		FPS       int    `json:"fps"`
-		Quality   int    `json:"quality"`
-		MaxWidth  int    `json:"max_width"`
-		MaxHeight int    `json:"max_height"`
-		Method    string `json:"method"`
+		FPS         int    `json:"fps"`
+		Quality     int    `json:"quality"`
+		MaxWidth    int    `json:"max_width"`
+		MaxHeight   int    `json:"max_height"`
+		Method      string `json:"method"`
+		Codec       string `json:"codec"`
+		BitrateKbps int    `json:"bitrate_kbps"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -459,6 +483,18 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "invalid_stream_method", "método de streaming inválido; use auto ou um dos métodos anunciados pelas capacidades do dispositivo")
 		return
 	}
+	codec := strings.ToLower(strings.TrimSpace(body.Codec))
+	if codec == "" || codec == "auto" {
+		codec = "jpeg-tiles"
+	}
+	if codec != "jpeg-tiles" && codec != "h264" {
+		writeError(w, http.StatusBadRequest, "invalid_stream_codec", "codec de streaming inválido; use jpeg-tiles ou h264")
+		return
+	}
+	if body.BitrateKbps < 0 || body.BitrateKbps > 20000 {
+		writeError(w, http.StatusBadRequest, "invalid_stream_options", "bitrate deve ficar entre 0 (automático) e 20000 kbps")
+		return
+	}
 
 	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -491,6 +527,20 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusConflict, "desktop_stream_unsupported", fmt.Sprintf("visualização remota exige agente na versão %s ou superior", minimumDesktopStreamAgentVersion))
 		return
 	}
+	if codec == "h264" {
+		if s.rtc == nil {
+			writeError(w, http.StatusConflict, "rtc_unavailable", "o gateway WebRTC não está habilitado neste servidor; use o codec jpeg-tiles ou configure webrtc_udp_port")
+			return
+		}
+		if osType != "windows" {
+			writeError(w, http.StatusConflict, "h264_platform_unsupported", "o codec h264 está disponível somente em agentes Windows nesta etapa; use jpeg-tiles")
+			return
+		}
+		if !agentSupportsDesktopStreamH264(device.AgentVersion.String) {
+			writeError(w, http.StatusConflict, "h264_unsupported", fmt.Sprintf("streaming h264 exige agente na versão %s ou superior; use jpeg-tiles ou atualize o agente", minimumDesktopStreamH264AgentVersion))
+			return
+		}
+	}
 	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
 	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
@@ -505,7 +555,8 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	session := &desktopStreamSession{
 		id: streamID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r),
 		fps: body.FPS, quality: body.Quality, maxWidth: body.MaxWidth, maxHeight: body.MaxHeight,
-		method: method, consentMode: consentSettings.RemoteAccessConsentMode,
+		method: method, consentMode: consentSettings.RemoteAccessConsentMode, codec: codec,
+		bitrateKbps: body.BitrateKbps,
 		state: "starting", createdAt: time.Now(), done: make(chan struct{}),
 	}
 	if err := s.desktopStreams.register(session); err != nil {
@@ -517,6 +568,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		MaxWidth: uint32(body.MaxWidth), MaxHeight: uint32(body.MaxHeight),
 		ConsentMode: consentSettings.RemoteAccessConsentMode, ConsentTimeoutSeconds: consentSettings.RemoteAccessConsentTimeoutSeconds,
 		RequestedBy: remoteAccessRequesterName(current.User), Method: method,
+		Codec: codec, BitrateKbps: uint32(body.BitrateKbps),
 	}
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStart{DesktopStreamStart: request}}); err != nil {
 		s.finishDesktopStream(streamID, "failed", "não foi possível entregar o pedido ao agente conectado", nil)
@@ -747,12 +799,12 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		var message struct {
-			Type       string  `json:"type"`
-			FPS        int     `json:"fps,omitempty"`
-			Quality    int     `json:"quality,omitempty"`
+			Type        string  `json:"type"`
+			FPS         int     `json:"fps,omitempty"`
+			Quality     int     `json:"quality,omitempty"`
 			MeasuredFPS float64 `json:"measured_fps,omitempty"`
-			DecodeMS   float64 `json:"decode_ms,omitempty"`
-			Dropped    uint64  `json:"dropped,omitempty"`
+			DecodeMS    float64 `json:"decode_ms,omitempty"`
+			Dropped     uint64  `json:"dropped,omitempty"`
 		}
 		if err := conn.ReadJSON(&message); err != nil {
 			return
@@ -794,17 +846,31 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 	s.desktopStreams.mu.Lock()
 	target := float64(session.fps)
 	ratio := measuredFPS / target
-	var newFPS, newQuality int
+	var newFPS, newQuality, newBitrate int
 	if ratio < 0.6 {
-		if session.fps > 2 {
-			newFPS = session.fps - 1
-		} else if session.quality > desktopStreamMinQuality {
-			newQuality = session.quality - 10
+		if session.codec == "h264" {
+			// No codec h264 a qualidade visual é função do bitrate: degrada
+			// primeiro o bitrate até o piso, depois a taxa de quadros.
+			currentBitrate := session.bitrateKbps
+			if currentBitrate <= 0 {
+				currentBitrate = 1500
+			}
+			if currentBitrate > 400 {
+				newBitrate = currentBitrate * 3 / 4
+			} else if session.fps > 2 {
+				newFPS = session.fps - 1
+			}
+		} else {
+			if session.fps > 2 {
+				newFPS = session.fps - 1
+			} else if session.quality > desktopStreamMinQuality {
+				newQuality = session.quality - 10
+			}
 		}
 	}
 	// A restauração é deliberadamente conservadora nesta primeira etapa: só
 	// manual, pelo operador. Evita oscilação de qualidade perceptível.
-	if newFPS == 0 && newQuality == 0 {
+	if newFPS == 0 && newQuality == 0 && newBitrate == 0 {
 		s.desktopStreams.mu.Unlock()
 		return
 	}
@@ -814,12 +880,16 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 	if newQuality > 0 {
 		session.quality = newQuality
 	}
+	if newBitrate > 0 {
+		session.bitrateKbps = newBitrate
+	}
 	fps := session.fps
 	quality := session.quality
+	bitrate := session.bitrateKbps
 	s.desktopStreams.mu.Unlock()
 
-	s.logger.Info("adaptando streaming de desktop", "stream_id", session.id, "fps", fps, "quality", quality, "measured_fps", measuredFPS)
+	s.logger.Info("adaptando streaming de desktop", "stream_id", session.id, "fps", fps, "quality", quality, "bitrate_kbps", bitrate, "measured_fps", measuredFPS)
 	_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
-		DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), JpegQuality: uint32(quality)},
+		DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), JpegQuality: uint32(quality), BitrateKbps: uint32(bitrate)},
 	}})
 }

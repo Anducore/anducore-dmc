@@ -36,6 +36,7 @@ type Server struct {
 	desktopCapabilitiesProbes    *desktopCapabilitiesProbeRegistry
 	desktopCaptureToolInstallOps *desktopCaptureToolInstallOperations
 	desktopStreams               *desktopStreamManager
+	rtc                          *rtcGateway
 	backupImportMu               sync.Mutex
 	fileTransferQueueMu          sync.Mutex
 	fileCopyJobMu                sync.Mutex
@@ -64,7 +65,17 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 		logger.Error("configuração de e-mail inválida; recuperação de senha ficará indisponível", "error", err)
 		emailSender = email.DisabledSender()
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), desktopCaptureOps: newDesktopCaptureOperations(), desktopCapabilitiesProbes: newDesktopCapabilitiesProbeRegistry(), desktopCaptureToolInstallOps: newDesktopCaptureToolInstallOperations(), desktopStreams: newDesktopStreamManager(), serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	var rtcGw *rtcGateway
+	if cfg.WebRTCUDPPort > 0 {
+		gateway, err := newRTCGateway(cfg.WebRTCUDPPort)
+		if err != nil {
+			logger.Error("gateway WebRTC desabilitado; streaming segue somente por tiles JPEG", "error", err)
+		} else {
+			rtcGw = gateway
+			logger.Info("gateway WebRTC ativo", "udp_port", cfg.WebRTCUDPPort)
+		}
+	}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), desktopCaptureOps: newDesktopCaptureOperations(), desktopCapabilitiesProbes: newDesktopCapabilitiesProbeRegistry(), desktopCaptureToolInstallOps: newDesktopCaptureToolInstallOperations(), desktopStreams: newDesktopStreamManager(), rtc: rtcGw, serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -218,6 +229,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/devices/{id}/desktop-streams/{streamId}", s.handleGetDesktopStream)
 			r.Delete("/devices/{id}/desktop-streams/{streamId}", s.handleStopDesktopStream)
 			r.Get("/devices/{id}/desktop-streams/{streamId}/ws", s.handleDesktopStreamWS)
+			r.Get("/devices/{id}/desktop-streams/{streamId}/rtc", s.handleDesktopStreamRTC)
 			r.Post("/file-transfers", s.handleCreateFileTransfer)
 			r.Get("/file-transfers", s.handleListFileTransfers)
 			r.Get("/file-transfers/{id}", s.handleGetFileTransfer)
