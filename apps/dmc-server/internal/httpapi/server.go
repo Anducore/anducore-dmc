@@ -214,6 +214,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/devices/{id}/desktop-captures/{captureId}", s.handleGetDesktopCapture)
 			r.Get("/devices/{id}/desktop-captures/{captureId}/image", s.handleGetDesktopCaptureImage)
 			r.Post("/devices/{id}/desktop-streams", s.handleCreateDesktopStream)
+			r.Get("/devices/{id}/desktop-streams", s.handleListDesktopStreams)
 			r.Get("/devices/{id}/desktop-streams/{streamId}", s.handleGetDesktopStream)
 			r.Delete("/devices/{id}/desktop-streams/{streamId}", s.handleStopDesktopStream)
 			r.Get("/devices/{id}/desktop-streams/{streamId}/ws", s.handleDesktopStreamWS)

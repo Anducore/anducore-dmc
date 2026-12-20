@@ -27,17 +27,9 @@ func RunDesktopStreamHelper(args []string) int {
 	makeCaptureHelperDPIAware()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() {
-		// EOF no stdin indica morte do processo pai: cancela para não deixar
-		// helper órfão dentro da sessão do usuário.
-		buffer := make([]byte, 1)
-		for {
-			if _, err := os.Stdin.Read(buffer); err != nil {
-				cancel()
-				return
-			}
-		}
-	}()
+	// O encerramento por morte do processo pai é detectado pelo próprio leitor
+	// de controle do runStreamLoop: EOF no stdin fecha o canal de controle e
+	// encerra o loop, sem um vigia separado disputando os mesmos bytes.
 
 	session := &gdiStreamSession{}
 	defer session.release()

@@ -93,8 +93,11 @@ func agentSupportsDesktopStream(version string) bool {
 }
 
 func desktopStreamMethodAllowed(method string) bool {
+	// portal-xdg não é método de streaming: a captura contínua pela API
+	// Screenshot do portal foi removida na 0.4.1 por derrubar o
+	// xdg-desktop-portal-gnome. O método continua válido para captura estática.
 	switch method {
-	case "auto", "native-x11", "portal-xdg", "windows-gdi":
+	case "auto", "native-x11", "windows-gdi":
 		return true
 	default:
 		return false
@@ -527,6 +530,37 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	}, requestIP(r))
 	go s.desktopStreamWatchdog(streamID)
 	writeJSON(w, http.StatusAccepted, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+}
+
+func (m *desktopStreamManager) listForDevice(deviceID string) []*desktopStreamSession {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sessions := make([]*desktopStreamSession, 0, 2)
+	for _, session := range m.sessions {
+		if session.deviceID == deviceID {
+			sessions = append(sessions, session)
+		}
+	}
+	return sessions
+}
+
+func (s *Server) handleListDesktopStreams(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	if status, code, message := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktop); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
+	snapshots := make([]desktopStreamSnapshot, 0, 2)
+	for _, session := range s.desktopStreams.listForDevice(deviceID) {
+		snapshots = append(snapshots, s.desktopStreams.snapshot(session))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"streams": snapshots})
 }
 
 func (s *Server) handleGetDesktopStream(w http.ResponseWriter, r *http.Request) {

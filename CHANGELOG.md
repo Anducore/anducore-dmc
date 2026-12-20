@@ -4,6 +4,22 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.4.1] — 2026-12-20 — correções da validação de campo do streaming e remoção do streaming Wayland por portal
+
+### Corrigido
+
+- **Ajuste ao vivo de taxa/qualidade derrubava o streaming**: um vigia de EOF concorrente no stdin dos helpers de streaming (Windows e Linux) consumia bytes do mesmo pipe disputado pelo decodificador JSON de mensagens de controle, corrompendo qualquer `set_params`/`stop` enviado em sessão e matando o helper. O mesmo defeito fazia mensagens de encerramento se perderem, deixando processos helper órfãos capturando a tela após o fim da sessão. O vigia foi removido — o próprio leitor de controle detecta EOF — e a correção foi validada em campo: a sessão sobrevive ao ajuste ao vivo e não restam helpers após o encerramento.
+- **Rota de listagem de sessões implementada**: o endpoint `GET /devices/{id}/desktop-streams`, documentado no OpenAPI 0.4.0, não estava registrado no roteador do servidor; agora retorna os metadados das sessões recentes do dispositivo.
+
+### Removido
+
+- **Streaming contínuo em sessões Wayland pelo portal XDG**: a validação de campo da 0.4.0 demonstrou que o modo degradado — chamadas Screenshot repetidas ao portal — é inseguro na plataforma real. O `xdg-desktop-portal-gnome` do Ubuntu 26.04 sofreu segfaults com core dump durante as sessões de teste (bug upstream conhecido, Ubuntu #2125128: o backend quebra no encerramento de requisições de captura pendentes, situação que o uso contínuo inevitavelmente cria em paradas, timeouts e diálogos não respondidos). Derrubar um componente do desktop do usuário é inaceitável mesmo que raro, e a API Screenshot foi desenhada para capturas ocasionais, não streaming. O método `portal-xdg` deixa de ser aceito como método de streaming (permanece válido e seguro para captura estática ocasional, que segue disponível). Em sessões Wayland o streaming contínuo é recusado com orientação clara até a implementação PipeWire/portal RemoteDesktop prevista no roadmap. Windows (GDI) e Linux X11 (nativo) não são afetados e seguem plenamente suportados. Decisão registrada na atualização do ADR `0003`.
+
+### Validação
+
+- Suítes do servidor e do agente passaram, incluindo novos testes de recusa do método `portal-xdg` no streaming e de listagem da coleção de sessões.
+- A correção do stdin foi validada em campo na VM Ubuntu 26.04 antes da remoção do modo degradado: stream sobreviveu a `set_params` ao vivo e a limpeza de helpers órfãos foi confirmada no encerramento.
+
 ## [0.4.0] — 2026-12-20 — fundação do desktop remoto: visualização contínua somente leitura
 
 ### Adicionado

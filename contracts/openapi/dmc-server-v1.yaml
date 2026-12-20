@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.4.0
+  version: 0.4.1
   description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
 servers:
   - url: /api/v1
@@ -6999,7 +6999,7 @@ components:
           minimum: 1
           maximum: 15
           default: 5
-          description: Taxa de quadros alvo do streaming. Em sessões Wayland degradadas o portal XDG impõe um teto efetivo menor.
+          description: Taxa de quadros alvo do streaming.
         quality:
           type: integer
           format: int32
@@ -7017,7 +7017,7 @@ components:
           description: Altura máxima do quadro escalado; zero usa o padrão do produto.
         method:
           type: string
-          description: Método de captura forçado (por exemplo x11 ou portal em Linux); auto ou vazio usa a seleção automática do agente.
+          description: Método de captura forçado (native-x11 ou windows-gdi); auto ou vazio usa a seleção automática do agente. portal-xdg não é método de streaming desde a 0.4.1 — a captura contínua pela API Screenshot do portal foi removida por derrubar o xdg-desktop-portal-gnome; o método permanece válido apenas para captura estática. Streaming contínuo em sessões Wayland não está disponível nesta etapa.
     DesktopStream:
       type: object
       required: [id, device_id, state, created_at]
@@ -7035,7 +7035,7 @@ components:
           type: string
         mechanism:
           type: string
-          description: Mecanismo real de streaming, por exemplo windows_gdi_stream_helper, linux_x11_stream_helper ou linux_portal_stream_helper.
+          description: Mecanismo real de streaming, por exemplo windows_gdi_stream_helper ou linux_x11_stream_helper (linux_portal_stream_helper somente em sessões iniciadas por agentes 0.4.0, antes da remoção do modo degradado na 0.4.1).
         fps:
           type: integer
           format: int32

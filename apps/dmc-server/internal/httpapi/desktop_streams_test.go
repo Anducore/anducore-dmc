@@ -298,3 +298,44 @@ func TestDesktopStreamViewerWithoutDeviceAccessRejected(t *testing.T) {
 		t.Fatalf("usuário sem permissão não deveria iniciar stream, status=%d", response.Code)
 	}
 }
+
+func TestDesktopStreamRejectsPortalXDGMethod(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, _, _ := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	// portal-xdg deixou de ser método de streaming na 0.4.1: a captura contínua
+	// pela API Screenshot do portal derrubava o xdg-desktop-portal-gnome.
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70,"method":"portal-xdg"}`), cookie, true)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("método portal-xdg deveria ser recusado no streaming, status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDesktopStreamListCollection(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	streamHandler := newFakeDesktopStreamHandler()
+	cancel, _ := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumDesktopStreamAgentVersion, agentcore.OperationHandlers{DesktopStream: streamHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criar stream status=%d body=%s", response.Code, response.Body.String())
+	}
+	streamID := decodeResponse(t, response)["stream"].(map[string]any)["id"].(string)
+
+	list := performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/"+deviceID+"/desktop-streams", nil, cookie, false)
+	if list.Code != http.StatusOK {
+		t.Fatalf("listagem status=%d body=%s", list.Code, list.Body.String())
+	}
+	streams := decodeResponse(t, list)["streams"].([]any)
+	if len(streams) != 1 || streams[0].(map[string]any)["id"].(string) != streamID {
+		t.Fatalf("listagem deveria conter a sessão criada: %#v", streams)
+	}
+}

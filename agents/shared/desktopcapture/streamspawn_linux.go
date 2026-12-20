@@ -32,8 +32,13 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 		mode = "x11"
 		mechanism = "linux_x11_stream_helper"
 	case "wayland":
-		mode = "portal"
-		mechanism = "linux_portal_stream_helper"
+		// Streaming contínuo em Wayland não está disponível nesta etapa: a
+		// captura degradada pela API Screenshot do portal XDG foi removida na
+		// 0.4.1 porque o uso contínuo derrubava o xdg-desktop-portal-gnome
+		// com segfault (bug upstream Ubuntu #2125128). A captura estática por
+		// portal permanece disponível. O streaming Wayland aguarda a
+		// implementação PipeWire/RemoteDesktop prevista no roadmap.
+		return nil, "", fmt.Errorf("streaming contínuo em sessões Wayland não está disponível nesta etapa; a captura estática de tela permanece disponível")
 	default:
 		return nil, "", fmt.Errorf("sessão gráfica do tipo %s não é suportada pelo streaming", session.Type)
 	}
@@ -45,9 +50,6 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 			}
 			mode = "x11"
 			mechanism = "linux_x11_stream_helper"
-		case "portal-xdg":
-			mode = "portal"
-			mechanism = "linux_portal_stream_helper"
 		default:
 			return nil, "", fmt.Errorf("o método de streaming %s não é suportado nesta etapa", method)
 		}

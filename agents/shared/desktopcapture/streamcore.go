@@ -367,7 +367,7 @@ func jpegData(data []byte) bool {
 
 // streamCaptureFunc produz um frame da área de trabalho na resolução de
 // origem. Implementações de plataforma mantêm suas conexões abertas entre
-// chamadas (X11, portal D-Bus, GDI).
+// chamadas (X11, GDI).
 type streamCaptureFunc func(ctx context.Context) (image.Image, error)
 
 // runStreamLoop é o coração do helper de streaming: captura em intervalos

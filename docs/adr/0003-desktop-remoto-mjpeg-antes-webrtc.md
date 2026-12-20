@@ -48,3 +48,16 @@ Negativas e mitigações:
 - o protocolo de streaming protobuf/websocket precisará conviver com o WebRTC no futuro — os contratos são versionados e os envelopes novos são aditivos.
 
 Validação de campo obrigatória antes de considerar a fatia estável: sessões em Windows real, Linux X11 e Wayland degradado, com medição de fps efetivo, banda e latência percebida registradas nos marcos do projeto.
+
+## Atualização 2026-12-20 — streaming Wayland por portal removido (0.4.1)
+
+A validação de campo obrigatória prevista nesta ADR foi executada na mesma data e produziu uma reversão parcial da decisão: **o modo degradado Wayland por capturas repetidas do portal XDG foi removido do streaming contínuo**. Evidências:
+
+- o streaming funcionou ponta a ponta (~1,5 fps reais — limite físico de ~550 ms por captura da API Screenshot, muito abaixo dos 2–4 fps estimados), mas o `xdg-desktop-portal-gnome` do Ubuntu 26.04 sofreu segfaults com core dump durante as sessões de teste;
+- a causa é bug upstream conhecido (Ubuntu #2125128, correção em andamento no GNOME): o backend quebra no encerramento/cancelamento de requisições pendentes — situação estruturalmente inevitável no uso contínuo, porque toda parada de sessão no meio de uma captura, todo timeout e todo diálogo interativo não respondido deixam requisições pendentes quando o helper morre;
+- derrubar um componente do desktop do usuário é inaceitável para o produto independentemente da frequência, e nenhuma higiene do lado cliente elimina o risco por completo.
+
+Decisão revisada: a primeira fatia de streaming contínuo cobre **Windows (GDI) e Linux X11 (nativo)**. Em sessões Wayland o streaming é recusado com orientação clara até a implementação PipeWire/portal RemoteDesktop — que deixa de ser melhoria posterior e passa a ser o pré-requisito de streaming em Wayland. A captura estática ocasional por portal XDG permanece: é segura por ser ocasional, não cria o padrão de requisições pendentes e já estava validada desde a 0.2.30. O método `portal-xdg` deixa de ser aceito como método de streaming no servidor.
+
+O restante desta ADR permanece vigente sem alterações: MJPEG/tiles como primeira fatia, visualização antes de input, WebRTC/H.264 como arquitetura-alvo.
+

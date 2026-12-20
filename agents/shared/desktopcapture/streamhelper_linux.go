@@ -3,28 +3,27 @@
 package desktopcapture
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"image"
-	"image/png"
 	"os"
 
 	"github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/bigreq"
 	"github.com/BurntSushi/xgb/xproto"
-	"github.com/godbus/dbus/v5"
 )
 
 // RunDesktopStreamHelper executa dentro da sessão gráfica do usuário com as
 // credenciais dela, nunca como root, e produz frames JPEG diffados em stdout
-// até receber stop/EOF em stdin. Subcomandos:
+// até receber stop/EOF em stdin. Subcomando:
 // x11 <fps> <quality> <maxw> <maxh> — captura contínua nativa da tela raiz X11.
-// portal <fps> <quality> <maxw> <maxh> — captura contínua degradada pelo portal
-// XDG (2-4 fps reais), único caminho legítimo em GNOME/Wayland.
+// O modo degradado por portal XDG foi removido na 0.4.1: a API Screenshot do
+// portal é de uso ocasional e a captura contínua derrubava o
+// xdg-desktop-portal-gnome com segfault em requisições pendentes (bug upstream
+// Ubuntu #2125128). Streaming em Wayland aguarda a implementação PipeWire.
 func RunDesktopStreamHelper(args []string) int {
 	if len(args) != 5 {
-		_, _ = fmt.Fprintln(os.Stderr, "uso interno: desktop-stream-helper <x11|portal> <fps> <quality> <max-width> <max-height>")
+		_, _ = fmt.Fprintln(os.Stderr, "uso interno: desktop-stream-helper x11 <fps> <quality> <max-width> <max-height>")
 		return 2
 	}
 	mode := args[0]
@@ -35,31 +34,16 @@ func RunDesktopStreamHelper(args []string) int {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() {
-		// Encerra o helper se o processo pai morrer: EOF no stdin cancela o
-		// contexto mesmo sem mensagem stop explícita, evitando helpers órfãos.
-		buffer := make([]byte, 1)
-		for {
-			_, err := os.Stdin.Read(buffer)
-			if err != nil {
-				cancel()
-				return
-			}
-		}
-	}()
+	// O encerramento por morte do processo pai é detectado pelo próprio leitor
+	// de controle do runStreamLoop: EOF ou erro de decodificação no stdin fecha
+	// o canal de controle e encerra o loop. Um vigia de EOF separado foi
+	// descartado por disputar os mesmos bytes do stdin com o decodificador JSON,
+	// corrompendo as mensagens de controle ao vivo.
 
 	var capture streamCaptureFunc
 	switch mode {
 	case "x11":
 		session, err := connectX11Stream()
-		if err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, err.Error())
-			return 1
-		}
-		defer session.close()
-		capture = session.capture
-	case "portal":
-		session, err := connectPortalStream()
 		if err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, err.Error())
 			return 1
@@ -183,46 +167,3 @@ func (s *x11StreamSession) capture(ctx context.Context) (image.Image, error) {
 	return img, nil
 }
 
-// portalStreamSession mantém a conexão D-Bus de sessão aberta entre capturas.
-// Cada frame é uma chamada Screenshot não interativa ao portal — caminho
-// degradado de 2-4 fps reais, único legítimo em GNOME/Wayland até a futura
-// implementação PipeWire. A permissão é semeada uma única vez na abertura.
-type portalStreamSession struct {
-	conn *dbus.Conn
-}
-
-func connectPortalStream() (*portalStreamSession, error) {
-	conn, err := portalSessionBus()
-	if err != nil {
-		return nil, err
-	}
-	if err := ensurePortalScreenshotPermission(conn); err != nil {
-		// A captura ainda é tentada: alguns backends concedem permissão por
-		// outros meios ou podem já tê-la persistida.
-		_, _ = fmt.Fprintln(os.Stderr, "aviso: "+err.Error())
-	}
-	if err := conn.AddMatchSignal(
-		dbus.WithMatchInterface("org.freedesktop.portal.Request"),
-		dbus.WithMatchMember("Response"),
-	); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("registrar escuta de resposta do portal: %w", err)
-	}
-	return &portalStreamSession{conn: conn}, nil
-}
-
-func (s *portalStreamSession) close() {
-	s.conn.Close()
-}
-
-func (s *portalStreamSession) capture(ctx context.Context) (image.Image, error) {
-	var buffer bytes.Buffer
-	if err := capturePortalXDGOnBus(s.conn, &buffer); err != nil {
-		return nil, err
-	}
-	decoded, err := png.Decode(&buffer)
-	if err != nil {
-		return nil, fmt.Errorf("decodificar imagem do portal: %w", err)
-	}
-	return decoded, nil
-}
