@@ -315,6 +315,22 @@ Sem essa precaução, o servidor perde a configuração de licenciamento: a vali
 
 Não é necessário informar `SERVERURL` ou `ENROLLMENTCODE` no upgrade de um agente já registrado. A instalação de uma versão mais antiga deve ser recusada pelo `MajorUpgrade`.
 
+### 8.1 Teste de upgrade real — obrigatório na validação de release
+
+Desde a 0.5.0, todo candidato a release Windows precisa passar pelo teste de upgrade real em máquina local ou VM **antes** da publicação. O canal de atualização remota da frota usa o mesmo MSI, então uma regressão aqui compromete todos os dispositivos:
+
+1. Gere os MSIs da versão anterior `N` e da candidata `N+1` (ambos com o script de build, que embute recurso de versão Win32 nos binários — obrigatório para a substituição por comparação de versão do MSI).
+2. Instale `N` silenciosamente **sem propriedades de enrollment** — a instalação precisa terminar com exit 0 e serviço `DMCAgent` em Running mesmo sem configuração nenhuma (o agente permanece ativo aguardando configuração; um agente que encerra sem config faz o MSI reverter tudo com erro 1920/1603 — regressão corrigida na 0.5.0, ver `docs/decisions/problemas-e-solucoes.md`).
+3. Verifique `(Get-Item 'C:\Program Files\Anducore\DMC Agent\dmc-agent.exe').VersionInfo.FileVersion` — deve ser `N`.
+4. Instale `N+1` por cima, silenciosamente, sem repassar propriedades. Exit code precisa ser 0.
+5. Verifique que o `FileVersion` do binário agora é `N+1`, o serviço está Running e o helper `dmc-stream-h264.exe` continua presente.
+6. Desinstale e confirme remoção limpa.
+
+Armadilhas conhecidas de metodologia de teste:
+
+- **Códigos de enrollment são de uso único** — reutilizar um código já consumido deixa o agente em retry infinito sem jamais gravar configuração, envenenando silenciosamente o cenário de teste. Use código fresco ou nenhum.
+- Em upgrades silenciosos, as propriedades de registro (`SERVERURL` etc.) são regravadas com os valores da linha de comando — ou vazios, se omitidas. Para agentes já registrados isso é inócuo porque a configuração real vive em `C:\ProgramData\Anducore\DMC\Agent\` e tem precedência, mas a instalação inicial de teste deve usar as propriedades quando o objetivo for validar enrollment.
+
 
 ## 9. Terminal remoto e execução de comandos
 

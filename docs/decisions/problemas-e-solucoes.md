@@ -1195,27 +1195,59 @@ implantação manual deve segui-lo.
 instalou, mas os valores chegaram vazios/padrão ao registro (ServerUrl vazio,
 AllowInsecureHTTP 0, EnrollmentCode ausente) e o agente encerrava sem configuração
 com a falha genérica NET HELPMSG 3534 do SCM. Contorno aplicado: gravar os valores
-diretamente no registro. A causa exata (quoting de propriedades na linha de comando
-vs. escrita condicional do componente WiX) fica como investigação pendente do
-empacotamento — o instalador interativo/documentado precisa ser revalidado antes
-da 0.5.0.
+diretamente no registro. **Resolvido na investigação da Falha 3**: as propriedades
+foram escritas corretamente pelo MSI, mas a instalação reverteu em rollback (erro
+1920/1603 — ver Falha 3) e o rollback desfez os valores de registro; o estado
+observado era o pós-rollback, não uma falha de passagem de propriedades. O teste
+local controlado confirmou propriedades de linha de comando chegando ao registro
+em instalações bem-sucedidas.
 
-### Falha 3 (bug de produto, crítico) — upgrade por MSI entra em modo de manutenção
+### Falha 3 (bug de produto, crítico) — upgrades e instalações frescas revertiam com erro 1920/1603
 
 O log de instalação mostrou `Skipping RemoveExistingProducts action: current
-configuration is maintenance mode or an uninstall`: o MSI 0.5.0 instalado sobre o
-0.4.1 **não substituiu nenhum arquivo** — o produto instalado seguiu em 0.4.1 com
-serviço registrado. Hipótese principal: o código de produto auto-gerado pelo WiX v4
-é estável por UpgradeCode (não por versão), fazendo todo `msiexec /i` de versão nova
-cair em modo de manutenção em vez de major upgrade. Se confirmado, **o caminho
-documentado de upgrade manual por MSI está quebrado para todas as versões** — e o
-canal de atualização remota, que usa o mesmo MSI, pode estar igualmente afetado
-(a autoatualização observada na frota 0.4.0→0.4.1 precisa ser re-verificada: ela
-pode ter funcionado por outro caminho ou não ter funcionado de fato em todos os
-casos). Correção provável: forçar ProductCode novo por versão no empacotamento
-(WiX v4 gera automaticamente quando a versão muda *se* o pacote for construído com
-versionamento correto) e adicionar teste de upgrade real à validação de release.
-Registrado como requisito de saída bloqueante da 0.5.0.
+configuration is maintenance mode or an uninstall` e o MSI 0.5.0 instalado sobre o
+0.4.1 **não substituiu nenhum arquivo**. A leitura inicial (modo de manutenção por
+ProductCode estável) estava **errada**: aquela linha é a desinstalação aninhada do
+produto antigo, fluxo normal de major upgrade.
+
+**Causa raiz real, confirmada por reprodução local controlada** (instalação 0.5.0 →
+upgrade 0.5.1 em ambiente instrumentado, com logs MSI verbosos e log do agente): em
+todos os cenários de falha o agente **não tinha nenhuma configuração** — enrollment
+nunca completado (código de ativação reutilizado/já consumido no teste) ou config
+movida — e encerrava imediatamente ao iniciar como serviço. O `ServiceControl` do
+MSI aguarda o start do serviço (`Wait="true"`); a morte imediata do processo é
+interpretada como falha fatal de start (**erro 1920**), o que reverte a transação
+inteira de instalação (**1603**). Isso explica unificadamente:
+
+1. instalação fresca sem propriedades de enrollment sempre falhava com rollback;
+2. upgrade silencioso falhava quando o agente ainda não tinha configuração gravada
+   (o upgrade também regrava o registro com valores vazios, pois as propriedades
+   não são repassadas — agravante);
+3. o caso do OMEN: config movida antes da instalação + rollback subsequente, que
+   também desfez as propriedades de registro escritas pelo MSI — explicando por que
+   `ServerUrl` apareceu vazio mesmo com as propriedades corretas na linha de
+   comando (a "falha das propriedades MSI" era na verdade o rollback desfazendo-as).
+
+**Correções aplicadas** (commit `1916cc4`):
+
+- O agente Windows sem `server_url`/configuração **permanece ativo aguardando
+  configuração** (recarga periódica de arquivo + registro) em vez de encerrar —
+  comportamento correto de um agente de gerenciamento, adotável a qualquer momento,
+  que elimina toda a classe de falhas 1920/1603;
+- Recurso de versão Win32 embutido nos binários (goversioninfo, integrado ao
+  `build-windows-installers.ps1`): arquivos versionados seguem a regra de
+  substituição do MSI por comparação de versão, em vez das regras ambíguas de
+  arquivos sem versão — e o Windows passa a exibir versão correta nas propriedades.
+
+**Validação empírica pós-correção** (local, SURFACE11): instalação fresca sem
+propriedades exit 0 com serviço Running; upgrade 0.5.0→0.5.1 exit 0 com binário
+corretamente substituído, helper presente e serviço Running; desinstalação limpa.
+O teste de upgrade real passa a integrar o checklist de validação de release.
+
+Lição metodológica: códigos de enrollment são de uso único — reutilizar o mesmo
+código entre máquinas envenena testes de enrollment de forma silenciosa (o agente
+fica em retry infinito sem jamais gravar configuração). Todo teste de instalação
+deve usar código fresco ou nenhum código.
 
 ### O que funcionou
 
