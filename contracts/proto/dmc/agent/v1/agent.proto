@@ -36,6 +36,7 @@ message ClientEnvelope {
     DesktopStreamFrame desktop_stream_frame = 27;
     DesktopStreamState desktop_stream_state = 28;
     DesktopVideoFrame desktop_video_frame = 29;
+    DesktopCursorUpdate desktop_cursor_update = 30;
   }
 }
 
@@ -408,6 +409,22 @@ message DesktopVideoFrame {
   int64 timestamp_ms = 7;
   uint64 capture_duration_ms = 8;
   uint64 encode_duration_ms = 9;
+}
+
+// DesktopCursorUpdate carrega posição, forma e visibilidade do cursor em
+// canal separado dos quadros de vídeo, em alta taxa e custo irrisório: o
+// navegador sobrepõe o cursor sobre o vídeo, restaurando a responsividade
+// percebida mesmo quando os quadros chegam em taxa menor. Coordenadas em
+// pixels do desktop virtual na origem da captura; shape identifica a forma
+// lógica (arrow, ibeam, hand, wait, cross, size_*, none ou desconhecida) para
+// renderização vetorial no visualizador.
+message DesktopCursorUpdate {
+  string stream_id = 1;
+  int32 x = 2;
+  int32 y = 3;
+  bool visible = 4;
+  string shape = 5;
+  int64 timestamp_ms = 6;
 }
 
 // DesktopStreamState informa início, encerramento ou falha da sessão. States:

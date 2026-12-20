@@ -64,6 +64,86 @@ function formatKbps(bytesPerSecond: number) {
   return `${(bytesPerSecond / 1024).toFixed(0)} KiB/s`;
 }
 
+// Formas vetoriais do cursor sobrepostas ao vídeo. O contorno branco com
+// preenchimento escuro garante contraste sobre qualquer conteúdo, mesmo
+// critério dos cursores nativos do Windows.
+const CURSOR_SHAPES: Record<string, { svg: string; hotspot: [number, number] }> = {
+  arrow: {
+    svg: '<svg viewBox="0 0 16 24" width="100%" height="100%"><path d="M1 1 L1 18.5 L5.2 14.8 L7.8 21.5 L10.5 20.3 L7.9 13.7 L13 13.5 Z" fill="#111" stroke="#fff" stroke-width="1.2"/></svg>',
+    hotspot: [0, 0],
+  },
+  ibeam: {
+    svg: '<svg viewBox="0 0 8 20" width="100%" height="100%"><path d="M1.5 1.5 L6.5 1.5 M4 1.5 L4 18.5 M1.5 18.5 L6.5 18.5" stroke="#fff" stroke-width="2.6" fill="none"/><path d="M1.5 1.5 L6.5 1.5 M4 1.5 L4 18.5 M1.5 18.5 L6.5 18.5" stroke="#111" stroke-width="1.2" fill="none"/></svg>',
+    hotspot: [4, 10],
+  },
+  hand: {
+    svg: '<svg viewBox="0 0 16 20" width="100%" height="100%"><path d="M6 1.5 C6 0.5 8 0.5 8 1.5 L8 8 L9 6.5 L10 8.5 L11 7 L12 9 L13 8.5 L13.5 13 C13.5 17 11 19 8 19 C5 19 3.5 17 2.5 14 L1.5 10.5 C1 9 3 8.5 3.6 9.7 L4.5 11.5 L4.5 1.5 Z" fill="#111" stroke="#fff" stroke-width="1" transform="translate(1,0)"/></svg>',
+    hotspot: [6, 1],
+  },
+  wait: {
+    svg: '<svg viewBox="0 0 16 20" width="100%" height="100%"><circle cx="8" cy="10" r="6.5" fill="none" stroke="#fff" stroke-width="2.8"/><circle cx="8" cy="10" r="6.5" fill="none" stroke="#111" stroke-width="1.4" stroke-dasharray="10 6"/></svg>',
+    hotspot: [8, 10],
+  },
+  cross: {
+    svg: '<svg viewBox="0 0 20 20" width="100%" height="100%"><path d="M10 1 L10 19 M1 10 L19 10" stroke="#fff" stroke-width="3" /><path d="M10 1 L10 19 M1 10 L19 10" stroke="#111" stroke-width="1.4"/></svg>',
+    hotspot: [10, 10],
+  },
+  no: {
+    svg: '<svg viewBox="0 0 20 20" width="100%" height="100%"><circle cx="10" cy="10" r="7" fill="none" stroke="#fff" stroke-width="3.4"/><circle cx="10" cy="10" r="7" fill="none" stroke="#111" stroke-width="1.8"/><path d="M5 5 L15 15" stroke="#fff" stroke-width="3.4"/><path d="M5 5 L15 15" stroke="#111" stroke-width="1.8"/></svg>',
+    hotspot: [10, 10],
+  },
+};
+CURSOR_SHAPES.size_we = CURSOR_SHAPES.arrow;
+CURSOR_SHAPES.size_ns = CURSOR_SHAPES.arrow;
+CURSOR_SHAPES.size_nwse = CURSOR_SHAPES.arrow;
+CURSOR_SHAPES.size_nesw = CURSOR_SHAPES.arrow;
+CURSOR_SHAPES.size_all = CURSOR_SHAPES.arrow;
+CURSOR_SHAPES.wait_app = CURSOR_SHAPES.wait;
+CURSOR_SHAPES.help = CURSOR_SHAPES.arrow;
+
+// updateCursorOverlay posiciona o cursor remoto sobre o vídeo com a matemática
+// do object-fit: contain — manipulação direta de DOM porque as atualizações
+// chegam a ~30Hz e não devem passar pelo ciclo de render do React.
+function updateCursorOverlay(
+  video: HTMLVideoElement | null,
+  cursorEl: HTMLDivElement | null,
+  message: { x?: number; y?: number; visible?: boolean; shape?: string },
+) {
+  if (!video || !cursorEl) {
+    return;
+  }
+  if (!message.visible) {
+    cursorEl.style.display = "none";
+    return;
+  }
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const cw = video.clientWidth;
+  const ch = video.clientHeight;
+  if (!vw || !vh || !cw || !ch) {
+    return;
+  }
+  const scale = Math.min(cw / vw, ch / vh);
+  const drawnW = vw * scale;
+  const drawnH = vh * scale;
+  // offsetLeft/offsetTop posicionam o elemento de vídeo dentro do wrapper
+  // relativo; a matemática do object-fit adiciona o letterboxing interno.
+  const offX = video.offsetLeft + (cw - drawnW) / 2;
+  const offY = video.offsetTop + (ch - drawnH) / 2;
+  const shape = CURSOR_SHAPES[message.shape || "arrow"] || CURSOR_SHAPES.arrow;
+  if (cursorEl.dataset.shape !== (message.shape || "arrow")) {
+    cursorEl.innerHTML = shape.svg;
+    cursorEl.dataset.shape = message.shape || "arrow";
+  }
+  const size = Math.max(16, 24 * scale);
+  cursorEl.style.width = `${size}px`;
+  cursorEl.style.height = `${size * 1.4}px`;
+  const px = offX + (message.x || 0) * scale - shape.hotspot[0] * (size / 16) * 0.5;
+  const py = offY + (message.y || 0) * scale - shape.hotspot[1] * (size / 16) * 0.5;
+  cursorEl.style.transform = `translate(${px}px, ${py}px)`;
+  cursorEl.style.display = "block";
+}
+
 export function DesktopStreamPanel({ device }: { device: Device }) {
   const { t } = usePreferences();
   const supported = versionAtLeast(device.agent_version, 0, 4, 0);
@@ -76,6 +156,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cursorRef = useRef<HTMLDivElement | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -327,6 +408,8 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             setStreamError(message.error || "");
             closeWebSocket();
           }
+        } else if (message.type === "cursor") {
+          updateCursorOverlay(videoRef.current, cursorRef.current, message);
         } else if (message.type === "error") {
           setPhase("failed");
           setStreamError(message.error || t("Falha na sessão de vídeo."));
@@ -544,7 +627,14 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       >
         {active || phase === "ended" ? (
           codec === "h264" ? (
-            <video ref={videoRef} className="max-h-full max-w-full object-contain" autoPlay playsInline muted />
+            <div className="relative flex max-h-full max-w-full items-center justify-center">
+              <video ref={videoRef} className="max-h-full max-w-full object-contain" autoPlay playsInline muted />
+              <div
+                ref={cursorRef}
+                className="pointer-events-none absolute left-0 top-0 z-10"
+                style={{ display: "none" }}
+              />
+            </div>
           ) : (
             <canvas ref={canvasRef} className="max-h-full max-w-full object-contain" />
           )

@@ -209,6 +209,11 @@ func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStream
 	}()
 	_ = killTimer
 
+	// Cursor em canal separado, amostrado a ~30Hz enquanto a sessão vive:
+	// independe da taxa de quadros e restaura a visibilidade do cursor no
+	// backend DXGI, que não o inclui na imagem capturada.
+	go runCursorPoller(ctx, session.id, sink)
+
 	if session.codec == "h264" {
 		s.readH264Loop(ctx, session, sink, &framesSent, &bytesSent, &started, &streamErr)
 	} else {

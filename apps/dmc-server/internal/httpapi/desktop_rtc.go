@@ -440,3 +440,42 @@ func (s *Server) requestDesktopStreamKeyframe(session *desktopStreamSession, dev
 		DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ForceKeyframe: true},
 	}})
 }
+
+// relayDesktopCursorUpdate encaminha posição/forma do cursor ao visualizador
+// pelo próprio WebSocket de sinalização RTC: mensagens minúsculas em alta
+// taxa, sobrepostas ao vídeo no navegador. O descarte antes da conexão é
+// natural — posição de cursor é estado instantâneo, não histórico.
+func (s *Server) relayDesktopCursorUpdate(deviceID string, update *agentv1.DesktopCursorUpdate) {
+	if update == nil {
+		return
+	}
+	manager := s.desktopStreams
+	manager.mu.Lock()
+	session := manager.sessions[update.StreamId]
+	if session == nil || session.deviceID != deviceID {
+		manager.mu.Unlock()
+		return
+	}
+	viewer := session.h264Viewer
+	manager.mu.Unlock()
+	if viewer == nil {
+		return
+	}
+	select {
+	case <-viewer.connected:
+	default:
+		return
+	}
+	payload := map[string]any{
+		"type": "cursor", "x": update.GetX(), "y": update.GetY(),
+		"visible": update.GetVisible(), "shape": update.GetShape(),
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	viewer.writeMu.Lock()
+	defer viewer.writeMu.Unlock()
+	_ = viewer.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	_ = viewer.conn.WriteMessage(websocket.TextMessage, data)
+}

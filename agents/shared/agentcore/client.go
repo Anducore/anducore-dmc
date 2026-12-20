@@ -1053,3 +1053,15 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 		}
 	}
 }
+
+// EmitCursorUpdate encaminha atualizações de cursor pelo mesmo canal de
+// streaming. As mensagens são minúsculas e renovadas a ~30Hz, então o descarte
+// silencioso sob fila cheia é a disciplina correta — nenhum estado depende de
+// uma amostra individual de posição.
+func (r *desktopStreamChannelReporter) EmitCursorUpdate(update *agentv1.DesktopCursorUpdate) {
+	envelope := &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopCursorUpdate{DesktopCursorUpdate: update}}
+	select {
+	case r.queue <- envelope:
+	default:
+	}
+}
