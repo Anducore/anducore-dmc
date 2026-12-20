@@ -51,3 +51,47 @@ Conforme a diretriz registrada: **ocioso = consumo mínimo; em atividade = pode 
 
 - Verificar se o consumo do stream em abas de navegador em segundo plano é estrangulado pelo Chromium e como o mecanismo de adaptação reage (evitar falso congestionamento e pausar retomando limpo).
 - Medir latência fim-a-fim (input→foton) quando houver controle de mouse/teclado, contra o DWService como referência.
+
+## 5. Implementações realizadas e validadas no laboratório (2025-12-20)
+
+Sequência de implementação sobre as prioridades acima, todas validadas ao vivo
+no laboratório (SURFACE11/OMEN) com medições instrumentadas:
+
+1. **Controlador adaptativo bidirecional** (commit `01f75ad`): degradação por
+   consumo lento agora tem restauração automática simétrica; default unificado
+   de 15fps entre UI e servidor. Validado: 15fps sustentado a ~170–190 KiB/s em
+   movimento contínuo 1080p, sem degradação espúria em rede saudável.
+2. **Descarte GOP-aware na fila do agente** (commit `355f1fa`): a disciplina de
+   frescor descartava quadros H.264 individuais sob pressão — correto para JPEG,
+   catastrófico para a cadeia de referência inter-frame. Agora o descarte vai até
+   o próximo keyframe e força keyframe imediato no encoder.
+3. **DXGI Desktop Duplication** (commit `3d5b4d5`): captura primária com fallback
+   GDI. Validado: CPU do helper caiu de ~155% para ~72% de um núcleo em movimento;
+   tela estática produz near-zero (AcquireNextFrame bloqueia); tearing
+   estruturalmente impossível; sobrevive a troca de resolução sem derrubar o stream.
+4. **H.264 Constrained Baseline forçado**: o encoder MFT ignorava a configuração
+   de zero B-frames e produzia bitstream Main Profile com slices B — causa
+   confirmada do artefato "vai e vem" (B-frames reordenam temporalmente e RTP
+   monotônico não representa). Prova por análise do bitstream antes/depois.
+5. **Pacing RTP por instante de captura** (commit `eb712cd`): timestamps RTP
+   derivados do relógio monotônico de captura do helper em vez do espaçamento de
+   chegada ao relay — o encoder assíncrono entrega saída em rajadas e o pacing
+   medido no transporte produzia acelerações e congelamentos percebidos como
+   avança-e-volta. Metodologia de diagnóstico: relógio de ms na tela capturada +
+   decodificação quadro a quadro do bitstream (mosaico ffmpeg) + amostragem do
+   elemento de vídeo no navegador. **Validação do usuário: artefato eliminado.**
+
+Achado de ambiente registrado: OMEN tem WDAC enforced — binários dev não
+assinados são bloqueados quando criados via CreateProcessAsUser pelo serviço,
+mas passam por proveniência de instalador MSI. Implicação de produto:
+distribuição enterprise exigirá binários assinados (MSI ainda não tem
+Authenticode) — item de hardening de distribuição para o roadmap.
+
+### Fila restante atualizada
+
+1. **Cursor em canal separado a alta taxa** — próximo item.
+2. **Reescala na GPU** no helper (D3D11 já inicializado) — o custo restante de
+   CPU é dominado por conversão BGRA→NV12 + reescalonamento em software.
+3. Dirty-rects para conversão/encode parcial.
+4. Jitter buffer mínimo no player WebRTC.
+5. Seleção de monitor em cenários multi-tela (duplicação DXGI é por saída).
