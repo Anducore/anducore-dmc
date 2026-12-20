@@ -300,12 +300,23 @@ func (s *DesktopStreamer) readH264Loop(ctx context.Context, session *desktopStre
 		}
 		*bytesSent += uint64(len(payload))
 		*framesSent++
+		// O instante de captura produzido pelo helper (relógio monotônico
+		// próprio, em ms) preserva o pacing real mesmo quando o encoder
+		// entrega quadros em rajadas: deltas sobre esse valor refletem o tempo
+		// de captura, não o de transporte. Helpers antigos sem o campo caem no
+		// fallback de relógio local.
+		var captureTS int64
+		if meta.CaptureTS > 0 {
+			captureTS = int64(meta.CaptureTS)
+		} else {
+			captureTS = time.Now().UnixMilli()
+		}
 		sink.EmitVideoFrame(&agentv1.DesktopVideoFrame{
 			StreamId: session.id, Sequence: meta.Sequence,
 			Width: uint32(meta.Width), Height: uint32(meta.Height), Keyframe: meta.Keyframe,
 			Annexb:            payload,
 			CaptureDurationMs: meta.CaptureMS, EncodeDurationMs: meta.EncodeMS,
-			TimestampMs: time.Now().UnixMilli(),
+			TimestampMs: captureTS,
 		})
 		// Descarte na fila do canal corrompe a cadeia de referência do
 		// bitstream: o sink sinaliza e o encoder força keyframe imediato,

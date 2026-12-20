@@ -566,6 +566,11 @@ type streamVideoMeta struct {
 	Keyframe  bool   `json:"keyframe,omitempty"`
 	CaptureMS uint64 `json:"capture_ms"`
 	EncodeMS  uint64 `json:"encode_ms"`
+	// CaptureTS é o instante de captura do quadro no relógio monotônico do
+	// helper (ms desde o início do processo). Serve exclusivamente para
+	// medir deltas de tempo de captura entre quadros, independentemente das
+	// rajadas introduzidas pela saída assíncrona do encoder e pelo transporte.
+	CaptureTS uint64 `json:"ts,omitempty"`
 }
 
 // readStreamVideoFrame decodifica um quadro H.264 do stdout do helper nativo.

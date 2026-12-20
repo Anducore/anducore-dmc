@@ -153,6 +153,12 @@ fn stream_loop() -> Result<(), String> {
     let mut last_encode_at: Option<Instant> = None;
     let mut encoder: Option<encoder::H264Encoder> = None;
     let mut sequence: u64 = 0;
+    // Relógio monotônico de referência do stream: o instante de captura de
+    // cada quadro é emitido nos metadados para que o servidor monte timestamps
+    // RTP pelo tempo real de captura, e não pelo espaçamento de chegada dos
+    // quadros — o encoder é assíncrono e entrega saída em rajadas, o que
+    // corromperia o pacing se medido no transporte.
+    let stream_t0 = Instant::now();
     let stdout = std::io::stdout();
     let mut output = stdout.lock();
 
@@ -266,6 +272,7 @@ fn stream_loop() -> Result<(), String> {
                 },
             }
         };
+        let capture_ts = stream_t0.elapsed().as_millis() as u64;
         let frame = FrameRef { pixels: &pixels, width, height };
         last_encode_at = Some(Instant::now());
 
@@ -317,6 +324,7 @@ fn stream_loop() -> Result<(), String> {
                 "keyframe": unit.keyframe,
                 "capture_ms": capture_ms,
                 "encode_ms": encode_ms,
+                "ts": capture_ts,
                 "len": unit.data.len(),
             });
             let meta_bytes = meta.to_string().into_bytes();

@@ -68,8 +68,9 @@ type desktopStreamSession struct {
 	mechanism string
 	codec     string
 
-	lastVideoSampleAt time.Time
-	h264Viewer        *rtcViewer
+	lastVideoSampleAt    time.Time
+	lastVideoCaptureTsMs int64
+	h264Viewer           *rtcViewer
 
 	framesReceived uint64
 	framesRelayed  uint64

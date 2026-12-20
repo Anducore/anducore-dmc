@@ -380,6 +380,10 @@ func (s *Server) relayDesktopVideoFrame(deviceID string, frame *agentv1.DesktopV
 	viewer := session.h264Viewer
 	lastSampleAt := session.lastVideoSampleAt
 	session.lastVideoSampleAt = time.Now()
+	prevCaptureTsMs := session.lastVideoCaptureTsMs
+	if frame.GetTimestampMs() > 0 {
+		session.lastVideoCaptureTsMs = frame.GetTimestampMs()
+	}
 	manager.mu.Unlock()
 
 	if viewer == nil {
@@ -404,8 +408,19 @@ func (s *Server) relayDesktopVideoFrame(deviceID string, frame *agentv1.DesktopV
 		return
 	}
 
+	// Pacing por tempo de captura: o encoder do agente é assíncrono e entrega
+	// quadros em rajadas, então medir o espaçamento pela chegada ao relay
+	// produziria timestamps RTP incorretos — quadros renderizados em sequência
+	// comprimida seguida de congelamento, percebidos como saltos temporais.
+	// TimestampMs carrega o relógio monotônico de captura do helper; deltas
+	// sobre ele preservam o ritmo real de produção. O fallback por chegada
+	// cobre agentes antigos sem o campo.
 	duration := time.Second / 30
-	if !lastSampleAt.IsZero() {
+	if captureTsMs := frame.GetTimestampMs(); captureTsMs > 0 && prevCaptureTsMs > 0 {
+		if deltaMs := captureTsMs - prevCaptureTsMs; deltaMs > 0 && deltaMs < 2000 {
+			duration = time.Duration(deltaMs) * time.Millisecond
+		}
+	} else if !lastSampleAt.IsZero() {
 		if delta := time.Since(lastSampleAt); delta > 0 && delta < 2*time.Second {
 			duration = delta
 		}

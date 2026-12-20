@@ -101,6 +101,15 @@ impl H264Encoder {
         output_type
             .SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)
             .map_err(|e| format!("interlace saída: {e}"))?;
+        // Constrained Baseline é o perfil da comunicação em tempo real:
+        // B-frames não existem nele, o que elimina estruturalmente a
+        // reordenação temporal que o RTP/WebRTC não consegue representar —
+        // empiricamente o encoder ignorava AVEncMPVDefaultBPictureCount=0
+        // e produzia fatias B intercaladas, exibidas fora de ordem pelo
+        // navegador ("vai e vem" em conteúdo animado).
+        output_type
+            .SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_ConstrainedBase.0 as u32)
+            .map_err(|e| format!("perfil saída: {e}"))?;
         transform
             .SetOutputType(0, &output_type, 0)
             .map_err(|e| format!("SetOutputType H264: {e}"))?;
