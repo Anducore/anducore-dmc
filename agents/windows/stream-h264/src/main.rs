@@ -159,6 +159,10 @@ fn stream_loop() -> Result<(), String> {
     // quadros — o encoder é assíncrono e entrega saída em rajadas, o que
     // corromperia o pacing se medido no transporte.
     let stream_t0 = Instant::now();
+    // Buffer NV12 persistente: a conversão dirty-aware recomputa somente as
+    // linhas alteradas sobre o conteúdo acumulado — em desktop quase estático
+    // o custo de conversão cai para perto de zero.
+    let mut nv12_persistent: Vec<u8> = Vec::new();
     let stdout = std::io::stdout();
     let mut output = stdout.lock();
 
@@ -218,7 +222,7 @@ fn stream_loop() -> Result<(), String> {
         // completa e cumulativa da tela, então esperar a próxima nunca
         // perde conteúdo — é o mecanismo que limita a taxa efetiva ao fps
         // configurado mesmo com a tela atualizando mais rápido.
-        let (pixels, width, height, capture_ms) = 'acquire: loop {
+        let (pixels, width, height, capture_ms, dirty_rows) = 'acquire: loop {
             match &mut backend {
                 Backend::Dxgi(c) => {
                     let timeout = frame_budget.as_millis().max(1) as u32;
@@ -233,6 +237,7 @@ fn stream_loop() -> Result<(), String> {
                                     f.width,
                                     f.height,
                                     frame_start.elapsed().as_millis() as u64,
+                                    f.dirty_rows,
                                 );
                             }
                             // Cedo demais para o fps-alvo: descarta sem custo
@@ -259,6 +264,7 @@ fn stream_loop() -> Result<(), String> {
                             f.width,
                             f.height,
                             frame_start.elapsed().as_millis() as u64,
+                            None,
                         )
                     }
                     Err(e) => {
@@ -275,15 +281,27 @@ fn stream_loop() -> Result<(), String> {
         let capture_ts = stream_t0.elapsed().as_millis() as u64;
         let frame = FrameRef { pixels: &pixels, width, height };
         last_encode_at = Some(Instant::now());
+        // pixels volta ao capture DXGI para reutilização zero-alocação assim
+        // que a conversão terminar de ler — posicionado após a conversão.
 
         let encode_start = Instant::now();
-        let (width, height, nv12) = convert::bgra_to_nv12(
+        // Mudança de dimensões de saída invalida o conteúdo preservado —
+        // o próprio conversor detecta pelo tamanho e converte tudo.
+        let (width, height) = convert::bgra_to_nv12_into(
             frame.pixels,
             frame.width,
             frame.height,
             params.max_width as usize,
             params.max_height as usize,
+            dirty_rows.as_deref(),
+            &mut nv12_persistent,
         );
+        let nv12 = &nv12_persistent;
+        // O buffer de pixels volta ao capture DXGI para reuso zero-alocação —
+        // a conversão é a única leitora e já terminou.
+        if let Backend::Dxgi(c) = &mut backend {
+            c.reclaim(pixels);
+        }
 
         let needs_new_encoder = match &encoder {
             None => true,
