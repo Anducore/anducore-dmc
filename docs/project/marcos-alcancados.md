@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-20 — 0.4.1: streaming consolidado pelas correções da validação de campo
+
+- Primeira iteração de campo do desktop remoto concluída: o ajuste ao vivo de taxa/qualidade passa a funcionar de verdade (o vigia de EOF que disputava o stdin dos helpers e corrombia as mensagens de controle foi removido) e nenhum processo helper permanece ativo após o encerramento da sessão — ambos validados em sessão real na VM Ubuntu de campo antes da remoção do modo degradado.
+- Decisão de proteção da plataforma: streaming contínuo em Wayland por portal XDG removido após evidência de segfaults do xdg-desktop-portal-gnome sob captura contínua (bug upstream documentado); recusa clara em sessões Wayland e método `portal-xdg` fora da whitelist de streaming do servidor. Captura estática por portal permanece plenamente disponível.
+- Endpoint de listagem de sessões de streaming implementado conforme o OpenAPI.
+- Validação: suítes Go do servidor e dos agentes verdes com novos testes de recusa e listagem, vet cruzado Windows/Linux, console 49/49 e typechecks; seis artefatos com assinaturas Ed25519 verificadas criptograficamente.
+
 ## 2026-12-20 — 0.4.0: visualização remota contínua — fundação do desktop remoto
 
 - Primeira fatia interativa do desktop remoto entregue: **visualização da área de trabalho em tempo real no navegador**, somente leitura, com streaming MJPEG por tiles de 64×64 sobre o canal autenticado agente–servidor (ADR `0003-desktop-remoto-mjpeg-antes-webrtc.md`) — escolha que reúsa cerca de 90% da infraestrutura na migração futura para WebRTC/H.264 e já entrega valor imediato.

@@ -17,8 +17,11 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ### Validação
 
-- Suítes do servidor e do agente passaram, incluindo novos testes de recusa do método `portal-xdg` no streaming e de listagem da coleção de sessões.
+- Suítes do servidor e do agente passaram, incluindo novos testes de recusa do método `portal-xdg` no streaming e de listagem da coleção de sessões; vet cruzado Windows/Linux limpo, console 49/49 e typechecks de ambos os frontends.
 - A correção do stdin foi validada em campo na VM Ubuntu 26.04 antes da remoção do modo degradado: stream sobreviveu a `set_params` ao vivo e a limpeza de helpers órfãos foi confirmada no encerramento.
+- Seis artefatos gerados com as seis assinaturas Ed25519 verificadas criptograficamente e catálogo do portal íntegro. SHA-256 do pacote do portal: `a67ba95c72f6a9c1be91ffffc629c87e5fa12c4ea1eb2ad3b87a68cbc5064470`.
+- Portal de produção publicado em 0.4.1 na VPS Contabo com health `0.4.1`, entrada pública no bundle, endpoints protegidos 401, backups pré/pós e monitoramento 15/15 (seção 6.11.32 do runbook do portal); servidor de laboratório autoatualizado pela verificação machine-to-machine real e agente da VM atualizado pelo DEB 0.4.1.
+- Validação de campo final na VM Wayland com agente 0.4.1: streaming contínuo recusado ponta a ponta com orientação clara de indisponibilidade (consultado pela nova rota de listagem, também exercitada), e captura estática `linux_portal_xdg` completada normalmente — a remoção do streaming degradado não afetou a captura ocasional.
 
 ## [0.4.0] — 2026-12-20 — fundação do desktop remoto: visualização contínua somente leitura
 
