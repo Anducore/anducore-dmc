@@ -425,6 +425,22 @@ message DesktopCursorUpdate {
   bool visible = 4;
   string shape = 5;
   int64 timestamp_ms = 6;
+  // shape_id identifica a forma pela imagem real rasterizada do cursor (hash
+  // estável dos pixels) — a comparação de handles não funciona em sistemas com
+  // DPI scaling e não cobre cursores customizados de aplicações. shape_rgba
+  // carrega os pixels RGBA na primeira ocorrência de cada forma; o visualizador
+  // mantém cache por shape_id e renderiza a imagem real sobre o vídeo.
+  string shape_id = 7;
+  bytes shape_rgba = 8;
+  uint32 shape_width = 9;
+  uint32 shape_height = 10;
+  int32 hotspot_x = 11;
+  int32 hotspot_y = 12;
+  // Dimensões do desktop virtual na origem — o visualizador deriva a escala
+  // entre coordenadas do cursor e pixels do vídeo (a captura pode ser
+  // reescalada), inclusive para esconder o cursor fora da região capturada.
+  uint32 desktop_width = 13;
+  uint32 desktop_height = 14;
 }
 
 // DesktopStreamState informa início, encerramento ou falha da sessão. States:

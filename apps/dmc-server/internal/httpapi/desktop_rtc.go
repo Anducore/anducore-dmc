@@ -470,6 +470,22 @@ func (s *Server) relayDesktopCursorUpdate(deviceID string, update *agentv1.Deskt
 		"type": "cursor", "x": update.GetX(), "y": update.GetY(),
 		"visible": update.GetVisible(), "shape": update.GetShape(),
 	}
+	if update.GetDesktopWidth() > 0 {
+		payload["desktopWidth"] = update.GetDesktopWidth()
+		payload["desktopHeight"] = update.GetDesktopHeight()
+	}
+	if update.GetShapeId() != "" {
+		payload["shapeId"] = update.GetShapeId()
+		payload["shapeWidth"] = update.GetShapeWidth()
+		payload["shapeHeight"] = update.GetShapeHeight()
+		payload["hotspotX"] = update.GetHotspotX()
+		payload["hotspotY"] = update.GetHotspotY()
+		if len(update.GetShapeRgba()) > 0 {
+			// []byte serializa como base64 em JSON — o visualizador decodifica
+			// e rasteriza uma única vez por shape_id, mantendo cache local.
+			payload["shapeRgba"] = update.GetShapeRgba()
+		}
+	}
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return

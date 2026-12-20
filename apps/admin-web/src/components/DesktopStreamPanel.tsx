@@ -101,13 +101,60 @@ CURSOR_SHAPES.size_all = CURSOR_SHAPES.arrow;
 CURSOR_SHAPES.wait_app = CURSOR_SHAPES.wait;
 CURSOR_SHAPES.help = CURSOR_SHAPES.arrow;
 
+// Cache de formas reais de cursor rasterizadas no agente, indexado por
+// shape_id. Os pixels RGBA chegam uma única vez por sessão (base64) e viram
+// data URL reutilizável; posições seguintes carregam só o identificador.
+interface CursorImageEntry {
+  url: string;
+  width: number;
+  height: number;
+  hotX: number;
+  hotY: number;
+}
+const cursorImageCache = new Map<string, CursorImageEntry>();
+
+function rasterizeCursorImage(
+  shapeId: string,
+  rgbaBase64: string,
+  width: number,
+  height: number,
+  hotX: number,
+  hotY: number,
+) {
+  if (cursorImageCache.has(shapeId) || width <= 0 || height <= 0) {
+    return;
+  }
+  try {
+    const binary = atob(rgbaBase64);
+    const bytes = new Uint8ClampedArray(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return;
+    }
+    ctx.putImageData(new ImageData(bytes, width, height), 0, 0);
+    cursorImageCache.set(shapeId, { url: canvas.toDataURL(), width, height, hotX, hotY });
+  } catch {
+    // forma inválida simplesmente cai no fallback vetorial
+  }
+}
+
 // updateCursorOverlay posiciona o cursor remoto sobre o vídeo com a matemática
 // do object-fit: contain — manipulação direta de DOM porque as atualizações
 // chegam a ~30Hz e não devem passar pelo ciclo de render do React.
 function updateCursorOverlay(
   video: HTMLVideoElement | null,
   cursorEl: HTMLDivElement | null,
-  message: { x?: number; y?: number; visible?: boolean; shape?: string },
+  message: {
+    x?: number; y?: number; visible?: boolean; shape?: string;
+    shapeId?: string; shapeRgba?: string; shapeWidth?: number; shapeHeight?: number;
+    hotspotX?: number; hotspotY?: number; desktopWidth?: number; desktopHeight?: number;
+  },
 ) {
   if (!video || !cursorEl) {
     return;
@@ -130,6 +177,40 @@ function updateCursorOverlay(
   // relativo; a matemática do object-fit adiciona o letterboxing interno.
   const offX = video.offsetLeft + (cw - drawnW) / 2;
   const offY = video.offsetTop + (ch - drawnH) / 2;
+
+  if (message.shapeId && message.shapeRgba) {
+    rasterizeCursorImage(
+      message.shapeId, message.shapeRgba,
+      message.shapeWidth || 0, message.shapeHeight || 0,
+      message.hotspotX || 0, message.hotspotY || 0,
+    );
+  }
+  const entry = message.shapeId ? cursorImageCache.get(message.shapeId) : undefined;
+
+  // Escala total: coordenadas do cursor vêm em pixels do desktop virtual; a
+  // captura pode ser reescalada para a resolução do vídeo, que por sua vez é
+  // reescalada para o tamanho CSS do elemento.
+  const desktopW = message.desktopWidth || vw;
+  const totalScale = scale * (vw / desktopW);
+
+  if (entry) {
+    const key = `img:${message.shapeId}`;
+    if (cursorEl.dataset.shape !== key) {
+      cursorEl.innerHTML = `<img src="${entry.url}" width="100%" height="100%" style="display:block;image-rendering:auto" alt=""/>`;
+      cursorEl.dataset.shape = key;
+    }
+    const w = Math.max(4, entry.width * totalScale);
+    const h = Math.max(4, entry.height * totalScale);
+    cursorEl.style.width = `${w}px`;
+    cursorEl.style.height = `${h}px`;
+    const px = offX + (message.x || 0) * totalScale - entry.hotX * totalScale;
+    const py = offY + (message.y || 0) * totalScale - entry.hotY * totalScale;
+    cursorEl.style.transform = `translate(${px}px, ${py}px)`;
+    cursorEl.style.display = "block";
+    return;
+  }
+
+  // Fallback vetorial para quando a imagem real ainda não chegou ou falhou.
   const shape = CURSOR_SHAPES[message.shape || "arrow"] || CURSOR_SHAPES.arrow;
   if (cursorEl.dataset.shape !== (message.shape || "arrow")) {
     cursorEl.innerHTML = shape.svg;
@@ -138,8 +219,8 @@ function updateCursorOverlay(
   const size = Math.max(16, 24 * scale);
   cursorEl.style.width = `${size}px`;
   cursorEl.style.height = `${size * 1.4}px`;
-  const px = offX + (message.x || 0) * scale - shape.hotspot[0] * (size / 16) * 0.5;
-  const py = offY + (message.y || 0) * scale - shape.hotspot[1] * (size / 16) * 0.5;
+  const px = offX + (message.x || 0) * totalScale - shape.hotspot[0] * (size / 16) * 0.5;
+  const py = offY + (message.y || 0) * totalScale - shape.hotspot[1] * (size / 16) * 0.5;
   cursorEl.style.transform = `translate(${px}px, ${py}px)`;
   cursorEl.style.display = "block";
 }

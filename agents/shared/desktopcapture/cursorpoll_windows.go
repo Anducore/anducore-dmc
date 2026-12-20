@@ -4,6 +4,10 @@ package desktopcapture
 
 import (
 	"context"
+	"encoding/binary"
+	"fmt"
+	"hash/fnv"
+	"strconv"
 	"time"
 	"unsafe"
 
@@ -17,48 +21,34 @@ import (
 // percebida independe da taxa de quadros do vídeo — o visualizador sobrepõe
 // o cursor sobre o stream. DXGI Desktop Duplication não inclui o cursor na
 // imagem capturada, então este canal é também o que restaura sua visibilidade.
+//
+// A forma é identificada pela imagem real rasterizada do cursor, não por
+// comparação de handles: em sistemas com DPI scaling os cursores são
+// escalados e os handles nunca casam com os de referência, e cursores
+// customizados de aplicações não existem no conjunto de sistema. Os pixels
+// RGBA viajam somente na primeira ocorrência de cada forma por sessão; o
+// visualizador mantém cache por shape_id e renderiza a imagem real.
 
 var (
 	cursorUser32      = windows.NewLazySystemDLL("user32.dll")
+	cursorGdi32       = windows.NewLazySystemDLL("gdi32.dll")
 	procGetCursorPos  = cursorUser32.NewProc("GetCursorPos")
 	procGetCursorInfo = cursorUser32.NewProc("GetCursorInfo")
-	procLoadImageW    = cursorUser32.NewProc("LoadImageW")
+	procGetIconInfo   = cursorUser32.NewProc("GetIconInfo")
+	procDrawIconEx    = cursorUser32.NewProc("DrawIconEx")
+	procGetObjectW    = cursorGdi32.NewProc("GetObjectW")
+	procCreateDIBSec  = cursorGdi32.NewProc("CreateDIBSection")
 )
 
 const (
 	cursorFlagShowing = 0x00000001
-	imageCursor       = 2
-	lrDefaultSize     = 0x00000040
-	// lrShared é obrigatório para cursores de sistema: sem ele o LoadImage
-	// devolve uma cópia privada e o handle nunca casa com o cursor real,
-	// impossibilitando a classificação da forma por comparação.
-	lrShared = 0x00008000
+	diNormal          = 0x0003
+	biRGB             = 0
+	maxCursorDim      = 256
 )
 
-// Identificadores OCR_* dos cursores de sistema, usados com LoadImageW para
-// obter handles de referência e classificar a forma corrente por comparação —
-// os handles de cursores de sistema são compartilhados entre processos.
-var cursorShapeIDs = []struct {
-	name string
-	ocr  uintptr
-}{
-	{"arrow", 32512},   // OCR_NORMAL
-	{"ibeam", 32513},   // OCR_IBEAM
-	{"wait", 32514},    // OCR_WAIT
-	{"cross", 32515},   // OCR_CROSS
-	{"size_nwse", 32642}, // OCR_SIZENWSE
-	{"size_nesw", 32643}, // OCR_SIZENESW
-	{"size_we", 32644}, // OCR_SIZEWE
-	{"size_ns", 32645}, // OCR_SIZENS
-	{"size_all", 32646}, // OCR_SIZEALL
-	{"hand", 32649},    // OCR_HAND
-	{"no", 32648},      // OCR_NO
-	{"help", 32651},    // OCR_HELP? aproximado
-	{"wait_app", 32650}, // OCR_APPSTARTING
-}
-
-// cursorInfoStruct espelha CURSORINFO do Win32 em 64 bits: cbSize deve ser
-// exatamente o tamanho da estrutura ou GetCursorInfo falha.
+// cursorInfoStruct espelha CURSORINFO do Win32: cbSize deve ser exatamente o
+// tamanho da estrutura ou GetCursorInfo falha.
 type cursorInfoStruct struct {
 	cbSize     uint32
 	flags      uint32
@@ -67,17 +57,24 @@ type cursorInfoStruct struct {
 	screenPosY int32
 }
 
-// cursorShapeHandles resolve os handles de referência uma única vez por
-// processo; falhas individuais simplesmente não entram no mapa.
-func cursorShapeHandles() map[windows.Handle]string {
-	handles := make(map[windows.Handle]string, len(cursorShapeIDs))
-	for _, item := range cursorShapeIDs {
-		ret, _, _ := procLoadImageW.Call(0, item.ocr, imageCursor, 0, 0, lrDefaultSize|lrShared)
-		if ret != 0 {
-			handles[windows.Handle(ret)] = item.name
-		}
-	}
-	return handles
+// iconInfoStruct espelha ICONINFO.
+type iconInfoStruct struct {
+	isIcon   int32
+	xHotspot uint32
+	yHotspot uint32
+	hbmMask  windows.Handle
+	hbmColor windows.Handle
+}
+
+// bitmapStruct espelha BITMAP do GDI.
+type bitmapStruct struct {
+	bmType       int32
+	bmWidth      int32
+	bmHeight     int32
+	bmWidthBytes int32
+	bmPlanes     uint16
+	bmBitsPixel  uint16
+	bmBits       uintptr
 }
 
 func readCursorState() (x, y int32, visible bool, handle windows.Handle, err error) {
@@ -94,6 +91,127 @@ func readCursorState() (x, y int32, visible bool, handle windows.Handle, err err
 	return point.X, point.Y, info.flags&cursorFlagShowing != 0, info.hCursor, nil
 }
 
+// cursorShape carrega a imagem rasterizada de uma forma de cursor.
+type cursorShape struct {
+	id         string
+	rgba       []byte
+	width      int32
+	height     int32
+	hotX, hotY int32
+}
+
+// extractCursorShape rasteriza o cursor em RGBA de 32bpp via DrawIconEx sobre
+// uma DIB section transparente. Cursores modernos são coloridos com alfa; o
+// raro cursor monocromático XOR perde a inversão mas permanece reconhecível —
+// trade-off consciente, idêntico ao de outras ferramentas de desktop remoto.
+func extractCursorShape(handle windows.Handle) (*cursorShape, error) {
+	var iconInfo iconInfoStruct
+	ret, _, err := procGetIconInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(&iconInfo)))
+	if ret == 0 {
+		return nil, fmt.Errorf("GetIconInfo: %w", err)
+	}
+	defer func() {
+		if iconInfo.hbmMask != 0 {
+			procDeleteObject.Call(uintptr(iconInfo.hbmMask))
+		}
+		if iconInfo.hbmColor != 0 {
+			procDeleteObject.Call(uintptr(iconInfo.hbmColor))
+		}
+	}()
+
+	sourceBitmap := iconInfo.hbmColor
+	if sourceBitmap == 0 {
+		sourceBitmap = iconInfo.hbmMask
+	}
+	if sourceBitmap == 0 {
+		return nil, fmt.Errorf("cursor sem bitmap")
+	}
+	var bmp bitmapStruct
+	ret, _, err = procGetObjectW.Call(uintptr(sourceBitmap), unsafe.Sizeof(bmp), uintptr(unsafe.Pointer(&bmp)))
+	if ret == 0 {
+		return nil, fmt.Errorf("GetObjectW: %w", err)
+	}
+	width, height := bmp.bmWidth, bmp.bmHeight
+	// Bitmap monocromático tem altura dobrada (AND + XOR empilhados).
+	if iconInfo.hbmColor == 0 {
+		height /= 2
+	}
+	if width <= 0 || height <= 0 || width > maxCursorDim || height > maxCursorDim {
+		return nil, fmt.Errorf("dimensões de cursor inválidas: %dx%d", width, height)
+	}
+
+	header := bitmapInfoHeader{
+		Size:        uint32(unsafe.Sizeof(bitmapInfoHeader{})),
+		Width:       width,
+		Height:      -height, // top-down
+		Planes:      1,
+		BitCount:    32,
+		Compression: biRGB,
+	}
+	info := bitmapInfo{Header: header}
+	var bits uintptr
+	dc, _, err := procCreateCompatibleDC.Call(0)
+	if dc == 0 {
+		return nil, fmt.Errorf("CreateCompatibleDC: %w", err)
+	}
+	defer procDeleteDC.Call(dc)
+	dib, _, err := procCreateDIBSec.Call(dc, uintptr(unsafe.Pointer(&info)), dibRGBColors,
+		uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if dib == 0 {
+		return nil, fmt.Errorf("CreateDIBSection: %w", err)
+	}
+	defer procDeleteObject.Call(dib)
+	prev, _, _ := procSelectObject.Call(dc, dib)
+	if prev == 0 {
+		return nil, fmt.Errorf("SelectObject falhou")
+	}
+
+	ret, _, err = procDrawIconEx.Call(dc, 0, 0, uintptr(handle),
+		uintptr(width), uintptr(height), 0, 0, diNormal)
+	if ret == 0 {
+		return nil, fmt.Errorf("DrawIconEx: %w", err)
+	}
+
+	pixelCount := int(width * height)
+	// DIB é BGRA na memória; converte para RGBA na cópia.
+	src := unsafe.Slice((*byte)(unsafe.Pointer(bits)), pixelCount*4)
+	rgba := make([]byte, pixelCount*4)
+	copy(rgba, src)
+	hasAlpha := false
+	for i := 0; i < pixelCount; i++ {
+		rgba[i*4+0], rgba[i*4+2] = src[i*4+2], src[i*4+0]
+		if src[i*4+3] != 0 {
+			hasAlpha = true
+		}
+	}
+	if !hasAlpha {
+		// Cursor sem canal alfa (monocromático): torna opaco o que não é preto
+		// puro. Imperfeito para XOR invertido, mas visível e reconhecível.
+		for i := 0; i < pixelCount; i++ {
+			if rgba[i*4] != 0 || rgba[i*4+1] != 0 || rgba[i*4+2] != 0 {
+				rgba[i*4+3] = 255
+			} else {
+				rgba[i*4+3] = 0
+			}
+		}
+	}
+
+	hasher := fnv.New64a()
+	var dimBuf [8]byte
+	binary.LittleEndian.PutUint32(dimBuf[0:4], uint32(width))
+	binary.LittleEndian.PutUint32(dimBuf[4:8], uint32(height))
+	hasher.Write(dimBuf[:])
+	hasher.Write(rgba)
+	return &cursorShape{
+		id:     strconv.FormatUint(hasher.Sum64(), 16),
+		rgba:   rgba,
+		width:  width,
+		height: height,
+		hotX:   int32(iconInfo.xHotspot),
+		hotY:   int32(iconInfo.yHotspot),
+	}, nil
+}
+
 // cursorEmitter é a capacidade opcional do sink de canal para mensagens de
 // cursor; implementado pelo reporter do agente e ignorado em testes/legado.
 type cursorEmitter interface {
@@ -103,17 +221,20 @@ type cursorEmitter interface {
 // runCursorPoller acompanha a sessão de streaming enquanto o contexto estiver
 // vivo. Emite a primeira amostra incondicionalmente (estado inicial) e depois
 // somente transições reais — tela parada com cursor parado não gera tráfego.
+// Os pixels de cada forma são enviados uma única vez por sessão; transições
+// seguintes carregam apenas o shape_id, que o visualizador resolve pelo cache.
 func runCursorPoller(ctx context.Context, streamID string, sink DesktopStreamSink) {
 	emitter, ok := sink.(cursorEmitter)
 	if !ok {
 		return
 	}
-	shapes := cursorShapeHandles()
 	ticker := time.NewTicker(33 * time.Millisecond)
 	defer ticker.Stop()
+	shapesByHandle := make(map[windows.Handle]*cursorShape)
+	sentShapes := make(map[string]bool)
 	var lastX, lastY int32
 	var lastVisible bool
-	var lastShape string
+	var lastShapeID string
 	first := true
 	for {
 		select {
@@ -125,16 +246,42 @@ func runCursorPoller(ctx context.Context, streamID string, sink DesktopStreamSin
 		if err != nil {
 			continue
 		}
-		shape, ok := shapes[handle]
-		if !ok {
-			shape = "arrow"
+		shape, cached := shapesByHandle[handle]
+		if !cached {
+			extracted, extractErr := extractCursorShape(handle)
+			if extractErr == nil {
+				shape = extracted
+				shapesByHandle[handle] = extracted
+			}
 		}
-		if first || x != lastX || y != lastY || visible != lastVisible || shape != lastShape {
-			emitter.EmitCursorUpdate(&agentv1.DesktopCursorUpdate{
-				StreamId: streamID, X: x, Y: y, Visible: visible, Shape: shape,
-				TimestampMs: time.Now().UnixMilli(),
-			})
-			lastX, lastY, lastVisible, lastShape, first = x, y, visible, shape, false
+		shapeID := ""
+		if shape != nil {
+			shapeID = shape.id
+		}
+		if first || x != lastX || y != lastY || visible != lastVisible || shapeID != lastShapeID {
+			// Dimensões do desktop virtual inteiro (todos os monitores): o
+			// visualizador deriva a escala vídeo/desktop e esconde o cursor
+			// quando ele está fora da região capturada.
+			cxw, _, _ := procGetSystemMetrics.Call(76) // SM_CXVIRTUALSCREEN
+			cyh, _, _ := procGetSystemMetrics.Call(77) // SM_CYVIRTUALSCREEN
+			update := &agentv1.DesktopCursorUpdate{
+				StreamId: streamID, X: x, Y: y, Visible: visible, Shape: "arrow",
+				TimestampMs:  time.Now().UnixMilli(),
+				DesktopWidth: uint32(cxw), DesktopHeight: uint32(cyh),
+			}
+			if shape != nil {
+				update.ShapeId = shape.id
+				update.ShapeWidth = uint32(shape.width)
+				update.ShapeHeight = uint32(shape.height)
+				update.HotspotX = shape.hotX
+				update.HotspotY = shape.hotY
+				if !sentShapes[shape.id] {
+					update.ShapeRgba = shape.rgba
+					sentShapes[shape.id] = true
+				}
+			}
+			emitter.EmitCursorUpdate(update)
+			lastX, lastY, lastVisible, lastShapeID, first = x, y, visible, shapeID, false
 		}
 	}
 }

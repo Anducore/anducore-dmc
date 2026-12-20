@@ -3218,13 +3218,29 @@ func (x *DesktopVideoFrame) GetEncodeDurationMs() uint64 {
 // lógica (arrow, ibeam, hand, wait, cross, size_*, none ou desconhecida) para
 // renderização vetorial no visualizador.
 type DesktopCursorUpdate struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StreamId      string                 `protobuf:"bytes,1,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
-	X             int32                  `protobuf:"varint,2,opt,name=x,proto3" json:"x,omitempty"`
-	Y             int32                  `protobuf:"varint,3,opt,name=y,proto3" json:"y,omitempty"`
-	Visible       bool                   `protobuf:"varint,4,opt,name=visible,proto3" json:"visible,omitempty"`
-	Shape         string                 `protobuf:"bytes,5,opt,name=shape,proto3" json:"shape,omitempty"`
-	TimestampMs   int64                  `protobuf:"varint,6,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	StreamId    string                 `protobuf:"bytes,1,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
+	X           int32                  `protobuf:"varint,2,opt,name=x,proto3" json:"x,omitempty"`
+	Y           int32                  `protobuf:"varint,3,opt,name=y,proto3" json:"y,omitempty"`
+	Visible     bool                   `protobuf:"varint,4,opt,name=visible,proto3" json:"visible,omitempty"`
+	Shape       string                 `protobuf:"bytes,5,opt,name=shape,proto3" json:"shape,omitempty"`
+	TimestampMs int64                  `protobuf:"varint,6,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	// shape_id identifica a forma pela imagem real rasterizada do cursor (hash
+	// estável dos pixels) — a comparação de handles não funciona em sistemas com
+	// DPI scaling e não cobre cursores customizados de aplicações. shape_rgba
+	// carrega os pixels RGBA na primeira ocorrência de cada forma; o visualizador
+	// mantém cache por shape_id e renderiza a imagem real sobre o vídeo.
+	ShapeId     string `protobuf:"bytes,7,opt,name=shape_id,json=shapeId,proto3" json:"shape_id,omitempty"`
+	ShapeRgba   []byte `protobuf:"bytes,8,opt,name=shape_rgba,json=shapeRgba,proto3" json:"shape_rgba,omitempty"`
+	ShapeWidth  uint32 `protobuf:"varint,9,opt,name=shape_width,json=shapeWidth,proto3" json:"shape_width,omitempty"`
+	ShapeHeight uint32 `protobuf:"varint,10,opt,name=shape_height,json=shapeHeight,proto3" json:"shape_height,omitempty"`
+	HotspotX    int32  `protobuf:"varint,11,opt,name=hotspot_x,json=hotspotX,proto3" json:"hotspot_x,omitempty"`
+	HotspotY    int32  `protobuf:"varint,12,opt,name=hotspot_y,json=hotspotY,proto3" json:"hotspot_y,omitempty"`
+	// Dimensões do desktop virtual na origem — o visualizador deriva a escala
+	// entre coordenadas do cursor e pixels do vídeo (a captura pode ser
+	// reescalada), inclusive para esconder o cursor fora da região capturada.
+	DesktopWidth  uint32 `protobuf:"varint,13,opt,name=desktop_width,json=desktopWidth,proto3" json:"desktop_width,omitempty"`
+	DesktopHeight uint32 `protobuf:"varint,14,opt,name=desktop_height,json=desktopHeight,proto3" json:"desktop_height,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3297,6 +3313,62 @@ func (x *DesktopCursorUpdate) GetShape() string {
 func (x *DesktopCursorUpdate) GetTimestampMs() int64 {
 	if x != nil {
 		return x.TimestampMs
+	}
+	return 0
+}
+
+func (x *DesktopCursorUpdate) GetShapeId() string {
+	if x != nil {
+		return x.ShapeId
+	}
+	return ""
+}
+
+func (x *DesktopCursorUpdate) GetShapeRgba() []byte {
+	if x != nil {
+		return x.ShapeRgba
+	}
+	return nil
+}
+
+func (x *DesktopCursorUpdate) GetShapeWidth() uint32 {
+	if x != nil {
+		return x.ShapeWidth
+	}
+	return 0
+}
+
+func (x *DesktopCursorUpdate) GetShapeHeight() uint32 {
+	if x != nil {
+		return x.ShapeHeight
+	}
+	return 0
+}
+
+func (x *DesktopCursorUpdate) GetHotspotX() int32 {
+	if x != nil {
+		return x.HotspotX
+	}
+	return 0
+}
+
+func (x *DesktopCursorUpdate) GetHotspotY() int32 {
+	if x != nil {
+		return x.HotspotY
+	}
+	return 0
+}
+
+func (x *DesktopCursorUpdate) GetDesktopWidth() uint32 {
+	if x != nil {
+		return x.DesktopWidth
+	}
+	return 0
+}
+
+func (x *DesktopCursorUpdate) GetDesktopHeight() uint32 {
+	if x != nil {
+		return x.DesktopHeight
 	}
 	return 0
 }
@@ -8095,14 +8167,25 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x06height\x18\x06 \x01(\rR\x06height\x12!\n" +
 	"\ftimestamp_ms\x18\a \x01(\x03R\vtimestampMs\x12.\n" +
 	"\x13capture_duration_ms\x18\b \x01(\x04R\x11captureDurationMs\x12,\n" +
-	"\x12encode_duration_ms\x18\t \x01(\x04R\x10encodeDurationMs\"\xa1\x01\n" +
+	"\x12encode_duration_ms\x18\t \x01(\x04R\x10encodeDurationMs\"\xa5\x03\n" +
 	"\x13DesktopCursorUpdate\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\f\n" +
 	"\x01x\x18\x02 \x01(\x05R\x01x\x12\f\n" +
 	"\x01y\x18\x03 \x01(\x05R\x01y\x12\x18\n" +
 	"\avisible\x18\x04 \x01(\bR\avisible\x12\x14\n" +
 	"\x05shape\x18\x05 \x01(\tR\x05shape\x12!\n" +
-	"\ftimestamp_ms\x18\x06 \x01(\x03R\vtimestampMs\"\xde\x01\n" +
+	"\ftimestamp_ms\x18\x06 \x01(\x03R\vtimestampMs\x12\x19\n" +
+	"\bshape_id\x18\a \x01(\tR\ashapeId\x12\x1d\n" +
+	"\n" +
+	"shape_rgba\x18\b \x01(\fR\tshapeRgba\x12\x1f\n" +
+	"\vshape_width\x18\t \x01(\rR\n" +
+	"shapeWidth\x12!\n" +
+	"\fshape_height\x18\n" +
+	" \x01(\rR\vshapeHeight\x12\x1b\n" +
+	"\thotspot_x\x18\v \x01(\x05R\bhotspotX\x12\x1b\n" +
+	"\thotspot_y\x18\f \x01(\x05R\bhotspotY\x12#\n" +
+	"\rdesktop_width\x18\r \x01(\rR\fdesktopWidth\x12%\n" +
+	"\x0edesktop_height\x18\x0e \x01(\rR\rdesktopHeight\"\xde\x01\n" +
 	"\x12DesktopStreamState\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
