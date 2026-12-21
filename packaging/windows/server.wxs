@@ -69,10 +69,35 @@
                   Execute="deferred"
                   Impersonate="no"
                   Return="ignore" />
+    <!-- WebRTC: o canal de vídeo do desktop remoto usa UDP multiplexado na
+         porta 49999 (padrão webrtc_udp_port). Sem esta regra o console abre e
+         os agentes conectam normalmente, mas toda sessão de vídeo falha —
+         erro que só aparece em uso real pela rede, nunca em localhost. -->
+    <CustomAction Id="RemoveDMCServerWebRTCFirewallRuleBeforeInstall"
+                  Directory="System64Folder"
+                  ExeCommand='&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;Anducore DMC Server WebRTC&quot;'
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="AddDMCServerWebRTCFirewallRule"
+                  Directory="System64Folder"
+                  ExeCommand='&quot;[System64Folder]netsh.exe&quot; advfirewall firewall add rule name=&quot;Anducore DMC Server WebRTC&quot; dir=in action=allow protocol=UDP localport=49999 enable=yes'
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <CustomAction Id="RemoveDMCServerWebRTCFirewallRuleUninstall"
+                  Directory="System64Folder"
+                  ExeCommand='&quot;[System64Folder]netsh.exe&quot; advfirewall firewall delete rule name=&quot;Anducore DMC Server WebRTC&quot;'
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="RemoveDMCServerFirewallRuleBeforeInstall" Before="AddDMCServerFirewallRule" Condition='NOT REMOVE="ALL"' />
       <Custom Action="AddDMCServerFirewallRule" After="InstallFiles" Condition='NOT REMOVE="ALL"' />
       <Custom Action="RemoveDMCServerFirewallRuleUninstall" Before="RemoveFiles" Condition='REMOVE="ALL"' />
+      <Custom Action="RemoveDMCServerWebRTCFirewallRuleBeforeInstall" Before="AddDMCServerWebRTCFirewallRule" Condition='NOT REMOVE="ALL"' />
+      <Custom Action="AddDMCServerWebRTCFirewallRule" After="InstallFiles" Condition='NOT REMOVE="ALL"' />
+      <Custom Action="RemoveDMCServerWebRTCFirewallRuleUninstall" Before="RemoveFiles" Condition='REMOVE="ALL"' />
     </InstallExecuteSequence>
 
     <DirectoryRef Id="INSTALLFOLDER">
