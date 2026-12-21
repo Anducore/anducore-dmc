@@ -1,5 +1,5 @@
 # ANDUCORE DMC
-## Especificação Geral do Produto — Versão 2.4
+## Especificação Geral do Produto — Versão 2.5
 
 **Status:** Rascunho para revisão e aprovação<br>
 **Nome do produto:** Anducore DMC<br>
@@ -239,17 +239,23 @@ Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e rec
 |---|---|
 | Modo de acesso unattended | Antes da primeira liberação estável do desktop remoto, definir política explícita por dispositivo/grupo para computadores sem usuário local, como painéis, quiosques e telas industriais, com autorização forte, auditoria e indicação/configuração apropriadas. |
 | Opção de conexão via RDP | Quando o dispositivo remoto suportar RDP, oferecer integração para iniciar esse tipo de conexão como alternativa ao desktop remoto WebRTC, sem contornar autenticação, autorização e auditoria do DMC. |
-| Bloqueio de entrada local durante sessão remota | Permitir ao técnico bloquear temporariamente teclado/mouse do usuário local quando o sistema operacional remoto oferecer mecanismo compatível, com aviso, timeout/failsafe e encerramento de emergência. |
 | Mensagem fixa de privacidade em tela inteira | Permitir exibir no dispositivo remoto uma cortina/opacidade de privacidade em tela inteira com aviso persistente de que ele está sendo controlado, ocultando o conteúdo local enquanto o técnico manipula dados sensíveis ou credenciais; será implementado somente onde houver suporte e sem tratá-lo como garantia contra um administrador local. |
+| Seleção de monitor e modo de todos os monitores | Antes de considerar concluído o controle de mouse/teclado, oferecer seleção da tela individual a ser exibida/controlada e também um modo que apresente todas as telas simultaneamente quando houver múltiplos monitores. A seleção precisa preservar o mapeamento correto de coordenadas, escala/DPI e geometria de cada monitor. |
+| Modo somente visualização | Manter sempre disponível um modo explícito de visualização sem transmissão de mouse/teclado, eliminando risco de interação acidental. Quando o controle completo for liberado, a sessão deve iniciar preferencialmente em visualização até que o operador habilite o controle, e as permissões futuras deverão separar visualizar de controlar. |
+| Fidelidade dos botões principais do mouse | Por padrão, cliques no desktop remoto devem representar a ação lógica do mouse do computador onde o navegador está sendo executado — primária/secundária conforme a configuração destro/canhoto desse computador — e não a configuração de inversão de botões existente no computador remoto. A implementação precisa compensar a inversão remota ao injetar input quando a plataforma permitir. |
 
-#### Etapa 3 avançada — comunicação e monitoramento visual
+#### Etapa 3 avançada — sessão remota, comunicação e monitoramento visual
 
 | Recurso | Planejamento de produto |
 |---|---|
-| Chat técnico–usuário | Depois da base estável do desktop remoto, adicionar chat textual entre a interface do técnico e o usuário da sessão remota. |
+| Seleção de sessão em dispositivos multissessão | Logo após a conclusão do controle completo, evoluir o desktop remoto para enumerar sessões gráficas simultâneas quando o sistema operacional permitir — com Windows Terminal Server/RDS como cenário prioritário — e oferecer caixa de seleção para escolher qual sessão será visualizada/controlada. Enquanto esse suporte não existir, a interface deve identificar claramente a sessão única suportada e declarar a limitação. |
+| Bloqueio de entrada local pelo técnico | Na primeira evolução posterior ao controle completo, permitir bloquear temporariamente o input do usuário no dispositivo controlado em situações críticas, somente onde a plataforma oferecer mecanismo legítimo, sempre com aviso, timeout/failsafe, desbloqueio ao encerrar a sessão e auditoria. |
+| Áudio do sistema remoto | Após a estabilização do controle, oferecer opção para ouvir o áudio reproduzido pelo próprio dispositivo controlado, usando WebRTC/Opus quando viável. Esse recurso é distinto da chamada de voz técnico–usuário, não deve capturar microfone implicitamente e depende de APIs/permissões da plataforma. |
+| Tela cheia com teclas especiais | Após o controle completo, ampliar o modo de tela cheia para capturar e encaminhar teclas/combinações especiais ao dispositivo remoto usando Keyboard Lock/Fullscreen API quando o navegador e o sistema operacional local permitirem. Combinações reservadas que não puderem ser capturadas continuarão exigindo botões explícitos na interface; Ctrl+Alt+Del e atalhos protegidos do sistema local não são garantidos pelo navegador. |
+| Chat técnico–usuário | Depois dos controles avançados imediatos da sessão remota e da migração assistida entre servidores, adicionar chat textual entre a interface do técnico e o usuário da sessão remota. |
 | Chamada de áudio técnico–usuário | Em incremento posterior ao chat, adicionar chamada de voz usando a infraestrutura WebRTC, com consentimento/indicação claros e controles de privacidade. |
 | Chamada de vídeo técnico–usuário | Depois do áudio, adicionar vídeo bidirecional quando câmera, permissões de sistema e sessão do usuário permitirem; não depender de captura de câmera por serviço em segundo plano. |
-| Mosaico de telas | Depois da estabilização do desktop remoto, oferecer grade quadrada de 4, 9, 16 ou 25 miniaturas com dispositivos escolhidos pelo operador, usando capturas/atualizações periódicas configuráveis em vez de exigir streaming em tempo real de todos os dispositivos. |
+| Mosaico de telas | Na mesma frente posterior de colaboração/monitoramento visual, oferecer grade quadrada de 4, 9, 16 ou 25 miniaturas com dispositivos escolhidos pelo operador, usando capturas/atualizações periódicas configuráveis em vez de exigir streaming em tempo real de todos os dispositivos. |
 
 #### Portal comercial — trilha paralela de operação
 
@@ -258,6 +264,10 @@ Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e rec
 | Monitoramento de capacidade do portal | Ampliar o monitoramento operacional já existente para acompanhar CPU, memória, armazenamento, banco, containers e demais sinais viáveis, com alertas por e-mail antes de valores críticos para permitir expansão planejada. |
 | Administração interna Anducore | Implementar interface administrativa separada para analisar contas comerciais, instalações, licenças, assinaturas e sinais de abuso, incluindo revogação de licenças com MFA, motivo e auditoria. O mínimo operacional deve existir antes da abertura pública ampla; análises avançadas podem evoluir na Etapa 2 do portal. |
 | Internacionalização do portal | Aplicar o mesmo modelo estrutural multi-idioma ao portal público e à área autenticada, com preferência persistente no perfil e seleção também na área pública. |
+| EULA da fase Beta e aceite versionado | Criar contrato de licença de uso da fase Beta com revisão jurídica, publicação online versionada e vínculo entre versão do contrato e versão do produto. O instalador/atualizador do servidor deve exigir manifestação de ciência/aceite conforme o fluxo de cada plataforma; uma nova versão coordenada do sistema será publicada sempre que o contrato for criado ou alterado. Este item é trilha paralela de produto/licenciamento e deve ocorrer antes de qualquer ampliação do beta externo. |
+| Bug Report / Feature Request no portal | Criar formulário simples e orientado para clientes reportarem defeitos ou solicitarem recursos, enviando o conteúdo para `support@anducore.com` com o tipo claramente identificado no assunto. O formulário deve orientar versões, plataforma, passos, evidências e anexos úteis, além de avisar que dados de contato são opcionais. Ideal durante o beta e independente do desktop remoto. |
+| Backup completo manual pelo painel interno | Permitir que operador interno autorizado dispare sob demanda o mesmo backup completo/criptografado do portal, além da rotina automatizada e da cópia diária enviada por e-mail, com confirmação, step-up, status, concorrência controlada e auditoria. Ideal como melhor operacional da trilha paralela do portal. |
+| Chaves promocionais de ativação | Permitir à administração interna gerar chaves promocionais de licenciamento com tipo de capacidade, quantidade, validade e escopo controlados. O resgate deve ocorrer na conta comercial do cliente — não diretamente no servidor DMC — porque a conta é o ponto correto de vínculo, escolha da instalação, auditoria e antifraude; o servidor receberá a capacidade na próxima emissão/renovação do token. |
 
 #### Expansões futuras
 
@@ -606,6 +616,7 @@ Princípios principais:
 - A remoção de um dispositivo libera capacidade.
 - Um dispositivo pode ser marcado para reinstalação e o novo agente poderá reutilizar sua posição sem criar um segundo dispositivo.
 - A indisponibilidade temporária da internet não interrompe imediatamente a operação; a tolerância inicial definida é de até 30 dias contados da última validação online bem-sucedida.
+- A fase Beta terá um EULA completo e versionado, revisado juridicamente, explicando responsabilidades da Anducore e do cliente e deixando claro que dados operacionais sensíveis dos dispositivos administrados permanecem no servidor self-hosted do cliente; o portal comercial mantém dados da conta comercial e somente os identificadores/contadores técnicos mínimos necessários ao licenciamento. Cada nova versão do contrato exigirá nova versão coordenada do produto, mesmo sem alteração funcional, e atualizações/instalações deverão apresentar link e confirmação de aceite conforme a plataforma.
 
 ## 18. Backup, restauração e migração
 
@@ -620,6 +631,7 @@ Requisitos principais:
 - O novo servidor deverá ser registrado na conta online do cliente e o servidor antigo deverá ser bloqueado.
 - O processo deverá evitar que duas instalações usem simultaneamente a mesma licença, dentro dos limites técnicos de um software self-hosted.
 - Deve ser possível agendar backups automáticos conforme definições do usuário.
+- Além da migração por restauração de backup, o DMC deverá evoluir para migração assistida de dispositivos entre dois servidores: o administrador poderá transferir um dispositivo individual, todos os dispositivos de um grupo ou toda a frota para um novo endereço/identidade de servidor. Os agentes migrados deverão ingressar no servidor de destino como dispositivos aguardando aprovação, preservando mecanismo de retorno/abortagem quando a migração falhar antes da confirmação. Esse recurso é planejado para a frente operacional posterior aos controles avançados imediatos do desktop remoto, antes da expansão colaborativa e da produção formal.
 
 Detalhes completos estão em `docs/technical/especificacao-tecnica.md`.
 

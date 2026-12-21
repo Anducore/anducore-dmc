@@ -1,5 +1,5 @@
 # PORTAL COMERCIAL E SERVIÇO DE LICENCIAMENTO
-**Versão 0.5 — Baseline técnica/comercial para revisão e aprovação**
+**Versão 0.6 — Baseline técnica/comercial para revisão e aprovação**
 
 Este documento define o site comercial oficial em **www.anducore.com**, a conta do cliente, aquisição de licenças, integração com pagamentos e os serviços de ativação/licenciamento usados pelos servidores self-hosted do DMC.
 
@@ -34,7 +34,7 @@ A página inicial do portal deve conter informações sobre o Anducore DMC, seus
 
 A estrutura de navegação do portal deve separar claramente vitrine comercial, autenticação e operações autenticadas. Na implementação em hash routing, a estrutura de referência é:
 
-- páginas públicas: `#/` para homepage, `#/seguranca` para segurança/LGPD, `#/evolucao` para evolução do produto, `#/suporte` para suporte, `#/sobre` para apresentação institucional, `#/ajuda` para instruções e manuais, e `#/planos` para planos/preços;
+- páginas públicas: `#/` para homepage, `#/seguranca` para segurança/LGPD, `#/evolucao` para evolução do produto, `#/suporte` para suporte e envio de Bug Report/Feature Request, `#/contrato` para o EULA/termos vigentes e histórico contratual, `#/sobre` para apresentação institucional, `#/ajuda` para instruções e manuais, e `#/planos` para planos/preços;
 - autenticação: `#/entrar`, `#/criar-conta`, `#/solicitar-recuperacao`, `#/recuperar-senha` e `#/confirmar-email`;
 - área autenticada: `#/conta` para visão geral, `#/conta/codigos` para códigos de ativação, `#/conta/instalacoes` para instalações e `#/conta/downloads` para artefatos do produto;
 - compatibilidade temporária: `#/codigos` e `#/instalacoes` podem ser canonicalizados para as rotas equivalentes sob `#/conta`.
@@ -45,7 +45,9 @@ O portal deve ser multi-idioma. A detecção inicial usará as preferências exp
 
 As páginas públicas já possuem conteúdo editorial MVP em português, escrito para ser comercialmente apresentável sem inventar disponibilidade futura: capacidades implementadas são separadas de roadmap e limitações da fase de validação são explícitas. O catálogo comercial Beta implementado usa os preços internos definidos neste documento, mas a operação pública continua dependente da aprovação/configuração da conta Paddle e da revisão jurídica/contratual final. Novas versões devem preservar esse padrão de transparência.
 
-A área `#/conta/downloads` deve distribuir artefatos somente para sessões autenticadas com MFA. A primeira implementação operacional usa um manifesto versionado e arquivos montados somente leitura no portal-api, com validação de tamanho e SHA-256 antes da disponibilização; upload pela interface, administração editorial de versões/canais e object storage gerenciado permanecem evoluções posteriores. O catálogo nunca deve expor caminhos internos de armazenamento, e o download deve exibir nome do arquivo, versão, canal, tamanho, hash e instruções de verificação. Artefatos do servidor Windows e Linux também devem carregar a assinatura Ed25519 de atualização quando publicados. A seleção machine-to-machine de autoatualização assistida atende servidores Windows x64 e Linux `amd64`/`arm64`, permitindo que instalações ativadas consultem a versão estável mais recente da própria plataforma e baixem o MSI/DEB por endpoints autenticados com a credencial da instalação. A interface interativa de downloads continua exigindo sessão com MFA.
+O EULA da fase Beta deverá ter página pública própria com texto integral vigente, identificador de versão contratual, data de vigência e histórico imutável de versões anteriores. Os links exibidos por instaladores e pelo aviso de atualização do servidor devem apontar para a versão contratual exata associada àquele artefato, não apenas para uma página mutável de “termos atuais”. Quando houver tradução, o texto juridicamente prevalente deve ser identificado conforme orientação jurídica.
+
+A área `#/conta/downloads` deve distribuir artefatos somente para sessões autenticadas com MFA. A primeira implementação operacional usa um manifesto versionado e arquivos montados somente leitura no portal-api, com validação de tamanho e SHA-256 antes da disponibilização; upload pela interface, administração editorial de versões/canais e object storage gerenciado permanecem evoluções posteriores. O catálogo nunca deve expor caminhos internos de armazenamento, e o download deve exibir nome do arquivo, versão, canal, tamanho, hash e instruções de verificação. Artefatos do servidor Windows e Linux também devem carregar a assinatura Ed25519 de atualização quando publicados. A seleção machine-to-machine de autoatualização assistida atende servidores Windows x64 e Linux `amd64`/`arm64`, permitindo que instalações ativadas consultem a versão estável mais recente da própria plataforma e baixem o MSI/DEB por endpoints autenticados com a credencial da instalação. Quando o versionamento contratual for implementado, o catálogo/resposta de atualização deverá informar a versão do EULA e a URL imutável correspondente a cada artefato/canal, permitindo que o servidor apresente o aviso de aceite antes da atualização. A interface interativa de downloads continua exigindo sessão com MFA.
 
 ## 2. Perfis de usuários comerciais
 
@@ -98,6 +100,8 @@ Escopo:
 - Internacionalização estrutural desde cedo, com inglês como fallback, detecção inicial pelas preferências do navegador e seleção manual persistente.
 - Monitoramento operacional de capacidade da infraestrutura do portal, com alertas proativos antes de saturação de recursos.
 - Painel administrativo interno mínimo para a equipe Anducore consultar contas, instalações, licenças e revogar licenças/instalações com MFA e auditoria antes da abertura pública ampla.
+- Publicação versionada do EULA da fase Beta e dos termos aplicáveis, com link imutável por versão contratual para uso em instaladores e avisos de atualização.
+- Formulário simples de Bug Report / Feature Request ligado ao suporte, por ser canal essencial de feedback durante o beta.
 
 ### Etapa 2 — Operação comercial completa
 
@@ -121,6 +125,8 @@ Escopo:
 - Exclusão/encerramento de conta conforme regras legais.
 - Ampliação do painel administrativo interno com métricas comerciais, sinais de abuso, pesquisa avançada, notas de suporte e ações corretivas adicionais.
 - Consolidação das traduções do portal público, área autenticada e e-mails transacionais nos idiomas iniciais do produto.
+- Geração interna de chaves promocionais de licenciamento e resgate pelo cliente em sua conta comercial.
+- Disparo manual auditado de backup completo do portal pelo painel administrativo interno, além dos backups agendados.
 
 ### Etapa 3 — Expansão comercial
 
@@ -211,6 +217,24 @@ Regras definidas:
 - instalações sem a franquia gratuita dependerão exclusivamente de licenças pagas;
 - a capacidade efetiva de cada instalação será emitida no token de licença, evitando cálculo divergente no servidor self-hosted;
 - regras de compatibilidade, limites máximos e elegibilidade devem ser configuráveis e versionadas, pois a política Beta pode mudar antes do lançamento final.
+
+### 5.4 Concessões promocionais por chave
+
+O portal deverá implementar concessões promocionais de licenciamento geradas exclusivamente pela administração interna, conforme o modelo definido em `docs/licensing/licenciamento.md`. O painel interno permitirá escolher tipo de capacidade — licença individual, Pacote 10, Pacote 50, Pacote 100 ou Ilimitado — quantidade concedida, validade para resgate, período de validade após resgate e, quando necessário, gerar lote controlado de chaves.
+
+O cliente resgatará a chave em sua **conta comercial autenticada**, escolhendo a instalação elegível quando houver mais de uma. Essa decisão é preferível ao resgate direto no servidor DMC porque mantém no portal o vínculo com o titular, a auditoria, controles antifraude, suporte e a composição centralizada da capacidade. O servidor self-hosted não precisa conhecer a chave; ele receberá a capacidade somente pelo próximo token de licença emitido/renovado.
+
+Requisitos operacionais:
+
+- uso único por padrão, expiração de resgate e revogação antes do uso;
+- step-up/MFA e motivo para criação ou revogação interna;
+- auditoria de criação, visualização, entrega manual externa, tentativa inválida, resgate, expiração e revogação;
+- proteção contra enumeração e rate limiting no endpoint de resgate;
+- exibição ao cliente do benefício, validade, instalação escolhida e data de expiração da capacidade;
+- composição explícita no token de licença, sem exigir que o servidor local interprete regras promocionais;
+- notificação por e-mail ao titular quando uma concessão for resgatada, revogada ou estiver próxima da expiração, quando aplicável.
+
+A implementação inicial não precisa criar campanhas automatizadas nem integração com CRM; basta o fluxo operacional seguro para suporte/promoções manuais.
 
 ## 6. Pagamentos e assinaturas
 
@@ -458,6 +482,12 @@ A política de retenção deve definir prazos para:
 - contas encerradas;
 - registros de suporte.
 
+### 10.4 Limite de dados operacionais dos dispositivos
+
+Pelo funcionamento normal do produto, o portal comercial não recebe nem armazena telas, comandos, conteúdo de arquivos, credenciais, áreas de transferência, logs detalhados de dispositivos ou dados operacionais sensíveis dos parques administrados. Esses dados permanecem no servidor self-hosted do cliente. O portal recebe somente dados da conta comercial e identificadores, contadores, versões, estados, fingerprints e eventos técnicos mínimos necessários à ativação, renovação, segurança do licenciamento, distribuição de artefatos e continuidade do serviço.
+
+Essa regra não impede que o cliente envie voluntariamente informações ou anexos em solicitações de suporte, Bug Reports ou integrações opcionais futuras. Nesses casos, o envio é uma decisão do titular/usuário, deve ser orientado por avisos de minimização/limpeza de segredos e passa a compor registros de suporte com retenção documentada. O formulário de suporte não deve exigir dados pessoais de contato além dos necessários à entrega da mensagem.
+
 ## 11. E-mails e notificações
 
 O provedor selecionado para e-mail transacional da primeira versão pública é **Postmark**, por seu foco em entregabilidade de e-mails transacionais, API simples e separação de fluxos. Caso haja impedimento contratual ou operacional, outro provedor SMTP/API equivalente poderá ser configurado sem alterar o modelo funcional.
@@ -484,6 +514,42 @@ No ambiente operacional de desenvolvimento controlado em Oracle Cloud, a entrega
 - Registro de entrega/falha.
 - Links seguros de ação.
 - Evitar incluir dados sensíveis no corpo do e-mail.
+
+### 11.3 Formulário Bug Report / Feature Request
+
+A página pública/autenticada de suporte deverá oferecer um formulário simples para clientes reportarem problemas ou solicitarem recursos. A primeira implementação não precisa criar sistema de chamados; ela pode enviar o conteúdo para `support@anducore.com` pelo serviço transacional/SMTP já operacional, registrando apenas metadados mínimos de entrega/falha para operação e proteção contra abuso.
+
+O usuário escolherá obrigatoriamente o tipo:
+
+- `[Bug Report]` — defeito, comportamento inesperado, falha, regressão ou problema operacional;
+- `[Feature Request]` — sugestão de novo recurso, melhoria ou alteração de comportamento.
+
+O assunto do e-mail deve começar com o tipo escolhido, por exemplo `[Bug Report] Falha ao atualizar agente Windows`, seguido do resumo informado pelo usuário. O corpo deve ser estruturado para facilitar triagem, sem depender de formatação HTML complexa.
+
+Instruções obrigatórias para Bug Report:
+
+- resumo curto do problema;
+- comportamento esperado e comportamento observado;
+- passos numerados para reproduzir;
+- frequência/reprodutibilidade;
+- data/hora aproximada e fuso horário da ocorrência;
+- versão do servidor DMC, versão do agente, plataforma/arquitetura e sistema operacional do dispositivo afetado;
+- navegador e versão quando o problema envolver interface web ou desktop remoto;
+- indicação se há proxy, VPN, firewall, ambiente Terminal Server, Wayland/X11, UAC, políticas corporativas ou outra particularidade relevante;
+- capturas de tela ou vídeo curto quando ajudarem a demonstrar o problema;
+- logs ou trechos de logs somente após remover senhas, códigos de ativação, tokens, chaves privadas, endereços internos sensíveis e dados pessoais desnecessários.
+
+Instruções obrigatórias para Feature Request:
+
+- problema ou necessidade que o recurso resolveria;
+- comportamento desejado;
+- quem se beneficia e em que fluxo de trabalho;
+- alternativas/contornos utilizados atualmente;
+- impacto/urgência percebidos e exemplos de uso real.
+
+Campos de e-mail e telefone devem ser explicitamente opcionais, com texto informando que não são necessários para enviar o relatório e devem ser preenchidos somente se o usuário acreditar que contato direto pode ajudar na investigação. Quando o usuário estiver autenticado, o portal poderá associar a conta sem exigir telefone; visitantes não autenticados continuarão podendo enviar sem identificação adicional, sujeitos a proteção antispam.
+
+Anexos devem ter tipos, quantidade e tamanho limitados, preferencialmente imagens, vídeos curtos e arquivos de texto/log compactados. O formulário deve alertar para não anexar backups completos, bancos de dados, chaves privadas, tokens de licença, códigos de ativação, dumps de memória ou logs contendo credenciais. Quando um arquivo grande for indispensável, o suporte deverá orientar um canal separado após a triagem inicial. Para reduzir abuso, o endpoint precisa de rate limiting, validação de conteúdo, proteção contra automação e rejeição segura de anexos executáveis ou fora da política.
 
 ## 12. Auditoria comercial
 
@@ -551,6 +617,15 @@ Funcionalidades administrativas mais amplas permanecem planejadas para a Etapa 2
 - restrição adicional por rede/VPN ou lista de origem.
 
 Até essa evolução, provisionamento de usuários internos adicionais e desativação/offboarding são operações controladas de infraestrutura/documentadas no runbook. Sempre que viável, o acesso administrativo deve ser adicionalmente restrito por rede/VPN ou lista de origem; essa restrição não substitui MFA, menor privilégio nem auditoria.
+
+### 13.4 Operações internas planejadas de curto prazo
+
+Além das evoluções amplas da Etapa 2, duas operações internas foram aprovadas como escopo prioritário da trilha paralela do portal:
+
+1. **Backup completo manual sob demanda.** O painel deve permitir que um operador autorizado dispare imediatamente o mesmo backup completo/criptografado do PostgreSQL e artefatos necessários à recuperação operacional, sem aguardar a rotina horária/diária. A ação exige step-up/MFA, confirmação, trava contra execuções simultâneas, acompanhamento de estado/resultado, auditoria com motivo e integração com o monitoramento de falhas. O artefato manual deve seguir a mesma criptografia e retenção do backup automatizado; a interface poderá oferecer opção explícita de também disparar a cópia externa quando o canal suportar o tamanho, sem fingir envio quando o limite do e-mail for excedido.
+2. **Geração de chaves promocionais.** O painel deve incorporar criação, consulta protegida, revogação e auditoria das chaves promocionais descritas na seção 5.4, mantendo o resgate na conta comercial do cliente.
+
+Essas operações não dependem do desktop remoto. Como usam controles internos sensíveis, não devem ser expostas a contas comerciais comuns nem contornar a separação de credenciais do painel `#/admin`.
 
 ## 14. Requisitos técnicos do portal
 
@@ -620,6 +695,7 @@ Política inicial de backup e recuperação:
 - teste de restauração pelo menos mensal;
 - RPO máximo de 24 horas durante a fase inicial em VPS única;
 - RTO máximo de 72 horas durante a fase inicial em VPS única.
+- capacidade de disparo manual completo sob demanda pelo painel interno, usando o mesmo formato criptografado e com auditoria, sem substituir a rotina automatizada.
 
 A tolerância offline de licenciamento de até 30 dias reduz o impacto de indisponibilidade curta para servidores de clientes já ativados. Entretanto, indisponibilidade do portal ainda afetará novas ativações, compras, renovações e operações administrativas. A topologia em VPS única é aceita para desenvolvimento operacional, testes e beta inicial controlado, mas deverá ser reavaliada antes de um lançamento comercial amplo.
 
@@ -714,7 +790,7 @@ Esses requisitos são bloqueadores para beta externo porque falha de chave, back
 
 1. Aprovação da conta Paddle e validação de taxas, payout e elegibilidade contratual.
 2. Revisão jurídica e contábil de impostos, notas fiscais, reembolsos e obrigações por jurisdição.
-3. Redação final dos termos de uso, política de privacidade, política de reembolso e contrato de assinatura.
+3. Redação final e revisão jurídica do EULA da fase Beta, termos de uso, política de privacidade, política de reembolso e contrato de assinatura, incluindo publicação versionada e validação do aceite em instalação/atualização.
 4. Revisão final de domínio, DNS, certificados, provedores contratados e proteção de segredos antes da abertura pública.
 5. Evidência operacional dos bloqueadores de beta da seção 16.1: KMS/HSM, backups restauráveis, monitoramento/alertas e provisionamento reproduzível testados antes dos primeiros testadores externos.
 6. Critérios, momento e orçamento para evolução da VPS inicial para AWS/cloud gerenciada ou arquitetura equivalente antes de um lançamento comercial amplo.

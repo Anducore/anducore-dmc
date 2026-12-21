@@ -1,5 +1,5 @@
 # MODELO DE LICENCIAMENTO E POLÍTICA COMERCIAL DO DMC
-**Versão 2.3 — Baseline comercial/técnica para revisão e aprovação**
+**Versão 2.4 — Baseline comercial/técnica para revisão e aprovação**
 
 ---
 
@@ -315,6 +315,24 @@ Com assinatura ilimitada elegível, a capacidade total é a capacidade sentinela
 
 A capacidade será calculada no serviço comercial e entregue ao servidor self-hosted por token de licença assinado.
 
+### 8.5 Concessões promocionais por chave de ativação
+
+O licenciamento deverá suportar concessões promocionais emitidas manualmente pela administração interna da Anducore para campanhas, testes ampliados, ações comerciais ou compensações de suporte. Essas concessões não substituem o catálogo de assinaturas nem criam cobrança automática.
+
+Cada chave promocional deverá definir, no mínimo:
+
+- tipo de capacidade concedida: licença individual, Pacote 10, Pacote 50, Pacote 100 ou Ilimitado;
+- quantidade de unidades do tipo escolhido concedidas por resgate e, quando houver geração em lote, quantidade de chaves emitidas; para a concessão Ilimitada, a quantidade de unidades não se aplica e será tratada como uma única concessão de capacidade ilimitada pelo período definido;
+- data/hora limite para resgate da chave;
+- período de validade da capacidade após o resgate ou data fixa de expiração;
+- instalações elegíveis, quando a campanha exigir restrição;
+- regra de acúmulo com capacidade existente e com outras promoções;
+- estado ativa, resgatada, expirada, revogada ou esgotada, com trilha de auditoria.
+
+O resgate deve ocorrer **na conta comercial do cliente no portal**, não diretamente no servidor DMC. Essa é a opção preferencial porque a conta comercial é o ponto legítimo de vínculo do benefício ao titular, escolha da instalação elegível, verificação antifraude, auditoria e suporte. O servidor self-hosted apenas consumirá a capacidade resultante quando o portal emitir/renovar o token de licença. A página de licenciamento do servidor poderá futuramente oferecer um link/assistente para abrir o resgate no portal, mas não deve transformar o servidor em canal primário de concessão comercial.
+
+As chaves devem ser de uso único por padrão, revogáveis antes do resgate, rate-limited contra enumeração e exibidas internamente com proteção equivalente a segredos comerciais. A concessão Ilimitada promocional usa a mesma capacidade sentinela do plano Ilimitado enquanto estiver válida; ao expirar ou ser revogada, a capacidade retorna conforme franquia gratuita e assinaturas/promoções ainda elegíveis, aplicando-se as regras de adequação de capacidade deste documento. Concessões promocionais não criam renovação automática nem obrigação de continuidade após expiração, salvo contrato escrito específico.
+
 ## 9. Assinaturas mensais e anuais
 
 As licenças comerciais serão disponibilizadas por assinatura.
@@ -562,7 +580,20 @@ Processo definido:
 
 Sempre que possível, a identidade de servidor confiável pelos agentes será preservada no backup para evitar re-registro de todos os dispositivos. A migração usará uma credencial adicional de instância de ativação, permitindo distinguir a ativação legítima atual mesmo que o backup contenha a identidade antiga.
 
-### 15.4 Servidor clonado
+### 15.4 Migração assistida de dispositivos entre instalações
+
+A migração assistida de dispositivos entre dois servidores DMC — sem restauração do backup da instalação de origem — não transfere automaticamente licenças, assinaturas, identidade da instalação ou capacidade comercial. Ela é uma operação de enrollment/controle operacional dos agentes, com implicações de licenciamento separadas:
+
+- dispositivos migrados entram no servidor de destino como autorregistros pendentes e, enquanto pendentes, não consomem licença nem podem ser administrados;
+- a aprovação no destino consome capacidade da instalação de destino normalmente; se não houver capacidade suficiente, a aprovação deve ser bloqueada com orientação clara;
+- a remoção/reconciliação dos registros migrados no servidor de origem libera capacidade dessa instalação conforme as regras já existentes, sem criar uma janela de uso duplo de posições licenciadas;
+- se origem e destino pertencerem à mesma conta comercial e dependerem da franquia gratuita — atribuível a uma única instalação por vez — o cliente poderá precisar transferir explicitamente a atribuição da franquia ou contratar/atribuir capacidade ao destino antes da aprovação em massa; essa transferência comercial não deve ser presumida pelo servidor nem contornada pelo fluxo de migração;
+- transferência de assinaturas/capacidade entre instalações distintas, quando oferecida, deverá ocorrer pela conta comercial com MFA/step-up e auditoria, podendo ser uma etapa assistida do fluxo futuro, mas sempre decisão comercial explícita do titular;
+- uma janela curta de conectividade transitória do agente com os dois servidores é aceita somente para concluir/abortar a migração; ela não autoriza administração simultânea nem consumo duplo, pois o destino permanece pendente até aprovação.
+
+O portal não precisa conhecer o estado de cada dispositivo migrado, mas os eventos mínimos de licenciamento — ativação, capacidade, revogação e transferência comercial explícita — continuam aplicáveis. A implementação operacional detalhada está na especificação técnica.
+
+### 15.5 Servidor clonado
 
 Se dois servidores com a mesma identidade aparecerem online ou apresentarem eventos inconsistentes, o serviço de licenciamento poderá:
 
@@ -583,6 +614,21 @@ A empresa reserva-se o direito de revisar condições comerciais futuras.
 Alterações que afetem valores ou condições de renovação deverão ser comunicadas com antecedência mínima de **30 dias em relação ao vencimento da assinatura vigente**.
 
 As condições já contratadas serão respeitadas durante o período de validade. Novos valores serão aplicados somente a renovações posteriores, após comunicação prévia.
+
+### 16.1 EULA da fase Beta e versionamento contratual
+
+A fase Beta deverá possuir um contrato de licença de uso — EULA — completo, redigido em linguagem clara e submetido à revisão jurídica antes de qualquer ampliação do beta externo ou distribuição comercial. O contrato deve explicar, no mínimo:
+
+- responsabilidades da empresa desenvolvedora quanto ao licenciamento, portal, contas comerciais, disponibilidade e suporte, usando a denominação societária final validada juridicamente;
+- responsabilidades do cliente pela instalação, hospedagem, segurança, backups legais, administração dos dispositivos e cumprimento das leis aplicáveis em seu ambiente;
+- natureza proprietária do software e limitações da licença de uso;
+- regras de licenciamento, ativação online, renovação, tolerância, revogação e alterações de capacidade;
+- limitações da fase Beta, ausência de garantias na medida permitida por lei, responsabilidades e exclusões exigidas pela jurisdição aplicável;
+- condições de privacidade e proteção de dados, remetendo também à política publicada no portal.
+
+O contrato deve deixar claro que informações sensíveis dos dispositivos administrados — telas, comandos, conteúdo de arquivos, credenciais, métricas detalhadas e dados operacionais — permanecem no servidor self-hosted do cliente e não são transmitidas aos servidores da Anducore pelo funcionamento normal do produto. O portal da Anducore mantém os dados da conta comercial e recebe apenas identificadores, contadores, versões, estados e eventos técnicos mínimos necessários para licenciamento, segurança e continuidade do serviço. Essa afirmação deve preservar uma exceção transparente para dados que o próprio cliente decidir enviar voluntariamente em solicitações de suporte, anexos, relatórios de erro ou integrações opcionais futuras.
+
+O EULA terá versão contratual, data de vigência, URL pública imutável e histórico de versões. Toda criação ou edição do contrato exigirá publicação de uma nova versão coordenada de todo o sistema, mesmo sem alterações funcionais, de modo que a versão instalada/atualizada indique qual contrato passa a vigorar. Instalações e atualizações deverão apresentar aviso de aceite conforme a especificação técnica; quando a atualização introduzir novo contrato, o aviso deverá informar que ele é exigido para atualizar e que prosseguir será tratado como concordância com a versão vinculada, dentro dos limites jurídicos aplicáveis. Mesmo mudanças meramente editoriais geram nova versão contratual e nova versão coordenada do sistema; a necessidade de reaceite explícito ou da aceitação pela atualização deve ser avaliada por assessoria jurídica, sem apagar o histórico contratual.
 
 ## 17. Princípios comerciais
 
@@ -615,6 +661,8 @@ A política de licenciamento deverá preservar:
 10. Reinstalações automáticas limitadas a 5 por dispositivo em janela móvel de 30 dias, com validação adicional acima disso.
 11. Telemetria de licenciamento restrita a identificadores, contadores, eventos, versão, estado e dados técnicos mínimos necessários à segurança do licenciamento.
 12. Recuperação e operações comerciais sensíveis devem exigir autenticação forte, registros de auditoria e notificação do titular.
+13. Chaves promocionais de licenciamento são emitidas somente pela administração interna e resgatadas na conta comercial do cliente, não diretamente no servidor self-hosted.
+14. O EULA da fase Beta é requisito contratual obrigatório antes de ampliação do beta externo e toda criação/edição exige nova versão coordenada do sistema vinculada à versão contratual.
 
 ### 18.2 Validações externas antes da operação comercial pública
 
@@ -622,7 +670,7 @@ Estas pendências não alteram a arquitetura técnica, mas precisam ser concluí
 
 1. Revisão jurídica e contábil de impostos, notas fiscais, reembolsos e obrigações por jurisdição.
 2. Contratação e aprovação da conta do processador de pagamentos.
-3. Redação final dos termos de uso, política de reembolso, política de privacidade e condições de assinatura.
+3. Redação final e revisão jurídica do EULA da fase Beta, termos de uso, política de reembolso, política de privacidade e condições de assinatura, incluindo validação do mecanismo de aceite em instalação/atualização.
 4. Confirmação de preços públicos, moedas exibidas e política de reajuste.
 5. Definição operacional de suporte, contestação de cobranças e recuperação manual de contas.
 

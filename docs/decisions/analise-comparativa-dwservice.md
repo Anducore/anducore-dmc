@@ -52,7 +52,7 @@ Conforme a diretriz registrada: **ocioso = consumo mínimo; em atividade = pode 
 - Verificar se o consumo do stream em abas de navegador em segundo plano é estrangulado pelo Chromium e como o mecanismo de adaptação reage (evitar falso congestionamento e pausar retomando limpo).
 - Medir latência fim-a-fim (input→foton) quando houver controle de mouse/teclado, contra o DWService como referência.
 
-## 5. Implementações realizadas e validadas no laboratório (2025-12-20)
+## 5. Implementações realizadas e validadas no laboratório (2026-12-20)
 
 Sequência de implementação sobre as prioridades acima, todas validadas ao vivo
 no laboratório (SURFACE11/OMEN) com medições instrumentadas:
@@ -80,6 +80,20 @@ no laboratório (SURFACE11/OMEN) com medições instrumentadas:
    avança-e-volta. Metodologia de diagnóstico: relógio de ms na tela capturada +
    decodificação quadro a quadro do bitstream (mosaico ffmpeg) + amostragem do
    elemento de vídeo no navegador. **Validação do usuário: artefato eliminado.**
+6. **Cursor em canal separado** (commits `3ef4a89` e `6e2fc7b`): posição,
+   visibilidade e forma real rasterizada são emitidas somente em transições, a
+   aproximadamente 30 Hz, e sobrepostas no navegador por manipulação direta de
+   DOM. A identificação por hash dos pixels cobre cursores customizados e DPI
+   scaling; em Surface, o estado `CURSOR_SUPPRESSED` do Windows é reportado
+   fielmente em vez de simulado.
+7. **Dirty-rects do DXGI** (commit `98e69cd`): readback e conversão NV12 passam
+   a processar somente linhas sujas. A validação de campo registrou queda da CPU
+   do helper de ~72% para ~24% de um núcleo sob movimento contínuo e para cerca
+   de 2% com tela estática.
+8. **Reescala na GPU** (commit `1dd3552`): quando a captura excede o teto de
+   saída, o quadro é reescalado no D3D11 por pixel shader bilinear antes do
+   readback. Em captura 4K com saída 1080p, a sessão real sustentou 15 fps com
+   consumo de aproximadamente 16–17% de um núcleo no helper.
 
 Achado de ambiente registrado: OMEN tem WDAC enforced — binários dev não
 assinados são bloqueados quando criados via CreateProcessAsUser pelo serviço,
@@ -89,9 +103,13 @@ Authenticode) — item de hardening de distribuição para o roadmap.
 
 ### Fila restante atualizada
 
-1. **Cursor em canal separado a alta taxa** — próximo item.
-2. **Reescala na GPU** no helper (D3D11 já inicializado) — o custo restante de
-   CPU é dominado por conversão BGRA→NV12 + reescalonamento em software.
-3. Dirty-rects para conversão/encode parcial.
-4. Jitter buffer mínimo no player WebRTC.
-5. Seleção de monitor em cenários multi-tela (duplicação DXGI é por saída).
+1. **Controle de fluxo fechado por frame/backpressure mais fino** — a adaptação
+   bidirecional já existe, mas ainda não reproduz integralmente a confirmação
+   por frame do DWService.
+2. **Jitter buffer mínimo no player WebRTC** — desktop remoto é interação, não
+   playback; precisa ser avaliado com cuidado em redes com jitter real.
+3. **Pacing por orçamento de CPU na captura** — dirty-rects e DXGI já reduzem
+   muito o custo, mas ainda não há orçamento adaptativo explícito equivalente.
+4. **Seleção de monitor em cenários multi-tela** — a duplicação DXGI é por saída
+   e atualmente cobre o monitor primário; este item é obrigatório antes de
+   considerar concluído o controle de mouse/teclado.

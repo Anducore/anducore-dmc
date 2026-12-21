@@ -1,5 +1,5 @@
 # DEVICE MANAGEMENT CENTER (DMC) — ESPECIFICAÇÃO TÉCNICA DETALHADA
-**Versão 0.6 — Baseline técnica para revisão e aprovação**
+**Versão 0.7 — Baseline técnica para revisão e aprovação**
 
 Este documento consolida as decisões técnicas do Device Management Center (DMC). Ele complementa `docs/product/ideia.md` e `docs/licensing/licenciamento.md`. Nada aqui deve ser interpretado como implementação final antes da revisão e aprovação.
 
@@ -246,9 +246,10 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 ### Fase 3 — Desktop remoto
 
 - Visualização e controle gráfico pelo navegador.
-- Múltiplos monitores.
+- Seleção de monitor individual e opção de exibir todos os monitores, com mapeamento correto de coordenadas/escala antes da conclusão do controle.
 - Qualidade adaptativa.
-- Áudio quando suportado.
+- Modo explícito somente visualização como proteção contra interação acidental, com separação progressiva das permissões de visualizar e controlar.
+- Áudio do sistema remoto quando suportado, distinto da chamada de voz técnico–usuário.
 - Indicadores e consentimento de sessão.
 - Política de acesso unattended para dispositivos sem usuário local antes da liberação estável.
 - Controles de privacidade/plataforma: bloqueio temporário de input local e cortina opaca de privacidade com mensagem persistente de sessão quando suportados.
@@ -318,6 +319,8 @@ Legenda:
 | Desktop remoto: visualizar | P3 | P3/L | P4/L | L/F | L/F, geralmente iniciado pelo usuário |
 | Desktop remoto: controlar | P3 | P3/L | P4/L | L/F | N/L, não irrestrito |
 | Múltiplos monitores | P3 | P3/L | P4/L | N/A | N/A |
+| Seleção de sessão gráfica/multissessão | P3/L | P3/L | P4/L | N/L | N/L |
+| Fidelidade de mouse destro/canhoto | P3/L | P3/L | P4/L | N/A | N/A |
 | Áudio remoto | P3/L | P3/L | P4/L | F/L | N/L |
 | Chat na sessão remota | P3 | P3/L | P4/L | L/F | L/F |
 | Chamada de áudio técnico–usuário | P3/L | P3/L | P4/L | L/F | L/F |
@@ -341,6 +344,7 @@ A guia unificada **Configurações do Dispositivo** e o **Monitor de Área de Tr
 - Operações administrativas podem exigir serviço com privilégios elevados.
 - Captura de tela e injeção de input normalmente exigem componente na sessão interativa.
 - UAC, desktop seguro e Ctrl+Alt+Del possuem restrições específicas.
+- Hosts Windows Server com Remote Desktop Services/Terminal Server podem manter múltiplas sessões gráficas simultâneas; a sessão 0 de serviços não é uma sessão interativa controlável e a seleção de sessão dependerá de APIs legítimas de sessão, permissões e isolamento correto.
 - PowerShell/CMD podem ser suportados por ConPTY.
 
 #### Linux
@@ -1167,6 +1171,10 @@ A imagem final é JPEG redimensionado proporcionalmente dentro dos limites escol
 
 Implementação da fundação na versão 0.4.0: antes do transporte WebRTC, o produto passa a ter **visualização remota contínua somente leitura** da sessão gráfica ativa em Windows/Linux, decidida no ADR `0003-desktop-remoto-mjpeg-antes-webrtc.md`. O streaming usa frames JPEG com detecção de mudanças por tiles (64×64) sobre o quadro escalado, transportados pelo canal autenticado agente–servidor já existente e retransmitidos em memória ao navegador por WebSocket dedicado, onde um canvas monta os tiles decodificados. A escolha do MJPEG-over-websocket como primeira fatia se deve ao reúso de cerca de 90% da infraestrutura (captura por tiles, pipeline de encoding, relay, consentimento, auditoria, controles e renderização) na migração posterior para WebRTC/H.264, ao mesmo tempo em que entrega valor imediato de visualização. No Windows, a captura contínua executa em helper GDI dedicado dentro da sessão interativa; em Linux X11, em helper nativo sem dependências; em GNOME/Wayland o streaming contínuo não está disponível nesta etapa — o modo degradado pelo portal XDG em loop foi implementado na 0.4.0 e removido na 0.4.1 após a validação de campo demonstrar que o uso contínuo da API Screenshot derruba o xdg-desktop-portal-gnome com segfault (bug upstream Ubuntu #2125128; ver atualização do ADR 0003). Streaming em Wayland depende de PipeWire/portal RemoteDesktop, que passa a ser pré-requisito da plataforma para esta release. O servidor admite uma sessão ativa por dispositivo com limite global, aplica a política de consentimento vigente e a permissão RBAC `desktop`, audita início/fim/anexos, nunca persiste frames, descarta frames atrasados para visualizadores lentos e encerra a sessão quando o visualizador desconecta. O visualizador reporta estatísticas de decodificação que alimentam controle adaptativo de taxa/qualidade, e o operador ajusta ambos ao vivo. Não há input de mouse/teclado, seleção de monitor, política unattended nem áudio nesta etapa — todos permanecem no escopo das fases seguintes.
 
+Implementação de campo nas versões 0.4.1/0.5.0: a 0.4.1 corrigiu o consumo concorrente do stdin dos helpers que quebrava ajustes ao vivo/encerramento, registrou a rota de listagem de sessões e removeu o streaming contínuo Wayland por portal XDG porque chamadas repetidas à API Screenshot derrubavam o `xdg-desktop-portal-gnome`; captura estática ocasional pelo portal permanece válida. Na 0.5.0, o transporte da perna servidor↔navegador passou a usar WebRTC/H.264 conforme ADR `0004-webrtc-h264-metade-certa.md`: em Windows, helper nativo Rust/Media Foundation captura GDI na sessão do usuário, converte para NV12 e produz bitstream H.264 pelo canal WSS autenticado já existente; o servidor repacotiza esse bitstream em RTP com ICE-lite/multiplexação UDP configurável e o navegador decodifica por RTCPeerConnection/`<video>`, inclusive com PLI para keyframes e estatísticas por `getStats`. Não há ICE/DTLS/TURN no dispositivo nem novo requisito de rede para o agente. O codec jpeg-tiles continua como fallback universal e é o caminho restante onde H.264 ainda não existe — em particular fora do helper Windows desta fatia. Criação de sessão H.264 exige Windows e agente 0.5.0 ou superior. A validação da versão mediu redução de banda da ordem de 20–30× em conteúdo real, mas a captura GDI daquela versão limitava taxa/fluidez.
+
+No ciclo de desenvolvimento posterior à 0.5.0 — ainda não empacotado nem publicado como nova versão — a trilha de fluidez já incorporou controlador adaptativo bidirecional com restauração automática, descarte GOP-aware na fila, captura primária por DXGI Desktop Duplication com fallback GDI, perfil H.264 Constrained Baseline, pacing RTP derivado do instante de captura, cursor em canal separado com posição/forma real rasterizada, uso de dirty-rects na cópia/conversão e reescala na GPU por D3D11. Os marcos de laboratório registram 15 fps sustentados a aproximadamente 170–190 KiB/s em movimento contínuo 1080p, queda relevante de CPU do helper e consumo próximo de zero em tela estática. Essas melhorias alteram o estado de engenharia, mas não eliminam as pendências funcionais: o backend DXGI atual captura somente o monitor primário, enquanto o fallback GDI captura a área virtual completa; não há seleção explícita de monitor nem representação unificada suficientemente segura para injeção de coordenadas. Controle de mouse/teclado, seleção de monitor/todos os monitores, política unattended, PipeWire/Wayland, multissessão e áudio seguem pendentes conforme este capítulo e o roadmap.
+
 ### 13.2 Arquitetura selecionada
 
 A arquitetura principal de desktop remoto será baseada em **WebRTC**.
@@ -1262,6 +1270,22 @@ O mosaico será recurso de monitoramento visual posterior à estabilização do 
 - cada quadro deve indicar estado de atualização, falha e última captura;
 - clicar em um quadro poderá abrir a sessão completa do dispositivo;
 - o recurso é somente visualização; controle deve continuar exigindo sessão individual autorizada.
+
+### 13.9 Sessões gráficas, monitores e modos de operação
+
+A conclusão do controle de mouse/teclado exige que o pipeline represente explicitamente a geometria da sessão remota. O agente deverá informar monitores disponíveis, posição relativa, resolução, escala/DPI e orientação quando a plataforma expuser esses dados. A interface deverá oferecer uma caixa de seleção para escolher um monitor individual e uma opção para exibir todos os monitores simultaneamente. No modo de todos os monitores, espaços vazios da área virtual não devem ser tratados como pixels úteis quando isso desperdiçar banda; no modo de monitor individual, coordenadas de mouse precisam ser convertidas para a geometria absoluta correta antes da injeção. Esses requisitos fazem parte da conclusão do controle porque seleção incorreta de monitor tornaria cliques e arrastos inseguros.
+
+Em dispositivos com múltiplas sessões gráficas simultâneas, como Windows Terminal Server/RDS, a evolução planejada é enumerar sessões legítimas por APIs da plataforma e permitir que o operador escolha qual sessão será visualizada/controlada. Windows é a plataforma prioritária por expor sessões por WTS/RDS; Linux dependerá do compositor, logind, display manager e das restrições de X11/Wayland, sem promessa uniforme. A implementação deve executar helpers dentro da sessão selecionada, aplicar consentimento/indicação àquela sessão, impedir vazamento de input para outra sessão e documentar limites de desktops seguros, UAC, tela bloqueada e sessões desconectadas. A primeira versão do controle pode permanecer restrita à sessão gráfica ativa/previamente suportada, desde que identifique essa sessão e declare explicitamente a indisponibilidade de seleção; a seleção multissessão entra como primeira evolução posterior ao controle completo.
+
+O modo **somente visualização** deve permanecer disponível mesmo depois da implementação do controle. Por segurança operacional, novas sessões devem iniciar preferencialmente sem injeção de mouse/teclado, cabendo ao operador habilitar o controle conscientemente. A evolução de RBAC deve separar permissão de visualizar da permissão de controlar, de modo que um técnico possa observar sem receber capacidade de interação. Alterações entre visualização e controle devem ser registradas em auditoria.
+
+### 13.10 Áudio remoto, tela cheia e fidelidade de input
+
+O **áudio remoto do sistema** permitirá ao operador ouvir o som reproduzido pelo dispositivo controlado, quando a plataforma oferecer captura legítima de saída/loopback ou mecanismo equivalente. Ele é distinto da chamada de áudio técnico–usuário: não implica captura de microfone nem comunicação bidirecional. A implementação deve ser opt-in por sessão, usar Opus/WebRTC quando viável, oferecer controle de ativação/volume local do operador, respeitar consentimento/política de unattended e declarar indisponibilidade onde o sistema operacional não permitir captura confiável. Nenhum áudio deve ser capturado implicitamente apenas porque a vídeo-sessão está aberta.
+
+O modo de tela cheia deverá evoluir para reduzir a interceptação local de teclas especiais usando Fullscreen API com `keyboardLock` e/ou `navigator.keyboard.lock()` quando o navegador, HTTPS, gesto do usuário e sistema operacional permitirem. Essa API foi concebida para experiências de acesso remoto em tela cheia, mas não é baseline em todos os navegadores e só captura teclas cedidas pelo sistema operacional. Portanto, não se deve prometer captura universal de Ctrl+Alt+Del, teclas de segurança, atalhos de troca de sessão ou combinações reservadas pelo sistema local. Para essas exceções, a interface manterá botões explícitos de envio quando o agente/plataforma remota suportar a ação de forma legítima.
+
+A semântica padrão de mouse deve seguir o computador do operador, não a configuração destro/canhoto do computador remoto. Eventos web modernos já representam `button=0` como botão lógico principal e `button=2` como secundário, mesmo quando o usuário local inverteu os botões físicos; o console deve transmitir essas ações lógicas sem tentar inferir o lado físico do mouse. O agente remoto, por sua vez, deve injetar o resultado lógico pretendido independentemente da inversão configurada no sistema remoto. No Windows, isso exige considerar o estado de troca de botões — por exemplo `SM_SWAPBUTTON` e o comportamento de `SendInput` — ao escolher os flags de injeção; em Linux dependerá de X11/Wayland/compositor e do mecanismo de input. O requisito deve ser validado em matriz destro/canhoto local × destro/canhoto remoto. Se uma plataforma não permitir determinar/compensar essa inversão de forma confiável, a limitação deverá ser explícita em vez de produzir cliques invertidos silenciosamente.
 
 ## 14. Licenciamento técnico
 
@@ -1377,6 +1401,27 @@ Conforme licenciamento:
 - titular é notificado por e-mail;
 - antigo é bloqueado ao tentar renovar;
 - se offline, expira após validade/tolerância.
+
+### 15.6 Migração assistida de dispositivos entre servidores
+
+Além da migração de instalação por restauração de backup, o DMC deverá suportar transferência operacional de agentes já administrados para outro servidor com endereço e identidade diferentes. O caso típico é substituir o servidor sem preservar/restaurar o banco antigo ou dividir/mover parte da frota. O escopo inicial não transfere histórico, anotações, permissões ou grupos já existentes no servidor de origem; ele move o controle operacional dos agentes, que ingressam no destino como novos autorregistros pendentes de aprovação.
+
+Requisitos planejados:
+
+- seleção de um dispositivo individual, de todos os dispositivos de um grupo ou de toda a frota elegível;
+- geração no servidor de destino de um bundle/código de enrollment com validade curta, usos limitados, fingerprint do servidor e endereço correto, evitando digitação manual confiável cega;
+- importação/confirmação desse bundle no servidor de origem por administrador autorizado com step-up authentication, confirmação explícita do escopo e auditoria;
+- envio de instrução de migração pelo canal autenticado já existente, contendo endereço, fingerprint, código e identificador de correlação da migração;
+- agente preserva a configuração do servidor anterior até concluir ou descartar a tentativa, permitindo retorno controlado quando o destino estiver inalcançável, o fingerprint não conferir, o código falhar ou a migração for cancelada antes da troca definitiva;
+- no servidor de destino, cada agente entra como dispositivo aguardando aprovação, sem capacidade administrativa e sem consumo de licença até aprovação, como ocorre com autorregistros novos;
+- durante uma janela limitada e explicitamente registrada, o agente poderá manter ou restabelecer contato com a origem enquanto conclui o autorregistro no destino; essa dupla conectividade transitória não configura dupla administração porque o destino pendente não pode ser administrado;
+- aprovação individual ou em lote no destino deve validar capacidade licenciada e concluir o corte operacional; ao receber as credenciais efetivas do destino, o agente deverá notificar a origem sempre que possível antes de desativar o vínculo anterior, e rejeição deve orientar retorno ao servidor de origem enquanto as credenciais antigas ainda forem válidas;
+- servidor de origem deve apresentar progresso por dispositivo — pendente, contatando destino, aguardando aprovação, concluído, falhou, revertido — sem apagar automaticamente o registro original até confirmação segura de conclusão; se a notificação final for perdida, deverá existir reconciliação manual/timeout documentado em vez de exclusão silenciosa;
+- após conclusão, a remoção/liberação do registro no servidor de origem deve exigir confirmação e ser auditada, evitando dupla administração simultânea e consumo duplicado de licenças;
+- operações em massa devem ter limites de concorrência, timeout, retomada/estado persistente e tratamento explícito de dispositivos offline, que poderão receber a instrução somente quando reconectarem;
+- a migração não deve contornar aprovação manual no destino nem transformar servidor comprometido em mecanismo silencioso de redirecionamento irreversível; step-up, fingerprint, validade curta, auditoria e possibilidade de cancelamento são controles mínimos.
+
+A implementação deve ser avaliada em ADR antes do desenvolvimento, porque altera o modelo operacional de enrollment e pode exigir estado de migração no agente, mensagens novas no protocolo e reconciliação entre dois servidores independentes. O momento planejado é a frente operacional posterior aos controles avançados imediatos do desktop remoto, antes da expansão colaborativa e da release de produção formal.
 
 ## 16. Requisitos de hardware, software e conectividade
 
@@ -1567,6 +1612,12 @@ Exemplo conceitual:
 - Migrações forward-only sempre que possível.
 - Documentação clara quando downgrade não for suportado.
 
+### 18.7 Versionamento contratual e EULA
+
+O EULA da fase Beta terá identificador de versão contratual, data de vigência, URL pública imutável e hash/conteúdo arquivado, independentemente da versão semântica do software. Toda criação ou edição do contrato exigirá uma nova versão coordenada do sistema — no mínimo um incremento de patch publicado como release coordenada dos artefatos distribuídos do produto — mesmo quando não houver nenhuma alteração funcional e os binários forem equivalentes. Essa regra cria uma relação auditável entre a versão instalada/atualizada e a versão contratual que passa a vigorar a partir dela.
+
+O catálogo do portal e os metadados de atualização consultados pelo servidor deverão informar a versão contratual e a URL pública correspondente. Quando uma atualização estiver associada a novo contrato, a interface do servidor deverá avisar antes da confirmação que a nova versão contratual é exigida para aquela atualização, que prosseguir constitui concordância com ela e exibir link para o texto no portal comercial. A confirmação do administrador deverá ser registrada localmente em auditoria, sem transmitir dados operacionais ao portal. Alterações meramente editoriais que não alterem direitos/obrigações também geram nova versão contratual e nova versão coordenada do sistema; a assessoria jurídica definirá a forma de aceite exigida, e o histórico versionado deverá ser preservado.
+
 ## 19. Suporte e ciclo de vida
 
 ### 19.1 Política inicial definida
@@ -1663,7 +1714,10 @@ Deve ser simples e documentada:
 - configuração TLS;
 - ativação de licença;
 - área autenticada para download dos pacotes de agentes distribuídos pelo próprio servidor, com versão, plataforma/arquitetura, SHA-256 e instruções;
-- geração controlada de artefatos auxiliares, como CMD de instalação Windows associado a um bundle/código de ativação.
+- geração controlada de artefatos auxiliares, como CMD de instalação Windows associado a um bundle/código de ativação;
+- apresentação do EULA aplicável à versão, com link para a versão online vigente no portal comercial e confirmação inequívoca de aceite antes da instalação ou atualização.
+
+No instalador MSI interativo do servidor Windows, a tela de licença já suportada pelo WiX poderá ser evoluída de simples notas de instalação para o contrato/resumo aprovado, incluindo URL online em texto visível e, quando viável, link clicável por diálogo customizado. O fluxo interativo deverá manter checkbox obrigatório de concordância antes de continuar. Instalações silenciosas não podem apresentar checkbox; elas deverão exigir propriedade explícita equivalente, como `ACCEPT_EULA=1`, falhando com mensagem clara quando ausente. Em pacotes Linux DEB, que normalmente são não interativos, a aceitação deverá ocorrer no assistente inicial ou na confirmação de atualização do console, conforme aplicável, sem depender de prompts debconf fragilizados por automação. Em todos os canais, atualizações assistidas pelo console devem repetir o aviso quando a versão-alvo introduzir nova versão contratual.
 
 Containers podem ser oferecidos futuramente como método adicional, mas não devem ser o único método inicial se o objetivo for simplicidade para clientes pequenos.
 
@@ -1752,8 +1806,10 @@ Requisitos mínimos:
 6. Clonagem de servidores e agentes.
 7. Atualização remota sem perda de acesso.
 8. Escala de métricas/logs sem inflar armazenamento.
-9. Captura de teclado no navegador.
+9. Captura de teclado no navegador e diferenças de Keyboard Lock entre navegadores/sistemas.
 10. Codecs e aceleração de hardware em diferentes plataformas.
+11. Isolamento, captura e injeção correta em ambientes multissessão/Terminal Server e em múltiplos monitores com escalas distintas.
+12. Migração assistida de agentes entre servidores sem criar redirecionamento inseguro, perda de controle ou dupla administração.
 
 ## 25. Estado das decisões e pendências restantes
 
@@ -1802,6 +1858,8 @@ Estas validações não são decisões abertas; são testes obrigatórios das de
 6. Testes de atualização, rollback e recuperação de agentes.
 7. Testes de backup/restauração/migração com licenças revogadas.
 8. Testes de carga nos tamanhos pequeno, médio e grande definidos neste documento.
+9. Matriz de input remoto cobrindo monitores múltiplos/escalas distintas, configurações destro/canhoto local e remota, modo somente visualização, teclas especiais em tela cheia e sessões múltiplas quando suportadas.
+10. Ensaios de migração assistida de agentes individual, por grupo e em massa, incluindo destino inalcançável, fingerprint incorreto, rejeição no destino, dispositivo offline e retorno controlado.
 
 Não há decisão técnica estrutural pendente que impeça o início do bootstrap do projeto.
 

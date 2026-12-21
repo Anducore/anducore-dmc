@@ -2,6 +2,38 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-20 — Reescala na GPU no helper de streaming
+
+- Quando a tela capturada excede o teto de saída (telas 4K+), o quadro é
+  reescalado no próprio dispositivo D3D11 por pixel shader com filtragem
+  bilinear antes do readback: o readback trafega somente os pixels de saída
+  (4x menos em 4K→1080p), a conversão NV12 opera 1:1 e a qualidade bilinear
+  supera o nearest-neighbor anterior em CPU.
+- Validado com monitor 4K (3840×2160) no laboratório: captura 4K com saída
+  1080p sob movimento contínuo consumindo 16–17% de um núcleo — menos que os
+  24% do ciclo anterior capturando uma tela 5,5x menor sem reescala — com
+  capture+encode médios abaixo de 7ms por quadro e sessão real sustentando
+  15fps a 1920×1080 no navegador.
+
+## 2026-12-20 — Cursor em canal separado com imagem real e dirty-rects no helper DXGI
+
+- Cursor de desktop remoto em canal independente a ~30Hz: posição, forma e
+  visibilidade amostrados no agente emitindo somente transições reais, relé
+  pelo WebSocket de sinalização e overlay no navegador por manipulação direta
+  de DOM — a responsividade percebida independe da taxa de quadros do vídeo.
+- A forma do cursor é a imagem real rasterizada no agente (robusta a DPI
+  scaling e a cursores customizados de aplicações), enviada uma única vez por
+  sessão e cacheada no visualizador por hash.
+- Dirty-rects do DXGI Desktop Duplication aplicados à cópia de readback e à
+  conversão NV12 sobre buffers persistentes: CPU do helper medida em sessão
+  real caiu de ~72% para 24% de um núcleo sob movimento contínuo e para ~2%
+  com a tela estática — consumo em repouso no mesmo regime da referência
+  DWService.
+
+## 2026-12-20 — Trilha de fluidez H.264 validada em laboratório
+
+- Desktop remoto H.264 alcançou fluidez validada pelo usuário no laboratório: controlador adaptativo bidirecional com restauração automática (15fps sustentado a ~170–190 KiB/s em movimento contínuo 1080p), descarte GOP-aware na fila do agente, captura por DXGI Desktop Duplication com fallback GDI (CPU do helper em movimento caiu de ~155% para ~72% de um núcleo e tela estática passou a produzir near-zero), encoder corrigido para Constrained Baseline eliminando B-frames e pacing RTP derivado do instante real de captura — eliminado o artefato de avança-e-volta percebido na operação.
+
 ## 2026-12-20 — 0.5.0: desktop remoto por WebRTC/H.264 validado em campo e empacotamento MSI blindado
 
 - Segunda fatia do desktop remoto entregue e validada em campo: **streaming H.264 por WebRTC na perna servidor↔navegador** (ADR `0004-webrtc-h264-metade-certa.md`). O agente produz bitstream H.264 pelo canal WSS autenticado já existente — sem nenhum requisito novo de rede para agentes em redes corporativas — e o servidor repacotiza em RTP para o navegador via pion/webrtc, com UDP, recuperação de jitter/perda e decode por hardware no browser.
@@ -1038,32 +1070,3 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - O health interno/externo passou a responder versão 0.2.10, o redirecionamento do domínio raiz terminou no host canônico, os cabeçalhos de cache foram confirmados e o bundle público passou a exibir a entrada 0.2.10 sobre usuários e sessões no monitoramento.
 - A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.10; faixas protegidas HTTP 206 dos três downloads retornaram nome e checksum esperados.
 - Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.10 pelo portal operacional.
-- Desktop remoto H.264 alcançou fluidez validada pelo usuário no laboratório: controlador adaptativo bidirecional com restauração automática (15fps sustentado a ~170–190 KiB/s em movimento contínuo 1080p), descarte GOP-aware na fila do agente, captura por DXGI Desktop Duplication com fallback GDI (CPU do helper em movimento caiu de ~155% para ~72% de um núcleo e tela estática passou a produzir near-zero), encoder corrigido para Constrained Baseline eliminando B-frames e pacing RTP derivado do instante real de captura — eliminado o artefato de avança-e-volta percebido na operação.
-
-## 2026-12-20 — Cursor em canal separado com imagem real e dirty-rects no helper DXGI
-
-- Cursor de desktop remoto em canal independente a ~30Hz: posição, forma e
-  visibilidade amostrados no agente emitindo somente transições reais, relé
-  pelo WebSocket de sinalização e overlay no navegador por manipulação direta
-  de DOM — a responsividade percebida independe da taxa de quadros do vídeo.
-- A forma do cursor é a imagem real rasterizada no agente (robusta a DPI
-  scaling e a cursores customizados de aplicações), enviada uma única vez por
-  sessão e cacheada no visualizador por hash.
-- Dirty-rects do DXGI Desktop Duplication aplicados à cópia de readback e à
-  conversão NV12 sobre buffers persistentes: CPU do helper medida em sessão
-  real caiu de ~72% para 24% de um núcleo sob movimento contínuo e para ~2%
-  com a tela estática — consumo em repouso no mesmo regime da referência
-  DWService.
-
-## 2026-12-20 — Reescala na GPU no helper de streaming
-
-- Quando a tela capturada excede o teto de saída (telas 4K+), o quadro é
-  reescalado no próprio dispositivo D3D11 por pixel shader com filtragem
-  bilinear antes do readback: o readback trafega somente os pixels de saída
-  (4x menos em 4K→1080p), a conversão NV12 opera 1:1 e a qualidade bilinear
-  supera o nearest-neighbor anterior em CPU.
-- Validado com monitor 4K (3840×2160) no laboratório: captura 4K com saída
-  1080p sob movimento contínuo consumindo 16–17% de um núcleo — menos que os
-  24% do ciclo anterior capturando uma tela 5,5x menor sem reescala — com
-  capture+encode médios abaixo de 7ms por quadro e sessão real sustentando
-  15fps a 1920×1080 no navegador.

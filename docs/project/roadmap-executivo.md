@@ -1,14 +1,14 @@
 # Roadmap executivo — Anducore DMC
 
-**Versão 0.1 — Planejamento executivo para revisão e aprovação**
+**Versão 0.2 — Planejamento executivo para revisão e aprovação**
 
 Este documento transforma a fila conceitual de recursos em uma proposta de releases priorizadas. Ele é o ponto de consulta rápido para decidir **o que vem primeiro**, **qual problema cada release resolve** e **quais dependências precisam ser respeitadas**.
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.2.27**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco, anotações operacionais do dispositivo, monitoramento ampliado de hardware/sistema, dashboard expansível do dispositivo, gerenciamento inicial reversível de programas de inicialização, consulta de logs, bloqueio remoto básico, grupos de dispositivos, RBAC granular de arquivos/terminal/comandos/área de trabalho, captura estática sob demanda da área de trabalho, host key SSH obrigatória na implantação Linux, indicação/consentimento local e melhorias de apresentação da atualização/monitoramento.
+- Linha de base atual: **0.5.0**, já com licenciamento inicial, portal comercial mínimo, servidores Windows/Linux em pacotes instaláveis, agentes Windows/Linux, terminal, atualização remota, implantação assistida, transferência persistente de arquivos, análise visual de disco, anotações, monitoramento/inventário ampliados, administração inicial do sistema, grupos/RBAC granular, captura estática sob demanda, consentimento local e fundação do desktop remoto com visualização contínua somente leitura. Na 0.5.0, WebRTC/H.264 foi validado na perna servidor↔navegador em Windows e jpeg-tiles permanece como fallback; controle de mouse/teclado, seleção de monitor, unattended e controles avançados continuam pendentes.
 - Os números de versão abaixo são **alvos de planejamento**, não compromissos de data nem garantia de que cada recurso sairá exatamente naquele patch/minor. A ordem e os critérios de saída são mais importantes que o número final.
-- Como o projeto ainda está na linha `0.2.x` em evolução acelerada, correções e pequenos recursos continuarão saindo em patches. A transição para `0.2.x`, `0.3.x` e seguintes deve marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
+- Como o projeto está em evolução acelerada e já usa entregas `0.4.x`/`0.5.x` para o desktop remoto, correções e pequenos recursos continuarão saindo em patches. As transições entre minors seguintes devem marcar pacotes funcionais coerentes e validados, não apenas passagem de tempo.
 - O portal comercial tem trilha paralela, mas usa a mesma numeração operacional quando artefatos são publicados junto ao produto. Recursos exclusivamente operacionais do portal podem ser implantados fora do ritmo dos agentes.
 - Nada aqui substitui as especificações de produto, técnica e portal. Em caso de divergência de prioridade ou ordem de release, este roadmap prevalece; em caso de divergência de comportamento funcional ou segurança, as especificações detalhadas prevalecem.
 
@@ -35,10 +35,11 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 | **0.2.x — Operação diária e arquivos** | Explorador de arquivos mais produtivo, anotações e informações de usuários | R1 | Melhorar o trabalho cotidiano de técnicos em módulos já existentes. |
 | **0.2.x — Diagnóstico e inventário avançado** | GPU/NPU, testes de rede, análise de disco e inventário ampliado | R1 | Aumentar a capacidade de diagnóstico remoto antes do desktop gráfico. |
 | **0.2.x → 0.3.0 — Administração avançada do sistema** | Programas de inicialização, eventos do sistema e bloqueio básico | R1 | Completar uma primeira camada forte de administração remota do sistema operacional. |
-| **0.4.x — Fundação do desktop remoto** | Captura, controle, consentimento e unattended | R2 | Entregar a primeira base segura e validada de acesso gráfico remoto. |
-| **0.4.x → 0.5.0 — Controles de sessão remota** | Bloqueio de input local, cortina de privacidade e integração RDP | R2 | Tornar o desktop remoto mais útil e seguro em cenários reais de suporte. |
-| **0.5.x — Colaboração e monitoramento visual** | Chat, áudio, vídeo e mosaico de telas | R2 | Ampliar suporte ao usuário e monitoramento de dispositivos sem operador local. |
-| **0.6.x — Estabilização e produção-candidata** | Correção de defeitos, desempenho, segurança, compatibilidade e documentação operacional | Gate técnico | Transformar os recursos entregues em uma versão sustentável e candidata a produção. |
+| **0.4.x/0.5.x — Fundação e conclusão do desktop remoto** | Captura, transporte, controle completo, consentimento, unattended e multimonitor | R2 | Entregar acesso gráfico remoto seguro, utilizável e validado, incluindo controle autorizado de mouse/teclado. |
+| **Pós-controle — Controles avançados de sessão remota** | Seleção multissessão, bloqueio de input local, áudio remoto, tela cheia/teclas especiais, cortina de privacidade e integração RDP | R2 | Tornar o desktop remoto mais útil e seguro em cenários reais de suporte imediatamente após o controle completo. |
+| **Pós-controles avançados — Migração assistida entre servidores** | Transferência controlada de dispositivos, grupos ou frota para outro servidor DMC | R2 | Permitir mudança de infraestrutura/endereço sem reinstalação manual dos agentes, antes de abrir frentes colaborativas. |
+| **0.6.x — Colaboração e monitoramento visual** | Chat, chamadas e mosaico de telas | R2 | Ampliar suporte ao usuário e monitoramento de dispositivos sem operador local. |
+| **0.7.x — Estabilização e produção-candidata** | Correção de defeitos, desempenho, segurança, compatibilidade e documentação operacional | Gate técnico | Transformar os recursos entregues em uma versão sustentável e candidata a produção. |
 | **1.0.0 — Produção formal** | Endurecimento final, compatibilidade, operação comercial e requisitos bloqueadores | Gate obrigatório | Fechar uma versão formalmente sustentável para clientes em produção. |
 | **1.x+ — Expansões futuras** | Anti-roubo avançado, relay, companion app, HA e integrações | R3 | Evoluir sem comprometer a entrega das frentes anteriores. |
 
@@ -177,15 +178,18 @@ Na versão 0.2.24, a matriz foi expandida a terminal remoto e execução de coma
 - A matriz RBAC aplica precedência individual > grupo > papel com auditoria; a implementação da 0.2.21 atende esse critério para arquivos, a expansão da 0.2.24 atende terminal/comandos e a 0.2.26 atende a captura estática da área de trabalho pela permissão `desktop`. Separação futura visualizar/controlar desktop e demais ações sensíveis continuam fora da cobertura.
 - Documentação deixa claro que desbloquear credenciais do usuário ou contornar segurança local não faz parte do recurso; esse requisito é reafirmado na implementação inicial da 0.2.19.
 
-## 9. Release 0.4.x — Fundação do desktop remoto
+## 9. Release 0.4.x/0.5.x — Fundação e conclusão do desktop remoto
 
-**Objetivo executivo:** entregar a primeira versão real de visualização/controle gráfico com segurança e desempenho validados, antes de recursos colaborativos.
+**Objetivo executivo:** entregar visualização e controle gráfico real com segurança e desempenho validados, antes de recursos colaborativos. A numeração real já consumiu 0.4.x/0.5.0 para visualização e transporte; esta seção representa a conclusão funcional do controle, não um número de versão garantido.
 
 ### Escopo estrutural necessário
 
 - Captura de tela Windows e Linux conforme matriz de plataforma.
-- Controle de mouse/teclado autorizado.
-- WebRTC, H.264 inicial, Opus quando houver áudio do sistema, adaptação de qualidade e múltiplos monitores.
+- Controle de mouse/teclado autorizado, com modo explícito somente visualização preservado para evitar interação acidental e com separação progressiva das permissões de visualizar/controlar.
+- WebRTC, H.264 inicial, Opus quando houver áudio do sistema e adaptação de qualidade.
+- Seleção de monitor individual e opção de exibir todos os monitores, com mapeamento correto de coordenadas, geometria e escala/DPI antes de considerar o controle concluído.
+- Semântica lógica de mouse do computador do operador: a configuração destro/canhoto do navegador local deve prevalecer sobre a inversão de botões configurada no sistema remoto, mediante compensação validada na injeção.
+- Indicação clara da sessão gráfica controlada; seleção entre múltiplas sessões simultâneas não é requisito da primeira conclusão do controle, mas a limitação deve ser explícita.
 - Indicação de sessão, consentimento local configurável, encerramento e auditoria.
 - Política explícita de acesso unattended para dispositivos sem usuário local.
 - Benchmarks de captura, codificação, latência, banda e comportamento em X11/Wayland.
@@ -194,9 +198,11 @@ Na versão 0.2.24, a matriz foi expandida a terminal remoto e execução de coma
 
 Na versão 0.4.0, a primeira fatia interativa da fundação foi entregue: **visualização remota contínua somente leitura** com streaming MJPEG por tiles sobre o canal autenticado (ADR `0003`), helpers de captura contínua Windows GDI e Linux X11 nativo, relay em memória no servidor com governança/auditoria/consentimento, renderização canvas no console e controle adaptativo de fluxo. O modo degradado Wayland por portal XDG, entregue na 0.4.0, foi removido na 0.4.1 após a validação de campo: o uso contínuo da API Screenshot derruba o xdg-desktop-portal-gnome (bug upstream Ubuntu #2125128) — streaming Wayland passa a depender exclusivamente de PipeWire/portal RemoteDesktop.
 
-Na versão 0.5.0, a migração do transporte para **WebRTC/H.264 na perna servidor↔navegador** foi entregue e validada em campo (ADR `0004`): helper nativo Windows em Rust sobre Media Foundation, bitstream H.264 pelo canal WSS autenticado, relay RTP no servidor e decode por hardware no navegador — redução medida de ~30× de banda em conteúdo real (de ~10+ Mbps MJPEG para ~30-50 KiB/s H.264 em 1080p). O codec jpeg-tiles permanece como fallback universal. Permanecem pendentes nesta fundação: controle de mouse/teclado (próxima grande fatia), política unattended, streaming PipeWire em Wayland, multi-monitor e captura por DXGI Desktop Duplication — esta última **deliberadamente adiada para depois das funcionalidades principais do desktop remoto** (decisão de escopo 2026-12-20): a captura GDI atual limita a taxa a ~5-15fps (~70ms/quadro), e o DXGI é incremento independente que não invalida nada do transporte/codec já validados.
+Na versão 0.5.0, a migração do transporte para **WebRTC/H.264 na perna servidor↔navegador** foi entregue e validada em campo (ADR `0004`): helper nativo Windows em Rust sobre Media Foundation, bitstream H.264 pelo canal WSS autenticado, relay RTP no servidor e decode por hardware no navegador — redução medida de ~30× de banda em conteúdo real (de ~10+ Mbps MJPEG para ~30-50 KiB/s H.264 em 1080p). O codec jpeg-tiles permanece como fallback universal.
 
-**Análise comparativa com DWService (2026-12-20, `docs/decisions/analise-comparativa-dwservice.md`):** estudo do código aberto do concorrente combinado a medições ao vivo na mesma máquina/estímulo quantificou o gap de fluidez e isolou suas causas. O DMC é 20-40× mais eficiente em banda em movimento contínuo (~37-56 KiB/s contra ~0,75-2,5 MiB/s do JPEG por dirty-rects) e a fluidez adversária vem de mecanismos independentes de codec, adotáveis sem abrir mão do H.264: **controle de fluxo fechado por frame** (cliente confirma consumo; produção nunca acumula lag — item prioritário de implementação), **cursor em canal separado a ~50Hz**, **jitter buffer mínimo no player** (interação, não playback), dirty-rects para economia de CPU e pacing por orçamento de consumo — implementando a diretriz de produto "ocioso mínimo, ativo com orçamento". DXGI permanece na decisão de escopo anterior, agora confirmado pela análise como o desbloqueio crítico da taxa de captura quando entrar.
+No ciclo de desenvolvimento posterior à 0.5.0, ainda sem nova versão empacotada/publicada, a trilha de fluidez já avançou sobre a análise comparativa com DWService: controlador adaptativo bidirecional, descarte GOP-aware, captura primária por DXGI Desktop Duplication com fallback GDI, Constrained Baseline sem B-frames, pacing RTP pelo instante real de captura, cursor em canal separado com forma real, dirty-rects e reescala na GPU foram implementados e validados em laboratório. O resultado registrado inclui 15fps sustentados a ~170–190 KiB/s em movimento contínuo 1080p e CPU do helper reduzida de forma relevante, com near-zero em tela estática. A priorização inicial de adiar DXGI foi revista na prática porque ele se mostrou desbloqueio direto da fluidez; a decisão e os achados estão em `docs/decisions/analise-comparativa-dwservice.md` e `docs/decisions/problemas-e-solucoes.md`.
+
+Permanecem pendentes nesta fundação: controle de mouse/teclado (próxima grande fatia), política unattended, streaming PipeWire em Wayland e multi-monitor seguro. O backend DXGI atual cobre apenas o monitor primário e o fallback GDI cobre a área virtual completa; por isso a seleção de monitor/todos os monitores e o mapeamento de coordenadas/escala precisam acompanhar a implementação do controle, não serem tratados como melhoria posterior.
 
 
 Na versão 0.2.26, uma fatia preparatória da fundação foi implementada sem antecipar o desktop remoto interativo: captura estática, explícita e sob demanda da sessão gráfica ativa em Windows/Linux, mediada pelo servidor com permissão RBAC `desktop`, confirmação do operador, política central de indicação/consentimento local, auditoria e retenção do JPEG somente em memória por até dois minutos. Windows usa helper dentro da sessão interativa e captura GDI da área virtual completa; Linux usa systemd-logind e ferramentas legítimas de X11/Wayland no contexto do usuário. Esta fatia valida protocolo, autorização, consentimento, transporte, privacidade e interface, mas não é streaming contínuo, não controla mouse/teclado, não implementa unattended, não seleciona monitor individual e não substitui os critérios de saída abaixo. A captura Windows foi comprovada em ambiente real. Na versão 0.2.27, a cobertura Linux foi ampliada: captura X11 nativa implementada no próprio binário do agente sem nenhuma dependência de pacotes, sondagem de capacidades de captura sob demanda, seleção de método pelo operador e instalação remota assistida do gnome-screenshot — restrita a administradores, com whitelist de pacote único e auditoria — para viabilizar GNOME/Wayland, plataforma em que o laboratório confirmou bloqueio deliberado de captura silenciosa por terceiros (`AccessDenied` inclusive na interface D-Bus do shell). Wayland/wlroots e KDE seguem cobertos por grim/spectacle quando presentes. A validação operacional de campo da captura X11 nativa e do fluxo de instalação permanece recomendada antes de depender do recurso em produção Linux.
@@ -204,30 +210,62 @@ Na versão 0.2.26, uma fatia preparatória da fundação foi implementada sem an
 ### Critérios de saída
 
 - Sessões Windows/Linux funcionam em laboratório real com qualidade aceitável.
+- Controle de mouse/teclado foi validado com modo somente visualização, seleção de monitor/todos os monitores e mapeamento correto de coordenadas/escala.
+- A matriz destro/canhoto local × remota foi validada sem inversão silenciosa de ações primária/secundária.
 - Consentimento, indicação e encerramento seguem a política configurada.
 - Unattended não é presumido por padrão e exige autorização explícita.
 - Limitações de Wayland, UAC, desktop seguro e sessões múltiplas estão documentadas.
 
-## 10. Release 0.4.x → 0.5.0 — Controles de sessão remota
+## 10. Pós-controle — Controles avançados de sessão remota
 
-**Objetivo executivo:** tornar o desktop remoto adequado a cenários reais de suporte e privacidade.
+**Objetivo executivo:** logo após a conclusão do controle completo, tornar o desktop remoto adequado a cenários reais de suporte, multissessão e privacidade. Estes itens são a primeira fila funcional posterior ao desktop remoto, salvo dependências de plataforma que exijam fatiamento adicional.
 
 ### Escopo sugerido
 
 | Item | Prioridade | Dependências e observações |
 |---|---:|---|
-| Bloqueio temporário de input local | R2 | Depende de APIs de plataforma; exige timeout/failsafe, desbloqueio ao encerrar sessão e auditoria. |
+| Seleção de sessão em dispositivos multissessão | R2 | Windows Terminal Server/RDS é o cenário prioritário. Enumerar sessões por APIs legítimas e oferecer caixa de seleção da sessão visualizada/controlada, impedindo vazamento de input para outra sessão. Linux fica condicionado às capacidades da plataforma. |
+| Bloqueio temporário de input local | R2 | Depende de APIs de plataforma; exige timeout/failsafe, desbloqueio ao encerrar sessão, indicação local quando viável e auditoria. Destinado a impedir interferência do usuário em situações críticas, não a controle absoluto contra administrador local. |
+| Áudio do sistema remoto | R2 | Captura opt-in do som reproduzido pelo dispositivo controlado, usando WebRTC/Opus quando viável. É distinto de chamada de voz técnico–usuário e não deve capturar microfone implicitamente. |
+| Tela cheia com captura de teclas especiais | R2 | Usar Fullscreen API/Keyboard Lock onde disponível para encaminhar teclas e combinações especiais ao remoto. Atalhos protegidos pelo navegador/SO local continuam não garantidos e exigem botões explícitos ou companion futuro. |
 | Cortina opaca de privacidade em tela inteira | R2 | Oculta conteúdo local durante manipulação de credenciais/dados sensíveis; não é garantia contra administrador local. |
 | Integração alternativa RDP | R2 | Inicialmente por `.rdp`, protocolo registrado ou companion futuro; navegador não executa RDP nativamente. Não deve contornar credenciais/NLA nem incentivar exposição insegura. |
 
-### Critérios de saída da versão 0.5.0
+### Critérios de saída dos controles avançados
 
 - Controles são oferecidos somente quando a plataforma/sessão informar suporte.
+- Em Terminal Server/multissessão validado, a sessão escolhida é corretamente exibida/controlada e a interface mostra identidade/usuário/estado quando a plataforma expõe esses dados.
 - Input local não permanece bloqueado após queda/encerramento da sessão.
+- Áudio remoto é opt-in, encerrado com a sessão e nunca confundido com captura de microfone/chamada.
+- Em tela cheia, as teclas capturáveis são encaminhadas corretamente e as não capturáveis possuem comportamento/limitação visível.
 - Cortina de privacidade cobre a tela de forma eficaz contra observação casual onde implementada.
 - Ação RDP é auditada e documentada com implicações de rede/segurança.
 
-## 11. Release 0.5.x — Colaboração e monitoramento visual
+## 11. Pós-controles avançados — Migração assistida de dispositivos entre servidores
+
+**Objetivo executivo:** permitir que um cliente transfira dispositivos administrados para outro servidor DMC — inclusive com endereço IP/DNS diferente — sem reinstalar agentes manualmente, preservando segurança, licenciamento e rastreabilidade. O momento ideal é logo após os controles avançados do desktop remoto e antes da frente de colaboração: a funcionalidade não depende do desktop, mas altera enrollment/conexão dos agentes e deve ser estabilizada antes da produção formal.
+
+### Escopo sugerido
+
+| Item | Prioridade | Dependências e observações |
+|---|---:|---|
+| Seleção de dispositivos para migração | R2 | Individual, por grupo de dispositivos ou frota inteira. Grupo representa o conjunto resolvido no momento da criação da operação, salvo decisão futura diferente. |
+| Redirecionamento autenticado de agentes | R2 | O servidor de origem envia endereço do servidor de destino e dados mínimos de migração pelo canal autenticado existente. Agentes passam a se apresentar no destino como novos dispositivos pendentes de aprovação, sem contornar o fluxo normal de autorização. |
+| Confirmação e segurança operacional | R2 | Operação restrita a administradores, com confirmação explícita, step-up quando aplicável, auditoria e proteção contra redirecionamento acidental ou malicioso. O agente deve validar canal/TLS e armazenar estado suficiente para evitar perda de controle em falha transitória. |
+| Idempotência, concorrência e cancelamento | R2 | Retentativas e reconexões não podem duplicar indevidamente dispositivos; o destino precisa reconciliar identidade do agente. Operações ainda não efetivadas devem ser canceláveis quando o agente ainda não migrou. |
+| Compatibilidade de licenciamento | R2 | A migração não transfere nem cria capacidade comercial automaticamente. O servidor de destino precisa ter licença/capacidade suficiente para aprovar os dispositivos, e a instalação de origem deve liberar posições conforme o encerramento dos registros migrados. |
+| Limpeza/reconciliação do servidor de origem | R2 | Após confirmação operacional, os registros da origem devem ser marcados como migrados/removidos conforme fluxo seguro, sem exclusão destrutiva automática antes de evidência suficiente. Conectividade simultânea durante a transição é permitida somente como estado limitado de migração; o destino pendente não administra o dispositivo. |
+
+### Critérios de saída
+
+- Um dispositivo individual pode ser migrado em laboratório sem reinstalação manual do agente e aparece no destino como pendente de aprovação.
+- Migração por grupo e migração geral resolvem corretamente pertencimento, duplicidades, agentes offline e retentativas.
+- Agente sem conectividade com o destino não perde irreversivelmente a capacidade de ser administrado; comportamento de fallback/retenção está documentado e testado.
+- A aprovação no destino consome licença normalmente e não cria capacidade indevida; a origem libera capacidade somente pelo fluxo de reconciliação definido.
+- Endereço do novo servidor, identidades afetadas e resultado por dispositivo são auditados sem expor segredos.
+- Não é possível redirecionar agentes por endpoint não autenticado ou por dados arbitrários fora do fluxo administrativo autorizado.
+
+## 12. Release 0.6.x — Colaboração e monitoramento visual
 
 **Objetivo executivo:** melhorar a comunicação entre técnico e usuário e permitir acompanhamento visual de múltiplos dispositivos sem exigir streaming contínuo de todos.
 
@@ -245,7 +283,7 @@ Na versão 0.2.26, uma fatia preparatória da fundação foi implementada sem an
 - Em dispositivos unattended, controles de comunicação ficam ocultos/desabilitados.
 - Mosaico informa última atualização/falha por quadro e permite abrir a sessão individual autorizada.
 
-## 12. Release 0.6.x — Estabilização e produção-candidata
+## 13. Release 0.7.x — Estabilização e produção-candidata
 
 **Objetivo executivo:** interromper a adição de grandes frentes funcionais e transformar o conjunto entregue em uma versão sustentável, previsível e candidata a produção.
 
@@ -267,7 +305,7 @@ Na versão 0.2.26, uma fatia preparatória da fundação foi implementada sem an
 - Métricas de desempenho estão dentro das metas ou as exceções estão documentadas com plano de correção.
 - Documentação, interface e changelog não prometem recursos indisponíveis.
 
-## 13. Trilha paralela do portal comercial
+## 14. Trilha paralela do portal comercial
 
 A trilha do portal deve avançar sem esperar o desktop remoto, porque ativação, cobrança e administração comercial são independentes do agente.
 
@@ -275,11 +313,15 @@ A trilha do portal deve avançar sem esperar o desktop remoto, porque ativação
 |---|---|---:|
 | Imediato/0.1.x | **Concluído em 0.1.44:** monitoramento de capacidade do portal com alertas antecipados de CPU, memória, armazenamento, banco, containers e sinais viáveis | R0 |
 | Antes da abertura pública ampla | **Concluído e implantado na 0.2.3:** painel administrativo interno mínimo para contas, instalações, licenças, assinaturas, eventos e revogação auditada, com primeiro operador provisionado na VPS | R0 |
+| Imediato e bloqueador de novas distribuições beta externas | EULA beta completo, validação jurídica, publicação versionada no portal, aceite no instalador do servidor e aviso de atualização vinculado à versão vigente | R0 |
+| Próxima evolução da área do cliente | Formulário “Bug Report / Feature Request” com envio simples para `support@anducore.com`, instruções de preenchimento/anexos e contato opcional explícito | R1 |
+| Próxima evolução do painel interno | Execução manual de backup completo do portal, além da rotina diária enviada por e-mail | R1 |
+| Antes de campanhas promocionais | Chaves promocionais de ativação geradas pela administração interna, com tipo, quantidade e validade configuráveis; ativação preferencialmente pela conta comercial do cliente | R1 |
 | 0.2.x | Internacionalização estrutural, seleção de idioma pública/na conta e traduções iniciais | R1 |
 | Etapa 2 do portal | Métricas comerciais, sinais avançados de abuso, notas de suporte, pesquisa avançada e automações antifraude | R1 |
 | Antes de 1.0.0 | KMS/HSM ou esquema criptográfico equivalente, backups em object storage, revisão jurídica/comercial e critérios de produção formal | R0 |
 
-## 14. Release 1.0.0 — Produção formal
+## 15. Release 1.0.0 — Produção formal
 
 A versão `1.0.0` não deve ser apenas uma numeração simbólica. Ela deve representar que o produto está pronto para uso comercial formal em ambientes reais.
 
@@ -294,9 +336,11 @@ A versão `1.0.0` não deve ser apenas uma numeração simbólica. Ela deve repr
 - Compatibilidade servidor/agente e política de atualização validadas.
 - Testes de carga, segurança, backup/restauração, upgrade e rollback/recuperação executados.
 - Internacionalização estrutural implementada e idiomas iniciais cobrindo os fluxos principais.
+- EULA beta/publicação versionada, aceite inicial e vinculação de novas versões contratuais a novas versões do sistema testados de ponta a ponta.
+- Migração assistida de dispositivos entre servidores implementada e testada em cenários individual/grupo/frota, ou removida conscientemente do contrato de produção por decisão formal — o planejamento atual exige implementação antes da produção.
 - Escopo de desktop remoto incluído ou explicitamente documentado como versão posterior, sem promessa comercial indevida.
 
-## 15. Expansões futuras 1.x+
+## 16. Expansões futuras 1.x+
 
 Não devem competir com as releases anteriores:
 
@@ -311,7 +355,7 @@ Não devem competir com as releases anteriores:
 - agente Windows ARM64, incluindo build, empacotamento MSI, seleção/publicação de artefato, atualização remota e validação de implantação em hardware real. O usuário possui um Microsoft Surface Pro 11 com Windows ARM64 disponível como hardware de compilação/teste quando este item for priorizado;
 - guia **Configurações do Dispositivo**, propositalmente posicionada no fim da fila, para ajustes remotos conforme a disponibilidade de cada plataforma — planos de energia, redes Wi-Fi, endereçamento IP/gateway/DNS, data e hora, volume de áudio e outros controles que serão detalhados quando a implementação for planejada. Essa guia também incluirá um **Monitor de Área de Transferência** capaz de exibir conteúdo copiado no dispositivo somente quando compatível e permitido pela plataforma remota, com escopo, consentimento, permissões, retenção e auditoria definidos antes da implementação por se tratar de dado potencialmente sensível.
 
-## 16. Decisões de escopo que devem permanecer explícitas
+## 17. Decisões de escopo que devem permanecer explícitas
 
 - Bloqueio de input local, cortina de privacidade e proteção do serviço do agente não são garantias contra administradores locais ou controle físico do dispositivo.
 - Bloqueio/desbloqueio básico do dispositivo não deve ser vendido como solução anti-roubo completa.
@@ -322,3 +366,8 @@ Não devem competir com as releases anteriores:
 - Recursos dependentes de hardware, como GPU/NPU, inventário de periféricos e sensores, devem mostrar “indisponível” quando a plataforma não expuser dados confiáveis.
 - O Monitor de Área de Transferência planejado como parte distante da guia Configurações do Dispositivo não deve coletar conteúdo continuamente por padrão: por envolver textos, credenciais ou dados pessoais copiados pelo usuário, sua implementação futura dependerá de disponibilidade legítima da plataforma, política explícita da instalação, permissão granular, indicação/consentimento aplicável, retenção mínima e auditoria.
 - O agente Windows ARM64 é expansão futura de plataforma e não deve ser tratado como suporte implícito do agente Windows x64 atual; emulação x64 em Windows ARM64, se utilizável em algum cenário, não substituirá build, pacote, atualização e validação nativos.
+- A semântica lógica dos botões do mouse segue o computador do operador/navegador; a inversão destro/canhoto do sistema remoto deve ser compensada na injeção ou declarada como limitação, nunca ignorada silenciosamente.
+- Teclas especiais em tela cheia dependem de Fullscreen/Keyboard Lock e das concessões do navegador/sistema operacional local; atalhos protegidos não capturáveis exigem botões explícitos ou companion futuro.
+- Chaves promocionais de licenciamento são resgatadas na conta comercial, não diretamente no servidor self-hosted; o servidor recebe somente a capacidade resultante no token de licença.
+- A migração assistida entre servidores não dispensa aprovação manual no destino, não cria capacidade licenciada e não deve permitir redirecionamento irreversível sem confirmação, validação de identidade/fingerprint, auditoria e fallback documentado.
+- O EULA da fase Beta deve refletir o limite real de dados: o portal comercial não recebe telas, comandos, conteúdo de arquivos ou credenciais pelo funcionamento normal do produto; exceções voluntárias de suporte/anexos devem permanecer transparentes.
