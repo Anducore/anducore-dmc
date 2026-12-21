@@ -4,6 +4,13 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.6.1] — 2026-12-21 — correção da visualização remota em campo
+
+### Corrigido
+
+- **Instalador do servidor Windows passa a abrir a porta UDP do WebRTC no firewall**: o MSI criava apenas a regra TCP da API/console; a porta UDP do streaming de vídeo ficava bloqueada pelo firewall do Windows e a conexão de vídeo navegador-servidor falhava em qualquer acesso pela rede (invisível em testes locais, onde o loopback não passa pelo firewall). A regra é criada na instalação e no upgrade por MSI, e removida na desinstalação. Servidores Linux (firewall normalmente ausente/permissivo em laboratório) não são afetados; administradores que usam firewalls de host em Linux devem liberar a porta UDP configurada em `webrtc_udp_port` (padrão 49999).
+- **Fallback automático de vídeo quando o WebRTC não conecta**: a sessão H.264/WebRTC era criada mesmo quando a conectividade UDP era impossível — o caso típico de acesso pela internet, já que o transporte atual depende de alcançabilidade direta (LAN/VPN) sem STUN/TURN. O operador ficava com erro fatal e sem imagem. Agora, ao detectar falha do ICE (estado `failed` ou dez segundos sem chegar a `connected`), o console desfaz a sessão WebRTC e reinicia automaticamente no pipeline universal de tiles JPEG sobre o canal TCP/WebSocket — que funciona em qualquer rede onde o console abre — com aviso informativo em vez de erro. Em LAN/VPN o caminho H.264 de máxima fluidez continua sendo o preferido. A trilha de suporte a NAT/STUN/TURN para vídeo H.264 pela internet permanece no roadmap.
+
 ## [0.6.0] — 2026-12-21 — controle remoto de mouse/teclado e trilha de fluidez do desktop remoto
 
 ### Adicionado
