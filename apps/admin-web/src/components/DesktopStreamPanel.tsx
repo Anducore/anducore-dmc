@@ -322,6 +322,14 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const inputSeqRef = useRef(0);
   const lastMouseMoveRef = useRef<{ x: number; y: number } | null>(null);
   const mouseMoveScheduledRef = useRef(false);
+  // Fallback ICE→jpeg-tiles: quando a conectividade UDP falha (NAT, redes
+  // filtradas, firewall), a sessão h264 é desfeita e reiniciada no pipeline
+  // universal TCP. Os refs evitam laço de fallback e guardam o temporizador
+  // de estabelecimento da conexão.
+  const iceFallbackUsedRef = useRef(false);
+  const iceTimerRef = useRef<number | null>(null);
+  const startStreamRef = useRef<((forceJpeg?: boolean) => Promise<void>) | null>(null);
+  const [streamNotice, setStreamNotice] = useState("");
 
   const closeWebSocket = useCallback(() => {
     if (wsRef.current) {
@@ -335,6 +343,10 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   }, []);
 
   const closePeerConnection = useCallback(() => {
+    if (iceTimerRef.current !== null) {
+      window.clearTimeout(iceTimerRef.current);
+      iceTimerRef.current = null;
+    }
     if (pcRef.current) {
       try {
         pcRef.current.close();
@@ -545,10 +557,38 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         socket.send(JSON.stringify({ type: "ice", candidate: event.candidate.toJSON() }));
       }
     };
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed") {
+    const handleIceFailure = () => {
+      // UDP inalcançável (NAT sem STUN/TURN, filtragem corporativa, firewall):
+      // em vez de terminar em erro, desfaz a sessão h264 e reinicia no
+      // pipeline universal jpeg-tiles, que trafega pelo mesmo TCP do console.
+      // O aviso informa o operador sem alarme — o vídeo continua funcionando.
+      if (iceFallbackUsedRef.current) {
         setStreamError(t("A conexão de vídeo com o servidor falhou. Verifique se a porta UDP de WebRTC está acessível."));
         setPhase((current) => (current === "starting" || current === "started" ? "failed" : current));
+        return;
+      }
+      if (streamRef.current?.id !== stream.id) {
+        // O operador encerrou ou a sessão foi substituída durante a janela do
+        // ICE — o fallback não deve ressuscitar uma visualização abandonada.
+        return;
+      }
+      iceFallbackUsedRef.current = true;
+      closePeerConnection();
+      closeWebSocket();
+      void api(`/devices/${device.id}/desktop-streams/${stream.id}`, { method: "DELETE" }).catch(() => undefined);
+      streamRef.current = null;
+      setStreamNotice(t("Conexão direta de vídeo indisponível nesta rede; usando o modo de compatibilidade (TCP), com menor fluidez."));
+      if (startStreamRef.current) {
+        void startStreamRef.current(true);
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected" && iceTimerRef.current !== null) {
+        window.clearTimeout(iceTimerRef.current);
+        iceTimerRef.current = null;
+      }
+      if (pc.connectionState === "failed") {
+        handleIceFailure();
       }
     };
 
@@ -603,17 +643,34 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     socket.send(JSON.stringify({ type: "offer", sdp: pc.localDescription?.sdp || "" }));
-  }, [closeWebSocket, device.id, t, waitSocketOpen]);
+    // Guarda de estabelecimento: o estado "failed" do ICE pode demorar
+    // dezenas de segundos dependendo do navegador. Dez segundos sem chegar a
+    // "connected" já caracteriza UDP inalcançável na prática — host
+    // candidates em LAN respondem em milissegundos.
+    iceTimerRef.current = window.setTimeout(() => {
+      iceTimerRef.current = null;
+      if (pcRef.current && pcRef.current.connectionState !== "connected") {
+        handleIceFailure();
+      }
+    }, 10000);
+  }, [closePeerConnection, closeWebSocket, device.id, t, waitSocketOpen]);
 
-  const startStream = useCallback(async () => {
+  const startStream = useCallback(async (forceJpeg?: boolean) => {
     setStreamError("");
+    if (!forceJpeg) {
+      iceFallbackUsedRef.current = false;
+      setStreamNotice("");
+    }
     resetControl();
     setPhase("starting");
     try {
       // Codec preferido: H.264/WebRTC em dispositivos Windows com agente
       // 0.5.0+, decodificado por hardware no navegador. Qualquer recusa cai
-      // para o pipeline de tiles JPEG, que continua universal.
-      const h264Capable = versionAtLeast(device.agent_version, 0, 5, 0)
+      // para o pipeline de tiles JPEG, que continua universal — inclusive
+      // quando a conectividade UDP falha depois da sessão criada (fallback
+      // automático acionado pelo temporizador do ICE).
+      const h264Capable = !forceJpeg
+        && versionAtLeast(device.agent_version, 0, 5, 0)
         && /windows/i.test(device.os_type || "")
         && typeof RTCPeerConnection !== "undefined";
       const bitrateForQuality = (value: number) => (value >= 85 ? 4000 : value >= 70 ? 1500 : 600);
@@ -695,6 +752,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       setStreamError(error instanceof Error ? error.message : t("Não foi possível iniciar a visualização remota."));
     }
   }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, processFrameQueue, quality, resetControl, t]);
+  startStreamRef.current = startStream;
 
   // sendInput serializa um evento de input remoto no canal de sinalização —
   // o servidor só retransmite ao agente quando o controle está habilitado,
@@ -898,6 +956,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       ) : null}
       {phase === "failed" && streamError ? (
         <Alert variant="error">{streamError}</Alert>
+      ) : null}
+      {streamNotice && phase !== "failed" ? (
+        <Alert variant="info">{streamNotice}</Alert>
       ) : null}
       {phase === "ended" ? (
         <Alert variant="info">{t("Sessão de visualização encerrada.")}</Alert>
