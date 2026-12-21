@@ -4,6 +4,30 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.6.0] — 2026-12-21 — controle remoto de mouse/teclado e trilha de fluidez do desktop remoto
+
+### Adicionado
+
+- **Controle remoto de mouse e teclado (Windows, beta)**: o operador habilita conscientemente o controle em cada sessão — toda sessão inicia em modo somente visualização, conforme a especificação. Eventos de mouse (movimento, botões, roda) e teclado capturados sobre o vídeo no navegador trafegam pelo WebSocket de sinalização, são validados no servidor com a permissão RBAC específica `desktop_control` (separada da permissão de visualizar), retransmitidos pelo canal protobuf ao agente e injetados na sessão interativa pelo helper nativo via `SendInput` — coordenadas absolutas do desktop virtual com compensação de `SM_SWAPBUTTON` para máquinas com botões invertidos e teclas por scan code (independente do layout de teclado do operador). Transições de controle registradas em auditoria. O console só oferece o controle em dispositivos Windows com agente 0.6.0+, e o servidor recusa a habilitação para agentes anteriores como defesa em profundidade. Limitações conhecidas do beta: captura restrita ao monitor primário (multi-monitor na trilha seguinte) e indicação visual local de sessão controlada ainda pendente no dispositivo.
+- **Trilha de fluidez do streaming de desktop** — conjunto de melhorias que transformam a responsividade da visualização:
+  - **Captura por DXGI Desktop Duplication** no helper Windows (fallback automático para GDI): tearing estruturalmente impossível, repouso real sem consumo quando a tela está estática e regiões sujas calculadas pelo próprio compositor do Windows.
+  - **Controlador adaptativo bidirecional**: degradação e restauração automática de taxa/qualidade conforme a saúde do canal medida no navegador, com descarte GOP-aware de quadros na fila do agente (nunca entrega quadro atrasado).
+  - **Taxa de até 15 fps** sustentada em rede saudável (era 5).
+  - **Pacing RTP por tempo de captura**: os timestamps RTP passam a refletir o instante real de captura de cada quadro em vez do ritmo de chegada em rajadas do encoder, eliminando a distorção de apresentação; combinado com o perfil Constrained Baseline (sem B-frames), encerra o artefato de "avança-e-volta" observado em campo.
+  - **Cursor em canal separado a ~30 Hz**: o agente rasteriza a imagem real do cursor (qualquer forma, inclusive cursores customizados de aplicações), envia uma única vez por sessão com cache no navegador e reporta posição/forma/visibilidade somente em transições — o cursor do stream acompanha o movimento com fluidez muito superior à taxa de quadros do vídeo, a característica decisiva de percepção de responsividade apontada na análise comparativa com o DWService.
+  - **Dirty-rects ponta a ponta**: somente as regiões alteradas são copiadas da GPU e convertidas para NV12 — CPU do helper caiu de ~72% para ~24% de um núcleo sob movimento contínuo e de ~39% para ~2% em tela estática (medições SURFACE11).
+  - **Reescala na GPU por D3D11**: telas acima de 1080p são reescaladas por render-to-texture com filtragem bilinear antes do readback — capturando 4K real (3840×2160), o helper consome 16-17% de um núcleo em movimento contínuo, menos que os 24% medidos em 1080p sem reescala, porque o readback trafega somente os pixels de saída.
+
+### Corrigido
+
+- **Corte da imagem no painel do console**: a cadeia de alturas do layout não era definitiva e o vídeo dimensionado pela largura transbordava a altura do container em ~108 px — a faixa inferior da área de trabalho (incluindo a barra de tarefas) ficava invisível. O vídeo agora preenche exatamente o container e a imagem inteira sempre aparece com letterbox correto, inclusive em tela cheia.
+
+### Validação
+
+- **Controle remoto ponta a ponta no laboratório (SURFACE11)**: movimento de cursor pixel-perfect atravessando letterbox, reescala de monitor 2880×1920 em 175% de DPI e saída reescalada; clique ativando janela real; texto digitado chegando a aplicativo físico; toggle de controle desligado por padrão com confirmação do servidor.
+- Decodificação quadro a quadro do bitstream com dirty-rects e reescala GPU: conteúdo espacialmente coerente, sem regiões congeladas nem buracos.
+- Suítes do servidor e do agente verdes; console compilando limpo.
+
 ## [0.5.0] — 2026-12-20 — desktop remoto por WebRTC/H.264 (fat slice Windows) e blindagem do empacotamento MSI
 
 ### Adicionado

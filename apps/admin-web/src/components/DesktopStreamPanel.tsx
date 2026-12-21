@@ -842,7 +842,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             {t("Iniciar visualização remota")}
           </Button>
         )}
-        {active && codec === "h264" ? (
+        {active && codec === "h264" && versionAtLeast(device.agent_version, 0, 6, 0) && /windows/i.test(device.os_type || "") ? (
           <Button
             variant={controlEnabled ? "danger" : "secondary"}
             onClick={toggleControl}

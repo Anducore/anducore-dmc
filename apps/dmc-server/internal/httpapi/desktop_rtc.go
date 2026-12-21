@@ -17,9 +17,15 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/superard/anducore-dmc/packages/updatemeta"
 
 	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
+
+// minimumDesktopControlAgentVersion é a versão mínima do agente capaz de
+// injetar input remoto — agentes anteriores descartam o envelope por
+// desconhecê-lo, e a recusa explícita aqui evita a ilusão de controle.
+const minimumDesktopControlAgentVersion = "0.6.0"
 
 // Gateway WebRTC da perna servidor↔navegador (ADR 0004). O agente produz o
 // bitstream H.264 e o envia pelo canal WSS autenticado; este gateway repacotiza
@@ -384,6 +390,17 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 				_ = status
 				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: message})
 				continue
+			}
+			if message.Enabled {
+				if !device.AgentVersion.Valid || device.AgentVersion.String == "" {
+					viewer.writeSignal(rtcSignalMessage{Type: "error", Error: "controle remoto exige agente na versão " + minimumDesktopControlAgentVersion + " ou superior"})
+					continue
+				}
+				comparison, cmpErr := updatemeta.CompareVersions(device.AgentVersion.String, minimumDesktopControlAgentVersion)
+				if cmpErr != nil || comparison < 0 {
+					viewer.writeSignal(rtcSignalMessage{Type: "error", Error: "controle remoto exige agente na versão " + minimumDesktopControlAgentVersion + " ou superior"})
+					continue
+				}
 			}
 			s.desktopStreams.mu.Lock()
 			previous := session.controlEnabled
