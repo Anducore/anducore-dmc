@@ -3,7 +3,6 @@
 //! atende às taxas-alvo (15–30fps) com complexidade muito menor, e a evolução
 //! é independente do pipeline de encode.
 
-use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
     GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER,

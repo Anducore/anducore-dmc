@@ -29,9 +29,13 @@ function Invoke-Checked {
         [string]$Executable,
         [string[]]$Arguments
     )
+    $prevErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    $nativeExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevErrorAction
+    if ($nativeExit -ne 0) {
+        exit $nativeExit
     }
 }
 
