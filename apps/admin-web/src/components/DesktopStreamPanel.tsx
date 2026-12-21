@@ -699,9 +699,6 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         for (let attempt = 0; attempt < 4 && !stream; attempt += 1) {
           if (attempt > 0) {
             await new Promise((resolve) => window.setTimeout(resolve, 1500));
-            if (streamRef.current === null && !iceFallbackUsedRef.current) {
-              return;
-            }
           }
           try {
             const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
