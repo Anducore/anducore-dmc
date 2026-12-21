@@ -1187,7 +1187,7 @@ Terceira release de patch no mesmo dia (2026-12-21), corrigindo a corrida de eve
 - backups pré-deploy concluídos (catálogo, banco — atenção: o container postgres atende por `anducore-portal-postgres`, não `portal-postgres`; um primeiro backup saiu vazio por nome errado e foi refeito — sempre conferir tamanho não trivial do dump antes de prosseguir);
 - artefatos exportados por `export-portal-artifacts.ps1 0.6.3` (o script vive em `tools/release/`, não em `tools/`), staging validado 6/6 SHA-256 na VPS, swap por rename atômico no padrão `root:10001`/`0640`;
 - fonte extraído sobre `/opt/anducore-dmc`, `.env` em `PORTAL_VERSION=0.6.3`, rebuild nativo na VPS e **recriação imediata dos containers após o rename — regra permanente do registro 6.11.36 aplicada sem exceção**;
-- validação externa e rodada limpa do monitor registradas abaixo ao final do procedimento.
+- validação externa: health `{"status":"ok","version":"0.6.3"}`; **catálogo conferido de dentro do container `portal-api`** — os seis artefatos 0.6.3 visíveis em `/artifacts` (a verificação que teria pego o desastre do bind mount da 0.6.2, agora parte obrigatória do procedimento); bundle público `/assets/index-Dplpjc3N.js` com a entrada 0.6.3; rodada limpa do monitor **0 verificações falhando (15/15 ok)**; backup pós-deploy concluído, staging e catálogo antigo removidos, cache Docker limpo (1,98 GB), filesystem 17%.
 
 ### 6.11.36 Implantação operacional do portal 0.6.2
 
