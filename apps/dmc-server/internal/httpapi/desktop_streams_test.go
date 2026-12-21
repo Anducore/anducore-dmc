@@ -116,12 +116,6 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 		t.Fatalf("parâmetros entregues ao agente inesperados: %#v", start)
 	}
 
-	// Segundo stream no mesmo dispositivo deve ser recusado enquanto o primeiro está ativo.
-	conflict := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
-	if conflict.Code != http.StatusTooManyRequests {
-		t.Fatalf("segundo stream deveria ser recusado por concorrência, status=%d body=%s", conflict.Code, conflict.Body.String())
-	}
-
 	// Navegador conecta ao WebSocket do servidor.
 	wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/api/v1/devices/" + deviceID + "/desktop-streams/" + streamID + "/ws"
 	header := http.Header{}
@@ -135,6 +129,13 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 		t.Fatalf("websocket do navegador falhou status=%d err=%v", status, err)
 	}
 	defer socket.Close()
+
+	// Com o visualizador conectado a sessão está protegida: segundo stream no
+	// mesmo dispositivo deve ser recusado por concorrência.
+	conflict := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if conflict.Code != http.StatusTooManyRequests {
+		t.Fatalf("segundo stream deveria ser recusado por concorrência, status=%d body=%s", conflict.Code, conflict.Body.String())
+	}
 
 	streamHandler.emitStarted()
 
@@ -432,4 +433,70 @@ func TestDesktopStreamAdaptationBidirectional(t *testing.T) {
 	// Nova degradação responde imediatamente — bidirecionalidade confirmada.
 	sendStats(1.0)
 	expectUpdate(4, "degradação após restauração")
+}
+
+// Sessão sem visualizador conectado é por definição abandonada: uma nova
+// criação no mesmo dispositivo vence o conflito, a órfã é encerrada e o agente
+// recebe o stop — sem isso sessões cujo operador sumiu viravam zumbis eternos.
+func TestDesktopStreamViewerlessSessionIsSuperseded(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cookie := createVerifiedAdminSession(t, handler)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	streamHandler := newFakeDesktopStreamHandler()
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumDesktopStreamAgentVersion, agentcore.OperationHandlers{DesktopStream: streamHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, cookie, deviceID)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criar stream status=%d body=%s", response.Code, response.Body.String())
+	}
+	first := decodeResponse(t, response)["stream"].(map[string]any)
+	firstID := first["id"].(string)
+	select {
+	case <-streamHandler.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu início de stream")
+	}
+
+	// Segundo POST sem que nenhum visualizador tenha conectado na primeira:
+	// deve ser aceito e deslocar a sessão órfã.
+	second := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	if second.Code != http.StatusAccepted {
+		t.Fatalf("segundo stream deveria substituir a órfã, status=%d body=%s", second.Code, second.Body.String())
+	}
+	secondStream := decodeResponse(t, second)["stream"].(map[string]any)
+	if secondStream["id"].(string) == firstID {
+		t.Fatal("a nova sessão deve ter identidade própria")
+	}
+
+	// O agente deve receber o stop da sessão órfã.
+	deadline := time.Now().Add(2 * time.Second)
+	gotStop := false
+	for time.Now().Before(deadline) && !gotStop {
+		select {
+		case stoppedID := <-streamHandler.stopped:
+			if stoppedID == firstID {
+				gotStop = true
+			}
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if !gotStop {
+		t.Fatal("agente não recebeu stop da sessão órfã deslocada")
+	}
+
+	// A sessão órfã deve constar encerrada.
+	get := performJSONRequest(t, handler, http.MethodGet, "/api/v1/devices/"+deviceID+"/desktop-streams/"+firstID, nil, cookie, false)
+	if get.Code == http.StatusOK {
+		state := decodeResponse(t, get)["stream"].(map[string]any)["state"]
+		if state != "ended" && state != "failed" {
+			t.Fatalf("sessão órfã deveria estar encerrada, estado=%v", state)
+		}
+	}
+
+	_ = agentDone
 }

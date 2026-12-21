@@ -298,6 +298,7 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 		return
 	}
 	session.h264Viewer = viewer
+	session.noViewerSince = time.Time{}
 	alreadyStarted := session.state == "started"
 	s.desktopStreams.mu.Unlock()
 
@@ -311,6 +312,9 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 		s.desktopStreams.mu.Lock()
 		if session.h264Viewer == viewer {
 			session.h264Viewer = nil
+			if session.viewer == nil {
+				session.noViewerSince = time.Now()
+			}
 		}
 		s.desktopStreams.mu.Unlock()
 		_ = pc.Close()
