@@ -704,12 +704,16 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
 
       <div
         ref={containerRef}
-        className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-black"
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-slate-800 bg-black"
       >
         {active || phase === "ended" ? (
           codec === "h264" ? (
-            <div className="relative flex max-h-full max-w-full items-center justify-center">
-              <video ref={videoRef} className="max-h-full max-w-full object-contain" autoPlay playsInline muted />
+            // O vídeo preenche exatamente o container e o object-contain faz o
+            // letterboxing interno: sem essa estrutura o elemento dimensiona
+            // pela largura e transborda a altura disponível, cortando a parte
+            // inferior da imagem (a barra de tarefas some).
+            <div className="absolute inset-0">
+              <video ref={videoRef} className="h-full w-full object-contain" autoPlay playsInline muted />
               <div
                 ref={cursorRef}
                 className="pointer-events-none absolute left-0 top-0 z-10"
@@ -717,7 +721,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
               />
             </div>
           ) : (
-            <canvas ref={canvasRef} className="max-h-full max-w-full object-contain" />
+            <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-contain" />
           )
         ) : (
           <div className="p-8 text-center text-sm text-slate-500">
