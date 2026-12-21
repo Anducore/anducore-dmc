@@ -2,6 +2,12 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.6.3: visualização remota pela internet finalmente funcional em campo
+
+- **Correção da corrida que encerrava a visualização em segundos em acessos pela internet**: eventos tardios de close/erro do WebSocket substituído no fallback ICE→jpeg-tiles não derrubam mais a sessão nova — guarda de identidade em todos os manipuladores dos dois sockets do painel. Terceiro e último elo da cadeia de defeitos da visualização em campo (firewall → sessões zumbis → corrida de fallback), todos mascarados em localhost e expostos apenas pela latência/topologia real da internet.
+- **Observabilidade do ciclo de vida de sessões de visualização**: o servidor passa a registrar criação (codec/parâmetros) e encerramento (motivo, contagem de quadros) de cada sessão — diagnóstico de campo deixa de depender de inferência.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.37 do runbook do portal).
+
 ## 2026-12-21 — 0.6.2: sessões de visualização sem observador deixam de bloquear o dispositivo
 
 - **Correção do defeito de ciclo de vida que travava a visualização remota em campo**: sessões cujo visualizador nunca conectou ou cuja conexão caiu suja viravam zumbis imortais — agente capturando para ninguém e todo novo pedido recusado por conflito até o servidor reiniciar. O servidor agora colhe sessões órfãs em 45s e substitui imediatamente sessões abandonadas a pedido do operador, mantendo protegidas somente sessões com visualizador efetivamente conectado.
