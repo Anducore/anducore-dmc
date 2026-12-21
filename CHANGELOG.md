@@ -4,6 +4,16 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.6.3] — 2026-12-21 — correção da corrida do fallback de vídeo pela internet
+
+### Corrigido
+
+- **Eventos tardios do socket substituído não derrubam mais a sessão nova**: no fallback automático WebRTC→TCP (0.6.1), o fechamento do socket de sinalização antigo é assíncrono — pela internet, com latência e proxies no caminho, o evento de close/erro do socket velho chegava DEPOIS da sessão de compatibilidade já estar no ar, e o manipulador sem noção de obsolescência marcava a sessão nova como encerrada. A visualização morria em poucos segundos com a sessão saudável por baixo, sempre com o encerramento neutro — exatamente o comportamento observado em campo no acesso LAPTOP-077→NEON. Invisível em localhost, onde o close do socket velho sempre chega antes da nova sessão existir. Todos os manipuladores dos dois WebSockets (sinalização WebRTC e visualizador jpeg) passam a verificar identidade: evento de socket que já foi substituído é ignorado.
+
+### Adicionado
+
+- **Log de ciclo de vida das sessões de visualização remota no servidor**: criação (com codec e parâmetros) e encerramento (com motivo e contagem de quadros) passam a ser registrados — o diagnóstico de campo da 0.6.2 mostrou que o log não registrava nada de streaming, forçando investigação por inferência.
+
 ## [0.6.2] — 2026-12-21 — sessões de visualização não viram mais zumbis
 
 ### Corrigido
