@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/image/draw"
+
+	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 // Núcleo de streaming de desktop por tiles JPEG, compartilhado entre todas as
@@ -535,6 +537,37 @@ func (w *streamControlWriter) send(update streamParams) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	data, err := json.Marshal(update)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	_, err = w.writer.Write(data)
+	return err
+}
+
+// sendInput serializa um evento de input remoto no protocolo de controle do
+// helper — as chaves espelham o desserializador serde do helper Rust, e a
+// injeção efetiva acontece somente no backend h264; o pipeline jpeg-tiles
+// ignora o campo desconhecido (tolerante por desenho).
+func (w *streamControlWriter) sendInput(event *agentv1.DesktopInputEvent) error {
+	if event == nil {
+		return nil
+	}
+	payload := map[string]any{
+		"input": map[string]any{
+			"type":         event.Type,
+			"x":            event.X,
+			"y":            event.Y,
+			"button":       event.Button,
+			"pressed":      event.Pressed,
+			"wheel_delta":  event.WheelDelta,
+			"scan_code":    event.ScanCode,
+			"extended_key": event.ExtendedKey,
+		},
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}

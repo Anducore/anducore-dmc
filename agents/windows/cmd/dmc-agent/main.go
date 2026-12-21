@@ -216,6 +216,10 @@ func (a desktopStreamHandlerAdapter) UpdateStream(request *agentv1.DesktopStream
 	a.streamer.UpdateStream(request)
 }
 
+func (a desktopStreamHandlerAdapter) SendInputEvent(event *agentv1.DesktopInputEvent) {
+	a.streamer.SendInputEvent(event)
+}
+
 func (a desktopStreamHandlerAdapter) StopStream(streamID, reason string) {
 	a.streamer.StopStream(streamID, reason)
 }

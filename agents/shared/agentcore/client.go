@@ -308,6 +308,7 @@ type DesktopStreamReporter interface {
 type DesktopStreamHandler interface {
 	StartStream(ctx context.Context, request *agentv1.DesktopStreamStart, reporter DesktopStreamReporter) error
 	UpdateStream(request *agentv1.DesktopStreamUpdate)
+	SendInputEvent(event *agentv1.DesktopInputEvent)
 	StopStream(streamID, reason string)
 }
 
@@ -882,6 +883,12 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 			if streamUpdate := envelope.GetDesktopStreamUpdate(); streamUpdate != nil {
 				if operations.DesktopStream != nil {
 					operations.DesktopStream.UpdateStream(streamUpdate)
+				}
+				continue
+			}
+			if inputEvent := envelope.GetDesktopInputEvent(); inputEvent != nil {
+				if operations.DesktopStream != nil {
+					operations.DesktopStream.SendInputEvent(inputEvent)
 				}
 				continue
 			}

@@ -20,6 +20,7 @@ type fakeDesktopStreamHandler struct {
 	mu       sync.Mutex
 	started  chan *agentv1.DesktopStreamStart
 	updated  chan *agentv1.DesktopStreamUpdate
+	input    chan *agentv1.DesktopInputEvent
 	stopped  chan string
 	reporter agentcore.DesktopStreamReporter
 	streamID string
@@ -29,6 +30,7 @@ func newFakeDesktopStreamHandler() *fakeDesktopStreamHandler {
 	return &fakeDesktopStreamHandler{
 		started: make(chan *agentv1.DesktopStreamStart, 1),
 		updated: make(chan *agentv1.DesktopStreamUpdate, 4),
+		input:   make(chan *agentv1.DesktopInputEvent, 8),
 		stopped: make(chan string, 1),
 	}
 }
@@ -44,6 +46,10 @@ func (h *fakeDesktopStreamHandler) StartStream(_ context.Context, request *agent
 
 func (h *fakeDesktopStreamHandler) UpdateStream(request *agentv1.DesktopStreamUpdate) {
 	h.updated <- request
+}
+
+func (h *fakeDesktopStreamHandler) SendInputEvent(event *agentv1.DesktopInputEvent) {
+	h.input <- event
 }
 
 func (h *fakeDesktopStreamHandler) StopStream(streamID, _ string) {

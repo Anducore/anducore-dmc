@@ -68,6 +68,12 @@ type desktopStreamSession struct {
 	mechanism string
 	codec     string
 
+	// controlEnabled marca a habilitação explícita de injeção de input pelo
+	// operador — sessões iniciam sempre somente visualização e cada
+	// transição é auditada, conforme a especificação de controle remoto.
+	controlEnabled bool
+	inputSequence  uint64
+
 	lastVideoSampleAt    time.Time
 	lastVideoCaptureTsMs int64
 	h264Viewer           *rtcViewer

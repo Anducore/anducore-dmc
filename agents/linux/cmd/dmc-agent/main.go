@@ -189,6 +189,12 @@ func (a desktopStreamHandlerAdapter) UpdateStream(request *agentv1.DesktopStream
 	a.streamer.UpdateStream(request)
 }
 
+// SendInputEvent encaminha o evento ao helper; a injeção efetiva em Linux é
+// fatia futura — o helper de tiles ignora o campo de controle desconhecido.
+func (a desktopStreamHandlerAdapter) SendInputEvent(event *agentv1.DesktopInputEvent) {
+	a.streamer.SendInputEvent(event)
+}
+
 func (a desktopStreamHandlerAdapter) StopStream(streamID, reason string) {
 	a.streamer.StopStream(streamID, reason)
 }

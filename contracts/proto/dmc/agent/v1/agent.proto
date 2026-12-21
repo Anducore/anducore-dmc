@@ -72,6 +72,7 @@ message ServerEnvelope {
     DesktopStreamStart desktop_stream_start = 27;
     DesktopStreamStop desktop_stream_stop = 28;
     DesktopStreamUpdate desktop_stream_update = 29;
+    DesktopInputEvent desktop_input_event = 30;
   }
 }
 
@@ -455,6 +456,36 @@ message DesktopStreamState {
   uint64 frames_sent = 5;
   uint64 bytes_sent = 6;
   int64 timestamp_ms = 7;
+}
+
+// DesktopInputEvent carrega um evento de input remoto do operador para
+// injeção na sessão gráfica, encaminhado pelo servidor somente quando a
+// sessão tem controle habilitado explicitamente — sessões iniciam sempre
+// somente visualização e a habilitação é auditada. Coordenadas x/y são
+// normalizadas em [0,1] relativas à imagem de vídeo entregue: a fração é
+// independente de reescala e resolução, e o helper converte para a geometria
+// absoluta do desktop usando as dimensões reais de captura e a origem da
+// região capturada no espaço virtual. type discrimina o evento:
+//   mouse_move   — move o cursor para x/y
+//   mouse_button — button (0=principal, 1=meio, 2=secundário) com pressed
+//   mouse_wheel  — wheel_delta em unidades de rolagem vertical
+//   mouse_hwheel — wheel_delta em unidades de rolagem horizontal
+//   key          — scan_code PS/2 set 1 com pressed; extended_key marca
+//                  códigos estendidos (setas, modificadores direitos etc.)
+// button usa o botão lógico do ponto de vista do operador; o agente compensa
+// a inversão destro/canhoto configurada no sistema remoto. sequence é
+// monotônica por sessão para detecção de perda/reordenação em diagnóstico.
+message DesktopInputEvent {
+  string stream_id = 1;
+  string type = 2;
+  double x = 3;
+  double y = 4;
+  uint32 button = 5;
+  bool pressed = 6;
+  int32 wheel_delta = 7;
+  uint32 scan_code = 8;
+  bool extended_key = 9;
+  uint64 sequence = 10;
 }
 
 // LogQueryRequest consulta eventos/logs do sistema operacional sob demanda.

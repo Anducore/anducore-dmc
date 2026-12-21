@@ -134,6 +134,22 @@ func (s *DesktopStreamer) UpdateStream(request *agentv1.DesktopStreamUpdate) {
 	})
 }
 
+// SendInputEvent encaminha um evento de input remoto ao helper da sessão
+// ativa. Eventos para sessão inexistente ou de outro stream são descartados
+// silenciosamente — reordenação na borda de encerramento é benigna.
+func (s *DesktopStreamer) SendInputEvent(event *agentv1.DesktopInputEvent) {
+	if event == nil {
+		return
+	}
+	s.mu.Lock()
+	active := s.active
+	s.mu.Unlock()
+	if active == nil || active.id != event.StreamId {
+		return
+	}
+	_ = active.control.sendInput(event)
+}
+
 // StopStream encerra a sessão ativa. O encerramento final (state ended)
 // continua sendo emitido pela goroutine da sessão, preservando estatísticas.
 func (s *DesktopStreamer) StopStream(streamID, reason string) {

@@ -15,13 +15,14 @@ import (
 )
 
 const (
-	remoteAccessPermissionTerminal = "terminal"
-	remoteAccessPermissionCommand  = "command"
-	remoteAccessPermissionDesktop  = "desktop"
+	remoteAccessPermissionTerminal       = "terminal"
+	remoteAccessPermissionCommand        = "command"
+	remoteAccessPermissionDesktop        = "desktop"
+	remoteAccessPermissionDesktopControl = "desktop_control"
 )
 
 func validRemoteAccessPermission(permission string) bool {
-	return permission == remoteAccessPermissionTerminal || permission == remoteAccessPermissionCommand || permission == remoteAccessPermissionDesktop
+	return permission == remoteAccessPermissionTerminal || permission == remoteAccessPermissionCommand || permission == remoteAccessPermissionDesktop || permission == remoteAccessPermissionDesktopControl
 }
 
 func normalizeRemoteAccessPermission(permission string) string {
@@ -302,7 +303,7 @@ func (s *Server) handlePutDeviceRemoteAccessGrant(w http.ResponseWriter, r *http
 		return
 	}
 	if !validRemoteAccessPermission(permission) {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "permissão deve ser terminal, command ou desktop")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "permissão deve ser terminal, command, desktop ou desktop_control")
 		return
 	}
 	existing, err := s.queries.GetRemoteAccessGrantForRoleDevicePermission(r.Context(), storegen.GetRemoteAccessGrantForRoleDevicePermissionParams{
@@ -413,7 +414,7 @@ func (s *Server) handleUpsertRemoteAccessOverride(w http.ResponseWriter, r *http
 	}
 	permission := normalizeRemoteAccessPermission(body.Permission)
 	if !validRemoteAccessPermission(permission) {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "permissão deve ser terminal, command ou desktop")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "permissão deve ser terminal, command, desktop ou desktop_control")
 		return
 	}
 	access := stringsLowerTrim(body.Access)

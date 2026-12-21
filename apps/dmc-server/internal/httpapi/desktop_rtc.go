@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,6 +17,8 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+
+	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 // Gateway WebRTC da perna servidor↔navegador (ADR 0004). O agente produz o
@@ -91,6 +95,24 @@ type rtcSignalMessage struct {
 	BitrateKbps int             `json:"bitrate_kbps,omitempty"`
 	MeasuredFPS float64         `json:"measured_fps,omitempty"`
 	DecodeMS    float64         `json:"decode_ms,omitempty"`
+	// Controle remoto: set_control carrega Enabled; control devolve o estado
+	// efetivo ao operador; input carrega um evento de input a injetar.
+	Enabled     bool               `json:"enabled,omitempty"`
+	Input       *rtcInputEvent     `json:"input,omitempty"`
+}
+
+// rtcInputEvent é o evento de input remoto vindo do navegador, espelhando
+// DesktopInputEvent do canal do agente. Coordenadas normalizadas em [0,1]
+// relativas à imagem de vídeo entregue.
+type rtcInputEvent struct {
+	Kind        string  `json:"kind"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Button      uint32  `json:"button"`
+	Pressed     bool    `json:"pressed"`
+	WheelDelta  int32   `json:"wheel_delta"`
+	ScanCode    uint32  `json:"scan_code"`
+	ExtendedKey bool    `json:"extended_key"`
 }
 
 // rtcViewer encapsula o PeerConnection de um visualizador e a track RTP.
@@ -181,10 +203,11 @@ func (s *Server) handleDesktopStreamRTC(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	conn.SetReadLimit(256 * 1024)
-	s.runRTCViewer(conn, session, device.ID)
+	s.runRTCViewer(r.Context(), conn, session, device, current.User)
 }
 
-func (s *Server) runRTCViewer(conn *websocket.Conn, session *desktopStreamSession, deviceID string) {
+func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session *desktopStreamSession, device storegen.Device, user storegen.User) {
+	deviceID := device.ID
 	defer conn.Close()
 	// Todas as escritas no canal passam pelo writeSignal do viewer após sua
 	// criação; antes disso ainda não há goroutines concorrentes de escrita.
@@ -352,6 +375,48 @@ func (s *Server) runRTCViewer(conn *websocket.Conn, session *desktopStreamSessio
 			}
 			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
 				DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), BitrateKbps: uint32(bitrate)},
+			}})
+		case "set_control":
+			// Habilitação consciente de injeção de input: exige a permissão
+			// específica desktop_control, separada da permissão de visualizar,
+			// e cada transição é auditada conforme a especificação.
+			if status, code, message := s.validateDeviceRemoteAccess(ctx, user, device, remoteAccessPermissionDesktopControl); code != "" {
+				_ = status
+				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: message})
+				continue
+			}
+			s.desktopStreams.mu.Lock()
+			previous := session.controlEnabled
+			session.controlEnabled = message.Enabled
+			s.desktopStreams.mu.Unlock()
+			if previous != message.Enabled {
+				action := "device.desktop_stream_control_disabled"
+				if message.Enabled {
+					action = "device.desktop_stream_control_enabled"
+				}
+				s.audit(context.Background(), sql.NullString{String: user.ID, Valid: true}, action, "device", deviceID, map[string]any{
+					"stream_id": session.id,
+				}, "")
+			}
+			viewer.writeSignal(rtcSignalMessage{Type: "control", Enabled: message.Enabled})
+		case "input":
+			if message.Input == nil {
+				continue
+			}
+			s.desktopStreams.mu.Lock()
+			enabled := session.controlEnabled
+			s.desktopStreams.mu.Unlock()
+			if !enabled {
+				continue
+			}
+			session.inputSequence++
+			event := message.Input
+			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopInputEvent{
+				DesktopInputEvent: &agentv1.DesktopInputEvent{
+					StreamId: session.id, Type: event.Kind, X: event.X, Y: event.Y,
+					Button: event.Button, Pressed: event.Pressed, WheelDelta: event.WheelDelta,
+					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: session.inputSequence,
+				},
 			}})
 		}
 	}

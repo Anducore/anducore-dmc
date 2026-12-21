@@ -13,6 +13,7 @@ mod capture;
 mod convert;
 mod dxgi;
 mod encoder;
+mod input;
 
 use std::io::{Read, Write};
 use std::sync::mpsc;
@@ -28,6 +29,7 @@ struct ControlMessage {
     max_height: Option<u32>,
     keyframe: Option<bool>,
     stop: Option<bool>,
+    input: Option<input::InputEvent>,
 }
 
 #[derive(Clone, Copy)]
@@ -88,6 +90,10 @@ enum Backend {
 fn stream_loop() -> Result<(), String> {
     let stdin = std::io::stdin();
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>();
+    // Geometria da região capturada compartilhada com o injetor de input:
+    // publicada pelo loop de captura, lida pela thread de controle.
+    let geometry = input::new_shared_geometry();
+    let geometry_reader = geometry.clone();
     std::thread::spawn(move || {
         let mut input = stdin.lock();
         // Mensagens JSON concatenadas, mesmo desenho do helper Go. O canal
@@ -108,6 +114,9 @@ fn stream_loop() -> Result<(), String> {
                                 if let Some(Ok(_)) = de.next() {
                                     let consumed = de.byte_offset();
                                     if let Ok(message) = serde_json::from_value::<ControlMessage>(value) {
+                                        if let Some(event) = &message.input {
+                                            input::inject(event, &geometry_reader);
+                                        }
                                         if control_tx.send(message).is_err() {
                                             return;
                                         }
@@ -284,6 +293,17 @@ fn stream_loop() -> Result<(), String> {
                 },
             }
         };
+        // Publica a geometria real de captura para o injetor de input: as
+        // dimensões são as nativas da região capturada (não as reescaladas
+        // de saída) e a origem no espaço virtual — primário em (0,0) no
+        // DXGI, área virtual completa no GDI.
+        match &backend {
+            Backend::Dxgi(c) => input::publish_geometry(&geometry, c.width(), c.height(), 0, 0),
+            Backend::Gdi(_) => {
+                let g = input::virtual_screen_geometry();
+                input::publish_geometry(&geometry, g.width, g.height, g.origin_x, g.origin_y);
+            }
+        }
         let capture_ts = stream_t0.elapsed().as_millis() as u64;
         let frame = FrameRef { pixels: &pixels, width, height };
         last_encode_at = Some(Instant::now());

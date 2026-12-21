@@ -225,6 +225,72 @@ function updateCursorOverlay(
   cursorEl.style.display = "block";
 }
 
+// Mapeamento de teclas do navegador (e.code, posição física) para scan codes
+// PS/2 set 1 — a representação correta para input remoto: independente do
+// layout de teclado de origem e destino, a tecla física pressionada pelo
+// operador é interpretada pelo layout da máquina remota. extended marca os
+// códigos com prefixo E0 (setas, modificadores direitos, teclas de navegação).
+const SCAN_CODES: Record<string, { code: number; extended: boolean }> = (() => {
+  const table: Record<string, { code: number; extended: boolean }> = {};
+  const plain: Record<string, number> = {
+    Escape: 1, Digit1: 2, Digit2: 3, Digit3: 4, Digit4: 5, Digit5: 6, Digit6: 7, Digit7: 8,
+    Digit8: 9, Digit9: 10, Digit0: 11, Minus: 12, Equal: 13, Backspace: 14,
+    Tab: 15, KeyQ: 16, KeyW: 17, KeyE: 18, KeyR: 19, KeyT: 20, KeyY: 21, KeyU: 22, KeyI: 23,
+    KeyO: 24, KeyP: 25, BracketLeft: 26, BracketRight: 27, Enter: 28,
+    ControlLeft: 29, KeyA: 30, KeyS: 31, KeyD: 32, KeyF: 33, KeyG: 34, KeyH: 35, KeyJ: 36,
+    KeyK: 37, KeyL: 38, Semicolon: 39, Quote: 40, Backquote: 41,
+    ShiftLeft: 42, Backslash: 43, KeyZ: 44, KeyX: 45, KeyC: 46, KeyV: 47, KeyB: 48, KeyN: 49,
+    KeyM: 50, Comma: 51, Period: 52, Slash: 53, ShiftRight: 54, NumpadMultiply: 55,
+    AltLeft: 56, Space: 57, CapsLock: 58,
+    F1: 59, F2: 60, F3: 61, F4: 62, F5: 63, F6: 64, F7: 65, F8: 66, F9: 67, F10: 68,
+    NumLock: 69, ScrollLock: 70,
+    Numpad7: 71, Numpad8: 72, Numpad9: 73, NumpadSubtract: 74,
+    Numpad4: 75, Numpad5: 76, Numpad6: 77, NumpadAdd: 78,
+    Numpad1: 79, Numpad2: 80, Numpad3: 81, Numpad0: 82, NumpadDecimal: 83,
+    IntlBackslash: 86, F11: 87, F12: 88,
+    PrintScreen: 55, Pause: 69,
+  };
+  for (const [key, code] of Object.entries(plain)) {
+    table[key] = { code, extended: false };
+  }
+  const extended: Record<string, number> = {
+    ControlRight: 29, AltRight: 56, NumpadEnter: 28, NumpadDivide: 53,
+    ArrowUp: 72, ArrowDown: 80, ArrowLeft: 75, ArrowRight: 77,
+    Home: 71, End: 79, PageUp: 73, PageDown: 81, Insert: 82, Delete: 83,
+    MetaLeft: 91, MetaRight: 92, ContextMenu: 93,
+  };
+  for (const [key, code] of Object.entries(extended)) {
+    table[key] = { code, extended: true };
+  }
+  return table;
+})();
+
+// videoFraction converte coordenadas de cliente em fração [0,1] da imagem de
+// vídeo entregue, invertendo a matemática do object-fit: contain — o inverso
+// exato do que o overlay de cursor usa na direção oposta. Retorna null fora
+// da área desenhada (letterbox não é pixel remoto).
+function videoFraction(video: HTMLVideoElement, clientX: number, clientY: number): { x: number; y: number } | null {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const cw = video.clientWidth;
+  const ch = video.clientHeight;
+  if (!vw || !vh || !cw || !ch) {
+    return null;
+  }
+  const rect = video.getBoundingClientRect();
+  const scale = Math.min(cw / vw, ch / vh);
+  const drawnW = vw * scale;
+  const drawnH = vh * scale;
+  const offX = rect.left + (cw - drawnW) / 2;
+  const offY = rect.top + (ch - drawnH) / 2;
+  const x = (clientX - offX) / drawnW;
+  const y = (clientY - offY) / drawnH;
+  if (x < 0 || x > 1 || y < 0 || y > 1) {
+    return null;
+  }
+  return { x, y };
+}
+
 export function DesktopStreamPanel({ device }: { device: Device }) {
   const { t } = usePreferences();
   const supported = versionAtLeast(device.agent_version, 0, 4, 0);
@@ -234,6 +300,11 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const [fpsTarget, setFpsTarget] = useState(15);
   const [quality, setQuality] = useState(75);
   const [stats, setStats] = useState({ fps: 0, kbps: 0, width: 0, height: 0, dropped: 0 });
+  // Controle remoto de mouse/teclado: desabilitado por padrão em toda sessão
+  // nova — o operador habilita conscientemente e a transição é auditada no
+  // servidor. O ref espelha o estado para uso em handlers de eventos sem
+  // re-registrar listeners a cada transição.
+  const [controlEnabled, setControlEnabled] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -247,6 +318,10 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<ArrayBuffer | null>(null);
   const statsRef = useRef({ frames: 0, bytes: 0, decodeMs: 0, decodeCount: 0, windowStart: 0 });
+  const controlEnabledRef = useRef(false);
+  const inputSeqRef = useRef(0);
+  const lastMouseMoveRef = useRef<{ x: number; y: number } | null>(null);
+  const mouseMoveScheduledRef = useRef(false);
 
   const closeWebSocket = useCallback(() => {
     if (wsRef.current) {
@@ -270,6 +345,14 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     }
   }, []);
 
+  // Reseta o controle ao encerrar/iniciar sessão — nova sessão sempre começa
+  // somente visualização, por especificação de segurança operacional.
+  const resetControl = useCallback(() => {
+    controlEnabledRef.current = false;
+    setControlEnabled(false);
+    inputSeqRef.current = 0;
+  }, []);
+
   const stopStream = useCallback(async () => {
     const stream = streamRef.current;
     closePeerConnection();
@@ -282,8 +365,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       }
     }
     streamRef.current = null;
+    resetControl();
     setPhase((current) => (current === "starting" || current === "started" ? "ended" : current));
-  }, [closePeerConnection, closeWebSocket, device.id]);
+  }, [closePeerConnection, closeWebSocket, device.id, resetControl]);
 
   // Encerramento da guia/recurso interrompe a sessão: captura contínua sem
   // observador não tem propósito nem autorização para continuar.
@@ -491,6 +575,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
           }
         } else if (message.type === "cursor") {
           updateCursorOverlay(videoRef.current, cursorRef.current, message);
+        } else if (message.type === "control") {
+          controlEnabledRef.current = !!message.enabled;
+          setControlEnabled(!!message.enabled);
         } else if (message.type === "error") {
           setPhase("failed");
           setStreamError(message.error || t("Falha na sessão de vídeo."));
@@ -520,6 +607,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
 
   const startStream = useCallback(async () => {
     setStreamError("");
+    resetControl();
     setPhase("starting");
     try {
       // Codec preferido: H.264/WebRTC em dispositivos Windows com agente
@@ -606,7 +694,111 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       setPhase("failed");
       setStreamError(error instanceof Error ? error.message : t("Não foi possível iniciar a visualização remota."));
     }
-  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, processFrameQueue, quality, t]);
+  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, processFrameQueue, quality, resetControl, t]);
+
+  // sendInput serializa um evento de input remoto no canal de sinalização —
+  // o servidor só retransmite ao agente quando o controle está habilitado,
+  // então o envio aqui é barato mesmo quando filtrado.
+  const sendInput = useCallback((event: Record<string, unknown>) => {
+    if (!controlEnabledRef.current) {
+      return;
+    }
+    const socket = wsRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    inputSeqRef.current += 1;
+    socket.send(JSON.stringify({ type: "input", input: event }));
+  }, []);
+
+  const toggleControl = useCallback(() => {
+    const socket = wsRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    socket.send(JSON.stringify({ type: "set_control", enabled: !controlEnabledRef.current }));
+  }, []);
+
+  // Handlers de mouse no container do vídeo. Movimento é coalescido por
+  // requestAnimationFrame — a taxa de eventos do navegador supera qualquer
+  // benefício perceptível e inundaria o canal; cliques e rolagem nunca são
+  // coalescidos porque cada transição importa.
+  const handleRemoteMouseMove = useCallback((event: React.MouseEvent) => {
+    if (!controlEnabledRef.current) {
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    const frac = videoFraction(video, event.clientX, event.clientY);
+    lastMouseMoveRef.current = frac;
+    if (!frac || mouseMoveScheduledRef.current) {
+      return;
+    }
+    mouseMoveScheduledRef.current = true;
+    requestAnimationFrame(() => {
+      mouseMoveScheduledRef.current = false;
+      const pending = lastMouseMoveRef.current;
+      if (pending) {
+        sendInput({ kind: "mouse_move", x: pending.x, y: pending.y });
+      }
+    });
+  }, [sendInput]);
+
+  const handleRemoteMouseButton = useCallback((event: React.MouseEvent, pressed: boolean) => {
+    if (!controlEnabledRef.current) {
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    const frac = videoFraction(video, event.clientX, event.clientY);
+    if (!frac) {
+      return;
+    }
+    event.preventDefault();
+    sendInput({ kind: "mouse_button", x: frac.x, y: frac.y, button: event.button, pressed });
+  }, [sendInput]);
+
+  const handleRemoteWheel = useCallback((event: React.WheelEvent) => {
+    if (!controlEnabledRef.current) {
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+    const frac = videoFraction(video, event.clientX, event.clientY);
+    if (!frac) {
+      return;
+    }
+    event.preventDefault();
+    // Normaliza para unidades de roda do Windows (120 por dente): o
+    // navegador reporta pixels (~100 por dente em modo linha).
+    const notches = Math.max(1, Math.round(Math.abs(event.deltaY) / 100));
+    const delta = -Math.sign(event.deltaY) * 120 * notches;
+    if (delta !== 0) {
+      sendInput({ kind: "mouse_wheel", x: frac.x, y: frac.y, wheel_delta: delta });
+    }
+  }, [sendInput]);
+
+  const handleRemoteKey = useCallback((event: React.KeyboardEvent, pressed: boolean) => {
+    if (!controlEnabledRef.current) {
+      return;
+    }
+    const scan = SCAN_CODES[event.code];
+    if (!scan) {
+      return;
+    }
+    // Todas as teclas mapeadas são engolidas quando o controle está ativo —
+    // o foco está no container do stream e a intenção do operador é a
+    // máquina remota, não o navegador local.
+    event.preventDefault();
+    event.stopPropagation();
+    sendInput({ kind: "key", scan_code: scan.code, extended_key: scan.extended, pressed });
+  }, [sendInput]);
 
   const adjustQuality = useCallback((newFPS: number, newQuality: number) => {
     setFpsTarget(newFPS);
@@ -650,6 +842,15 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             {t("Iniciar visualização remota")}
           </Button>
         )}
+        {active && codec === "h264" ? (
+          <Button
+            variant={controlEnabled ? "danger" : "secondary"}
+            onClick={toggleControl}
+            title={t("Quando habilitado, seus eventos de mouse e teclado sobre o vídeo são injetados na área de trabalho remota. A transição é registrada em auditoria.")}
+          >
+            {controlEnabled ? t("Controle ativo — desativar") : t("Habilitar controle")}
+          </Button>
+        ) : null}
         <label className="flex items-center gap-2 text-sm text-slate-300">
           {t("Taxa de quadros")}
           <select
@@ -712,7 +913,28 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             // letterboxing interno: sem essa estrutura o elemento dimensiona
             // pela largura e transborda a altura disponível, cortando a parte
             // inferior da imagem (a barra de tarefas some).
-            <div className="absolute inset-0">
+            <div
+              className="absolute inset-0 outline-none"
+              tabIndex={0}
+              onMouseMove={handleRemoteMouseMove}
+              onMouseDown={(event) => handleRemoteMouseButton(event, true)}
+              onMouseUp={(event) => handleRemoteMouseButton(event, false)}
+              onWheel={handleRemoteWheel}
+              onKeyDown={(event) => handleRemoteKey(event, true)}
+              onKeyUp={(event) => handleRemoteKey(event, false)}
+              onContextMenu={(event) => {
+                if (controlEnabledRef.current) {
+                  event.preventDefault();
+                }
+              }}
+              onMouseDownCapture={() => {
+                // O foco no container é o que habilita a captura de teclado —
+                // clicar no vídeo com controle ativo foca aqui, não no desktop remoto.
+                if (controlEnabledRef.current) {
+                  containerRef.current?.querySelector<HTMLElement>("[tabindex]")?.focus();
+                }
+              }}
+            >
               <video ref={videoRef} className="h-full w-full object-contain" autoPlay playsInline muted />
               <div
                 ref={cursorRef}
