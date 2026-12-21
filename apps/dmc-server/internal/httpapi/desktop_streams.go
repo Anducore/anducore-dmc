@@ -33,6 +33,7 @@ const (
 	maxRunningDesktopStreamsGlobal = 4
 	desktopStreamStartTimeout      = 30 * time.Second
 	desktopStreamFrameWatchdog     = 45 * time.Second
+	desktopStreamOrphanTimeout     = 45 * time.Second
 	desktopStreamViewerQueue       = 4
 	desktopStreamMaxFPS            = 15
 	desktopStreamMinQuality        = 45
@@ -91,6 +92,14 @@ type desktopStreamSession struct {
 
 	viewer *desktopStreamViewer
 	done   chan struct{}
+
+	// noViewerSince marca desde quando a sessão está sem nenhum visualizador
+	// conectado (zero quando há viewer). Sessão sem observador não tem
+	// propósito nem autorização para continuar capturando — o watchdog a
+	// colhe após desktopStreamOrphanTimeout, cobrindo visualizadores que
+	// nunca conectaram ou cuja queda suja da conexão (proxy, rede) não foi
+	// detectada pelo caminho normal de close.
+	noViewerSince time.Time
 }
 
 type desktopStreamViewer struct {
@@ -157,12 +166,23 @@ func (m *desktopStreamManager) register(session *desktopStreamSession) error {
 			continue
 		}
 		if existing.deviceID == session.deviceID {
+			// Sessão sem nenhum visualizador conectado não bloqueia: por
+			// definição está abandonada (o observador que a criou sumiu ou
+			// nunca chegou) — a intenção mais recente do operador vence e a
+			// órfã é encerrada explicitamente logo após o registro. Sessão
+			// com visualizador ativo segue protegida pelo conflito.
+			if existing.viewer == nil && existing.h264Viewer == nil {
+				continue
+			}
 			return errors.New("já existe uma sessão de visualização remota ativa para este dispositivo")
 		}
 		active++
 	}
 	if active >= maxRunningDesktopStreamsGlobal {
 		return errors.New("limite global de sessões de visualização remota atingido; tente novamente em instantes")
+	}
+	if session.noViewerSince.IsZero() {
+		session.noViewerSince = time.Now()
 	}
 	m.sessions[session.id] = session
 	return nil
@@ -597,6 +617,24 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		"consent_mode": consentSettings.RemoteAccessConsentMode,
 	}, requestIP(r))
 	go s.desktopStreamWatchdog(streamID)
+	// Órfãs deslocadas pelo novo registro: qualquer outra sessão ativa do
+	// mesmo dispositivo sem visualizador é encerrada e o agente recebe stop —
+	// sem isto a captura da sessão substituída continuaria indefinidamente.
+	for _, orphan := range s.desktopStreams.listForDevice(device.ID) {
+		if orphan.id == streamID || (orphan.state != "starting" && orphan.state != "started") {
+			continue
+		}
+		s.desktopStreams.mu.Lock()
+		orphaned := orphan.viewer == nil && orphan.h264Viewer == nil
+		s.desktopStreams.mu.Unlock()
+		if !orphaned {
+			continue
+		}
+		_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+			DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: orphan.id, Reason: "superseded"},
+		}})
+		s.finishDesktopStream(orphan.id, "ended", "substituída por nova sessão do operador", nil)
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"stream": s.desktopStreams.snapshot(session)})
 }
 
@@ -703,6 +741,19 @@ func (s *Server) desktopStreamWatchdog(streamID string) {
 			}})
 			return
 		}
+		s.desktopStreams.mu.Lock()
+		orphanSince := time.Time{}
+		if session.viewer == nil && session.h264Viewer == nil {
+			orphanSince = session.noViewerSince
+		}
+		s.desktopStreams.mu.Unlock()
+		if !orphanSince.IsZero() && now.Sub(orphanSince) > desktopStreamOrphanTimeout {
+			s.finishDesktopStream(streamID, "ended", "sessão encerrada por falta de visualizador conectado", nil)
+			_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: streamID, Reason: "orphan_timeout"},
+			}})
+			return
+		}
 		if session.state == "started" && !session.lastFrameAt.IsZero() && now.Sub(session.lastFrameAt) > desktopStreamFrameWatchdog {
 			s.finishDesktopStream(streamID, "failed", "o fluxo de frames parou sem encerramento pelo agente", nil)
 			_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
@@ -766,6 +817,7 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	session.viewer = viewer
+	session.noViewerSince = time.Time{}
 	s.desktopStreams.mu.Unlock()
 
 	// Escritor de frames: drena a fila binária. Encerra quando o viewer fecha.
@@ -797,6 +849,9 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		s.desktopStreams.mu.Lock()
 		if session.viewer == viewer {
 			session.viewer = nil
+			if session.h264Viewer == nil {
+				session.noViewerSince = time.Now()
+			}
 		}
 		s.desktopStreams.mu.Unlock()
 		viewer.close()

@@ -690,11 +690,35 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         }
       }
       if (!stream) {
-        const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
-          method: "POST",
-          body: { fps: fpsTarget, quality, method: "auto" },
-        });
-        stream = response.stream;
+        // Retentativa no conflito de sessão ativa: no fallback ICE→jpeg a
+        // sessão h264 recém-encerrada pode ainda constar como ativa por
+        // alguns segundos no servidor (o stop ao agente é assíncrono) —
+        // instalações 0.6.1 não têm o deslocamento de órfãs do servidor.
+        // Três tentativas espaçadas cobrem a janela de encerramento.
+        let lastError: unknown = null;
+        for (let attempt = 0; attempt < 4 && !stream; attempt += 1) {
+          if (attempt > 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, 1500));
+            if (streamRef.current === null && !iceFallbackUsedRef.current) {
+              return;
+            }
+          }
+          try {
+            const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
+              method: "POST",
+              body: { fps: fpsTarget, quality, method: "auto" },
+            });
+            stream = response.stream;
+          } catch (error) {
+            lastError = error;
+            if (!(error instanceof Error) || !error.message.includes("já existe uma sessão")) {
+              throw error;
+            }
+          }
+        }
+        if (!stream) {
+          throw lastError instanceof Error ? lastError : new Error(t("Não foi possível iniciar a visualização remota."));
+        }
       }
       streamRef.current = stream;
       codecRef.current = usedCodec;
