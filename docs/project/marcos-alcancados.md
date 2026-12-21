@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.6.2: sessões de visualização sem observador deixam de bloquear o dispositivo
+
+- **Correção do defeito de ciclo de vida que travava a visualização remota em campo**: sessões cujo visualizador nunca conectou ou cuja conexão caiu suja viravam zumbis imortais — agente capturando para ninguém e todo novo pedido recusado por conflito até o servidor reiniciar. O servidor agora colhe sessões órfãs em 45s e substitui imediatamente sessões abandonadas a pedido do operador, mantendo protegidas somente sessões com visualizador efetivamente conectado.
+- **Correção da corrida do fallback ICE→jpeg-tiles** com retentativas espaçadas — a troca automática para o modo de compatibilidade passa a abrir vídeo de fato nas redes onde o WebRTC não conecta.
+- **Cobertura de teste nova**: deslocamento de sessão órfã com stop explícito ao agente exercitado ponta a ponta na suíte Go; o teste de concorrência passou a verificar a semântica preservada (proteção com visualizador conectado).
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.36 do runbook do portal).
+
 ## 2026-12-21 — 0.6.1: visualização remota corrigida para cenários reais de campo
 
 - **Correção de duas falhas que inviabilizavam o desktop remoto em produção**, identificadas por investigação de campo no mesmo dia da publicação da 0.6.0: o MSI do servidor Windows passa a abrir a porta UDP do WebRTC no firewall (o vídeo funcionava em localhost e falhava em qualquer acesso pela rede local), e o console passa a cair automaticamente para o pipeline universal jpeg-tiles/TCP quando o transporte WebRTC não conecta — o caso estrutural de acesso pela internet nesta etapa da arquitetura, que antes terminava em erro fatal sem imagem.

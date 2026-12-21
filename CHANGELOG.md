@@ -24,6 +24,13 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Testes Go novos do agente (ciclo de persistência, ordenação de revisões, verificação bcrypt, guarda por argumento/variável de ambiente, limpeza remota) e do servidor (validação de senha, CRUD/permissões/auditoria dos três níveis, união efetiva por dispositivo, gates da desinstalação remota: confirmação, versão mínima, agente offline).
 - MSI do agente compilado com WiX 6 validando a custom action diferida e a passagem da senha pelo padrão `CustomActionData`; pacote DEB inspecionado com o `prerm` de guarda em LF correto.
 - Console `tsc` limpo e 49/49 testes verdes; compilação cruzada dos agentes Windows/Linux e do servidor OK.
+## [0.6.2] — 2026-12-21 — sessões de visualização não viram mais zumbis
+
+### Corrigido
+
+- **Sessões de visualização remota sem observador são encerradas automaticamente**: uma sessão cujo visualizador nunca conectava — ou cuja conexão caía sem encerramento detectável, o caso clássico de proxy corporativo derrubando WebSocket — permanecia viva para sempre: o agente seguia capturando para ninguém e todo novo pedido de visualização no dispositivo era recusado com "já existe uma sessão de visualização remota ativa" até o servidor ser reiniciado. O servidor agora colhe sessões sem visualizador após 45 segundos e, mais importante, um novo pedido do operador substitui imediatamente qualquer sessão abandonada (sessões com visualizador ativo seguem protegidas — operador assistindo nunca é derrubado). O operador não fica mais preso no erro de conflito.
+- **Fallback para o modo de compatibilidade não morre mais na largada**: a troca automática WebRTC→TCP da 0.6.1 podia perder a corrida contra o encerramento assíncrono da sessão substituída e falhar antes de abrir vídeo; o console agora aguarda a janela de encerramento com retentativas espaçadas.
+
 ## [0.6.1] — 2026-12-21 — correção da visualização remota em campo
 
 ### Corrigido
