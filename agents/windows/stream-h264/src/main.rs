@@ -222,6 +222,12 @@ fn stream_loop() -> Result<(), String> {
         // completa e cumulativa da tela, então esperar a próxima nunca
         // perde conteúdo — é o mecanismo que limita a taxa efetiva ao fps
         // configurado mesmo com a tela atualizando mais rápido.
+        // Reescala na GPU: o teto de saída é propagado ao backend DXGI a
+        // cada iteração — telas acima de 1080p já chegam reescaladas ao
+        // readback, e a conversão posterior opera 1:1.
+        if let Backend::Dxgi(c) = &mut backend {
+            c.set_max_output(params.max_width, params.max_height);
+        }
         let (pixels, width, height, capture_ms, dirty_rows) = 'acquire: loop {
             match &mut backend {
                 Backend::Dxgi(c) => {
