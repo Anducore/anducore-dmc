@@ -593,6 +593,12 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     };
 
     socket.onmessage = (event) => {
+      if (wsRef.current !== socket) {
+        // Evento de socket substituído (fallback ICE→jpeg): pela internet o
+        // close/mensagem tardia do socket antigo chega depois da nova sessão
+        // estar no ar e não deve interferir nela.
+        return;
+      }
       if (typeof event.data !== "string") {
         return;
       }
@@ -627,6 +633,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       }
     };
     socket.onclose = () => {
+      if (wsRef.current !== socket) {
+        return;
+      }
       setPhase((current) => {
         if (current === "starting" || current === "started") {
           return "ended";
@@ -635,6 +644,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       });
     };
     socket.onerror = () => {
+      if (wsRef.current !== socket) {
+        return;
+      }
       setStreamError(t("Falha na conexão do visualizador com o servidor."));
     };
 
@@ -732,6 +744,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
       wsRef.current = socket;
 
       socket.onmessage = (event) => {
+        if (wsRef.current !== socket) {
+          return;
+        }
         if (typeof event.data === "string") {
           try {
             const message = JSON.parse(event.data);
@@ -758,6 +773,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         void processFrameQueue();
       };
       socket.onclose = () => {
+        if (wsRef.current !== socket) {
+          return;
+        }
         setPhase((current) => {
           if (current === "starting" || current === "started") {
             return "ended";
@@ -766,6 +784,9 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         });
       };
       socket.onerror = () => {
+        if (wsRef.current !== socket) {
+          return;
+        }
         setStreamError(t("Falha na conexão do visualizador com o servidor."));
       };
     } catch (error) {

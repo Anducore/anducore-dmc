@@ -273,6 +273,7 @@ func (s *Server) finishDesktopStream(sessionID, state, message string, agentStat
 	if rtcViewer != nil {
 		rtcViewer.notifyState(state, message, session.mechanism)
 	}
+	s.logger.Info("sessão de visualização remota encerrada", "stream_id", sessionID, "device_id", session.deviceID, "state", state, "reason", message, "frames_received", session.framesReceived)
 	s.auditDesktopStreamFinished(session)
 	// Limpeza tardia: sessões terminadas são removidas do registro após a
 	// retenção operacional curta, já que nada é persistido.
@@ -616,6 +617,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		"max_width": body.MaxWidth, "max_height": body.MaxHeight, "method": method,
 		"consent_mode": consentSettings.RemoteAccessConsentMode,
 	}, requestIP(r))
+	s.logger.Info("sessão de visualização remota criada", "stream_id", streamID, "device_id", device.ID, "codec", codec, "fps", body.FPS)
 	go s.desktopStreamWatchdog(streamID)
 	// Órfãs deslocadas pelo novo registro: qualquer outra sessão ativa do
 	// mesmo dispositivo sem visualizador é encerrada e o agente recebe stop —
