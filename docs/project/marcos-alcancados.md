@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.6.1: visualização remota corrigida para cenários reais de campo
+
+- **Correção de duas falhas que inviabilizavam o desktop remoto em produção**, identificadas por investigação de campo no mesmo dia da publicação da 0.6.0: o MSI do servidor Windows passa a abrir a porta UDP do WebRTC no firewall (o vídeo funcionava em localhost e falhava em qualquer acesso pela rede local), e o console passa a cair automaticamente para o pipeline universal jpeg-tiles/TCP quando o transporte WebRTC não conecta — o caso estrutural de acesso pela internet nesta etapa da arquitetura, que antes terminava em erro fatal sem imagem.
+- **Investigação de campo com bisect por topologia**: descartadas em sequência as hipóteses de spawn como serviço SYSTEM (reproduzido funcionando no laboratório com agente instalado por MSI), upgrade remoto corrompendo binários (upgrade 0.5.0→0.6.0 validado íntegro), display dormindo/tela bloqueada (testado com monitor desligado e estação travada — frames fluindo), até o isolamento definitivo: NEON→NEON em localhost funcionando a 15fps comprovou o software íntegro, e o netstat com candidatos ICE privados expôs a impossibilidade estrutural do WebRTC sem STUN/TURN atravessar redes separadas pela internet.
+- **Validação de release direcionada às correções**: upgrade de agente 0.6.0→0.6.1 por MSI com binário substituído, helper preservado, serviço Running, dispositivo reportando 0.6.1 online e stream iniciando; instalação do MSI de servidor validando criação da regra de firewall UDP 49999 e sua remoção limpa na desinstalação.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.35 do runbook do portal): catálogo atualizado com validação de integridade em staging e ativação atômica, portal 0.6.1 com entrada pública explicando a correção em linguagem comercial.
+
 ## 2026-12-21 — 0.6.0: controle remoto de mouse/teclado publicado em produção
 
 - **Controle remoto de mouse e teclado ponta a ponta (Windows, beta)**: navegador → WebSocket de sinalização → validação RBAC `desktop_control` no servidor → canal protobuf → helper nativo → `SendInput`, com sessões sempre iniciando somente visualização, habilitação consciente por sessão, auditoria das transições, compensação de `SM_SWAPBUTTON`, teclas por scan code e gates de versão no console e no servidor.
