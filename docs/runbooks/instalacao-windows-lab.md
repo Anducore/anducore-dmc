@@ -92,7 +92,7 @@ A instalação:
 - instala os pacotes assinados de atualização dos agentes em `updates\windows\x64\`, `updates\linux\amd64\` e `updates\linux\arm64\`;
 - registra e inicia o serviço Windows `DMCServer`;
 - configura escuta HTTP em `0.0.0.0:8080`;
-- cria uma regra de entrada no firewall do Windows para TCP 8080;
+- cria regras de entrada no firewall do Windows para TCP 8080 (console/API) e UDP 49999 (canal de vídeo WebRTC do desktop remoto);
 - usa o banco SQLite em `C:\ProgramData\Anducore\DMC\Server\dmc-server.db`;
 - grava log do serviço em `C:\ProgramData\Anducore\DMC\Server\logs\dmc-server.log`.
 
