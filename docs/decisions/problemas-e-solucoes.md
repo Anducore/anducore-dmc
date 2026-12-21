@@ -1299,7 +1299,17 @@ Achados registrados:
    desktop quase estático e de ~72% para 24% sob movimento contínuo medido em
    sessão real. A conversão parcial é exata pelo mapeamento nearest-neighbor
    linha a linha.
-5. **Primeiro access unit do encoder MFT sai preto**: comportamento
-   pré-existente do pipeline (independe de dirty-rects), impacto de um frame
-   na abertura do stream. Correção fica para momento próprio — investigar
-   inicialização assíncrona do MFT ou descarte do primeiro quadro no relay.
+5. **Primeiro access unit do stream sai preto**: comportamento pré-existente
+   (independe de dirty-rects), impacto de um frame na abertura do stream.
+   Investigação aprofundada em 2026-12-20: teste de aquecimento do encoder
+   (alimentar e descartar até 3 quadros reais antes de emitir) NÃO resolveu —
+   saídas iniciais continuam pretas e os quadros corretos emergem no mesmo
+   tempo de sempre, o que indica que as primeiras texturas entregues pela
+   própria duplicação DXGI é que chegam pretas nos primeiros instantes de
+   inicialização (o conteúdo se autocorrige porque os frames iniciais vêm
+   full-dirty). Evidência estrutural no bitstream: keyframes de ~5KB (preto
+   comprime bem) seguidos de um P-frame de 50-150KB que retransmite a imagem
+   inteira. Todo keyframe carrega SPS/PPS repetidos neste encoder — fato
+   relevante para qualquer futura manipulação de bitstream. Correção real
+   exigiria descartar os primeiros frames da captura com validação cuidadosa;
+   deferida por ser cosmética (um frame de ~66ms na abertura).
