@@ -1039,3 +1039,18 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - A seleção machine-to-machine foi validada com credencial controlada temporária removida ao final para Windows x64, Linux amd64 e Linux arm64, escolhendo os três artefatos corretos de servidor 0.2.10; faixas protegidas HTTP 206 dos três downloads retornaram nome e checksum esperados.
 - Backup pós-deploy foi concluído com sucesso e a rodada final do monitoramento reportou 15/15 verificações `ok`. Com isso, clientes autenticados e servidores DMC ativados já podem obter os pacotes 0.2.10 pelo portal operacional.
 - Desktop remoto H.264 alcançou fluidez validada pelo usuário no laboratório: controlador adaptativo bidirecional com restauração automática (15fps sustentado a ~170–190 KiB/s em movimento contínuo 1080p), descarte GOP-aware na fila do agente, captura por DXGI Desktop Duplication com fallback GDI (CPU do helper em movimento caiu de ~155% para ~72% de um núcleo e tela estática passou a produzir near-zero), encoder corrigido para Constrained Baseline eliminando B-frames e pacing RTP derivado do instante real de captura — eliminado o artefato de avança-e-volta percebido na operação.
+
+## 2026-12-20 — Cursor em canal separado com imagem real e dirty-rects no helper DXGI
+
+- Cursor de desktop remoto em canal independente a ~30Hz: posição, forma e
+  visibilidade amostrados no agente emitindo somente transições reais, relé
+  pelo WebSocket de sinalização e overlay no navegador por manipulação direta
+  de DOM — a responsividade percebida independe da taxa de quadros do vídeo.
+- A forma do cursor é a imagem real rasterizada no agente (robusta a DPI
+  scaling e a cursores customizados de aplicações), enviada uma única vez por
+  sessão e cacheada no visualizador por hash.
+- Dirty-rects do DXGI Desktop Duplication aplicados à cópia de readback e à
+  conversão NV12 sobre buffers persistentes: CPU do helper medida em sessão
+  real caiu de ~72% para 24% de um núcleo sob movimento contínuo e para ~2%
+  com a tela estática — consumo em repouso no mesmo regime da referência
+  DWService.

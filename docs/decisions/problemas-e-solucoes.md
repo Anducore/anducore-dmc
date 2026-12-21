@@ -1271,3 +1271,35 @@ deve usar código fresco ou nenhum código.
 - Validação final no OMEN: H.264/WebRTC a 1920×1080, 5fps plenos, ~30 KiB/s com
   vídeo em movimento na tela — contra ~317 KiB/frame do MJPEG medido no mesmo
   hardware na 0.4.x.
+
+## 2026-12-20 — Cursor suprimido, dirty-rects e o primeiro quadro preto do MFT
+
+Contexto: trilha de fluidez do streaming de desktop (validação do cursor em
+canal separado e implementação de dirty-rects no helper DXGI).
+
+Achados registrados:
+
+1. **CURSOR_SUPPRESSED em Surface**: sem input real de mouse recente (último
+   input de toque/caneta), o Windows genuinamente suprime o cursor —
+   `GetCursorInfo` retorna handle zero e flags de suprimido. `SetCursorPos`
+   sintético não conta como input; `mouse_event` sim. O canal de cursor do
+   DMC reporta esse estado fielmente, o que inicialmente pareceu falha de
+   transmissão em testes com movimento sintético.
+2. **Classificação de cursor por handles não funciona**: em sistemas com DPI
+   scaling os cursores são escalados e os handles divergem das referências de
+   sistema (`LoadCursor`/`LoadImage` com ou sem LR_SHARED). A solução adotada
+   é rasterizar o cursor real via `DrawIconEx` e identificá-lo pelo hash dos
+   pixels — cobre cursores customizados de aplicações e é independente de DPI.
+3. **Movimento de cursor não gera atualização no DXGI Desktop Duplication**:
+   o cursor é composto separadamente e não integra a imagem duplicada, então
+   telas com apenas o mouse em movimento produzem poucos ou nenhum quadro.
+   Testes de estímulo visual precisam mover janelas ou animar conteúdo real.
+4. **Dirty-rects validados**: cópia de readback e conversão NV12 limitadas às
+   linhas sujas reduziram a CPU do helper de 39% para 13% de um núcleo em
+   desktop quase estático e de ~72% para 24% sob movimento contínuo medido em
+   sessão real. A conversão parcial é exata pelo mapeamento nearest-neighbor
+   linha a linha.
+5. **Primeiro access unit do encoder MFT sai preto**: comportamento
+   pré-existente do pipeline (independe de dirty-rects), impacto de um frame
+   na abertura do stream. Correção fica para momento próprio — investigar
+   inicialização assíncrona do MFT ou descarte do primeiro quadro no relay.
