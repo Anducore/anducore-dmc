@@ -1054,3 +1054,16 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
   real caiu de ~72% para 24% de um núcleo sob movimento contínuo e para ~2%
   com a tela estática — consumo em repouso no mesmo regime da referência
   DWService.
+
+## 2026-12-20 — Reescala na GPU no helper de streaming
+
+- Quando a tela capturada excede o teto de saída (telas 4K+), o quadro é
+  reescalado no próprio dispositivo D3D11 por pixel shader com filtragem
+  bilinear antes do readback: o readback trafega somente os pixels de saída
+  (4x menos em 4K→1080p), a conversão NV12 opera 1:1 e a qualidade bilinear
+  supera o nearest-neighbor anterior em CPU.
+- Validado com monitor 4K (3840×2160) no laboratório: captura 4K com saída
+  1080p sob movimento contínuo consumindo 16–17% de um núcleo — menos que os
+  24% do ciclo anterior capturando uma tela 5,5x menor sem reescala — com
+  capture+encode médios abaixo de 7ms por quadro e sessão real sustentando
+  15fps a 1920×1080 no navegador.
