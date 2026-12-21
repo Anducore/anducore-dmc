@@ -2,6 +2,15 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.6.0: controle remoto de mouse/teclado publicado em produção
+
+- **Controle remoto de mouse e teclado ponta a ponta (Windows, beta)**: navegador → WebSocket de sinalização → validação RBAC `desktop_control` no servidor → canal protobuf → helper nativo → `SendInput`, com sessões sempre iniciando somente visualização, habilitação consciente por sessão, auditoria das transições, compensação de `SM_SWAPBUTTON`, teclas por scan code e gates de versão no console e no servidor.
+- **Validação mecânica do laboratório**: movimento de cursor pixel-perfect atravessando letterbox, reescala de monitor 2880×1920 em DPI 175% e saída reescalada; clique ativando janela real; texto digitado chegando a aplicativo físico.
+- **Trilha de fluidez completa incluída na release**: captura DXGI, controlador adaptativo bidirecional, 15fps, pacing por tempo de captura, cursor real em canal separado, dirty-rects e reescala GPU — o estado da arte da visualização validado nos dias anteriores.
+- **Release build corrigido e endurecido**: warnings de stderr de ferramentas nativas (vite/cargo) não mais matam o build de release; import não usado do helper removido.
+- **Validação de upgrade obrigatória aprovada**: fresh install 0.5.0 silencioso sem enrollment exit 0 com serviço Running, upgrade 0.5.0→0.6.0 exit 0 com binário corretamente substituído (FileVersion 0.6.0) e helper preservado, desinstalação limpa.
+- **Publicação em produção concluída no mesmo dia** (registro operacional 6.11.34 do runbook do portal): seis artefatos assinados publicados no catálogo com validação de integridade em staging e ativação atômica, portal comercial atualizado para 0.6.0 com imagens reconstruídas nativamente na VPS.
+
 ## 2026-12-20 — Reescala na GPU no helper de streaming
 
 - Quando a tela capturada excede o teto de saída (telas 4K+), o quadro é
