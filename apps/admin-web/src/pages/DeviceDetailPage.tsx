@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import DesktopCapturePanel from "../components/DesktopCapturePanel";
 import { DesktopStreamPanel } from "../components/DesktopStreamPanel";
 import DeviceConsentPolicyPanel from "../components/DeviceConsentPolicyPanel";
+import DeviceUninstallProtectionPanel from "../components/DeviceUninstallProtectionPanel";
 import DeviceMonitorPanel from "../components/DeviceMonitorPanel";
 import DeviceNotesPanel from "../components/DeviceNotesPanel";
 import { RemoteCommandPanel, supportsRemoteOperations, versionAtLeast } from "../components/RemoteOperations";
@@ -14,7 +15,7 @@ import type { Device, DeviceDetailResponse, DeviceRemoteAccessResponse, User } f
 import FileExplorerPage from "./FileExplorerPage";
 import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
-type DeviceResource = "monitor" | "terminal" | "files" | "notes" | "remote-control" | "command" | "consent";
+type DeviceResource = "monitor" | "terminal" | "files" | "notes" | "remote-control" | "command" | "consent" | "uninstall";
 type OpenableDeviceResource = DeviceResource;
 type TerminalConnectionState = "disconnected" | "connecting" | "connected";
 
@@ -274,6 +275,13 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         icon: "shield" as const,
         disabled: !device,
         disabledReason: t("Disponível quando o dispositivo estiver carregado."),
+      }, {
+        id: "uninstall" as const,
+        label: t("Desinstalação"),
+        description: t("Proteção por senha e remoção remota"),
+        icon: "shield" as const,
+        disabled: !device,
+        disabledReason: t("Disponível quando o dispositivo estiver carregado."),
       }] : []),
     ];
   }, [device, remoteAccess, isAdmin, t]);
@@ -450,6 +458,11 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
             {openTabs.includes("consent") && isAdmin ? (
               <section className={activeTab === "consent" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
                 <DeviceConsentPolicyPanel device={device} />
+              </section>
+            ) : null}
+            {openTabs.includes("uninstall") && isAdmin ? (
+              <section className={activeTab === "uninstall" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
+                <DeviceUninstallProtectionPanel device={device} />
               </section>
             ) : null}
             {visibleTabs.length === 0 ? (

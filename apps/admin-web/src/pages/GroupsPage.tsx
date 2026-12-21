@@ -5,6 +5,7 @@ import type { Device, DeviceGroup, DeviceGroupResponse, DeviceGroupsResponse, De
 import { Alert, Button, ConfirmDialog, EmptyState, PageHeader, Panel, TextField } from "../components/ui";
 import { Icon } from "../components/icons";
 import { formatTimestamp } from "../lib/format";
+import GroupUninstallPasswordPanel from "../components/GroupUninstallPasswordPanel";
 
 interface GroupDraft {
   name: string;
@@ -45,6 +46,7 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const [createDraft, setCreateDraft] = useState<GroupDraft>(emptyGroupDraft);
   const [creating, setCreating] = useState(false);
   const [editingGroupID, setEditingGroupID] = useState("");
+  const [passwordEditorGroupID, setPasswordEditorGroupID] = useState("");
   const [editDraft, setEditDraft] = useState<GroupDraft>(emptyGroupDraft);
   const [busyGroupID, setBusyGroupID] = useState("");
   const [membershipEditor, setMembershipEditor] = useState<MembershipEditor | null>(null);
@@ -294,10 +296,24 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
                       {isAdmin ? (
                         <>
                           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => startEditing(group)}>{t("Editar")}</Button>
+                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setPasswordEditorGroupID((current) => current === group.id ? "" : group.id)}>
+                            {passwordEditorGroupID === group.id ? t("Ocultar senha de desinstalação") : t("Senha de desinstalação")}
+                          </Button>
                           <Button type="button" size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={busy} onClick={() => setGroupPendingDeletion(group)}>{t("Excluir")}</Button>
                         </>
                       ) : null}
                     </div>
+                    {isAdmin && passwordEditorGroupID === group.id ? (
+                      <div className="mt-4 rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                        <h4 className="text-sm font-medium text-slate-100">{t("Senha de desinstalação do grupo")}</h4>
+                        <p className="mt-1 text-xs leading-5 text-slate-400">
+                          {t("Válida para todos os dispositivos membros deste grupo, além das senhas global e individuais. Pode ser entregue ao responsável pelo conjunto sem expor a chave-mestra global.")}
+                        </p>
+                        <div className="mt-3">
+                          <GroupUninstallPasswordPanel groupId={group.id} />
+                        </div>
+                      </div>
+                    ) : null}
                   </>
                 )}
               </article>

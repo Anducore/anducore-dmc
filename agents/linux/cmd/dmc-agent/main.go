@@ -22,6 +22,7 @@ import (
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
 	"github.com/superard/anducore-dmc/agents/shared/logs"
 	"github.com/superard/anducore-dmc/agents/shared/remoteconsent"
+	"github.com/superard/anducore-dmc/agents/shared/uninstallprot"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
@@ -37,6 +38,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "remote-consent-helper" {
 		os.Exit(remoteconsent.RunInteractiveHelper(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "uninstall-guard" {
+		os.Exit(uninstallprot.RunUninstallGuard(os.Args[2:]))
 	}
 	os.Exit(runCLI())
 }

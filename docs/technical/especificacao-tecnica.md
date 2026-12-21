@@ -683,6 +683,25 @@ Essa proteção de serviço é uma barreira operacional contra usuários comuns,
 
 O administrador autorizado ainda poderá executar ações privilegiadas arbitrárias quando necessário, por exemplo comandos shell com elevação. A diferença é que essa capacidade será explicitamente autorizada, controlada, registrada e tecnicamente isolada, em vez de todo o agente operar sempre com privilégio máximo.
 
+#### 7.5.1 Proteção contra desinstalação por senha (implementado na 0.7.0)
+
+O servidor pode exigir senha para a desinstalação do agente pelos fluxos normais das plataformas, em três níveis independentes e cumulativos:
+
+- **senha global** — chave-mestra válida em todo o parque, gerenciada nas configurações do servidor e caminho de recuperação quando as demais são esquecidas;
+- **senha por grupo de dispositivos** — válida para todos os membros do grupo, entregável ao responsável por um conjunto sem expor a chave-mestra;
+- **senha individual por dispositivo** — exceção pontual na página do dispositivo.
+
+Propriedades do desenho:
+
+- as senhas existem somente como **verificadores bcrypt** (custo 12) no banco do servidor — nunca em claro, nunca recuperáveis, nunca exibidas após definidas;
+- o servidor resolve o **conjunto efetivo** por dispositivo (união dos níveis) e o propaga pelo canal autenticado na conexão do agente e a cada alteração, com revisão monotônica; qualquer senha válida de qualquer nível autoriza a desinstalação;
+- o agente persiste a última configuração em arquivo protegido junto à identidade e a aplica **mesmo offline** — decisão de produto: a última senha conhecida permanece válida sem rede;
+- a guarda executa nos fluxos padrão — custom action diferida do MSI (`REMOVE="ALL"`, nunca em upgrade) e `prerm` do DEB (somente `remove`) — com prompt nativo (caixa de credenciais do Windows na sessão interativa; terminal no Linux) ou senha não interativa por `UNINSTALLPASSWORD`/`DMC_UNINSTALL_PASSWORD` para automação; falha aborta a remoção antes de parar o serviço ou tocar em arquivos;
+- a **desinstalação remota** iniciada no console dispensa a senha — a autorização efetiva é a decisão administrativa autenticada no servidor — exigindo confirmação textual, agente online em versão compatível e gerando auditoria completa; o agente limpa o estado de proteção e dispara o desinstalador da plataforma em processo que sobrevive à própria parada;
+- instalações que jamais receberam configuração (ou com o recurso desligado em todos os níveis) desinstalam livremente — a proteção nunca pode prender um agente que o servidor não protegeu.
+
+Limitação assumida, coerente com o restante da seção: administrador local determinado remove o software fora do fluxo normal (modo de segurança, edição de scripts, remoção manual de arquivos e do estado persistido). A proteção barre a desinstalação casual, acidental e o fluxo padrão dos gerenciadores de pacotes — não um adversário com controle total da máquina.
+
 ### 7.6 Segurança de sessões remotas
 
 Para desktop remoto e terminal:

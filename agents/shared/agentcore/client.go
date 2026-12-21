@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/superard/anducore-dmc/agents/shared/uninstallprot"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -788,6 +790,25 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 				go func(request *agentv1.LogQueryRequest) {
 					_ = reporter(operations.Logs.QueryLogs(connectionCtx, request))
 				}(logRequest)
+				continue
+			}
+			if protectionConfig := envelope.GetUninstallProtectionConfig(); protectionConfig != nil {
+				if err := uninstallprot.ApplyConfig(protectionConfig); err != nil {
+					fmt.Fprintf(os.Stderr, "dmc-agent: falha ao persistir proteção de desinstalação: %v\n", err)
+				}
+				continue
+			}
+			if uninstallCommand := envelope.GetRemoteUninstall(); uninstallCommand != nil {
+				result := &agentv1.RemoteUninstallResult{OperationId: uninstallCommand.OperationId}
+				if err := uninstallprot.PerformRemoteUninstall(); err != nil {
+					result.State = "failed"
+					result.Error = err.Error()
+				} else {
+					result.State = "started"
+				}
+				_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_RemoteUninstallResult{
+					RemoteUninstallResult: result,
+				}})
 				continue
 			}
 			if deviceLockRequest := envelope.GetDeviceLock(); deviceLockRequest != nil {

@@ -11,6 +11,33 @@
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Uma versão mais recente do Anducore DMC Agent já está instalada." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ALLOWINSECUREHTTP" Value="0" />
+    <!-- UNINSTALLPASSWORD permite desinstalação silenciosa quando o agente
+         está protegido por senha; MsiHiddenProperties evita que o valor seja
+         registrado nos logs do Windows Installer. A proteção efetiva vem do
+         estado propagado pelo servidor e persistido pelo agente. -->
+    <Property Id="UNINSTALLPASSWORD" Hidden="yes" />
+
+    <!-- Guarda de desinstalação: executada somente em remoção completa que
+         não seja upgrade majoritário, antes da parada do serviço e da remoção
+         dos arquivos. A custom action é diferida sem impersonação
+         (LocalSystem), o que permite lançar o prompt de senha na sessão
+         interativa do usuário; falha da guarda aborta a desinstalação com
+         rollback. A propriedade UNINSTALLPASSWORD chega aos argumentos pelo
+         padrão CustomActionData: a ação imediata grava a propriedade homônima
+         à ação diferida, única forma documentada de passar dados a ela. -->
+    <CustomAction Id="SetUninstallGuardCommand"
+                  Property="UninstallPasswordGuard"
+                  Value="uninstall-guard --password=&quot;[UNINSTALLPASSWORD]&quot;" />
+    <CustomAction Id="UninstallPasswordGuard"
+                  FileRef="DmcAgentExe"
+                  ExeCommand="[CustomActionData]"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="SetUninstallGuardCommand" Before="UninstallPasswordGuard" Condition='REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+      <Custom Action="UninstallPasswordGuard" Before="StopServices" Condition='REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+    </InstallExecuteSequence>
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="ANDUCOREFOLDER" Name="Anducore">

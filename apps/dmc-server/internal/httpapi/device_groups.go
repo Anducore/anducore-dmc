@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -467,6 +468,15 @@ func (s *Server) handleReplaceDeviceGroupMembers(w http.ResponseWriter, r *http.
 		s.audit(r.Context(), nullString(current.User.ID), "device_group.membership_updated", "device_group", groupID, map[string]any{
 			"added_device_ids": added, "removed_device_ids": removed, "added_count": len(added), "removed_count": len(removed), "member_count": len(desiredIDs),
 		}, requestIP(r))
+		// A proteção contra desinstalação depende da composição dos grupos:
+		// dispositivos que entraram ou saíram precisam receber o novo conjunto
+		// efetivo de verificadores.
+		affected := append(append([]string{}, added...), removed...)
+		go func() {
+			for _, deviceID := range affected {
+				s.pushUninstallProtection(context.Background(), deviceID)
+			}
+		}()
 	}
 	response, err := s.deviceGroupResponseByID(r, groupID)
 	if err != nil {

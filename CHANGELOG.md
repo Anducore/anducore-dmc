@@ -4,6 +4,27 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Em desenvolvimento — 0.7.0] — proteção contra desinstalação do agente por senha
+
+### Adicionado
+
+- **Proteção contra desinstalação por senha em três níveis independentes**: senha global do servidor (chave-mestra), senha por grupo de dispositivos e senha individual por dispositivo — todas opcionais, gerenciadas somente por administradores no console (configurações do servidor, página de grupos e página do dispositivo) e persistidas exclusivamente como verificadores bcrypt no banco, nunca em claro nem recuperáveis. A proteção efetiva de cada dispositivo é a união dos níveis aplicáveis: qualquer senha válida — global, de qualquer grupo do qual o dispositivo é membro ou individual — autoriza a desinstalação local. Toda alteração é auditada sem registrar conteúdo de senha.
+- **Propagação da configuração pelo canal autenticado**: o servidor calcula o conjunto efetivo de verificadores por dispositivo e o envia ao agente na conexão e a cada alteração relevante (mudança de senha em qualquer nível, inclusão/remoção de grupos). O agente persiste a última configuração recebida em arquivo protegido junto à identidade e continua aplicando-a offline — a última senha conhecida permanece válida sem rede, conforme decisão de produto. Revisões monotônicas impedem regressão por reenvios fora de ordem; agentes anteriores a 0.7.0 desconhecem o campo e ignoram a configuração.
+- **Guarda de desinstalação nos fluxos padrão das plataformas**: custom action diferida no MSI do Windows (`REMOVE="ALL"` e não-upgrade, antes de parar o serviço) e `prerm` do pacote DEB (somente em `remove` — upgrades passam livres) executam o subcomando interno `dmc-agent uninstall-guard`, que valida a senha contra os verificadores persistidos e aborta a desinstalação com rollback quando não confirmada. A senha chega por prompt nativo — `CredUIPromptForCredentialsW` no Windows (caixa de credenciais do próprio sistema na sessão interativa), terminal no Linux — ou não interativamente pela propriedade MSI `UNINSTALLPASSWORD` (marcada como oculta dos logs) e pela variável `DMC_UNINSTALL_PASSWORD` para automação legítima. Senha incorreta fornecida não interativamente falha imediatamente, sem prompt, para não pendurar automações. Sem nenhuma proteção configurada o fluxo de desinstalação segue livre, inclusive para instalações que nunca receberam configuração.
+- **Desinstalação remota iniciada pelo servidor**: decisão administrativa na página do dispositivo com confirmação textual `DESINSTALAR`, exigindo agente online em versão 0.7.0 ou superior. O comando trafega autenticado pelo canal protobuf e dispensa a senha local — a autorização efetiva é a do próprio servidor. O agente limpa o estado de proteção e dispara o desinstalador da plataforma em processo destacado com atraso curto (unidade transitória systemd no Linux, cmd/misexec detalhado no Windows), que sobrevive à parada do próprio serviço; o resultado `started`/`failed` retorna ao console com trilha de auditoria completa.
+- **Console web**: seção de proteção nas configurações do servidor (senha global), gerenciamento por grupo na página de grupos e guia "Desinstalação" na página do dispositivo com visão da proteção vigente, fontes ativas, senha individual e a operação de desinstalação remota — tudo com internacionalização pt/en.
+
+### Segurança
+
+- Verificadores bcrypt (custo 12) em repouso no servidor e no dispositivo: a senha nunca é armazenada nem transmitida em claro — o que trafega pelo canal já autenticado e cifrado são somente os verificadores, e a validação acontece localmente no agente.
+- **Limitação documentada e explícita**: administrador local com conhecimento técnico pode remover o software fora do fluxo normal (modo de segurança, edição de scripts, exclusão manual). A proteção barre a desinstalação casual, acidental e o fluxo padrão dos gerenciadores de pacotes — não um adversário com controle total e persistente da máquina.
+
+### Validação
+
+- Testes Go novos do agente (ciclo de persistência, ordenação de revisões, verificação bcrypt, guarda por argumento/variável de ambiente, limpeza remota) e do servidor (validação de senha, CRUD/permissões/auditoria dos três níveis, união efetiva por dispositivo, gates da desinstalação remota: confirmação, versão mínima, agente offline).
+- MSI do agente compilado com WiX 6 validando a custom action diferida e a passagem da senha pelo padrão `CustomActionData`; pacote DEB inspecionado com o `prerm` de guarda em LF correto.
+- Console `tsc` limpo e 49/49 testes verdes; compilação cruzada dos agentes Windows/Linux e do servidor OK.
+
 ## [0.6.0] — 2026-12-21 — controle remoto de mouse/teclado e trilha de fluidez do desktop remoto
 
 ### Adicionado

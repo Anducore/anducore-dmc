@@ -658,6 +658,37 @@ export interface DeviceConsentPolicyResponse {
   global: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number };
 }
 
+export interface UninstallPasswordView {
+  active: boolean;
+  created_at?: number;
+  updated_at?: number;
+}
+
+export interface UninstallProtectionGlobalResponse {
+  global: UninstallPasswordView;
+}
+
+export interface GroupUninstallPasswordResponse {
+  protection: UninstallPasswordView;
+}
+
+export interface DeviceUninstallProtectionResponse {
+  protection: {
+    protected: boolean;
+    sources: { global: boolean; groups: string[]; device: boolean };
+    override?: UninstallPasswordView;
+  };
+}
+
+export interface RemoteUninstallOperation {
+  id: string;
+  device_id: string;
+  state: "sent" | "started" | "failed";
+  error?: string;
+  created_at: number;
+  completed_at?: number;
+}
+
 export interface DeviceRemoteAccessResponse {
   device_id: string;
   access: Record<RemoteAccessPermission, {

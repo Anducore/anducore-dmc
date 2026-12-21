@@ -615,6 +615,29 @@ msiexec /x Anducore-DMC-Agent-0.1.41-x64.msi /qn
 
 A desinstalação remove executáveis, serviços e a regra de firewall do servidor. Os dados em `C:\ProgramData\Anducore\DMC\` são preservados intencionalmente para upgrade/reinstalação.
 
+### 13.1 Proteção contra desinstalação por senha (agente 0.7.0+)
+
+Quando o servidor tem proteção de desinstalação ativa para o dispositivo (senha global, de grupo ou individual), a desinstalação do **agente** exige senha:
+
+- **interativa**: desinstalar pelos aplicativos instalados ou `msiexec /x` sem `/qn` abre a caixa de credenciais do Windows na sessão do usuário pedindo a senha de desinstalação; cancelar ou errar aborta a remoção sem tocar em nada;
+- **silenciosa/automação**: passe a senha na propriedade `UNINSTALLPASSWORD`:
+
+```powershell
+msiexec /x Anducore-DMC-Agent-0.7.0-x64.msi /qn UNINSTALLPASSWORD="senha-definida-no-servidor"
+```
+
+A propriedade é ocultada dos logs do Windows Installer (`Hidden`). Senha incorreta ou ausente em modo silencioso falha imediatamente com erro de custom action — é o comportamento esperado da proteção, não um defeito do pacote. Qualquer senha válida de qualquer nível (global, grupo do dispositivo ou individual) autoriza. Com o dispositivo offline do servidor, a última senha recebida continua válida; se o recurso estiver desativado em todos os níveis, a desinstalação segue livre. Upgrades nunca pedem senha.
+
+A alternativa administrativa é a **desinstalação remota** pela página do dispositivo no console — dispensa a senha local por ser decisão autenticada do próprio servidor.
+
+**Validação de laboratório da proteção:**
+
+1. Defina uma senha global ou de dispositivo no console e aguarde o agente sincronizar (ou reconecte-o).
+2. `msiexec /x <pacote> /qn` sem senha deve falhar; o produto permanece instalado.
+3. `msiexec /x <pacote> /qn UNINSTALLPASSWORD="errada"` deve falhar igualmente.
+4. `msiexec /x <pacote> /qn UNINSTALLPASSWORD="correta"` deve remover normalmente.
+5. Repita o passo 2 com o agente offline do servidor — a proteção continua valendo.
+
 Para reiniciar completamente um laboratório, depois de desinstalar, remova manualmente:
 
 ```text

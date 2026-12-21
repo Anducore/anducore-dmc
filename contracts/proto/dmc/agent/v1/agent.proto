@@ -37,6 +37,7 @@ message ClientEnvelope {
     DesktopStreamState desktop_stream_state = 28;
     DesktopVideoFrame desktop_video_frame = 29;
     DesktopCursorUpdate desktop_cursor_update = 30;
+    RemoteUninstallResult remote_uninstall_result = 31;
   }
 }
 
@@ -73,6 +74,8 @@ message ServerEnvelope {
     DesktopStreamStop desktop_stream_stop = 28;
     DesktopStreamUpdate desktop_stream_update = 29;
     DesktopInputEvent desktop_input_event = 30;
+    UninstallProtectionConfig uninstall_protection_config = 31;
+    RemoteUninstallCommand remote_uninstall = 32;
   }
 }
 
@@ -1113,4 +1116,36 @@ message FileTransferAbort {
   // ele permite descartar temporários mesmo depois que o estado em memória do
   // agente foi perdido em uma reconexão.
   string path = 4;
+}
+
+// UninstallProtectionConfig é a configuração efetiva de proteção contra
+// desinstalação calculada pelo servidor para o dispositivo e propagada pelo
+// canal autenticado na conexão e a cada alteração. O agente persiste a última
+// configuração recebida e continua aplicando-a mesmo offline, conforme a
+// decisão de produto. password_verifiers contém verificadores bcrypt das
+// senhas válidas (global, grupos dos quais o dispositivo é membro e individual);
+// qualquer uma delas autoriza a desinstalação local. Agentes antigos ignoram
+// estes campos por desconhecê-los; por isso o servidor nunca depende de
+// confirmação do agente para considerar a proteção vigente.
+message UninstallProtectionConfig {
+  bool enabled = 1;
+  repeated string password_verifiers = 2;
+  uint64 revision = 3;
+}
+
+// RemoteUninstallCommand ordena a autodesinstalação do agente por decisão
+// administrativa no servidor. Como o comando chega pelo canal autenticado e
+// mutuamente verificado, ele dispensa senha local: o agente remove o estado
+// de proteção e dispara o desinstalador da plataforma.
+message RemoteUninstallCommand {
+  string operation_id = 1;
+}
+
+// RemoteUninstallResult é melhor esforço: após o início real da desinstalação
+// o processo do agente é encerrado pelo próprio desinstalador. States:
+// started, failed. error traz explicação operacional curta quando failed.
+message RemoteUninstallResult {
+  string operation_id = 1;
+  string state = 2;
+  string error = 3;
 }

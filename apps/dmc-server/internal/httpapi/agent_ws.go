@@ -268,7 +268,9 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 	defer s.failDesktopCapturesForDevice(device.ID, "agente desconectado durante a captura de desktop")
 	defer s.failDesktopCaptureToolInstallsForDevice(device.ID, "agente desconectado durante a instalação da ferramenta de captura")
 	defer s.failDesktopStreamsForDevice(device.ID, "agente desconectado durante a visualização remota")
+	defer s.remoteUninstallOps.failForDevice(device.ID, "agente desconectado durante a desinstalação remota")
 	s.sendAutomaticAgentUpdateIfNeeded(r.Context(), device, hello)
+	s.pushUninstallProtection(r.Context(), device.ID)
 
 	s.logger.Info("agente conectado", "device_id", device.ID, "status", device.Status)
 	connectedAsOnline := false
@@ -348,6 +350,10 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 		}
 		if deviceLockResult := envelope.GetDeviceLockResult(); deviceLockResult != nil {
 			s.completeDeviceLock(device.ID, deviceLockResult)
+			continue
+		}
+		if remoteUninstallResult := envelope.GetRemoteUninstallResult(); remoteUninstallResult != nil {
+			s.completeRemoteUninstall(remoteUninstallResult)
 			continue
 		}
 		if desktopCaptureResult := envelope.GetDesktopCaptureResult(); desktopCaptureResult != nil {

@@ -2350,6 +2350,343 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /uninstall-protection:
+    get:
+      tags: [server]
+      summary: Consulta a situação da senha global de desinstalação
+      description: Disponível somente para administradores. Retorna apenas se há senha global definida e quando foi alterada — o servidor nunca expõe a senha nem o verificador bcrypt.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Situação da senha global
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UninstallProtectionGlobalResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /uninstall-protection/global:
+    put:
+      tags: [server]
+      summary: Define ou substitui a senha global de desinstalação
+      description: Disponível somente para administradores. A senha global é a chave-mestra válida em todos os dispositivos protegidos e o caminho de recuperação quando senhas de grupo/dispositivo são esquecidas. Mínimo de 8 caracteres e máximo de 72 bytes (limite intrínseco do bcrypt); somente o verificador bcrypt é persistido. Agentes online recebem a nova configuração imediatamente; os demais na próxima conexão. A alteração é auditada sem registrar conteúdo da senha.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutUninstallPasswordRequest'
+      responses:
+        '200':
+          description: Situação da senha global após a gravação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UninstallProtectionGlobalResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [server]
+      summary: Remove a senha global de desinstalação
+      description: Disponível somente para administradores. Grupos e dispositivos com senha própria continuam protegidos normalmente. A remoção é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Situação da senha global após a remoção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UninstallProtectionGlobalResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /device-groups/{id}/uninstall-password:
+    get:
+      tags: [device-groups]
+      summary: Consulta a situação da senha de desinstalação do grupo
+      description: Disponível somente para administradores. Retorna apenas metadados de ativação, nunca a senha ou o verificador.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Situação da senha do grupo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupUninstallPasswordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags: [device-groups]
+      summary: Define ou substitui a senha de desinstalação do grupo
+      description: Disponível somente para administradores. A senha vale para todos os dispositivos membros do grupo, além das senhas global e individuais — útil para entregar ao responsável por um conjunto de máquinas sem expor a chave-mestra global. Mesmas regras de validação da senha global. Membros online recebem a nova configuração imediatamente; a alteração é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutUninstallPasswordRequest'
+      responses:
+        '200':
+          description: Situação da senha do grupo após a gravação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupUninstallPasswordResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [device-groups]
+      summary: Remove a senha de desinstalação do grupo
+      description: Disponível somente para administradores. A remoção é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Situação da senha do grupo após a remoção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupUninstallPasswordResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices/{id}/uninstall-protection:
+    get:
+      tags: [devices]
+      summary: Consulta a proteção de desinstalação vigente no dispositivo
+      description: Disponível somente para administradores. Retorna se o dispositivo está protegido, quais fontes contribuem (senha global, nomes dos grupos com senha dos quais é membro, senha individual) e os metadados da exceção individual. A proteção efetiva é a união dos níveis — qualquer senha válida autoriza a desinstalação local.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Proteção efetiva e fontes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUninstallProtectionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/uninstall-password:
+    put:
+      tags: [devices]
+      summary: Define ou substitui a senha individual de desinstalação do dispositivo
+      description: Disponível somente para administradores. Mesmas regras de validação da senha global. A alteração é auditada e propagada imediatamente quando o agente está online.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutUninstallPasswordRequest'
+      responses:
+        '200':
+          description: Proteção efetiva após a gravação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUninstallProtectionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Remove a senha individual de desinstalação do dispositivo
+      description: Disponível somente para administradores. Senhas global e de grupos continuam protegendo normalmente. A remoção é auditada.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Proteção efetiva após a remoção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUninstallProtectionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /devices/{id}/remote-uninstall:
+    post:
+      tags: [devices]
+      summary: Inicia a desinstalação remota do agente
+      description: |
+        Disponível somente para administradores. Remove o agente do dispositivo por decisão administrativa autenticada no servidor — a senha local de desinstalação é dispensada por definição. Exige:
+        confirmação textual `DESINSTALAR` no corpo; agente na versão 0.7.0 ou superior; agente online no momento do comando.
+        A operação é irreversível pelo console: devolver o dispositivo à gestão exige reinstalação manual do agente. O pedido e o resultado (`started`/`failed`) são auditados. Somente uma operação por dispositivo pode estar em andamento.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRemoteUninstallRequest'
+      responses:
+        '202':
+          description: Comando aceito e enviado ao agente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteUninstallOperationResponse'
+        '400':
+          description: Confirmação ausente ou incorreta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Agente incompatível, offline ou operação já em andamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /devices/{id}/remote-uninstall/{operationId}:
+    get:
+      tags: [devices]
+      summary: Consulta o estado de uma operação de desinstalação remota
+      description: Disponível somente para administradores. Operações concluídas expiram da memória do servidor após período curto e respondem 404.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Estado atual da operação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemoteUninstallOperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Operação não encontrada ou expirada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /devices/{id}/file-access-grants:
     get:
       tags: [devices]
@@ -4869,6 +5206,98 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    UninstallPasswordView:
+      type: object
+      properties:
+        active:
+          type: boolean
+          description: Indica se há senha definida no nível
+        created_at:
+          type: integer
+          format: int64
+          description: Timestamp Unix em milissegundos da primeira definição
+        updated_at:
+          type: integer
+          format: int64
+          description: Timestamp Unix em milissegundos da última alteração
+      required: [active]
+    UninstallProtectionGlobalResponse:
+      type: object
+      properties:
+        global:
+          $ref: '#/components/schemas/UninstallPasswordView'
+      required: [global]
+    GroupUninstallPasswordResponse:
+      type: object
+      properties:
+        protection:
+          $ref: '#/components/schemas/UninstallPasswordView'
+      required: [protection]
+    DeviceUninstallProtectionResponse:
+      type: object
+      properties:
+        protection:
+          type: object
+          properties:
+            protected:
+              type: boolean
+              description: Indica se a desinstalação local exige senha
+            sources:
+              type: object
+              properties:
+                global:
+                  type: boolean
+                groups:
+                  type: array
+                  items:
+                    type: string
+                  description: Nomes dos grupos com senha dos quais o dispositivo é membro
+                device:
+                  type: boolean
+              required: [global, groups, device]
+            override:
+              $ref: '#/components/schemas/UninstallPasswordView'
+          required: [protected, sources]
+      required: [protection]
+    PutUninstallPasswordRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          description: Senha de desinstalação — mínimo de 8 caracteres e máximo de 72 bytes; somente o verificador bcrypt é persistido e a senha jamais pode ser lida de volta
+      required: [password]
+    CreateRemoteUninstallRequest:
+      type: object
+      properties:
+        confirmation:
+          type: string
+          description: Precisa ser exatamente `DESINSTALAR`
+      required: [confirmation]
+    RemoteUninstallOperation:
+      type: object
+      properties:
+        id:
+          type: string
+        device_id:
+          type: string
+        state:
+          type: string
+          enum: [sent, started, failed]
+        error:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+        completed_at:
+          type: integer
+          format: int64
+      required: [id, device_id, state, created_at]
+    RemoteUninstallOperationResponse:
+      type: object
+      properties:
+        operation:
+          $ref: '#/components/schemas/RemoteUninstallOperation'
+      required: [operation]
     ErrorResponse:
       type: object
       required: [error]

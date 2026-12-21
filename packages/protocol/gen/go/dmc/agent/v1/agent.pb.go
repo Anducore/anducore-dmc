@@ -56,6 +56,7 @@ type ClientEnvelope struct {
 	//	*ClientEnvelope_DesktopStreamState
 	//	*ClientEnvelope_DesktopVideoFrame
 	//	*ClientEnvelope_DesktopCursorUpdate
+	//	*ClientEnvelope_RemoteUninstallResult
 	Payload       isClientEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -368,6 +369,15 @@ func (x *ClientEnvelope) GetDesktopCursorUpdate() *DesktopCursorUpdate {
 	return nil
 }
 
+func (x *ClientEnvelope) GetRemoteUninstallResult() *RemoteUninstallResult {
+	if x != nil {
+		if x, ok := x.Payload.(*ClientEnvelope_RemoteUninstallResult); ok {
+			return x.RemoteUninstallResult
+		}
+	}
+	return nil
+}
+
 type isClientEnvelope_Payload interface {
 	isClientEnvelope_Payload()
 }
@@ -492,6 +502,10 @@ type ClientEnvelope_DesktopCursorUpdate struct {
 	DesktopCursorUpdate *DesktopCursorUpdate `protobuf:"bytes,30,opt,name=desktop_cursor_update,json=desktopCursorUpdate,proto3,oneof"`
 }
 
+type ClientEnvelope_RemoteUninstallResult struct {
+	RemoteUninstallResult *RemoteUninstallResult `protobuf:"bytes,31,opt,name=remote_uninstall_result,json=remoteUninstallResult,proto3,oneof"`
+}
+
 func (*ClientEnvelope_Hello) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_AuthResponse) isClientEnvelope_Payload() {}
@@ -552,6 +566,8 @@ func (*ClientEnvelope_DesktopVideoFrame) isClientEnvelope_Payload() {}
 
 func (*ClientEnvelope_DesktopCursorUpdate) isClientEnvelope_Payload() {}
 
+func (*ClientEnvelope_RemoteUninstallResult) isClientEnvelope_Payload() {}
+
 // ServerEnvelope é a mensagem de nível superior enviada pelo servidor ao agente.
 type ServerEnvelope struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -587,6 +603,8 @@ type ServerEnvelope struct {
 	//	*ServerEnvelope_DesktopStreamStop
 	//	*ServerEnvelope_DesktopStreamUpdate
 	//	*ServerEnvelope_DesktopInputEvent
+	//	*ServerEnvelope_UninstallProtectionConfig
+	//	*ServerEnvelope_RemoteUninstall
 	Payload       isServerEnvelope_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -899,6 +917,24 @@ func (x *ServerEnvelope) GetDesktopInputEvent() *DesktopInputEvent {
 	return nil
 }
 
+func (x *ServerEnvelope) GetUninstallProtectionConfig() *UninstallProtectionConfig {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_UninstallProtectionConfig); ok {
+			return x.UninstallProtectionConfig
+		}
+	}
+	return nil
+}
+
+func (x *ServerEnvelope) GetRemoteUninstall() *RemoteUninstallCommand {
+	if x != nil {
+		if x, ok := x.Payload.(*ServerEnvelope_RemoteUninstall); ok {
+			return x.RemoteUninstall
+		}
+	}
+	return nil
+}
+
 type isServerEnvelope_Payload interface {
 	isServerEnvelope_Payload()
 }
@@ -1023,6 +1059,14 @@ type ServerEnvelope_DesktopInputEvent struct {
 	DesktopInputEvent *DesktopInputEvent `protobuf:"bytes,30,opt,name=desktop_input_event,json=desktopInputEvent,proto3,oneof"`
 }
 
+type ServerEnvelope_UninstallProtectionConfig struct {
+	UninstallProtectionConfig *UninstallProtectionConfig `protobuf:"bytes,31,opt,name=uninstall_protection_config,json=uninstallProtectionConfig,proto3,oneof"`
+}
+
+type ServerEnvelope_RemoteUninstall struct {
+	RemoteUninstall *RemoteUninstallCommand `protobuf:"bytes,32,opt,name=remote_uninstall,json=remoteUninstall,proto3,oneof"`
+}
+
 func (*ServerEnvelope_AuthChallenge) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_AuthResult) isServerEnvelope_Payload() {}
@@ -1082,6 +1126,10 @@ func (*ServerEnvelope_DesktopStreamStop) isServerEnvelope_Payload() {}
 func (*ServerEnvelope_DesktopStreamUpdate) isServerEnvelope_Payload() {}
 
 func (*ServerEnvelope_DesktopInputEvent) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_UninstallProtectionConfig) isServerEnvelope_Payload() {}
+
+func (*ServerEnvelope_RemoteUninstall) isServerEnvelope_Payload() {}
 
 type AgentHello struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -8051,11 +8099,191 @@ func (x *FileTransferAbort) GetPath() string {
 	return ""
 }
 
+// UninstallProtectionConfig é a configuração efetiva de proteção contra
+// desinstalação calculada pelo servidor para o dispositivo e propagada pelo
+// canal autenticado na conexão e a cada alteração. O agente persiste a última
+// configuração recebida e continua aplicando-a mesmo offline, conforme a
+// decisão de produto. password_verifiers contém verificadores bcrypt das
+// senhas válidas (global, grupos dos quais o dispositivo é membro e individual);
+// qualquer uma delas autoriza a desinstalação local. Agentes antigos ignoram
+// estes campos por desconhecê-los; por isso o servidor nunca depende de
+// confirmação do agente para considerar a proteção vigente.
+type UninstallProtectionConfig struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Enabled           bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	PasswordVerifiers []string               `protobuf:"bytes,2,rep,name=password_verifiers,json=passwordVerifiers,proto3" json:"password_verifiers,omitempty"`
+	Revision          uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *UninstallProtectionConfig) Reset() {
+	*x = UninstallProtectionConfig{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UninstallProtectionConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UninstallProtectionConfig) ProtoMessage() {}
+
+func (x *UninstallProtectionConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UninstallProtectionConfig.ProtoReflect.Descriptor instead.
+func (*UninstallProtectionConfig) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *UninstallProtectionConfig) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *UninstallProtectionConfig) GetPasswordVerifiers() []string {
+	if x != nil {
+		return x.PasswordVerifiers
+	}
+	return nil
+}
+
+func (x *UninstallProtectionConfig) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+// RemoteUninstallCommand ordena a autodesinstalação do agente por decisão
+// administrativa no servidor. Como o comando chega pelo canal autenticado e
+// mutuamente verificado, ele dispensa senha local: o agente remove o estado
+// de proteção e dispara o desinstalador da plataforma.
+type RemoteUninstallCommand struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoteUninstallCommand) Reset() {
+	*x = RemoteUninstallCommand{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteUninstallCommand) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteUninstallCommand) ProtoMessage() {}
+
+func (x *RemoteUninstallCommand) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteUninstallCommand.ProtoReflect.Descriptor instead.
+func (*RemoteUninstallCommand) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *RemoteUninstallCommand) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+// RemoteUninstallResult é melhor esforço: após o início real da desinstalação
+// o processo do agente é encerrado pelo próprio desinstalador. States:
+// started, failed. error traz explicação operacional curta quando failed.
+type RemoteUninstallResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoteUninstallResult) Reset() {
+	*x = RemoteUninstallResult{}
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteUninstallResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteUninstallResult) ProtoMessage() {}
+
+func (x *RemoteUninstallResult) ProtoReflect() protoreflect.Message {
+	mi := &file_dmc_agent_v1_agent_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteUninstallResult.ProtoReflect.Descriptor instead.
+func (*RemoteUninstallResult) Descriptor() ([]byte, []int) {
+	return file_dmc_agent_v1_agent_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *RemoteUninstallResult) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *RemoteUninstallResult) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *RemoteUninstallResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_dmc_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\xd0\x13\n" +
+	"\x18dmc/agent/v1/agent.proto\x12\fdmc.agent.v1\"\xaf\x14\n" +
 	"\x0eClientEnvelope\x120\n" +
 	"\x05hello\x18\x01 \x01(\v2\x18.dmc.agent.v1.AgentHelloH\x00R\x05hello\x12A\n" +
 	"\rauth_response\x18\x02 \x01(\v2\x1a.dmc.agent.v1.AuthResponseH\x00R\fauthResponse\x127\n" +
@@ -8087,8 +8315,9 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x14desktop_stream_frame\x18\x1b \x01(\v2 .dmc.agent.v1.DesktopStreamFrameH\x00R\x12desktopStreamFrame\x12T\n" +
 	"\x14desktop_stream_state\x18\x1c \x01(\v2 .dmc.agent.v1.DesktopStreamStateH\x00R\x12desktopStreamState\x12Q\n" +
 	"\x13desktop_video_frame\x18\x1d \x01(\v2\x1f.dmc.agent.v1.DesktopVideoFrameH\x00R\x11desktopVideoFrame\x12W\n" +
-	"\x15desktop_cursor_update\x18\x1e \x01(\v2!.dmc.agent.v1.DesktopCursorUpdateH\x00R\x13desktopCursorUpdateB\t\n" +
-	"\apayload\"\xce\x12\n" +
+	"\x15desktop_cursor_update\x18\x1e \x01(\v2!.dmc.agent.v1.DesktopCursorUpdateH\x00R\x13desktopCursorUpdate\x12]\n" +
+	"\x17remote_uninstall_result\x18\x1f \x01(\v2#.dmc.agent.v1.RemoteUninstallResultH\x00R\x15remoteUninstallResultB\t\n" +
+	"\apayload\"\x8c\x14\n" +
 	"\x0eServerEnvelope\x12D\n" +
 	"\x0eauth_challenge\x18\x01 \x01(\v2\x1b.dmc.agent.v1.AuthChallengeH\x00R\rauthChallenge\x12;\n" +
 	"\vauth_result\x18\x02 \x01(\v2\x18.dmc.agent.v1.AuthResultH\x00R\n" +
@@ -8123,7 +8352,9 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x14desktop_stream_start\x18\x1b \x01(\v2 .dmc.agent.v1.DesktopStreamStartH\x00R\x12desktopStreamStart\x12Q\n" +
 	"\x13desktop_stream_stop\x18\x1c \x01(\v2\x1f.dmc.agent.v1.DesktopStreamStopH\x00R\x11desktopStreamStop\x12W\n" +
 	"\x15desktop_stream_update\x18\x1d \x01(\v2!.dmc.agent.v1.DesktopStreamUpdateH\x00R\x13desktopStreamUpdate\x12Q\n" +
-	"\x13desktop_input_event\x18\x1e \x01(\v2\x1f.dmc.agent.v1.DesktopInputEventH\x00R\x11desktopInputEventB\t\n" +
+	"\x13desktop_input_event\x18\x1e \x01(\v2\x1f.dmc.agent.v1.DesktopInputEventH\x00R\x11desktopInputEvent\x12i\n" +
+	"\x1buninstall_protection_config\x18\x1f \x01(\v2'.dmc.agent.v1.UninstallProtectionConfigH\x00R\x19uninstallProtectionConfig\x12Q\n" +
+	"\x10remote_uninstall\x18  \x01(\v2$.dmc.agent.v1.RemoteUninstallCommandH\x00R\x0fremoteUninstallB\t\n" +
 	"\apayload\"\xbb\x01\n" +
 	"\n" +
 	"AgentHello\x12\x1b\n" +
@@ -8795,7 +9026,17 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"transferId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12-\n" +
 	"\x12preserve_temporary\x18\x03 \x01(\bR\x11preserveTemporary\x12\x12\n" +
-	"\x04path\x18\x04 \x01(\tR\x04pathBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
+	"\x04path\x18\x04 \x01(\tR\x04path\"\x80\x01\n" +
+	"\x19UninstallProtectionConfig\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
+	"\x12password_verifiers\x18\x02 \x03(\tR\x11passwordVerifiers\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\";\n" +
+	"\x16RemoteUninstallCommand\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\"f\n" +
+	"\x15RemoteUninstallResult\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05errorBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_dmc_agent_v1_agent_proto_rawDescOnce sync.Once
@@ -8809,7 +9050,7 @@ func file_dmc_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_dmc_agent_v1_agent_proto_rawDescData
 }
 
-var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
+var file_dmc_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 84)
 var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*ClientEnvelope)(nil),                    // 0: dmc.agent.v1.ClientEnvelope
 	(*ServerEnvelope)(nil),                    // 1: dmc.agent.v1.ServerEnvelope
@@ -8891,7 +9132,10 @@ var file_dmc_agent_v1_agent_proto_goTypes = []any{
 	(*FileWriteChunk)(nil),                    // 77: dmc.agent.v1.FileWriteChunk
 	(*FileWriteAck)(nil),                      // 78: dmc.agent.v1.FileWriteAck
 	(*FileTransferAbort)(nil),                 // 79: dmc.agent.v1.FileTransferAbort
-	nil,                                       // 80: dmc.agent.v1.HardwareComponent.PropertiesEntry
+	(*UninstallProtectionConfig)(nil),         // 80: dmc.agent.v1.UninstallProtectionConfig
+	(*RemoteUninstallCommand)(nil),            // 81: dmc.agent.v1.RemoteUninstallCommand
+	(*RemoteUninstallResult)(nil),             // 82: dmc.agent.v1.RemoteUninstallResult
+	nil,                                       // 83: dmc.agent.v1.HardwareComponent.PropertiesEntry
 }
 var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: dmc.agent.v1.ClientEnvelope.hello:type_name -> dmc.agent.v1.AgentHello
@@ -8924,62 +9168,65 @@ var file_dmc_agent_v1_agent_proto_depIdxs = []int32{
 	27, // 27: dmc.agent.v1.ClientEnvelope.desktop_stream_state:type_name -> dmc.agent.v1.DesktopStreamState
 	25, // 28: dmc.agent.v1.ClientEnvelope.desktop_video_frame:type_name -> dmc.agent.v1.DesktopVideoFrame
 	26, // 29: dmc.agent.v1.ClientEnvelope.desktop_cursor_update:type_name -> dmc.agent.v1.DesktopCursorUpdate
-	3,  // 30: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
-	5,  // 31: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
-	48, // 32: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
-	46, // 33: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
-	49, // 34: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
-	50, // 35: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
-	51, // 36: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
-	52, // 37: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
-	55, // 38: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
-	65, // 39: dmc.agent.v1.ServerEnvelope.file_list:type_name -> dmc.agent.v1.FileListRequest
-	67, // 40: dmc.agent.v1.ServerEnvelope.file_operation:type_name -> dmc.agent.v1.FileOperationRequest
-	75, // 41: dmc.agent.v1.ServerEnvelope.file_read:type_name -> dmc.agent.v1.FileReadRequest
-	77, // 42: dmc.agent.v1.ServerEnvelope.file_write:type_name -> dmc.agent.v1.FileWriteChunk
-	79, // 43: dmc.agent.v1.ServerEnvelope.file_transfer_abort:type_name -> dmc.agent.v1.FileTransferAbort
-	70, // 44: dmc.agent.v1.ServerEnvelope.file_operation_cancel:type_name -> dmc.agent.v1.FileOperationCancel
-	71, // 45: dmc.agent.v1.ServerEnvelope.file_scan:type_name -> dmc.agent.v1.FileScanRequest
-	57, // 46: dmc.agent.v1.ServerEnvelope.speed_test_start:type_name -> dmc.agent.v1.SpeedTestStart
-	59, // 47: dmc.agent.v1.ServerEnvelope.speed_test_download_chunk:type_name -> dmc.agent.v1.SpeedTestDownloadChunk
-	60, // 48: dmc.agent.v1.ServerEnvelope.speed_test_start_upload:type_name -> dmc.agent.v1.SpeedTestStartUpload
-	62, // 49: dmc.agent.v1.ServerEnvelope.speed_test_cancel:type_name -> dmc.agent.v1.SpeedTestCancel
-	10, // 50: dmc.agent.v1.ServerEnvelope.startup_program_operation:type_name -> dmc.agent.v1.StartupProgramOperationRequest
-	29, // 51: dmc.agent.v1.ServerEnvelope.log_query:type_name -> dmc.agent.v1.LogQueryRequest
-	12, // 52: dmc.agent.v1.ServerEnvelope.device_lock:type_name -> dmc.agent.v1.DeviceLockRequest
-	14, // 53: dmc.agent.v1.ServerEnvelope.desktop_capture:type_name -> dmc.agent.v1.DesktopCaptureRequest
-	16, // 54: dmc.agent.v1.ServerEnvelope.desktop_capture_capabilities:type_name -> dmc.agent.v1.DesktopCaptureCapabilitiesRequest
-	18, // 55: dmc.agent.v1.ServerEnvelope.desktop_capture_tool_install:type_name -> dmc.agent.v1.DesktopCaptureToolInstallRequest
-	20, // 56: dmc.agent.v1.ServerEnvelope.desktop_stream_start:type_name -> dmc.agent.v1.DesktopStreamStart
-	21, // 57: dmc.agent.v1.ServerEnvelope.desktop_stream_stop:type_name -> dmc.agent.v1.DesktopStreamStop
-	22, // 58: dmc.agent.v1.ServerEnvelope.desktop_stream_update:type_name -> dmc.agent.v1.DesktopStreamUpdate
-	28, // 59: dmc.agent.v1.ServerEnvelope.desktop_input_event:type_name -> dmc.agent.v1.DesktopInputEvent
-	38, // 60: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
-	39, // 61: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
-	36, // 62: dmc.agent.v1.InventoryReport.storage_devices:type_name -> dmc.agent.v1.StorageDeviceInventory
-	34, // 63: dmc.agent.v1.InventoryReport.displays:type_name -> dmc.agent.v1.DisplayInventory
-	35, // 64: dmc.agent.v1.InventoryReport.services:type_name -> dmc.agent.v1.ServiceInventory
-	32, // 65: dmc.agent.v1.InventoryReport.hardware:type_name -> dmc.agent.v1.HardwareInventory
-	8,  // 66: dmc.agent.v1.InventoryReport.startup_programs:type_name -> dmc.agent.v1.StartupProgramInventory
-	9,  // 67: dmc.agent.v1.StartupProgramInventory.items:type_name -> dmc.agent.v1.StartupProgram
-	9,  // 68: dmc.agent.v1.StartupProgramOperationResult.program:type_name -> dmc.agent.v1.StartupProgram
-	23, // 69: dmc.agent.v1.DesktopStreamFrame.tiles:type_name -> dmc.agent.v1.DesktopStreamTile
-	30, // 70: dmc.agent.v1.LogQueryResult.entries:type_name -> dmc.agent.v1.LogEntry
-	33, // 71: dmc.agent.v1.HardwareInventory.components:type_name -> dmc.agent.v1.HardwareComponent
-	80, // 72: dmc.agent.v1.HardwareComponent.properties:type_name -> dmc.agent.v1.HardwareComponent.PropertiesEntry
-	43, // 73: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
-	37, // 74: dmc.agent.v1.MetricsReport.gpus:type_name -> dmc.agent.v1.GpuMetrics
-	41, // 75: dmc.agent.v1.MetricsReport.top_processes:type_name -> dmc.agent.v1.ProcessMetrics
-	42, // 76: dmc.agent.v1.MetricsReport.thermal_zones:type_name -> dmc.agent.v1.ThermalZoneMetrics
-	45, // 77: dmc.agent.v1.UserSessionsReport.sessions:type_name -> dmc.agent.v1.DeviceUserSession
-	64, // 78: dmc.agent.v1.FileListResult.entries:type_name -> dmc.agent.v1.FileEntry
-	73, // 79: dmc.agent.v1.FileScanNode.children:type_name -> dmc.agent.v1.FileScanNode
-	73, // 80: dmc.agent.v1.FileScanResult.root:type_name -> dmc.agent.v1.FileScanNode
-	81, // [81:81] is the sub-list for method output_type
-	81, // [81:81] is the sub-list for method input_type
-	81, // [81:81] is the sub-list for extension type_name
-	81, // [81:81] is the sub-list for extension extendee
-	0,  // [0:81] is the sub-list for field type_name
+	82, // 30: dmc.agent.v1.ClientEnvelope.remote_uninstall_result:type_name -> dmc.agent.v1.RemoteUninstallResult
+	3,  // 31: dmc.agent.v1.ServerEnvelope.auth_challenge:type_name -> dmc.agent.v1.AuthChallenge
+	5,  // 32: dmc.agent.v1.ServerEnvelope.auth_result:type_name -> dmc.agent.v1.AuthResult
+	48, // 33: dmc.agent.v1.ServerEnvelope.notice:type_name -> dmc.agent.v1.ServerNotice
+	46, // 34: dmc.agent.v1.ServerEnvelope.update_agent:type_name -> dmc.agent.v1.UpdateAgentCommand
+	49, // 35: dmc.agent.v1.ServerEnvelope.terminal_open:type_name -> dmc.agent.v1.TerminalOpenRequest
+	50, // 36: dmc.agent.v1.ServerEnvelope.terminal_input:type_name -> dmc.agent.v1.TerminalInput
+	51, // 37: dmc.agent.v1.ServerEnvelope.terminal_resize:type_name -> dmc.agent.v1.TerminalResize
+	52, // 38: dmc.agent.v1.ServerEnvelope.terminal_close:type_name -> dmc.agent.v1.TerminalClose
+	55, // 39: dmc.agent.v1.ServerEnvelope.execute_command:type_name -> dmc.agent.v1.ExecuteCommandRequest
+	65, // 40: dmc.agent.v1.ServerEnvelope.file_list:type_name -> dmc.agent.v1.FileListRequest
+	67, // 41: dmc.agent.v1.ServerEnvelope.file_operation:type_name -> dmc.agent.v1.FileOperationRequest
+	75, // 42: dmc.agent.v1.ServerEnvelope.file_read:type_name -> dmc.agent.v1.FileReadRequest
+	77, // 43: dmc.agent.v1.ServerEnvelope.file_write:type_name -> dmc.agent.v1.FileWriteChunk
+	79, // 44: dmc.agent.v1.ServerEnvelope.file_transfer_abort:type_name -> dmc.agent.v1.FileTransferAbort
+	70, // 45: dmc.agent.v1.ServerEnvelope.file_operation_cancel:type_name -> dmc.agent.v1.FileOperationCancel
+	71, // 46: dmc.agent.v1.ServerEnvelope.file_scan:type_name -> dmc.agent.v1.FileScanRequest
+	57, // 47: dmc.agent.v1.ServerEnvelope.speed_test_start:type_name -> dmc.agent.v1.SpeedTestStart
+	59, // 48: dmc.agent.v1.ServerEnvelope.speed_test_download_chunk:type_name -> dmc.agent.v1.SpeedTestDownloadChunk
+	60, // 49: dmc.agent.v1.ServerEnvelope.speed_test_start_upload:type_name -> dmc.agent.v1.SpeedTestStartUpload
+	62, // 50: dmc.agent.v1.ServerEnvelope.speed_test_cancel:type_name -> dmc.agent.v1.SpeedTestCancel
+	10, // 51: dmc.agent.v1.ServerEnvelope.startup_program_operation:type_name -> dmc.agent.v1.StartupProgramOperationRequest
+	29, // 52: dmc.agent.v1.ServerEnvelope.log_query:type_name -> dmc.agent.v1.LogQueryRequest
+	12, // 53: dmc.agent.v1.ServerEnvelope.device_lock:type_name -> dmc.agent.v1.DeviceLockRequest
+	14, // 54: dmc.agent.v1.ServerEnvelope.desktop_capture:type_name -> dmc.agent.v1.DesktopCaptureRequest
+	16, // 55: dmc.agent.v1.ServerEnvelope.desktop_capture_capabilities:type_name -> dmc.agent.v1.DesktopCaptureCapabilitiesRequest
+	18, // 56: dmc.agent.v1.ServerEnvelope.desktop_capture_tool_install:type_name -> dmc.agent.v1.DesktopCaptureToolInstallRequest
+	20, // 57: dmc.agent.v1.ServerEnvelope.desktop_stream_start:type_name -> dmc.agent.v1.DesktopStreamStart
+	21, // 58: dmc.agent.v1.ServerEnvelope.desktop_stream_stop:type_name -> dmc.agent.v1.DesktopStreamStop
+	22, // 59: dmc.agent.v1.ServerEnvelope.desktop_stream_update:type_name -> dmc.agent.v1.DesktopStreamUpdate
+	28, // 60: dmc.agent.v1.ServerEnvelope.desktop_input_event:type_name -> dmc.agent.v1.DesktopInputEvent
+	80, // 61: dmc.agent.v1.ServerEnvelope.uninstall_protection_config:type_name -> dmc.agent.v1.UninstallProtectionConfig
+	81, // 62: dmc.agent.v1.ServerEnvelope.remote_uninstall:type_name -> dmc.agent.v1.RemoteUninstallCommand
+	38, // 63: dmc.agent.v1.InventoryReport.disks:type_name -> dmc.agent.v1.DiskInventory
+	39, // 64: dmc.agent.v1.InventoryReport.network_interfaces:type_name -> dmc.agent.v1.NetworkInterfaceInventory
+	36, // 65: dmc.agent.v1.InventoryReport.storage_devices:type_name -> dmc.agent.v1.StorageDeviceInventory
+	34, // 66: dmc.agent.v1.InventoryReport.displays:type_name -> dmc.agent.v1.DisplayInventory
+	35, // 67: dmc.agent.v1.InventoryReport.services:type_name -> dmc.agent.v1.ServiceInventory
+	32, // 68: dmc.agent.v1.InventoryReport.hardware:type_name -> dmc.agent.v1.HardwareInventory
+	8,  // 69: dmc.agent.v1.InventoryReport.startup_programs:type_name -> dmc.agent.v1.StartupProgramInventory
+	9,  // 70: dmc.agent.v1.StartupProgramInventory.items:type_name -> dmc.agent.v1.StartupProgram
+	9,  // 71: dmc.agent.v1.StartupProgramOperationResult.program:type_name -> dmc.agent.v1.StartupProgram
+	23, // 72: dmc.agent.v1.DesktopStreamFrame.tiles:type_name -> dmc.agent.v1.DesktopStreamTile
+	30, // 73: dmc.agent.v1.LogQueryResult.entries:type_name -> dmc.agent.v1.LogEntry
+	33, // 74: dmc.agent.v1.HardwareInventory.components:type_name -> dmc.agent.v1.HardwareComponent
+	83, // 75: dmc.agent.v1.HardwareComponent.properties:type_name -> dmc.agent.v1.HardwareComponent.PropertiesEntry
+	43, // 76: dmc.agent.v1.MetricsReport.disks:type_name -> dmc.agent.v1.DiskUsageMetrics
+	37, // 77: dmc.agent.v1.MetricsReport.gpus:type_name -> dmc.agent.v1.GpuMetrics
+	41, // 78: dmc.agent.v1.MetricsReport.top_processes:type_name -> dmc.agent.v1.ProcessMetrics
+	42, // 79: dmc.agent.v1.MetricsReport.thermal_zones:type_name -> dmc.agent.v1.ThermalZoneMetrics
+	45, // 80: dmc.agent.v1.UserSessionsReport.sessions:type_name -> dmc.agent.v1.DeviceUserSession
+	64, // 81: dmc.agent.v1.FileListResult.entries:type_name -> dmc.agent.v1.FileEntry
+	73, // 82: dmc.agent.v1.FileScanNode.children:type_name -> dmc.agent.v1.FileScanNode
+	73, // 83: dmc.agent.v1.FileScanResult.root:type_name -> dmc.agent.v1.FileScanNode
+	84, // [84:84] is the sub-list for method output_type
+	84, // [84:84] is the sub-list for method input_type
+	84, // [84:84] is the sub-list for extension type_name
+	84, // [84:84] is the sub-list for extension extendee
+	0,  // [0:84] is the sub-list for field type_name
 }
 
 func init() { file_dmc_agent_v1_agent_proto_init() }
@@ -9018,6 +9265,7 @@ func file_dmc_agent_v1_agent_proto_init() {
 		(*ClientEnvelope_DesktopStreamState)(nil),
 		(*ClientEnvelope_DesktopVideoFrame)(nil),
 		(*ClientEnvelope_DesktopCursorUpdate)(nil),
+		(*ClientEnvelope_RemoteUninstallResult)(nil),
 	}
 	file_dmc_agent_v1_agent_proto_msgTypes[1].OneofWrappers = []any{
 		(*ServerEnvelope_AuthChallenge)(nil),
@@ -9050,6 +9298,8 @@ func file_dmc_agent_v1_agent_proto_init() {
 		(*ServerEnvelope_DesktopStreamStop)(nil),
 		(*ServerEnvelope_DesktopStreamUpdate)(nil),
 		(*ServerEnvelope_DesktopInputEvent)(nil),
+		(*ServerEnvelope_UninstallProtectionConfig)(nil),
+		(*ServerEnvelope_RemoteUninstall)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -9057,7 +9307,7 @@ func file_dmc_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dmc_agent_v1_agent_proto_rawDesc), len(file_dmc_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   81,
+			NumMessages:   84,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -75,6 +75,14 @@ type DeviceGroupMembership struct {
 	CreatedAt int64          `json:"created_at"`
 }
 
+type DeviceGroupUninstallPassword struct {
+	GroupID      string         `json:"group_id"`
+	PasswordHash string         `json:"password_hash"`
+	CreatedBy    sql.NullString `json:"created_by"`
+	CreatedAt    int64          `json:"created_at"`
+	UpdatedAt    int64          `json:"updated_at"`
+}
+
 type DeviceInventory struct {
 	DeviceID   string `json:"device_id"`
 	ReportJson string `json:"report_json"`
@@ -97,6 +105,14 @@ type DeviceNote struct {
 	UpdatedByUserID sql.NullString `json:"updated_by_user_id"`
 	CreatedAt       int64          `json:"created_at"`
 	UpdatedAt       int64          `json:"updated_at"`
+}
+
+type DeviceUninstallPassword struct {
+	DeviceID     string         `json:"device_id"`
+	PasswordHash string         `json:"password_hash"`
+	CreatedBy    sql.NullString `json:"created_by"`
+	CreatedAt    int64          `json:"created_at"`
+	UpdatedAt    int64          `json:"updated_at"`
 }
 
 type DeviceUserSession struct {
@@ -348,6 +364,14 @@ type TrustedBrowser struct {
 	LastUsedAt int64          `json:"last_used_at"`
 	Ip         sql.NullString `json:"ip"`
 	UserAgent  sql.NullString `json:"user_agent"`
+}
+
+type UninstallProtectionGlobal struct {
+	ID           int64          `json:"id"`
+	PasswordHash string         `json:"password_hash"`
+	CreatedBy    sql.NullString `json:"created_by"`
+	CreatedAt    int64          `json:"created_at"`
+	UpdatedAt    int64          `json:"updated_at"`
 }
 
 type User struct {

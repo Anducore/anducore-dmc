@@ -32,6 +32,7 @@ type Server struct {
 	startupOps                   *startupProgramOperations
 	logQueryOps                  *logQueryOperations
 	deviceLockOps                *deviceLockOperations
+	remoteUninstallOps           *remoteUninstallOperations
 	desktopCaptureOps            *desktopCaptureOperations
 	desktopCapabilitiesProbes    *desktopCapabilitiesProbeRegistry
 	desktopCaptureToolInstallOps *desktopCaptureToolInstallOperations
@@ -75,7 +76,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *sql.DB, queries *stor
 			logger.Info("gateway WebRTC ativo", "udp_port", cfg.WebRTCUDPPort)
 		}
 	}
-	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), desktopCaptureOps: newDesktopCaptureOperations(), desktopCapabilitiesProbes: newDesktopCapabilitiesProbeRegistry(), desktopCaptureToolInstallOps: newDesktopCaptureToolInstallOperations(), desktopStreams: newDesktopStreamManager(), rtc: rtcGw, serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
+	return &Server{cfg: cfg, logger: logger, db: db, queries: queries, version: version, agents: newAgentHub(), remoteOps: newRemoteOperations(), diskScanOps: newDiskScanOperations(), speedTestOps: newSpeedTestOperations(), startupOps: newStartupProgramOperations(), logQueryOps: newLogQueryOperations(), deviceLockOps: newDeviceLockOperations(), remoteUninstallOps: newRemoteUninstallOperations(), desktopCaptureOps: newDesktopCaptureOperations(), desktopCapabilitiesProbes: newDesktopCapabilitiesProbeRegistry(), desktopCaptureToolInstallOps: newDesktopCaptureToolInstallOperations(), desktopStreams: newDesktopStreamManager(), rtc: rtcGw, serverUpdateInstance: hex.EncodeToString(instanceBytes), emailSender: emailSender}
 }
 
 func timeoutExcept(duration time.Duration, paths ...string) func(http.Handler) http.Handler {
@@ -185,6 +186,17 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.requireRole("admin")).Get("/remote-access-overrides", s.handleListRemoteAccessOverrides)
 			r.With(s.requireRole("admin")).Put("/remote-access-overrides", s.handleUpsertRemoteAccessOverride)
 			r.With(s.requireRole("admin")).Delete("/remote-access-overrides/{id}", s.handleDeleteRemoteAccessOverride)
+			r.With(s.requireRole("admin")).Get("/uninstall-protection", s.handleGetUninstallProtection)
+			r.With(s.requireRole("admin")).Put("/uninstall-protection/global", s.handlePutUninstallProtectionGlobal)
+			r.With(s.requireRole("admin")).Delete("/uninstall-protection/global", s.handleDeleteUninstallProtectionGlobal)
+			r.With(s.requireRole("admin")).Get("/device-groups/{id}/uninstall-password", s.handleGetDeviceGroupUninstallPassword)
+			r.With(s.requireRole("admin")).Put("/device-groups/{id}/uninstall-password", s.handlePutDeviceGroupUninstallPassword)
+			r.With(s.requireRole("admin")).Delete("/device-groups/{id}/uninstall-password", s.handleDeleteDeviceGroupUninstallPassword)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/uninstall-protection", s.handleGetDeviceUninstallProtection)
+			r.With(s.requireRole("admin")).Put("/devices/{id}/uninstall-password", s.handlePutDeviceUninstallPassword)
+			r.With(s.requireRole("admin")).Delete("/devices/{id}/uninstall-password", s.handleDeleteDeviceUninstallPassword)
+			r.With(s.requireRole("admin")).Post("/devices/{id}/remote-uninstall", s.handleCreateRemoteUninstall)
+			r.With(s.requireRole("admin")).Get("/devices/{id}/remote-uninstall/{operationId}", s.handleGetRemoteUninstall)
 			r.With(s.requireRole("admin")).Get("/devices/{id}/consent-policy", s.handleGetDeviceConsentPolicy)
 			r.With(s.requireRole("admin")).Put("/devices/{id}/consent-policy", s.handlePutDeviceConsentPolicy)
 			r.With(s.requireRole("admin")).Delete("/devices/{id}/consent-policy", s.handleDeleteDeviceConsentPolicy)

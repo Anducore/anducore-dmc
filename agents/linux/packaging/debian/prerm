@@ -1,6 +1,21 @@
 #!/bin/sh
 set -eu
 
+# A guarda de desinstalação executa somente em remoção — nunca em upgrade,
+# que chega ao prerm com o argumento "upgrade". Quando a proteção está ativa
+# no agente, a desinstalação exige a senha definida no servidor DMC, lida
+# interativamente no terminal ou fornecida pela variável de ambiente
+# DMC_UNINSTALL_PASSWORD para automação. Se a guarda bloquear, o prerm falha
+# e o dpkg aborta a remoção antes de parar o serviço ou remover arquivos.
+if [ "$1" = "remove" ]; then
+    if [ -x /opt/anducore/dmc-agent/dmc-agent ]; then
+        if ! /opt/anducore/dmc-agent/dmc-agent uninstall-guard; then
+            echo "dmc-agent: remoção abortada pela proteção de desinstalação" >&2
+            exit 1
+        fi
+    fi
+fi
+
 if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
     if command -v systemctl >/dev/null 2>&1; then
         systemctl stop dmc-agent.service || true

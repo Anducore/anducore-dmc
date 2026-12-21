@@ -7,6 +7,7 @@ import type { InterfaceLanguage, InterfaceTheme, UserInterfacePreferences } from
 import { usePreferences } from "../lib/preferences";
 import type { ServerSettings, ServerSettingsResponse, ServerUpdateResponse, ServerUpdateState, UserInterfacePreferencesResponse } from "../types";
 import { Alert, Button, ConfirmDialog, PageHeader, Panel, SelectField, StatusBadge, TextField } from "../components/ui";
+import GlobalUninstallProtectionSection from "../components/GlobalUninstallProtectionSection";
 
 const serverChangelogUrl = "https://portal.anducore.com/#/evolucao";
 
@@ -387,6 +388,8 @@ export default function SettingsPage({ isAdmin, currentUserId }: { isAdmin: bool
                 />
               </div>
             </section>
+
+            <GlobalUninstallProtectionSection />
 
             <section className="py-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

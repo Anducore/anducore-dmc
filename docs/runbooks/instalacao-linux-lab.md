@@ -222,6 +222,27 @@ sudo dpkg -r dmc-agent
 
 A remoção interrompe e desabilita o serviço. `/etc/dmc/dmc-agent.json` não é removido automaticamente, preservando a identidade para reinstalação manual controlada. Remova esse arquivo manualmente somente quando quiser descartar definitivamente a identidade local e criar um novo autorregistro.
 
+### 9.1 Proteção contra desinstalação por senha (agente 0.7.0+)
+
+Quando o servidor tem proteção de desinstalação ativa para o dispositivo (senha global, de grupo ou individual), o `prerm` do pacote exige a senha antes de parar o serviço:
+
+- **interativa**: em `sudo dpkg -r dmc-agent` ou `sudo apt remove dmc-agent` num terminal, a senha é pedida no próprio terminal; errar ou abortar cancela a remoção sem tocar em nada;
+- **não interativa/automação**: forneça pela variável de ambiente:
+
+```bash
+sudo DMC_UNINSTALL_PASSWORD="senha-definida-no-servidor" dpkg -r dmc-agent
+```
+
+Sem TTY e sem a variável (por exemplo, remoção disparada por scripts sem terminal), a remoção falha — comportamento esperado da proteção. Qualquer senha válida de qualquer nível autoriza; offline, a última senha recebida continua válida; recurso desativado em todos os níveis deixa a remoção livre. Upgrades (`dpkg -i` de versão mais nova) nunca pedem senha. A alternativa administrativa é a desinstalação remota pela página do dispositivo no console, que dispensa a senha local.
+
+**Validação de laboratório da proteção:**
+
+1. Defina uma senha no console, aguarde a sincronização do agente.
+2. `sudo dpkg -r dmc-agent` sem TTY/senha deve falhar com "remoção abortada pela proteção de desinstalação"; o pacote permanece instalado.
+3. `sudo DMC_UNINSTALL_PASSWORD="errada" dpkg -r dmc-agent` deve falhar igualmente.
+4. `sudo DMC_UNINSTALL_PASSWORD="correta" dpkg -r dmc-agent` deve remover normalmente.
+5. `sudo dpkg -i` de versão mais nova (upgrade) deve passar sem pedir senha mesmo com proteção ativa.
+
 Diagnóstico inicial:
 
 ```bash

@@ -1331,3 +1331,18 @@ Achados registrados:
    relevante para qualquer futura manipulação de bitstream. Correção real
    exigiria descartar os primeiros frames da captura com validação cuidadosa;
    deferida por ser cosmética (um frame de ~66ms na abertura).
+## 2026-12-22 — Proteção de desinstalação: armadilhas de MSI/WiX, autodesinstalação e prompt de senha
+
+Contexto: implementação da proteção contra desinstalação do agente por senha (0.7.0), incluindo custom action de guarda no MSI, prerm do DEB e desinstalação remota autoiniciada. Armadilhas e decisões registradas:
+
+1. **WiX v6 renomeou/restringiu autoria de custom actions**: `FileKey` virou `FileRef` (atributo antigo não compila mais, erro WIX0004) e `MsiHiddenProperties` não pode mais ser declarada como propriedade autoral direta (erro WIX0070) — no WiX moderno usa-se `Hidden="yes"` no próprio elemento `Property`. O MSI só compilou após as duas correções; registrar porque documentação e exemplos antigos da internet ainda usam a forma v3.
+
+2. **Dados para custom action diferida só passam pelo padrão CustomActionData**: a ação diferida não enxerga propriedades de sessão — a ação imediata precisa gravar numa propriedade de **mesmo nome** da ação diferida, que a lê como `[CustomActionData]`. Senha com espaços precisa de aspas no valor (`--password="[UNINSTALLPASSWORD]"`), caso contrário o parsing da linha de comando fatia a senha. Senhas contendo aspas literais não podem ser passadas por linha de comando — limitação aceita; o prompt interativo continua funcional nesses casos.
+
+3. **Autodesinstalação exige processo sobrevivente**: no Linux, um simples fork/setsid morre junto porque o systemd encerra todo o cgroup do serviço quando o prerm para o agente — a remoção nunca completaria. Solução: `systemd-run --no-block --collect` com unidade transitória própria (fora do cgroup do serviço) executando `sleep 3; dpkg -r`, com fallback para setsid. No Windows os processos filhos não morrem com o serviço, bastando cmd detalhado (`DETACHED_PROCESS`) com `timeout /t 3` antes do `msiexec /x`. O atraso curto em ambas as plataformas garante que a confirmação `started` chegue ao servidor antes do canal morrer.
+
+4. **Ordem da guarda no prerm**: a validação de senha precisa executar **antes** de parar o serviço — se a parada viesse primeiro, uma guarda reprovada deixaria o agente parado mas instalado, estado inconsistente. No MSI o mesmo: guarda posicionada `Before="StopServices"` condicionada a `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE` — upgrades jamais pedem senha (o `prerm` recebe `upgrade`, não `remove`, e a condição MSI exclui major upgrade).
+
+5. **Prompt de senha no Windows usa a API nativa de credenciais** (`CredUIPromptForCredentialsW`) lançada na sessão interativa: construir diálogo próprio como SYSTEM não alcança a sessão do usuário, e a caixa de credenciais do sistema é o mecanismo legítimo, familiar e acessível. A custom action executa sem impersonação (LocalSystem) justamente para ter o privilégio de lançar processo na sessão interativa.
+
+6. **Instalação nunca protegida deve desinstalar livre**: a guarda permite a remoção quando não há estado persistido — caso contrário, agentes enrolados em servidor sem o recurso (ou que nunca sincronizaram) ficariam presos sem nenhuma senha possível. A mesma lógica vale para a remoção do estado pelo fluxo de desinstalação remota antes de disparar o desinstalador.

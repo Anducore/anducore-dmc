@@ -18,6 +18,7 @@ import (
 	"github.com/superard/anducore-dmc/agents/shared/inventory"
 	"github.com/superard/anducore-dmc/agents/shared/logs"
 	"github.com/superard/anducore-dmc/agents/shared/remoteconsent"
+	"github.com/superard/anducore-dmc/agents/shared/uninstallprot"
 	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
 	"github.com/superard/anducore-dmc/agents/windows/agent/terminal"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
@@ -38,6 +39,12 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "desktop-stream-helper" {
 		os.Exit(desktopcapture.RunDesktopStreamHelper(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "uninstall-guard" {
+		os.Exit(uninstallprot.RunUninstallGuard(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "uninstall-prompt" {
+		os.Exit(uninstallprot.RunUninstallPrompt())
 	}
 	if handled, code := runMaybeWindowsService(); handled {
 		os.Exit(code)
