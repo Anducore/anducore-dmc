@@ -2,6 +2,12 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.7.2: controle efetivo do desktop seguro — UAC clicável e Ctrl+Alt+Del real
+
+- **Injeção de input no desktop seguro validada empiricamente de ponta a ponta**: a peça que faltava era `DESKTOP_JOURNALPLAYBACK` na máscara de acesso do `OpenInputDesktop` — direito que o `SendInput` exige internamente, presente na máscara completa do agente DW Service. A prova definitiva em laboratório: helper SYSTEM na sessão injetou Alt+Y num prompt de UAC real com o thread anexado ao desktop Winlogon, e a autorização foi confirmada meio segundo depois da injeção sem nenhum toque humano — o operador remoto agora clica "Sim" em elevações, completando a promessa da 0.7.0.
+- **Ctrl+Alt+Del pelo único caminho vivo do Windows moderno**: substituído o mecanismo legado da SAS window (inexistente no Windows atual) pela API documentada `SendSAS` — e o achado arquitetural decisivo, validado por probe como serviço genuíno: a API só é honrada de processo iniciado pelo SCM, razão pela qual o evento é interceptado no processo do agente (serviço de verdade) em vez do helper da sessão. A tela de segurança do Windows abriu sozinha na validação, confirmada visualmente.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.42 do runbook do portal).
+
 ## 2026-12-21 — 0.7.1: controle remoto efetivamente funcional em campo
 
 - **Caça ao bug de thread do win32k com método científico completo**: validação empírica isolada do privilégio (harness SYSTEM comprova injeção funcional) → instrumentação temporária revela `ERROR_ACCESS_DENIED` em 100% das chamadas mesmo como usuário → bisect por construções sucessivas do binário real isola a variável única em ciclos de minutos: `SetThreadDesktop` redundante corrompe permanentemente a capacidade de injeção do thread. Correção comparando com o desktop real do thread — anexação somente em trocas genuínas — validada com o cursor respondendo a eventos em direções opostas e parando no alvo exato.
