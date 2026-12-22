@@ -6,13 +6,22 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [0.7.7] — em desenvolvimento
 
+### Adicionado
+
+- **Usuários locais como área independente no menu lateral**: a administração de contas locais deixou de ser uma seção das Configurações e passa a ter página própria em `#/usuarios`, com item dedicado no grupo Sistema do menu (somente administradores). O endereço antigo `#/configuracoes/usuarios` redireciona para a nova página.
+- **Menu de ações rápidas na lista de dispositivos**: o botão solitário de Remover virou um menu rápido por dispositivo com quatro ações — Remover/Rejeitar (como antes), Adicionar ao grupo (ou Mover para grupo quando já participa de um, com seleção múltipla de grupos em diálogo), Capturar tela (captura e baixa o JPEG diretamente no computador do navegador, mesmo fluxo da guia de desktop remoto, sem exibição na página) e Renomear (altera o nome de exibição do dispositivo no console, com auditoria do nome anterior e do novo). O menu flutua posicionado junto ao botão sem ser cortado pela rolagem horizontal da tabela e fecha com Escape, clique fora ou rolagem.
+- **Acesso rápido configurável na Visão Geral**: o painel de atalhos passa a ter botão Personalizar — cada usuário escolhe de 0 a 4 áreas do console exibidas (catálogo de 10 áreas, com as administrativas ocultas de não administradores), salvo por usuário nas preferências do servidor. Sem configuração gravada, os quatro atalhos originais permanecem como padrão.
+- **Novos endpoints**: `PATCH /api/v1/devices/{id}` para renomear dispositivo e `POST`/`DELETE /api/v1/device-groups/{id}/members/{deviceId}` para associação individual de membro (idempotente na adição, com reposicionamento da proteção contra desinstalação como na edição completa de membros), todos restritos a administradores e auditados — documentados no contrato OpenAPI.
+
 ### Alterado
 
 - **Mensagens da guia de desktop remoto não ocupam mais espaço de layout**: o aviso "Iniciando a sessão de visualização remota..." passa a flutuar centralizado sobre a própria área preta do vídeo e some por conta própria quando a transmissão começa, em vez de empurrar o layout da página. O aviso de modo de compatibilidade (TCP) de menor fluidez virou um toast no canto superior direito da área de vídeo, com barra de progresso que o descarta sozinho após dez segundos e botão X para fechar antes — ambos sem ocupar espaço vertical permanente.
 
 ### Validação
 
-- Mudança restrita ao console web. Console `tsc` limpo, 56/56 testes verdes e build de produção validado.
+- Console `tsc` limpo, 57/57 testes verdes (incluindo a navegação de configurações atualizada para a separação de usuários locais) e build de produção validado.
+- Servidor `go vet` limpo e suíte verde, incluindo 3 novos testes: renomear (validação, permissões, auditoria e limite de 120 caracteres), membership individual (adição idempotente, remoção, 404 de não-membro e de dispositivo inexistente, somente admin) e preferências de atalhos (dedupe, lista vazia sobrevivendo ao round-trip como zero explícito, rejeição de mais de 4 itens e de identificador desconhecido).
+- Mudança de renomear/atalhos restrita a servidor e console — os agentes não são afetados.
 
 ## [0.7.6] — 2026-12-22 — página do dispositivo mais compacta e desktop remoto ampliado
 

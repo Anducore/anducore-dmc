@@ -118,7 +118,7 @@ interface DialogFrameProps {
   onClose: () => void;
 }
 
-function DialogFrame({ title, description, children, onClose }: DialogFrameProps) {
+export function DialogFrame({ title, description, children, onClose }: DialogFrameProps) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);

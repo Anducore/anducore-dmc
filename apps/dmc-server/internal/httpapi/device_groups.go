@@ -486,3 +486,88 @@ func (s *Server) handleReplaceDeviceGroupMembers(w http.ResponseWriter, r *http.
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"group": response})
 }
+
+// handleAddDeviceGroupMember adiciona um único dispositivo ao grupo — caminho
+// usado pelo menu de ações rápidas da lista de dispositivos, onde o operador
+// não está editando a composição inteira do grupo.
+func (s *Server) handleAddDeviceGroupMember(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	groupID := chi.URLParam(r, "id")
+	deviceID := chi.URLParam(r, "deviceId")
+	if _, ok := s.loadDeviceGroupForAdminMutation(w, r, groupID); !ok {
+		return
+	}
+	if _, err := s.queries.GetDeviceByID(r.Context(), deviceID); errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	} else if err != nil {
+		s.logger.Error("validar dispositivo para grupo", "group_id", groupID, "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	memberIDs, err := s.queries.ListDeviceGroupMemberIDs(r.Context(), groupID)
+	if err != nil {
+		s.logger.Error("listar membros do grupo", "group_id", groupID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	for _, existing := range memberIDs {
+		if existing == deviceID {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "already_member": true})
+			return
+		}
+	}
+	now := time.Now().UnixMilli()
+	if err := s.queries.CreateDeviceGroupMembership(r.Context(), storegen.CreateDeviceGroupMembershipParams{
+		GroupID: groupID, DeviceID: deviceID, CreatedBy: nullString(current.User.ID), CreatedAt: now,
+	}); err != nil {
+		s.logger.Error("adicionar membro de grupo", "group_id", groupID, "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if err := s.queries.TouchDeviceGroup(r.Context(), storegen.TouchDeviceGroupParams{UpdatedAt: now, ID: groupID}); err != nil {
+		s.logger.Error("atualizar timestamp do grupo", "group_id", groupID, "error", err)
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "device_group.membership_updated", "device_group", groupID, map[string]any{
+		"added_device_ids": []string{deviceID}, "removed_device_ids": []string{}, "added_count": 1, "removed_count": 0, "member_count": len(memberIDs) + 1,
+	}, requestIP(r))
+	go s.pushUninstallProtection(context.Background(), deviceID)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// handleRemoveDeviceGroupMember remove um único dispositivo do grupo — par do
+// endpoint de adição individual usado pelo menu de ações rápidas.
+func (s *Server) handleRemoveDeviceGroupMember(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	groupID := chi.URLParam(r, "id")
+	deviceID := chi.URLParam(r, "deviceId")
+	if _, ok := s.loadDeviceGroupForAdminMutation(w, r, groupID); !ok {
+		return
+	}
+	removed, err := s.queries.DeleteDeviceGroupMembership(r.Context(), storegen.DeleteDeviceGroupMembershipParams{
+		GroupID: groupID, DeviceID: deviceID,
+	})
+	if err != nil {
+		s.logger.Error("remover membro de grupo", "group_id", groupID, "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if removed != 1 {
+		writeError(w, http.StatusNotFound, "device_group_member_not_found", "o dispositivo não pertence a este grupo")
+		return
+	}
+	now := time.Now().UnixMilli()
+	if err := s.queries.TouchDeviceGroup(r.Context(), storegen.TouchDeviceGroupParams{UpdatedAt: now, ID: groupID}); err != nil {
+		s.logger.Error("atualizar timestamp do grupo", "group_id", groupID, "error", err)
+	}
+	memberIDs, err := s.queries.ListDeviceGroupMemberIDs(r.Context(), groupID)
+	memberCount := 0
+	if err == nil {
+		memberCount = len(memberIDs)
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "device_group.membership_updated", "device_group", groupID, map[string]any{
+		"added_device_ids": []string{}, "removed_device_ids": []string{deviceID}, "added_count": 0, "removed_count": 1, "member_count": memberCount,
+	}, requestIP(r))
+	go s.pushUninstallProtection(context.Background(), deviceID)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

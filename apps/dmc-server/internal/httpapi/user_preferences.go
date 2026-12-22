@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
@@ -13,9 +14,39 @@ import (
 const interfacePreferencesSettingKey = "interface_preferences"
 
 type userInterfacePreferences struct {
-	Language            string `json:"language"`
-	Theme               string `json:"theme"`
-	OpenDevicesInNewTab *bool  `json:"open_devices_in_new_tab,omitempty"`
+	Language            string   `json:"language"`
+	Theme               string   `json:"theme"`
+	OpenDevicesInNewTab *bool    `json:"open_devices_in_new_tab,omitempty"`
+	DashboardShortcuts  []string `json:"dashboard_shortcuts"`
+}
+
+// Catálogo fechado de atalhos da visão geral: o servidor valida contra esta
+// lista para que preferências gravadas por versões antigas ou adulteradas não
+// carreguem entradas desconhecidas. O filtro de visibilidade por papel
+// (algumas áreas são de administrador) é aplicado pelo console.
+var validDashboardShortcuts = map[string]struct{}{
+	"devices": {}, "groups": {}, "codes": {}, "deploy": {}, "audit": {},
+	"backup": {}, "license": {}, "file-permissions": {}, "local-users": {}, "settings": {},
+}
+
+func normalizeDashboardShortcuts(input []string) ([]string, bool) {
+	if len(input) > 4 {
+		return nil, false
+	}
+	seen := make(map[string]struct{}, len(input))
+	result := make([]string, 0, len(input))
+	for _, raw := range input {
+		id := strings.TrimSpace(raw)
+		if _, known := validDashboardShortcuts[id]; !known {
+			return nil, false
+		}
+		if _, duplicate := seen[id]; duplicate {
+			continue
+		}
+		seen[id] = struct{}{}
+		result = append(result, id)
+	}
+	return result, true
 }
 
 func defaultOpenDevicesInNewTab() *bool {
@@ -70,6 +101,14 @@ func (s *Server) handlePutUserInterfacePreferences(w http.ResponseWriter, r *htt
 	if !validUserInterfacePreferences(preferences) {
 		writeError(w, http.StatusBadRequest, "invalid_preferences", "idioma ou tema de interface inválido")
 		return
+	}
+	if preferences.DashboardShortcuts != nil {
+		normalized, ok := normalizeDashboardShortcuts(preferences.DashboardShortcuts)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_dashboard_shortcuts", "atalhos da visão geral inválidos: use até 4 identificadores conhecidos")
+			return
+		}
+		preferences.DashboardShortcuts = normalized
 	}
 	if preferences.OpenDevicesInNewTab == nil {
 		preferences.OpenDevicesInNewTab = defaultOpenDevicesInNewTab()

@@ -269,6 +269,26 @@ func (q *Queries) MarkOnlineDevicesOffline(ctx context.Context, updatedAt int64)
 	return result.RowsAffected()
 }
 
+const renameDevice = `-- name: RenameDevice :execrows
+UPDATE devices
+SET name = ?1, updated_at = ?2
+WHERE id = ?3
+`
+
+type RenameDeviceParams struct {
+	Name      string `json:"name"`
+	UpdatedAt int64  `json:"updated_at"`
+	ID        string `json:"id"`
+}
+
+func (q *Queries) RenameDevice(ctx context.Context, arg RenameDeviceParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameDevice, arg.Name, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateDeviceAgentInfo = `-- name: UpdateDeviceAgentInfo :exec
 UPDATE devices
 SET hostname = ?1, os_type = ?2, os_version = ?3,

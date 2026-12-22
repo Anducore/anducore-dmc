@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { AgentUpdateInfo, CurrentAgentUpdateResponse, Device, DeviceGroup, DeviceGroupsResponse, DevicesResponse, UserInterfacePreferencesResponse } from "../types";
-import { Alert, Button, ConfirmDialog, DataTable, EmptyState, PageHeader, Panel, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
+import { Alert, Button, ConfirmDialog, DataTable, DialogFrame, EmptyState, PageHeader, Panel, PromptDialog, StatusBadge, TableHead, TableRow, Td, Th } from "../components/ui";
+import { versionAtLeast } from "../components/RemoteOperations";
+import { captureDesktopAndDownload } from "../lib/desktopCapture";
 import { Icon } from "../components/icons";
 import { formatOperatingSystem, formatTimestamp } from "../lib/format";
 
@@ -168,6 +170,44 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
   const [sortKey, setSortKey] = useState<DeviceSortKey>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [confirmation, setConfirmation] = useState<DeviceConfirmation | null>(null);
+  const [menuState, setMenuState] = useState<{ deviceID: string; top: number; left: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuDeviceID = menuState?.deviceID ?? "";
+  const [capturingDeviceID, setCapturingDeviceID] = useState("");
+  const [renameTarget, setRenameTarget] = useState<Device | null>(null);
+  const [groupTarget, setGroupTarget] = useState<Device | null>(null);
+  const [groupSelection, setGroupSelection] = useState<string[]>([]);
+  const [groupBusy, setGroupBusy] = useState(false);
+
+  // Fecha o menu de ações rápidas ao clicar fora dele ou pressionar Escape.
+  useEffect(() => {
+    if (!menuDeviceID) {
+      return;
+    }
+    function handlePointerDown(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuState(null);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuState(null);
+      }
+    }
+    function handleScroll() {
+      setMenuState(null);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleScroll);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, [menuDeviceID]);
 
   const osOptions = useMemo(() => {
     const options = new Map<string, string>();
@@ -404,6 +444,103 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
     }
   }
 
+  function openQuickActionsMenu(device: Device, anchor: HTMLElement) {
+    if (menuDeviceID === device.id) {
+      setMenuState(null);
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = 224;
+    const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+    setMenuState({ deviceID: device.id, top: rect.bottom + 4, left });
+  }
+
+  function captureSupported(device: Device) {
+    const osType = device.os_type?.toLowerCase() ?? "";
+    return (osType === "windows" || osType === "linux") && versionAtLeast(device.agent_version, 0, 2, 26);
+  }
+
+  async function captureDeviceScreen(device: Device) {
+    if (capturingDeviceID) {
+      return;
+    }
+    setCapturingDeviceID(device.id);
+    setError("");
+    setNotice(t("Capturando a tela de {name} — o arquivo será baixado neste computador.", { name: device.name }));
+    const result = await captureDesktopAndDownload(
+      device.id,
+      device.name || device.hostname || "",
+      t("Não foi possível concluir a captura neste dispositivo."),
+    );
+    setCapturingDeviceID("");
+    if (result.ok) {
+      setNotice(t("Captura de {name} baixada neste computador.", { name: device.name }));
+    } else {
+      setNotice("");
+      setError(result.error || t("Não foi possível concluir a captura neste dispositivo."));
+    }
+  }
+
+  async function performRename(device: Device, rawName: string) {
+    const name = rawName.trim();
+    setRenameTarget(null);
+    if (!name || name === device.name) {
+      return;
+    }
+    setActionDeviceID(device.id);
+    setError("");
+    try {
+      await api(`/devices/${encodeURIComponent(device.id)}`, { method: "PATCH", body: { name } });
+      setNotice(t("Dispositivo renomeado para {name}.", { name }));
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível renomear o dispositivo."));
+    } finally {
+      setActionDeviceID("");
+    }
+  }
+
+  function openGroupEditor(device: Device) {
+    setGroupTarget(device);
+    setGroupSelection(device.groups?.map((group) => group.id) ?? []);
+  }
+
+  function toggleGroupSelection(groupID: string) {
+    setGroupSelection((current) => current.includes(groupID) ? current.filter((id) => id !== groupID) : [...current, groupID]);
+  }
+
+  async function saveGroupSelection() {
+    if (!groupTarget) {
+      return;
+    }
+    const device = groupTarget;
+    const before = new Set(device.groups?.map((group) => group.id) ?? []);
+    const after = new Set(groupSelection);
+    const added = [...after].filter((id) => !before.has(id));
+    const removed = [...before].filter((id) => !after.has(id));
+    setGroupBusy(true);
+    setError("");
+    try {
+      for (const groupID of added) {
+        await api(`/device-groups/${encodeURIComponent(groupID)}/members/${encodeURIComponent(device.id)}`, { method: "POST" });
+      }
+      for (const groupID of removed) {
+        await api(`/device-groups/${encodeURIComponent(groupID)}/members/${encodeURIComponent(device.id)}`, { method: "DELETE" });
+      }
+      if (added.length === 0 && removed.length === 0) {
+        setGroupTarget(null);
+        return;
+      }
+      setNotice(t("Grupos de {name} atualizados.", { name: device.name }));
+      setGroupTarget(null);
+      await loadData(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("Não foi possível atualizar os grupos do dispositivo."));
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
   function renderDeviceActions(device: Device) {
     if (!isAdmin) {
       return null;
@@ -421,8 +558,17 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
             {t("Atualizar para {version}", { version: agentUpdate.version })}
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={actionDeviceID === device.id} onClick={() => void removeDevice(device)}>
-          {device.status === "pending" ? t("Rejeitar") : t("Remover")}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="px-2"
+          disabled={actionDeviceID === device.id}
+          onClick={(event) => openQuickActionsMenu(device, event.currentTarget)}
+          title={t("Ações rápidas")}
+          aria-label={t("Ações rápidas")}
+          aria-expanded={menuDeviceID === device.id}
+        >
+          <Icon name="menu" size={15} />
         </Button>
       </div>
     );
@@ -613,6 +759,134 @@ export default function DevicesPage({ isAdmin = false }: { isAdmin?: boolean }) 
           onConfirm={confirmDeviceAction}
           onCancel={() => setConfirmation(null)}
         />
+      ) : null}
+
+      {menuState ? (() => {
+        const menuDevice = devices.find((device) => device.id === menuState.deviceID);
+        if (!menuDevice) {
+          return null;
+        }
+        const captureEnabled = menuDevice.status === "online" && captureSupported(menuDevice) && !capturingDeviceID;
+        const captureReason = !captureSupported(menuDevice)
+          ? t("Disponível com agente 0.2.26 ou superior em Windows/Linux.")
+          : menuDevice.status !== "online"
+            ? t("Disponível com o dispositivo online.")
+            : "";
+        const itemClasses = "flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:text-slate-600 disabled:hover:bg-transparent";
+        return (
+          <div
+            ref={menuRef}
+            role="menu"
+            className="fixed z-50 w-56 overflow-hidden rounded-md border border-slate-700 bg-slate-900 py-1 shadow-xl"
+            style={{ top: menuState.top, left: menuState.left }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              disabled={!captureEnabled}
+              title={captureReason}
+              onClick={() => {
+                setMenuState(null);
+                void captureDeviceScreen(menuDevice);
+              }}
+            >
+              <Icon name="monitor" size={14} className="shrink-0 text-slate-400" />
+              {capturingDeviceID === menuDevice.id ? t("Capturando...") : t("Capturar tela")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              onClick={() => {
+                setMenuState(null);
+                setRenameTarget(menuDevice);
+              }}
+            >
+              <Icon name="devices" size={14} className="shrink-0 text-slate-400" />
+              {t("Renomear")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              disabled={groups.length === 0}
+              title={groups.length === 0 ? t("Nenhum grupo criado — crie grupos na página de grupos.") : ""}
+              onClick={() => {
+                setMenuState(null);
+                openGroupEditor(menuDevice);
+              }}
+            >
+              <Icon name="groups" size={14} className="shrink-0 text-slate-400" />
+              {(menuDevice.groups?.length ?? 0) === 0 ? t("Adicionar ao grupo") : t("Mover para grupo")}
+            </button>
+            <div className="my-1 border-t border-slate-800" />
+            <button
+              type="button"
+              role="menuitem"
+              className={`${itemClasses} text-red-300 hover:bg-red-500/10`}
+              onClick={() => {
+                setMenuState(null);
+                void removeDevice(menuDevice);
+              }}
+            >
+              <Icon name="x" size={14} className="shrink-0 text-red-400" />
+              {menuDevice.status === "pending" ? t("Rejeitar") : t("Remover")}
+            </button>
+          </div>
+        );
+      })() : null}
+
+      {renameTarget ? (
+        <PromptDialog
+          title={t("Renomear dispositivo")}
+          description={t("O nome identifica o dispositivo no console e não altera o hostname do sistema operacional.")}
+          label={t("Nome do dispositivo")}
+          initialValue={renameTarget.name}
+          confirmLabel={t("Renomear")}
+          validate={(value) => {
+            const name = value.trim();
+            if (!name) {
+              return t("O nome do dispositivo não pode estar vazio.");
+            }
+            if ([...name].length > 120) {
+              return t("O nome do dispositivo excede o limite de 120 caracteres.");
+            }
+            return "";
+          }}
+          onSubmit={(value) => void performRename(renameTarget, value)}
+          onCancel={() => setRenameTarget(null)}
+        />
+      ) : null}
+
+      {groupTarget ? (
+        <DialogFrame
+          title={(groupTarget.groups?.length ?? 0) === 0 ? t("Adicionar ao grupo") : t("Mover para grupo")}
+          description={t("Marque os grupos dos quais {name} deve participar. Um dispositivo pode participar de mais de um grupo.", { name: groupTarget.name })}
+          onClose={() => setGroupTarget(null)}
+        >
+          <div className="mt-4 max-h-64 space-y-1 overflow-y-auto rounded-md border border-slate-800 bg-slate-950 p-2">
+            {groups.map((group) => (
+              <label key={group.id} className="flex cursor-pointer items-center gap-2.5 rounded px-2 py-1.5 text-sm text-slate-200 transition hover:bg-slate-800/60">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-slate-600 bg-slate-950 accent-cyan-400"
+                  checked={groupSelection.includes(group.id)}
+                  onChange={() => toggleGroupSelection(group.id)}
+                />
+                <span className="min-w-0 flex-1 truncate">{group.name}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={() => setGroupTarget(null)}>
+              {t("Cancelar")}
+            </Button>
+            <Button type="button" className="w-full sm:w-auto" loading={groupBusy} onClick={() => void saveGroupSelection()}>
+              {t("Salvar grupos")}
+            </Button>
+          </div>
+        </DialogFrame>
       ) : null}
     </div>
   );

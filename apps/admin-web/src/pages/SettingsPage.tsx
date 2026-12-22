@@ -1,5 +1,4 @@
 import ProfileSettingsPanel from "../components/ProfileSettingsPanel";
-import UserManagementPanel from "../components/UserManagementPanel";
 import UserPreferencesSettings from "../components/settings/UserPreferencesSettings";
 import ServerGeneralSettingsPanel from "../components/settings/ServerGeneralSettingsPanel";
 import ServerUpdatesPanel from "../components/settings/ServerUpdatesPanel";
@@ -7,12 +6,11 @@ import { Icon, type IconName } from "../components/icons";
 import { Alert, PageHeader } from "../components/ui";
 import { usePreferences } from "../lib/preferences";
 
-export type SettingsSection = "preferences" | "account" | "users" | "server" | "updates";
+export type SettingsSection = "preferences" | "account" | "server" | "updates";
 
 export const settingsSectionPaths: Record<SettingsSection, string> = {
   preferences: "preferencias",
   account: "conta",
-  users: "usuarios",
   server: "servidor",
   updates: "atualizacoes",
 };
@@ -61,7 +59,7 @@ function BackToSettingsButton() {
 }
 
 function isAdminOnlySection(section: SettingsSection) {
-  return section === "users" || section === "server" || section === "updates";
+  return section === "server" || section === "updates";
 }
 
 export default function SettingsPage({ isAdmin, currentUserId, section }: { isAdmin: boolean; currentUserId: string; section?: SettingsSection }) {
@@ -82,13 +80,6 @@ export default function SettingsPage({ isAdmin, currentUserId, section }: { isAd
         description: t("Dados do perfil e alteração de senha do usuário logado."),
         icon: "user",
         adminOnly: false,
-      },
-      {
-        section: "users",
-        title: t("Usuários locais"),
-        description: t("Criação e administração de contas locais, papéis, senhas e MFA."),
-        icon: "groups",
-        adminOnly: true,
       },
       {
         section: "server",
@@ -126,8 +117,6 @@ export default function SettingsPage({ isAdmin, currentUserId, section }: { isAd
     content = <UserPreferencesSettings />;
   } else if (section === "account") {
     content = <ProfileSettingsPanel />;
-  } else if (section === "users") {
-    content = <UserManagementPanel currentUserId={currentUserId} />;
   } else if (section === "server") {
     content = <ServerGeneralSettingsPanel />;
   } else {

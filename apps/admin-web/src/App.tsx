@@ -17,6 +17,7 @@ import DevicesPage from "./pages/DevicesPage";
 import FilePermissionsPage from "./pages/FilePermissionsPage";
 import GroupsPage from "./pages/GroupsPage";
 import LicensePage from "./pages/LicensePage";
+import LocalUsersPage from "./pages/LocalUsersPage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import RemoteTerminalPage from "./pages/RemoteTerminalPage";
@@ -24,7 +25,7 @@ import SettingsPage, { settingsSectionFromPath, type SettingsSection } from "./p
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
-type AppPage = "overview" | "devices" | "groups" | "file-permissions" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings";
+type AppPage = "overview" | "devices" | "groups" | "file-permissions" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings" | "local-users";
 
 interface AppRoute {
   page: AppPage;
@@ -44,6 +45,7 @@ const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, 
   advanced: "#/avancado",
   audit: "#/auditoria",
   settings: "#/configuracoes",
+  "local-users": "#/usuarios",
 };
 
 function decodeHashComponent(value: string) {
@@ -69,6 +71,11 @@ function routeFromHash(hash: string): AppRoute {
   }
   const settingsPrefix = `${pageHashes.settings}/`;
   if (normalizedHash.startsWith(settingsPrefix)) {
+    // Compatibilidade: a administração de usuários locais era uma seção das
+    // configurações e virou página própria — o endereço antigo redireciona.
+    if (normalizedHash.slice(settingsPrefix.length) === "usuarios") {
+      return { page: "local-users" };
+    }
     const settingsSection = settingsSectionFromPath(normalizedHash.slice(settingsPrefix.length));
     return { page: "settings", settingsSection };
   }
@@ -98,6 +105,8 @@ function routeFromHash(hash: string): AppRoute {
       return { page: "audit" };
     case pageHashes.settings:
       return { page: "settings" };
+    case pageHashes["local-users"]:
+      return { page: "local-users" };
     default:
       return { page: "overview" };
   }
@@ -263,6 +272,9 @@ export default function App() {
               { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" as const },
               { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" as const },
             ] : []),
+            ...(user?.role === "admin" ? [
+              { id: "local-users", label: t("Usuários locais"), href: pageHashes["local-users"], active: currentPage === "local-users", icon: "groups" as const },
+            ] : []),
             { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings", icon: "settings" },
           ],
         },
@@ -303,7 +315,7 @@ export default function App() {
       content = user ? <MfaPage user={user} onComplete={handleMfaComplete} /> : null;
       break;
     case "dashboard": {
-      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "file-permissions";
+      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "file-permissions" || currentPage === "local-users";
       content = user ? (
         user.role !== "admin" && adminOnlyPage ? (
           <Alert variant="error">{t("Esta área operacional está disponível somente para administradores.")}</Alert>
@@ -327,6 +339,8 @@ export default function App() {
           <AdvancedPage />
         ) : currentPage === "audit" ? (
           <AuditPage />
+        ) : currentPage === "local-users" ? (
+          <LocalUsersPage currentUserId={user.id} />
         ) : currentPage === "settings" ? (
           <SettingsPage isAdmin={user.role === "admin"} currentUserId={user.id} section={currentRoute.settingsSection} />
         ) : (

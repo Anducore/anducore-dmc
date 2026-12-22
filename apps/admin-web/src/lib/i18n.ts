@@ -7,6 +7,10 @@ export interface UserInterfacePreferences {
   language: InterfaceLanguage;
   theme: InterfaceTheme;
   open_devices_in_new_tab?: boolean;
+  // Atalhos do painel de acesso rápido da visão geral. Ausente/indefinido
+  // significa o padrão (os quatro atalhos originais); uma lista vazia significa
+  // que o usuário optou explicitamente por não exibir nenhum.
+  dashboard_shortcuts?: string[];
 }
 
 export const defaultUserInterfacePreferences: UserInterfacePreferences = {

@@ -26,13 +26,16 @@ async function withSettingsPage(callback) {
   }
 }
 
-test("exibe o hub com as cinco áreas de configuração para administradores", async () => {
+test("exibe o hub com as quatro áreas de configuração para administradores", async () => {
   await withSettingsPage(({ default: SettingsPage }) => {
     const html = renderToStaticMarkup(createElement(SettingsPage, { isAdmin: true, currentUserId: "user-1" }));
 
-    for (const path of ["preferencias", "conta", "usuarios", "servidor", "atualizacoes"]) {
+    for (const path of ["preferencias", "conta", "servidor", "atualizacoes"]) {
       assert.match(html, new RegExp(`href="#/configuracoes/${path}"`));
     }
+    // Usuários locais deixou de ser área das configurações — virou página
+    // independente no menu lateral.
+    assert.doesNotMatch(html, /href="#\/configuracoes\/usuarios"/);
     assert.match(html, /Escolha uma área de configuração/);
     assert.doesNotMatch(html, /Senha atual/);
   });
@@ -48,6 +51,22 @@ test("oculta áreas administrativas no hub de usuários sem papel admin", async 
     assert.doesNotMatch(html, /href="#\/configuracoes\/servidor"/);
     assert.doesNotMatch(html, /href="#\/configuracoes\/atualizacoes"/);
   });
+});
+
+test("página independente de usuários locais renderiza o painel de administração", async () => {
+  const vite = await createServer({
+    root: appRoot,
+    logLevel: "silent",
+    appType: "custom",
+    server: { middlewareMode: true },
+  });
+  try {
+    const module = await vite.ssrLoadModule("/src/pages/LocalUsersPage.tsx");
+    const html = renderToStaticMarkup(createElement(module.default, { currentUserId: "user-1" }));
+    assert.match(html, /Usuários locais/);
+  } finally {
+    await vite.close();
+  }
 });
 
 test("renderiza uma área específica com botão para voltar ao hub", async () => {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
@@ -363,6 +364,65 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+type renameDeviceRequest struct {
+	Name string `json:"name"`
+}
+
+func (s *Server) handleRenameDevice(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	deviceID := chi.URLParam(r, "id")
+	var request renameDeviceRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	name := strings.TrimSpace(request.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "empty_device_name", "o nome do dispositivo não pode estar vazio")
+		return
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		writeError(w, http.StatusBadRequest, "device_name_too_long", "o nome do dispositivo excede o limite de 120 caracteres")
+		return
+	}
+	if strings.ContainsRune(name, '\x00') {
+		writeError(w, http.StatusBadRequest, "invalid_device_name", "o nome do dispositivo contém caractere inválido")
+		return
+	}
+	device, err := s.queries.GetDeviceByID(r.Context(), deviceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	if err != nil {
+		s.logger.Error("consultar dispositivo para renomear", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if device.Name == name {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
+		return
+	}
+	updated, err := s.queries.RenameDevice(r.Context(), storegen.RenameDeviceParams{
+		ID:        deviceID,
+		Name:      name,
+		UpdatedAt: time.Now().UnixMilli(),
+	})
+	if err != nil {
+		s.logger.Error("renomear dispositivo", "device_id", deviceID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if updated != 1 {
+		writeError(w, http.StatusNotFound, "device_not_found", "dispositivo não encontrado")
+		return
+	}
+	s.audit(r.Context(), nullString(current.User.ID), "device.renamed", "device", deviceID, map[string]any{
+		"previous_name": device.Name,
+		"new_name":      name,
+	}, requestIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
 }
 
 func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {

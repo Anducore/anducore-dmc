@@ -1106,6 +1106,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /device-groups/{id}/members/{deviceId}:
+    post:
+      tags: [devices]
+      summary: Adiciona um único dispositivo a um grupo
+      description: Restrito a administradores. Caminho de conveniência para inclusões pontuais (menu de ações rápidas da lista de dispositivos), sem exigir a reescrita da lista completa de membros. Se o dispositivo já pertencer ao grupo, responde sucesso com already_member=true. A mudança é auditada e o conjunto efetivo de proteção contra desinstalação é reenviado ao dispositivo.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispositivo associado ao grupo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                  already_member:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo ou dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [devices]
+      summary: Remove um único dispositivo de um grupo
+      description: Restrito a administradores. Par do endpoint de adição individual; a mudança é auditada e o conjunto efetivo de proteção contra desinstalação é reenviado ao dispositivo.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dispositivo desassociado do grupo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo não encontrado ou dispositivo não pertence ao grupo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /enrollment-codes:
     get:
       tags: [devices]
@@ -4542,6 +4623,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeviceDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Dispositivo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags: [devices]
+      summary: Renomeia um dispositivo no console
+      description: Restrito a administradores. O nome identifica o dispositivo apenas no console e não altera o hostname do sistema operacional. Nomes de até 120 caracteres, sem espaços exclusivos; a alteração é auditada com o nome anterior e o novo.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+      responses:
+        '200':
+          description: Dispositivo renomeado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, name]
+                properties:
+                  ok:
+                    type: boolean
+                  name:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
