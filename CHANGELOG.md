@@ -4,7 +4,7 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
-## [0.7.7] — em desenvolvimento
+## [0.7.7] — 2026-12-22 — usuários locais independentes, ações rápidas de dispositivo e acesso rápido configurável
 
 ### Adicionado
 
