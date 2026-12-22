@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"runtime"
 	"unsafe"
 )
 
@@ -25,6 +26,12 @@ func RunDesktopStreamHelper(args []string) int {
 		return 2
 	}
 	makeCaptureHelperDPIAware()
+	// SetThreadDesktop — usado por followInputDesktop para acompanhar UAC,
+	// logon e área de trabalho — é um vínculo do thread de sistema operacional,
+	// mas goroutines migram de thread livremente. Prende a goroutine principal
+	// (onde capture e injeção executam dentro do runStreamLoop) a um único
+	// thread, garantindo que o anexo de desktop valha para ambas.
+	runtime.LockOSThread()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// O encerramento por morte do processo pai é detectado pelo próprio leitor
@@ -68,8 +75,13 @@ func (s *gdiStreamSession) release() {
 }
 
 func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
-	if err := ensureDefaultInputDesktop(); err != nil {
+	_, switched, err := followInputDesktop()
+	if err != nil {
 		return nil, err
+	}
+	if switched {
+		// Os objetos GDI pertencem ao desktop anterior — recria no novo.
+		s.release()
 	}
 	x := int(getSystemMetric(smXVirtualScreen))
 	y := int(getSystemMetric(smYVirtualScreen))

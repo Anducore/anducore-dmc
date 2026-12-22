@@ -64,6 +64,13 @@ type desktopStreamSession struct {
 	initialQuality      int
 	adaptGoodWindows    int
 
+	// Snapshots dos contadores do relé na última janela de adaptação — a
+	// taxa de descarte na janela é o sinal de congestão real do pipeline
+	// jpeg-tiles (a produção por diferença é dirigida pela atividade da tela,
+	// então fps medido baixo não significa congestão).
+	adaptLastRelayed uint64
+	adaptLastDropped uint64
+
 	state     string
 	error     string
 	mechanism string
@@ -837,6 +844,15 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(64 * 1024)
+	// Keepalive de transporte: proxies corporativos que interceptam TLS
+	// derrubam WebSockets que julgam ociosos — e o pipeline jpeg por diferença
+	// tem períodos legítimos de pouco tráfego com a tela parada. O ping
+	// periódico mantém a conexão viva através do proxy e o prazo de leitura
+	// detecta visualizadores mortos em vez de deixá-los zumbis.
+	_ = conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	})
 
 	viewer := &desktopStreamViewer{
 		conn: conn, outbound: make(chan desktopStreamOutboundMessage, desktopStreamViewerQueue), closed: make(chan struct{}),
@@ -851,10 +867,18 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 	session.noViewerSince = time.Time{}
 	s.desktopStreams.mu.Unlock()
 
-	// Escritor de frames: drena a fila binária. Encerra quando o viewer fecha.
+	// Escritor de frames: drena a fila binária e emite o ping de keepalive —
+	// gorilla exige escritas serializadas, então o ping trafega por aqui.
+	// Falha de escrita fecha a conexão: sem isso o leitor ficaria bloqueado
+	// para sempre numa conexão morta e o visualizador viraria zumbi invisível.
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
+		pingTicker := time.NewTicker(25 * time.Second)
+		defer pingTicker.Stop()
+		fail := func() {
+			_ = conn.Close()
+		}
 		for {
 			select {
 			case outbound := <-viewer.outbound:
@@ -864,6 +888,13 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 					kind = websocket.TextMessage
 				}
 				if err := conn.WriteMessage(kind, outbound.data); err != nil {
+					fail()
+					return
+				}
+			case <-pingTicker.C:
+				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+				if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+					fail()
 					return
 				}
 			case <-viewer.closed:
@@ -893,13 +924,16 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		<-writerDone
 		// O encerramento do visualizador encerra a sessão: sem observador, a
 		// captura contínua não tem propósito nem autorização para continuar.
+		// O finish é imediato e não mais postergado: o agente encerra o stream
+		// limpo e rápido após o stop, e o estado terminal dele chegava antes do
+		// timer de 3s — consumindo a transição única com reason vazio e
+		// mascarando a causa real nos logs de campo (observado na investigação
+		// da 0.6.6). A atribuição do servidor é a que explica o encerramento.
 		if session.state == "starting" || session.state == "started" {
 			_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
 				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "viewer_disconnect"},
 			}})
-			time.AfterFunc(3*time.Second, func() {
-				s.finishDesktopStream(session.id, "ended", "visualizador desconectado", nil)
-			})
+			s.finishDesktopStream(session.id, "ended", "visualizador desconectado", nil)
 		}
 	}()
 
@@ -1024,7 +1058,34 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 	target := float64(session.fps)
 	ratio := measuredFPS / target
 	var newFPS, newQuality, newBitrate int
-	if ratio < 0.6 {
+
+	// No pipeline jpeg-tiles a produção de frames é dirigida pela atividade
+	// da tela: com a tela parada quase nenhum frame é produzido por desenho, e
+	// o fps medido no navegador despenca sem que haja qualquer congestão —
+	// tratar isso como falha de entrega causava a espiral observada em campo
+	// (fps 15→2 e qualidade 75→45 em dois minutos de tela quieta, sem
+	// recuperação). O sinal correto de congestão é o descarte no relé: frame
+	// produzido que não coube na fila do visualizador porque o downlink não
+	// escoou. A degradação jpeg só acontece com evidência de descarte; a
+	// recuperação acontece na ausência sustentada de descarte — quando a tela
+	// está parada recuperar não custa nada (fps alto não produz frames) e
+	// quando a atividade volta a capacidade já está restaurada.
+	jpegMode := session.codec != "h264"
+	jpegCongested := false
+	jpegWindowDropped := uint64(0)
+	if jpegMode {
+		relayedNow := session.framesRelayed
+		droppedNow := session.framesDropped
+		windowProduced := (relayedNow - session.adaptLastRelayed) + (droppedNow - session.adaptLastDropped)
+		jpegWindowDropped = droppedNow - session.adaptLastDropped
+		session.adaptLastRelayed = relayedNow
+		session.adaptLastDropped = droppedNow
+		// Produção mínima na janela para o descarte ser significativo — com
+		// poucos frames a proporção é ruidosa demais.
+		jpegCongested = windowProduced >= 8 && jpegWindowDropped*10 > windowProduced
+	}
+
+	if (jpegMode && jpegCongested) || (!jpegMode && ratio < 0.6) {
 		session.adaptGoodWindows = 0
 		if session.codec == "h264" {
 			// No codec h264 a qualidade visual é função do bitrate: degrada
@@ -1045,7 +1106,7 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 				newQuality = session.quality - 10
 			}
 		}
-	} else if ratio >= 0.9 {
+	} else if (jpegMode && jpegWindowDropped == 0) || (!jpegMode && ratio >= 0.9) {
 		session.adaptGoodWindows++
 		if session.adaptGoodWindows >= 2 {
 			if session.codec == "h264" {

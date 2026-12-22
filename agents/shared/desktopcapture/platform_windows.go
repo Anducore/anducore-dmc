@@ -37,10 +37,14 @@ const (
 
 var (
 	captureWTSAPI32                 = windows.NewLazySystemDLL("wtsapi32.dll")
+	captureAdvapi32                 = windows.NewLazySystemDLL("advapi32.dll")
+	captureKernel32                 = windows.NewLazySystemDLL("kernel32.dll")
 	procCaptureWTSEnumerateSessions = captureWTSAPI32.NewProc("WTSEnumerateSessionsW")
 	procCaptureWTSFreeMemory        = captureWTSAPI32.NewProc("WTSFreeMemory")
 	procCaptureWTSQuerySessionInfo  = captureWTSAPI32.NewProc("WTSQuerySessionInformationW")
 	procCaptureWTSQueryUserToken    = captureWTSAPI32.NewProc("WTSQueryUserToken")
+	procSetTokenInformation         = captureAdvapi32.NewProc("SetTokenInformation")
+	procWTSGetActiveConsoleSession  = captureKernel32.NewProc("WTSGetActiveConsoleSessionId")
 )
 
 type wtsCaptureSessionInfo struct {
@@ -91,6 +95,12 @@ func selectWindowsCaptureSession() (windowsCaptureSession, error) {
 				return session, nil
 			}
 		}
+	}
+	// Pré-logon: sem nenhum usuário conectado, a sessão do console físico
+	// continua existindo e exibindo o desktop de logon — capturável e
+	// controlável pelo helper SYSTEM. É o caminho do logon remoto.
+	if console := activeConsoleSessionID(); console != 0xFFFFFFFF {
+		return windowsCaptureSession{SessionID: console, State: captureWTSConnectStateActive}, nil
 	}
 	return windowsCaptureSession{}, fmt.Errorf("não há sessão interativa ativa para capturar")
 }
@@ -153,6 +163,48 @@ func queryWTSCaptureUserToken(sessionID uint32) (windows.Token, error) {
 		return 0, fmt.Errorf("token de sessão vazio")
 	}
 	return token, nil
+}
+
+// duplicateSystemTokenForSession duplica o token do próprio processo — o
+// serviço executa como SYSTEM — e o retargeta para a sessão interativa via
+// TokenSessionId. É a técnica documentada no estudo do agente DW Service
+// (lib_core/src/windows.cpp) usada por todo RMM profissional: o processo
+// filho nasce SYSTEM dentro da sessão do usuário, o que o coloca acima da
+// UIPI (input injetado alcança processos elevados, como o Gerenciador de
+// Tarefas) e lhe dá permissão de anexar ao desktop seguro do UAC e ao desktop
+// de logon — requisitos do controle remoto pleno. Requer SeTcbPrivilege,
+// presente e habilitado por padrão no SYSTEM. A confiança não se expande: o
+// serviço já é SYSTEM e a autorização efetiva continua sendo a do canal
+// autenticado servidor→agente.
+func duplicateSystemTokenForSession(sessionID uint32) (windows.Token, error) {
+	var processToken windows.Token
+	access := uint32(captureTokenDuplicate | captureTokenQuery | captureTokenAssignPrimary | captureTokenAdjustDefault)
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), access, &processToken); err != nil {
+		return 0, fmt.Errorf("abrir token do serviço: %w", err)
+	}
+	defer processToken.Close()
+	const tokenMaximumAllowed = 0x02000000
+	var primaryToken windows.Token
+	if err := windows.DuplicateTokenEx(processToken, tokenMaximumAllowed, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryToken); err != nil {
+		return 0, fmt.Errorf("duplicar token do serviço: %w", err)
+	}
+	const tokenSessionIDClass = 12 // TokenSessionId da TOKEN_INFORMATION_CLASS
+	result, _, callErr := procSetTokenInformation.Call(
+		uintptr(primaryToken), uintptr(tokenSessionIDClass),
+		uintptr(unsafe.Pointer(&sessionID)), unsafe.Sizeof(sessionID),
+	)
+	if result == 0 {
+		primaryToken.Close()
+		return 0, fmt.Errorf("retargetar token para a sessão %d: %w", sessionID, syscallErr(callErr))
+	}
+	return primaryToken, nil
+}
+
+// activeConsoleSessionID devolve a sessão do console físico mesmo sem usuário
+// logado — pré-requisito do acesso pré-logon. 0xFFFFFFFF indica ausência.
+func activeConsoleSessionID() uint32 {
+	result, _, _ := procWTSGetActiveConsoleSession.Call()
+	return uint32(result)
 }
 
 type windowsCaptureHelperOutput struct {

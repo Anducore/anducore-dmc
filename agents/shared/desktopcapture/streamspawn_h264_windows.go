@@ -39,8 +39,12 @@ func locateH264StreamHelper() (string, error) {
 }
 
 // spawnDesktopStreamH264Helper dispara o helper nativo H.264 dentro da sessão
-// interativa, mesmo desenho de privilégio/isolamento do helper GDI: credenciais
-// do usuário da sessão, nunca SYSTEM.
+// interativa, mesmo desenho de privilégio do helper GDI desde a 0.6.6:
+// preferencialmente SYSTEM na sessão (input alcança processos elevados pela
+// hierarquia de integridade), com fallback para o token do usuário. O
+// acompanhamento de desktop seguro/UAC no pipeline h264 depende de porte no
+// helper Rust e fica para a trilha seguinte — no modo jpeg-tiles já está
+// completo nesta release.
 func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*desktopStreamProcess, error) {
 	helper, err := locateH264StreamHelper()
 	if err != nil {
@@ -53,15 +57,17 @@ func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*de
 	if ownSession, sessErr := windowsProcessSessionId(); sessErr == nil && ownSession == session.SessionID {
 		return spawnH264HelperDirect(helper, params)
 	}
-	sessionToken, err := queryWTSCaptureUserToken(session.SessionID)
-	if err != nil {
-		return nil, fmt.Errorf("obter token da sessão interativa: %w", err)
-	}
-	defer sessionToken.Close()
-	var primaryToken windows.Token
-	desiredAccess := uint32(captureTokenAssignPrimary | captureTokenDuplicate | captureTokenQuery | captureTokenAdjustDefault)
-	if err := windows.DuplicateTokenEx(sessionToken, desiredAccess, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryToken); err != nil {
-		return nil, fmt.Errorf("duplicar token da sessão interativa: %w", err)
+	primaryToken, sysErr := duplicateSystemTokenForSession(session.SessionID)
+	if sysErr != nil {
+		sessionToken, err := queryWTSCaptureUserToken(session.SessionID)
+		if err != nil {
+			return nil, fmt.Errorf("obter token da sessão interativa: %w", err)
+		}
+		defer sessionToken.Close()
+		desiredAccess := uint32(captureTokenAssignPrimary | captureTokenDuplicate | captureTokenQuery | captureTokenAdjustDefault)
+		if err := windows.DuplicateTokenEx(sessionToken, desiredAccess, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryToken); err != nil {
+			return nil, fmt.Errorf("duplicar token da sessão interativa: %w", err)
+		}
 	}
 	defer primaryToken.Close()
 

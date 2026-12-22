@@ -167,3 +167,56 @@ func TestNormalizeStreamParamsClamps(t *testing.T) {
 		t.Fatal("altura zero deve usar padrão")
 	}
 }
+
+func TestEncodeStreamTilesParallelMatchesSequentialOrder(t *testing.T) {
+	// Imagem grande o suficiente para vários tiles com conteúdo distinto —
+	// o encode paralelo precisa produzir saída válida na ordem exata dos
+	// tiles de entrada, independente da distribuição entre workers.
+	width, height := 640, 480
+	source := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			offset := source.PixOffset(x, y)
+			source.Pix[offset] = uint8((x * 7 + y * 3) % 256)
+			source.Pix[offset+1] = uint8((x*11 + y*5) % 256)
+			source.Pix[offset+2] = uint8((x*13 + y*17) % 256)
+			source.Pix[offset+3] = 255
+		}
+	}
+	tiles := [][4]int{
+		{0, 0, 64, 64}, {64, 0, 64, 64}, {128, 0, 64, 64}, {192, 0, 64, 64},
+		{0, 64, 64, 64}, {64, 64, 64, 64}, {128, 64, 64, 64}, {192, 64, 64, 64},
+		{256, 128, 64, 64}, {320, 128, 64, 64}, {384, 192, 64, 64}, {448, 192, 64, 64},
+	}
+	metas, payloads, err := encodeStreamTiles(source, tiles, 80)
+	if err != nil {
+		t.Fatalf("encode paralelo falhou: %v", err)
+	}
+	if len(metas) != len(tiles) || len(payloads) != len(tiles) {
+		t.Fatalf("cardinalidade divergente: metas=%d payloads=%d tiles=%d", len(metas), len(payloads), len(tiles))
+	}
+	for index, tile := range tiles {
+		meta := metas[index]
+		if meta.X != tile[0] || meta.Y != tile[1] || meta.Width != tile[2] || meta.Height != tile[3] {
+			t.Fatalf("tile %d fora de ordem: meta=%+v tile=%v", index, meta, tile)
+		}
+		if meta.Length != len(payloads[index]) {
+			t.Fatalf("tile %d: length meta=%d payload=%d", index, meta.Length, len(payloads[index]))
+		}
+		if !jpegData(payloads[index]) {
+			t.Fatalf("tile %d: payload não é JPEG", index)
+		}
+		// Determinismo: o mesmo tile codificado isoladamente precisa produzir
+		// bytes idênticos — a paralelização não pode alterar o conteúdo.
+		soloMetas, soloPayloads, err := encodeStreamTiles(source, tiles[index:index+1], 80)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(soloPayloads) != 1 || len(soloMetas) != 1 {
+			t.Fatal("encode unitário inesperado")
+		}
+		if string(soloPayloads[0]) != string(payloads[index]) {
+			t.Fatalf("tile %d: bytes divergem do encode unitário", index)
+		}
+	}
+}

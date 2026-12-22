@@ -968,6 +968,15 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             {controlEnabled ? t("Controle ativo — desativar") : t("Habilitar controle")}
           </Button>
         ) : null}
+        {active && controlEnabled && versionAtLeast(device.agent_version, 0, 6, 6) && /windows/i.test(device.os_type || "") ? (
+          <Button
+            variant="secondary"
+            onClick={() => sendInput({ kind: "ctrl_alt_del" })}
+            title={t("Envia Ctrl+Alt+Del de verdade à estação remota — necessário para desbloquear, fazer logon ou abrir o menu de segurança. Exige agente 0.6.6 ou superior.")}
+          >
+            {t("Ctrl+Alt+Del")}
+          </Button>
+        ) : null}
         <label className="flex items-center gap-2 text-sm text-slate-300">
           {t("Taxa de quadros")}
           <select

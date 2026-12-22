@@ -348,7 +348,8 @@ func TestDesktopStreamListCollection(t *testing.T) {
 }
 
 func TestDesktopStreamAdaptationBidirectional(t *testing.T) {
-	handler, _ := newTestHandler(t)
+	server, _ := newTestServer(t)
+	handler := server.Handler()
 	cookie := createVerifiedAdminSession(t, handler)
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
 
@@ -379,7 +380,6 @@ func TestDesktopStreamAdaptationBidirectional(t *testing.T) {
 	}
 	defer socket.Close()
 	streamHandler.emitStarted()
-	// Drena o estado inicial e confirma que a sessão entrou em started.
 	time.Sleep(200 * time.Millisecond)
 
 	sendStats := func(fps float64) {
@@ -412,27 +412,56 @@ func TestDesktopStreamAdaptationBidirectional(t *testing.T) {
 		}
 	}
 
-	// Degradação imediata: consumo a 40% do alvo reduz fps na primeira janela.
-	sendStats(2.0)
-	expectUpdate(4, "degradação 5→4")
-	sendStats(2.0)
-	expectUpdate(3, "degradação 4→3")
+	// No pipeline jpeg-tiles o fps medido baixo NÃO é mais sinal de congestão:
+	// a produção por diferença é dirigida pela atividade da tela e telas
+	// paradas produzem pouco por desenho. Janelas com fps baixo sem descarte
+	// no relé não podem degradar — a espiral de morte observada em campo.
+	sendStats(0.4)
+	expectNoUpdate("fps baixo sem congestão não degrada (janela 1)")
+	sendStats(0.4)
+	expectNoUpdate("fps baixo sem congestão não degrada (janela 2)")
+	sendStats(0.4)
+	expectNoUpdate("fps baixo sem congestão não degrada (janela 3)")
 
-	// Primeira janela boa não restaura — histerese exige duas consecutivas.
-	sendStats(3.0)
-	expectNoUpdate("janela boa 1")
-	// Segunda janela boa consecutiva restaura +2 em direção ao teto do operador.
-	sendStats(3.0)
-	expectUpdate(5, "restauração 3→5")
-
-	// No teto, janelas boas adicionais não produzem novas atualizações.
-	sendStats(5.0)
-	sendStats(5.0)
-	expectNoUpdate("teto alcançado")
-
-	// Nova degradação responde imediatamente — bidirecionalidade confirmada.
+	// Congestão real: frames produzidos que não couberam na fila do
+	// visualizador porque o downlink não escoou — o descarte no relé é o
+	// sinal correto. Semeia os contadores diretamente: em loopback o
+	// transporte agente→servidor suaviza a chegada e a fila nunca enche em
+	// tempo determinístico (validado na escrita deste teste); o que se
+	// exercita aqui é a decisão de adaptação sobre o sinal de descarte.
+	seedRelayCounters := func(relayed, dropped uint64) {
+		t.Helper()
+		server.desktopStreams.mu.Lock()
+		if current := server.desktopStreams.sessions[streamID]; current != nil {
+			current.framesRelayed = relayed
+			current.framesDropped = dropped
+		}
+		server.desktopStreams.mu.Unlock()
+	}
+	seedRelayCounters(8, 4)
 	sendStats(1.0)
-	expectUpdate(4, "degradação após restauração")
+	expectUpdate(4, "congestão real degrada 5→4")
+
+	// Recuperação: drena o socket e para a inundação — janelas limpas sem
+	// descarte restauram em direção ao teto do operador.
+	drainDone := make(chan struct{})
+	go func() {
+		defer close(drainDone)
+		for {
+			if _, _, err := socket.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		_ = socket.Close()
+		<-drainDone
+	}()
+
+	sendStats(1.0)
+	expectNoUpdate("primeira janela limpa não restaura — histerese")
+	sendStats(1.0)
+	expectUpdate(5, "segunda janela limpa restaura 4→5 (teto)")
 }
 
 // Sessão sem visualizador conectado é por definição abandonada: uma nova

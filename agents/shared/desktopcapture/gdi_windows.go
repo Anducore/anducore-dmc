@@ -28,8 +28,11 @@ const (
 	captureblt   = 0x40000000
 	dibRGBColors = 0
 
-	desktopReadObjects = 0x0001
-	uoiName            = 2
+	desktopReadObjects   = 0x0001
+	desktopSwitchDesktop = 0x0100
+	desktopWriteObjects  = 0x0080
+	desktopHookControl   = 0x0008
+	uoiName              = 2
 )
 
 var (
@@ -42,6 +45,7 @@ var (
 	procOpenInputDesktop       = captureUser32.NewProc("OpenInputDesktop")
 	procCloseDesktop           = captureUser32.NewProc("CloseDesktop")
 	procGetUserObjectInfo      = captureUser32.NewProc("GetUserObjectInformationW")
+	procSetThreadDesktop       = captureUser32.NewProc("SetThreadDesktop")
 	procSetProcessDpiAwareness = captureUser32.NewProc("SetProcessDpiAwarenessContext")
 	procSetProcessDPIAware     = captureUser32.NewProc("SetProcessDPIAware")
 	procCreateCompatibleDC     = captureGDI32.NewProc("CreateCompatibleDC")
@@ -146,7 +150,7 @@ func writeCaptureHelperOutput(writer io.Writer, metadata captureHelperMetadata, 
 }
 
 func captureInteractiveDesktopGDI() (image.Image, error) {
-	if err := ensureDefaultInputDesktop(); err != nil {
+	if _, _, err := followInputDesktop(); err != nil {
 		return nil, err
 	}
 	x := int(getSystemMetric(smXVirtualScreen))
@@ -232,23 +236,59 @@ func getSystemMetric(index int) int32 {
 	return int32(value)
 }
 
-func ensureDefaultInputDesktop() error {
-	desktop, _, callErr := procOpenInputDesktop.Call(0, 0, desktopReadObjects)
+// lastThreadDesktopName registra o desktop ao qual o thread de captura está
+// anexado — a troca só acontece quando o desktop de input muda.
+var lastThreadDesktopName string
+
+// followInputDesktop anexa o thread corrente ao desktop de input ativo do
+// console — "default" na área de trabalho, "winlogon" na tela de logon e o
+// desktop seguro durante prompts de UAC. É o mecanismo documentado no estudo
+// do agente DW Service (windowsdesktop.cpp::setCurrentThread): captura e
+// injeção acompanham o desktop que o usuário/operador está vendo, em vez de
+// falhar fora do default. Retorna o nome do desktop ativo e se houve troca.
+// Sem privilégio SYSTEM o anexo ao desktop seguro falha — degradação com erro
+// explícito, o mesmo comportamento de antes da 0.6.6.
+func followInputDesktop() (string, bool, error) {
+	access := uintptr(desktopReadObjects | desktopSwitchDesktop | desktopWriteObjects | desktopHookControl)
+	desktop, _, callErr := procOpenInputDesktop.Call(0, 0, access)
 	if desktop == 0 {
-		return fmt.Errorf("não foi possível inspecionar o desktop interativo: %w", syscallErr(callErr))
+		return "", false, fmt.Errorf("não foi possível inspecionar o desktop interativo: %w", syscallErr(callErr))
 	}
 	defer procCloseDesktop.Call(desktop)
 	var buffer [256]uint16
 	var needed uint32
 	result, _, callErr := procGetUserObjectInfo.Call(desktop, uoiName, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)*2), uintptr(unsafe.Pointer(&needed)))
 	if result == 0 {
-		return fmt.Errorf("não foi possível identificar o desktop interativo: %w", syscallErr(callErr))
+		return "", false, fmt.Errorf("não foi possível identificar o desktop interativo: %w", syscallErr(callErr))
 	}
 	name := strings.TrimSpace(windows.UTF16ToString(buffer[:]))
-	if !strings.EqualFold(name, "default") {
-		return fmt.Errorf("a sessão está bloqueada ou em desktop seguro (%s); capture somente após retornar à área de trabalho", name)
+	if strings.EqualFold(name, lastThreadDesktopName) {
+		return name, false, nil
 	}
-	return nil
+	attached, _, attachErr := procSetThreadDesktop.Call(desktop)
+	if attached == 0 {
+		return name, false, fmt.Errorf("sem permissão para acompanhar o desktop %s (controle completo exige o agente como serviço): %w", name, syscallErr(attachErr))
+	}
+	changed := lastThreadDesktopName != ""
+	lastThreadDesktopName = name
+	return name, changed, nil
+}
+
+// currentInputDesktopName informa o desktop de input ativo sem alterar o
+// anexo do thread — usado em decisões de UX/diagnóstico.
+func currentInputDesktopName() string {
+	desktop, _, _ := procOpenInputDesktop.Call(0, 0, desktopReadObjects)
+	if desktop == 0 {
+		return ""
+	}
+	defer procCloseDesktop.Call(desktop)
+	var buffer [256]uint16
+	var needed uint32
+	result, _, _ := procGetUserObjectInfo.Call(desktop, uoiName, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)*2), uintptr(unsafe.Pointer(&needed)))
+	if result == 0 {
+		return ""
+	}
+	return strings.TrimSpace(windows.UTF16ToString(buffer[:]))
 }
 
 func syscallErr(err error) error {

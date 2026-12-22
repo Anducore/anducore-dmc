@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -307,19 +308,69 @@ func minInt(a, b int) int {
 }
 
 // encodeStreamTiles codifica cada tile alterado em JPEG. A imagem precisa estar
-// em NRGBA na resolução entregue.
+// em NRGBA na resolução entregue. Tiles são independentes por construção e o
+// encoder JPEG do Go é CPU-bound puro — sem SIMD, um frame cheio de alterações
+// em 1080p domina o orçamento do frame quando serializado (gargalo observado
+// na investigação de campo da 0.6.6, contraste com o libjpeg-turbo do agente
+// DW Service). A codificação é paralelizada por tile entre os núcleos
+// disponíveis, preservando a ordem determinística dos resultados.
 func encodeStreamTiles(source *image.NRGBA, tiles [][4]int, quality int) ([]streamTileMeta, [][]byte, error) {
-	metas := make([]streamTileMeta, 0, len(tiles))
-	payloads := make([][]byte, 0, len(tiles))
-	for _, tile := range tiles {
+	metas := make([]streamTileMeta, len(tiles))
+	payloads := make([][]byte, len(tiles))
+	if len(tiles) == 0 {
+		return metas, payloads, nil
+	}
+	encodeOne := func(index int) error {
+		tile := tiles[index]
 		region := image.Rect(tile[0], tile[1], tile[0]+tile[2], tile[1]+tile[3])
 		sub := source.SubImage(region)
 		var buffer bytes.Buffer
 		if err := jpeg.Encode(&buffer, sub, &jpeg.Options{Quality: quality}); err != nil {
-			return nil, nil, fmt.Errorf("codificar tile JPEG: %w", err)
+			return fmt.Errorf("codificar tile JPEG: %w", err)
 		}
-		metas = append(metas, streamTileMeta{X: tile[0], Y: tile[1], Width: tile[2], Height: tile[3], Length: buffer.Len()})
-		payloads = append(payloads, buffer.Bytes())
+		metas[index] = streamTileMeta{X: tile[0], Y: tile[1], Width: tile[2], Height: tile[3], Length: buffer.Len()}
+		payloads[index] = buffer.Bytes()
+		return nil
+	}
+	workers := runtime.NumCPU()
+	if workers > len(tiles) {
+		workers = len(tiles)
+	}
+	if workers > 8 {
+		workers = 8
+	}
+	if workers <= 1 {
+		for index := range tiles {
+			if err := encodeOne(index); err != nil {
+				return nil, nil, err
+			}
+		}
+		return metas, payloads, nil
+	}
+	jobs := make(chan int, len(tiles))
+	for index := range tiles {
+		jobs <- index
+	}
+	close(jobs)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for worker := 0; worker < workers; worker++ {
+		wg.Add(1)
+		go func(slot int) {
+			defer wg.Done()
+			for index := range jobs {
+				if errs[slot] != nil {
+					continue
+				}
+				errs[slot] = encodeOne(index)
+			}
+		}(worker)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	return metas, payloads, nil
 }
@@ -566,9 +617,9 @@ func (w *streamControlWriter) send(update streamParams) error {
 }
 
 // sendInput serializa um evento de input remoto no protocolo de controle do
-// helper — as chaves espelham o desserializador serde do helper Rust, e a
-// injeção efetiva acontece somente no backend h264; o pipeline jpeg-tiles
-// ignora o campo desconhecido (tolerante por desenho).
+// helper — as chaves espelham o desserializador serde do helper Rust. Ambos
+// os pipelines injetam desde 0.6.5/0.6.6: o backend h264 no helper Rust e o
+// jpeg-tiles no injetor Go nativo (input_windows.go).
 func (w *streamControlWriter) sendInput(event *agentv1.DesktopInputEvent) error {
 	if event == nil {
 		return nil

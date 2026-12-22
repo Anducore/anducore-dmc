@@ -16,9 +16,11 @@ import (
 
 // spawnDesktopStreamHelper localiza a sessão interativa e dispara o próprio
 // binário do agente dentro dela via CreateProcessAsUser, com pipes
-// bidirecionais: stdin para controle e stdout para frames. O helper executa
-// com as credenciais do usuário da sessão, nunca como SYSTEM, e falha
-// explicitamente em desktop seguro/bloqueado dentro da própria captura.
+// bidirecionais: stdin para controle e stdout para frames. Desde a 0.6.6 o
+// helper executa preferencialmente como SYSTEM dentro da sessão (token do
+// próprio serviço retargetado) — requisito do controle pleno com UAC, apps
+// elevados e desktop de logon — com fallback para o token do usuário quando
+// o privilégio de serviço não está disponível.
 func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method string) (*desktopStreamProcess, string, error) {
 	if method != "" && method != "auto" && method != "windows-gdi" {
 		return nil, "", fmt.Errorf("o método de streaming %s não é aplicável a este dispositivo Windows", method)
@@ -36,15 +38,23 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 		}
 	}
 
-	sessionToken, err := queryWTSCaptureUserToken(session.SessionID)
-	if err != nil {
-		return nil, "", fmt.Errorf("obter token da sessão interativa: %w", err)
-	}
-	defer sessionToken.Close()
-	var primaryToken windows.Token
-	desiredAccess := uint32(captureTokenAssignPrimary | captureTokenDuplicate | captureTokenQuery | captureTokenAdjustDefault)
-	if err := windows.DuplicateTokenEx(sessionToken, desiredAccess, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryToken); err != nil {
-		return nil, "", fmt.Errorf("duplicar token da sessão interativa: %w", err)
+	// Controle remoto pleno exige o helper como SYSTEM dentro da sessão —
+	// acima da UIPI (input alcança processos elevados) e com acesso ao desktop
+	// seguro do UAC e ao desktop de logon. Quando o retarget do token não é
+	// possível (agente em modo desenvolvedor sem os privilégios de serviço),
+	// cai para o token do usuário da sessão com a capacidade limitada de
+	// outrora: controle de apps não elevados, sem UAC.
+	primaryToken, sysErr := duplicateSystemTokenForSession(session.SessionID)
+	if sysErr != nil {
+		sessionToken, err := queryWTSCaptureUserToken(session.SessionID)
+		if err != nil {
+			return nil, "", fmt.Errorf("obter token da sessão interativa: %w", err)
+		}
+		defer sessionToken.Close()
+		desiredAccess := uint32(captureTokenAssignPrimary | captureTokenDuplicate | captureTokenQuery | captureTokenAdjustDefault)
+		if err := windows.DuplicateTokenEx(sessionToken, desiredAccess, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryToken); err != nil {
+			return nil, "", fmt.Errorf("duplicar token da sessão interativa: %w", err)
+		}
 	}
 	defer primaryToken.Close()
 
