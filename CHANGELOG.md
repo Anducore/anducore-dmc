@@ -4,6 +4,18 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.5] — 2026-12-22 — a causa raiz definitiva da tela preta: corrida entre injeção e captura no thread único
+
+### Corrigido
+
+- **Tela preta permanente ao cancelar o Ctrl+Alt+Del clicando no botão pelo visualizador — o cenário real de uso remoto**: a reprodução de laboratório ponta a ponta (servidor, agente e visualizador no modo compatibilidade TCP/jpeg-tiles) finalmente reproduziu o sintoma exato e expôs o contraste decisivo: cancelar a tela de segurança com Esc físico recuperava o vídeo, cancelar clicando em "Cancelar" pelo visualizador travava preto para sempre. A causa raiz estava numa corrida dentro do próprio thread de captura: captura e injeção de input compartilham o mesmo thread do Windows por necessidade (`SetThreadDesktop` é um vínculo por-thread), e a injeção processa antes da captura a cada tick. Quando o cancelamento é feito por clique injetado, eventos de mouse estão em trânsito no momento exato da transição — e é a **injeção** quem executa a reanexação ao desktop normal dentro de `followInputDesktop`, descartando o resultado. No tick seguinte a captura verificava apenas "estou no desktop certo?" — sim — e nunca ficava sabendo que houve troca: os objetos GDI (DCs e bitmap) criados enquanto o thread estava anexado ao Winlogon nunca eram realocados e continuavam lendo o **desktop seguro abandonado** — preto vazio — indefinidamente. BitBlt copia os pixels pretos com sucesso: nenhum erro, nenhuma morte do helper, vídeo fluindo preto e estruturalmente saudável, imune a todos os reparos de transporte das releases 0.7.3/0.7.4. A correção: a sessão de captura registra o nome do desktop em que alocou seus objetos e compara com o desktop atual a cada frame — divergência força realocação, independentemente de quem executou a anexação. **Validação empírica**: dois ciclos completos de Ctrl+Alt+Del cancelado por clique injetado no visualizador, ambos com recuperação do vídeo em segundos — cenário que antes produzia preto permanente em 100% das repetições.
+
+### Notas de investigação
+
+- A trilha de evidências que levou à causa: reprodução instrumentada da captura como SYSTEM (0.7.4) inocentou a anexação; a reprodução ponta a ponta em loopback isolou a variável decisiva — a forma de cancelamento. O Esc físico não injeta input, então a transição acontecia dentro da chamada de captura, que realocava corretamente; o clique injetado colocava a transição dentro da chamada de injeção, invisível à captura.
+- Evidência corroborante observada durante a investigação: com o stream preso no preto, re-disparar o Ctrl+Alt+Del exibia a tela de segurança **corretamente** — a captura lia o Winlogon sem dificuldade porque os objetos GDI nunca tinham saído dele.
+- O padrão observado em concorrentes (interromper e reiniciar a transmissão em transições de desktop seguro, login e troca de usuário) contorna a mesma classe de problema por demolição; a correção por comparação de desktop resolve a causa preservando a continuidade da sessão.
+
 ## [0.7.4] — 2026-12-22 — reparo definitivo da tela preta na saída do desktop seguro
 
 ### Corrigido

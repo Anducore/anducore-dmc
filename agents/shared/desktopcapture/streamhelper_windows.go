@@ -48,7 +48,9 @@ func RunDesktopStreamHelper(args []string) int {
 }
 
 // gdiStreamSession mantém screen DC, memory DC e bitmap reutilizáveis entre
-// frames, recriando-os quando as dimensões da área virtual mudam.
+// frames, recriando-os quando as dimensões da área virtual mudam ou quando o
+// desktop de input muda — os objetos pertencem ao desktop em que foram
+// criados e leem o desktop errado após uma troca.
 type gdiStreamSession struct {
 	screenDC uintptr
 	memoryDC uintptr
@@ -57,6 +59,7 @@ type gdiStreamSession struct {
 	height   int
 	x        int
 	y        int
+	desktop  string
 }
 
 func (s *gdiStreamSession) release() {
@@ -75,13 +78,9 @@ func (s *gdiStreamSession) release() {
 }
 
 func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
-	_, switched, err := followInputDesktop()
+	desktop, _, err := followInputDesktop()
 	if err != nil {
 		return nil, err
-	}
-	if switched {
-		// Os objetos GDI pertencem ao desktop anterior — recria no novo.
-		s.release()
 	}
 	x := int(getSystemMetric(smXVirtualScreen))
 	y := int(getSystemMetric(smYVirtualScreen))
@@ -99,11 +98,18 @@ func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
 	if width > maxSourceWidth || height > maxSourceHeight || int64(width)*int64(height) > maxSourcePixels {
 		return nil, fmt.Errorf("dimensões da área de trabalho %dx%d excedem o limite seguro", width, height)
 	}
-	if s.screenDC == 0 || s.width != width || s.height != height || s.x != x || s.y != y {
+	// A realocação é decidida pelo desktop registrado na sessão, não pelo flag
+	// de troca do followInputDesktop: a anexação pode acontecer dentro da
+	// injeção de input (que descarta o retorno) quando eventos chegam durante
+	// a transição — cancelar o Ctrl+Alt+Del clicando no botão pelo visualizador
+	// é o caso típico. Sem a comparação de nome, os DCs ficavam presos ao
+	// Winlogon abandonado e a captura lia preto genuíno para sempre, sem erro.
+	if s.screenDC == 0 || s.width != width || s.height != height || s.x != x || s.y != y || s.desktop != desktop {
 		s.release()
 		if err := s.allocate(width, height, x, y); err != nil {
 			return nil, err
 		}
+		s.desktop = desktop
 	}
 
 	result, _, callErr := procBitBlt.Call(s.memoryDC, 0, 0, uintptr(width), uintptr(height), s.screenDC, uintptr(int32(x)), uintptr(int32(y)), uintptr(srccopy|captureblt))
