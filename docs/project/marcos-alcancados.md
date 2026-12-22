@@ -2,6 +2,12 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.6.4: modo de compatibilidade da visualização remota funcional de ponta a ponta
+
+- **Correção da corrida agente-side na substituição de sessões**: o start da sessão nova chegava antes do teardown da anterior concluir no dispositivo e era recusado — a sessão de compatibilidade morria no nascimento. O agente passa a aguardar o encerramento em curso em vez de recusar, completando a cadeia de quatro correções da visualização em campo (firewall → sessões zumbis → corrida de socket no console → corrida de teardown no agente).
+- **Cobertura de regressão com spawn injetável**: teste novo exercita o caminho de espera com teardown deliberadamente atrasado e falha no código anterior — a corrida passa a ter proteção permanente na suíte.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.38 do runbook do portal).
+
 ## 2026-12-21 — 0.6.3: visualização remota pela internet finalmente funcional em campo
 
 - **Correção da corrida que encerrava a visualização em segundos em acessos pela internet**: eventos tardios de close/erro do WebSocket substituído no fallback ICE→jpeg-tiles não derrubam mais a sessão nova — guarda de identidade em todos os manipuladores dos dois sockets do painel. Terceiro e último elo da cadeia de defeitos da visualização em campo (firewall → sessões zumbis → corrida de fallback), todos mascarados em localhost e expostos apenas pela latência/topologia real da internet.
