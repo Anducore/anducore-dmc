@@ -2,6 +2,11 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.7.3: retorno rápido do vídeo após desktop seguro
+
+- **Fim da tela preta longa após UAC e Ctrl+Alt+Del**: três defeitos encadeados no pipeline de vídeo — descarte no relé dessincronizava o pipeline por diferença sem reparo até o keyframe periódico (37-75 segundos sob fps degradado); o campo `ForceKeyframe` atravessava toda a corrente servidor→agente→helper sem nunca ser consumido no último elo; e a tolerância de falhas de captura de ~5s matava a sessão nas janelas de transição de desktop seguro que a própria feature tornou rotineiras. Correções: servidor pede keyframe ao agente no momento exato do descarte (limitado a 1/3s por sessão), helper honra o pedido invalidando o diff, tolerância de captura elevada para ~30s.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.43 do runbook do portal).
+
 ## 2026-12-21 — 0.7.2: controle efetivo do desktop seguro — UAC clicável e Ctrl+Alt+Del real
 
 - **Injeção de input no desktop seguro validada empiricamente de ponta a ponta**: a peça que faltava era `DESKTOP_JOURNALPLAYBACK` na máscara de acesso do `OpenInputDesktop` — direito que o `SendInput` exige internamente, presente na máscara completa do agente DW Service. A prova definitiva em laboratório: helper SYSTEM na sessão injetou Alt+Y num prompt de UAC real com o thread anexado ao desktop Winlogon, e a autorização foi confirmada meio segundo depois da injeção sem nenhum toque humano — o operador remoto agora clica "Sim" em elevações, completando a promessa da 0.7.0.
