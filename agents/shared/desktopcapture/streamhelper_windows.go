@@ -129,7 +129,7 @@ func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
 		output.Pix[sourceOffset+2] = pixels[sourceOffset]
 		output.Pix[sourceOffset+3] = 255
 	}
-	return output, nil
+return output, nil
 }
 
 func (s *gdiStreamSession) allocate(width, height, x, y int) error {

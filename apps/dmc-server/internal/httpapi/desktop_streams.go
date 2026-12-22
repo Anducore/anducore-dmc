@@ -980,6 +980,27 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		switch message.Type {
 		case "stats":
 			s.adaptDesktopStream(session, message.MeasuredFPS, message.DecodeMS)
+		case "keyframe":
+			// Pedido de reparo do visualizador: ele próprio descarta frames
+			// quando a decodificação não acompanha a produção (tempestade de
+			// frames gigantes da transição de desktop seguro), e cada descarte
+			// dessincroniza a corrente de diferenças — buracos permanentes até
+			// o próximo keyframe. O servidor não enxerga esse descarte (é
+			// client-side), então o reparo depende deste pedido explícito.
+			// Foi a causa raiz da tela preta definitiva da 0.7.2/0.7.3: o
+			// reparo implementado no relé cobria somente descartes do próprio
+			// servidor. Limitação de taxa compartilhada com o caminho do relé.
+			s.desktopStreams.mu.Lock()
+			need := session.codec != "h264" && time.Since(session.lastKeyframeRequestAt) > 3*time.Second
+			if need {
+				session.lastKeyframeRequestAt = time.Now()
+			}
+			s.desktopStreams.mu.Unlock()
+			if need {
+				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ForceKeyframe: true},
+				}})
+			}
 		case "set_control":
 			// Mesma governança do canal RTC: permissão específica desktop_control,
 			// versão mínima do agente, auditoria por transição. Sem isso o modo de

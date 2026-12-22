@@ -317,6 +317,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const streamRef = useRef<StreamSession | null>(null);
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<ArrayBuffer | null>(null);
+  const lastKeyframeRequestRef = useRef(0);
   const statsRef = useRef({ frames: 0, bytes: 0, decodeMs: 0, decodeCount: 0, windowStart: 0 });
   const controlEnabledRef = useRef(false);
   const inputSeqRef = useRef(0);
@@ -778,6 +779,24 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         }
         // Frame binário: somente o mais recente interessa; frames antigos são
         // descartados se a decodificação anterior ainda estiver em curso.
+        // Cada descarte dessincroniza a corrente de diferenças (tiles do frame
+        // perdido nunca chegam) — o servidor não enxerga este descarte porque
+        // ele é client-side, então o próprio visualizador pede o keyframe de
+        // reparo, limitado a um pedido a cada 2s. Foi a causa raiz da tela
+        // preta definitiva na saída do desktop seguro: a tempestade de frames
+        // gigantes da transição saturava a decodificação, os descartes se
+        // acumulavam e os buracos nunca cicatrizavam.
+        if (pendingFrameRef.current) {
+          const now = performance.now();
+          if (now - lastKeyframeRequestRef.current > 2000) {
+            lastKeyframeRequestRef.current = now;
+            try {
+              socket.send(JSON.stringify({ type: "keyframe" }));
+            } catch {
+              // socket fechando — o encerramento resolve o estado
+            }
+          }
+        }
         pendingFrameRef.current = event.data as ArrayBuffer;
         void processFrameQueue();
       };

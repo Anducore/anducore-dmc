@@ -4,6 +4,17 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.4] — 2026-12-22 — reparo definitivo da tela preta na saída do desktop seguro
+
+### Corrigido
+
+- **Tela preta definitiva ao sair do UAC, da tela de segurança ou do bloqueio — a causa raiz estava no visualizador, não na captura nem no relé**: a investigação com reprodução instrumentada completa (helper spawnado como SYSTEM na sessão por serviço temporário legítimo, transição real de bloqueio/desbloqueio) provou a captura inocente — anexação ao desktop Winlogon, retorno ao Default com `SetThreadDesktop` aceito e pixels válidos imediatamente, sem uma falha sequer. O assassino estava no console: **o próprio visualizador descarta frames quando a decodificação não acompanha a produção** — e a transição de desktop seguro é uma tempestade de frames gigantes (tela inteira muda a cada quadro) que satura qualquer decodificação. Cada descarte client-side quebra a corrente de diferenças: os tiles do frame perdido nunca chegam, e como tiles estáveis nunca são retransmitidos por desenho, os buracos eram permanentes — a imagem ficava preta/mosaico até o keyframe periódico, que sob fps degradado podia significar mais de um minuto, ou nunca na percepção do operador. O reparo da 0.7.3 cobria somente descartes do relé do servidor — invisíveis para estes. Agora o visualizador informa o descarte ao servidor (limitado a um pedido a cada 2s), o servidor encaminha o pedido de keyframe ao agente e o frame completo de reparo chega em segundos.
+
+### Notas de investigação
+
+- A validação empírica que inocentou a captura reproduziu a transição completa com logging de cada decisão: anexação genuína a `Winlogon` no bloqueio, retorno a `Default` no desbloqueio com realocação dos objetos GDI e amostras de pixels válidas em 100% dos frames — a recuperação perfeita no laboratório direcionou a investigação para o transporte e o cliente.
+- Achado de infraestrutura de testes: o agendador de tarefas do Windows não inicia tarefas em máquina na bateria ("Enfileirados" silencioso) — a reprodução usa serviço temporário legítimo (service-aware, reportando status ao SCM), que é também a reprodução mais fiel da produção: processo SYSTEM na sessão 0 retargetando o helper para a sessão interativa.
+
 ## [0.7.3] — 2026-12-21 — recuperação rápida do vídeo após desktop seguro
 
 ### Corrigido
