@@ -2,6 +2,11 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-22 — 0.7.7: usuários locais independentes, ações rápidas de dispositivo e visão geral personalizável
+
+- **Administração reorganizada no console**: usuários locais saem das Configurações e ganham item próprio no menu lateral; a lista de dispositivos ganha menu de ações rápidas por máquina (remover, renomear, adicionar/mover para grupos com suporte a multi-grupos, capturar tela com download direto do JPEG) — com três endpoints novos de servidor (renomear, membership individual) auditados e idempotentes; a área de acesso rápido da visão geral passa a ser personalizável por usuário (0 a 4 atalhos de um catálogo de 10 áreas, preferência validada no servidor com distinção entre vazio explícito e padrão); os avisos do desktop remoto viraram overlays flutuantes que não ocupam espaço de layout — a notificação de modo de compatibilidade se auto-dispensa em 10 segundos com barra de progresso.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.47 do runbook do portal): cerimônia em estágios com verificação Ed25519 6/6, swap atômico, health 0.7.7, monitor 15/15 e limpeza segura dos artefatos 0.7.6 — incluindo a captura de uma divergência de scripts que produziria backup vazio, refeito íntegro antes do encerramento.
+
 ## 2026-12-22 — 0.7.6: página do dispositivo compacta e captura de tela como download direto
 
 - **Desktop remoto ocupa todo o espaço vertical da página sem tela cheia**: a faixa inferior de captura estática (sondagens, seletores, histórico e visualização) foi eliminada da guia de desktop remoto — a captura virou um botão na barra de controles do streaming que baixa o JPEG diretamente para o computador do navegador. Cabeçalho, botões de recursos, guias e controles compactados em altura. Ganho real da ordem de 300+ pixels verticais para o vídeo.
