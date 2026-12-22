@@ -3,6 +3,7 @@ package desktopcapture
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -52,6 +53,10 @@ type streamParams struct {
 	BitrateKbps int  `json:"bitrate_kbps,omitempty"`
 	Keyframe    bool `json:"keyframe,omitempty"`
 	Stop        bool `json:"stop,omitempty"`
+	// Monitor seleciona a região autorizada de captura/input no Windows:
+	// vazio/primary, all ou o DeviceName da topologia corrente. Nunca muda em
+	// uma sessão em andamento; troca de monitor exige encerrar e reiniciar.
+	Monitor string `json:"monitor,omitempty"`
 	// Input carrega um evento de input remoto a injetar na sessão gráfica —
 	// produzido pelo streamer do agente quando o operador controla a sessão.
 	Input *streamInputEvent `json:"input,omitempty"`
@@ -412,8 +417,27 @@ func scaleStreamSource(source image.Image, maxWidth, maxHeight int) *image.NRGBA
 	return scaled
 }
 
+// encodeStreamMonitorArg transporta a seleção de monitor em um argumento de
+// linha de comando sem espaços, aspas ou barras interpretáveis. O quinto
+// argumento do helper é interno ao mesmo binário/versionamento do agente, mas
+// a codificação também elimina qualquer risco de reparseamento do CreateProcess.
+func encodeStreamMonitorArg(selection string) string {
+	if selection == "" {
+		selection = "primary"
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(selection))
+}
+
+func decodeStreamMonitorArg(encoded string) (string, error) {
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil || len(decoded) == 0 || len(decoded) > 128 {
+		return "", fmt.Errorf("seleção interna de monitor inválida")
+	}
+	return string(decoded), nil
+}
+
 func parseStreamHelperParams(args []string) (streamParams, error) {
-	if len(args) != 4 {
+	if len(args) != 4 && len(args) != 5 {
 		return streamParams{}, fmt.Errorf("parâmetros internos de streaming inválidos")
 	}
 	var fps, quality, maxWidth, maxHeight int
@@ -429,7 +453,15 @@ func parseStreamHelperParams(args []string) (streamParams, error) {
 	if _, err := fmt.Sscanf(args[3], "%d", &maxHeight); err != nil {
 		return streamParams{}, fmt.Errorf("altura máxima inválida")
 	}
-	return normalizeStreamParams(streamParams{FPS: fps, Quality: quality, MaxWidth: maxWidth, MaxHeight: maxHeight}), nil
+	params := normalizeStreamParams(streamParams{FPS: fps, Quality: quality, MaxWidth: maxWidth, MaxHeight: maxHeight})
+	if len(args) == 5 {
+		monitor, err := decodeStreamMonitorArg(args[4])
+		if err != nil {
+			return streamParams{}, err
+		}
+		params.Monitor = monitor
+	}
+	return params, nil
 }
 
 // jpegData verifica o magic number JPEG. Compartilhado entre captura e streaming.

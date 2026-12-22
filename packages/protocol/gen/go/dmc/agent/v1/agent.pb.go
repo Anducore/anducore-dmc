@@ -2697,9 +2697,17 @@ type DesktopStreamStart struct {
 	Codec string `protobuf:"bytes,10,opt,name=codec,proto3" json:"codec,omitempty"`
 	// bitrate_kbps é o teto de bits por segundo do bitstream H.264; zero usa
 	// o padrão do agente. Não se aplica ao codec jpeg-tiles.
-	BitrateKbps   uint32 `protobuf:"varint,11,opt,name=bitrate_kbps,json=bitrateKbps,proto3" json:"bitrate_kbps,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	BitrateKbps uint32 `protobuf:"varint,11,opt,name=bitrate_kbps,json=bitrateKbps,proto3" json:"bitrate_kbps,omitempty"`
+	// monitor_selection define a região autorizada de captura/input no Windows:
+	// vazio ou primary usa o monitor primário; all usa o desktop virtual
+	// completo; qualquer outro valor é o nome de dispositivo GDI/DXGI da
+	// topologia corrente (por exemplo \\.\DISPLAY1), validado pelo agente no
+	// início da sessão. Agentes antigos desconhecem o campo e mantêm o
+	// comportamento legado; o console não deve oferecer seleção explícita sem
+	// a versão/capacidade compatível.
+	MonitorSelection string `protobuf:"bytes,12,opt,name=monitor_selection,json=monitorSelection,proto3" json:"monitor_selection,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DesktopStreamStart) Reset() {
@@ -2807,6 +2815,13 @@ func (x *DesktopStreamStart) GetBitrateKbps() uint32 {
 		return x.BitrateKbps
 	}
 	return 0
+}
+
+func (x *DesktopStreamStart) GetMonitorSelection() string {
+	if x != nil {
+		return x.MonitorSelection
+	}
+	return ""
 }
 
 // DesktopStreamStop encerra uma sessão de streaming em andamento. reason é
@@ -3278,7 +3293,8 @@ func (x *DesktopVideoFrame) GetEncodeDurationMs() uint64 {
 // canal separado dos quadros de vídeo, em alta taxa e custo irrisório: o
 // navegador sobrepõe o cursor sobre o vídeo, restaurando a responsividade
 // percebida mesmo quando os quadros chegam em taxa menor. Coordenadas em
-// pixels do desktop virtual na origem da captura; shape identifica a forma
+// pixels locais da região capturada (origem virtual já subtraída), com cursor
+// fora da região reportado como invisível; shape identifica a forma
 // lógica (arrow, ibeam, hand, wait, cross, size_*, none ou desconhecida) para
 // renderização vetorial no visualizador.
 type DesktopCursorUpdate struct {
@@ -3300,9 +3316,9 @@ type DesktopCursorUpdate struct {
 	ShapeHeight uint32 `protobuf:"varint,10,opt,name=shape_height,json=shapeHeight,proto3" json:"shape_height,omitempty"`
 	HotspotX    int32  `protobuf:"varint,11,opt,name=hotspot_x,json=hotspotX,proto3" json:"hotspot_x,omitempty"`
 	HotspotY    int32  `protobuf:"varint,12,opt,name=hotspot_y,json=hotspotY,proto3" json:"hotspot_y,omitempty"`
-	// Dimensões do desktop virtual na origem — o visualizador deriva a escala
-	// entre coordenadas do cursor e pixels do vídeo (a captura pode ser
-	// reescalada), inclusive para esconder o cursor fora da região capturada.
+	// Dimensões nativas da região capturada — o visualizador deriva a escala
+	// entre coordenadas locais do cursor e pixels do vídeo (a captura pode ser
+	// reescalada).
 	DesktopWidth  uint32 `protobuf:"varint,13,opt,name=desktop_width,json=desktopWidth,proto3" json:"desktop_width,omitempty"`
 	DesktopHeight uint32 `protobuf:"varint,14,opt,name=desktop_height,json=desktopHeight,proto3" json:"desktop_height,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4204,6 +4220,11 @@ func (x *HardwareComponent) GetProperties() map[string]string {
 // é a taxa de atualização padrão em mili-hertz (60000 = 60 Hz); zero indica que
 // a plataforma não a expôs. resolution_width/height são os pixels do modo
 // atual ou preferido; state usa connected, disconnected ou unknown.
+// device_name é o identificador operacional opaco da topologia corrente no
+// Windows (por exemplo \\.\DISPLAY1), não uma identidade física permanente;
+// position_x/y são a origem do monitor no desktop virtual e podem ser
+// negativos. dpi_x/y e scale_percent descrevem a escala efetiva quando a
+// plataforma a expõe; zero indica desconhecido.
 type DisplayInventory struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Name                  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -4212,6 +4233,12 @@ type DisplayInventory struct {
 	RefreshRateMillihertz uint32                 `protobuf:"varint,4,opt,name=refresh_rate_millihertz,json=refreshRateMillihertz,proto3" json:"refresh_rate_millihertz,omitempty"`
 	Primary               bool                   `protobuf:"varint,5,opt,name=primary,proto3" json:"primary,omitempty"`
 	State                 string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
+	DeviceName            string                 `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	PositionX             int32                  `protobuf:"varint,8,opt,name=position_x,json=positionX,proto3" json:"position_x,omitempty"`
+	PositionY             int32                  `protobuf:"varint,9,opt,name=position_y,json=positionY,proto3" json:"position_y,omitempty"`
+	DpiX                  uint32                 `protobuf:"varint,10,opt,name=dpi_x,json=dpiX,proto3" json:"dpi_x,omitempty"`
+	DpiY                  uint32                 `protobuf:"varint,11,opt,name=dpi_y,json=dpiY,proto3" json:"dpi_y,omitempty"`
+	ScalePercent          uint32                 `protobuf:"varint,12,opt,name=scale_percent,json=scalePercent,proto3" json:"scale_percent,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -4286,6 +4313,48 @@ func (x *DisplayInventory) GetState() string {
 		return x.State
 	}
 	return ""
+}
+
+func (x *DisplayInventory) GetDeviceName() string {
+	if x != nil {
+		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *DisplayInventory) GetPositionX() int32 {
+	if x != nil {
+		return x.PositionX
+	}
+	return 0
+}
+
+func (x *DisplayInventory) GetPositionY() int32 {
+	if x != nil {
+		return x.PositionY
+	}
+	return 0
+}
+
+func (x *DisplayInventory) GetDpiX() uint32 {
+	if x != nil {
+		return x.DpiX
+	}
+	return 0
+}
+
+func (x *DisplayInventory) GetDpiY() uint32 {
+	if x != nil {
+		return x.DpiY
+	}
+	return 0
+}
+
+func (x *DisplayInventory) GetScalePercent() uint32 {
+	if x != nil {
+		return x.ScalePercent
+	}
+	return 0
 }
 
 // ServiceInventory é um retrato de serviço do sistema operacional. state usa
@@ -8496,7 +8565,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\voutput_tail\x18\x04 \x01(\tR\n" +
 	"outputTail\x12<\n" +
 	"\x1agnome_screenshot_installed\x18\x05 \x01(\bR\x18gnomeScreenshotInstalled\x12!\n" +
-	"\ftimestamp_ms\x18\x06 \x01(\x03R\vtimestampMs\"\xfe\x02\n" +
+	"\ftimestamp_ms\x18\x06 \x01(\x03R\vtimestampMs\"\xab\x03\n" +
 	"\x12DesktopStreamStart\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\x1d\n" +
 	"\n" +
@@ -8511,7 +8580,8 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x06method\x18\t \x01(\tR\x06method\x12\x14\n" +
 	"\x05codec\x18\n" +
 	" \x01(\tR\x05codec\x12!\n" +
-	"\fbitrate_kbps\x18\v \x01(\rR\vbitrateKbps\"H\n" +
+	"\fbitrate_kbps\x18\v \x01(\rR\vbitrateKbps\x12+\n" +
+	"\x11monitor_selection\x18\f \x01(\tR\x10monitorSelection\"H\n" +
 	"\x11DesktopStreamStop\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xfa\x01\n" +
@@ -8653,14 +8723,24 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"properties\x1a=\n" +
 	"\x0fPropertiesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe6\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x94\x03\n" +
 	"\x10DisplayInventory\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12)\n" +
 	"\x10resolution_width\x18\x02 \x01(\rR\x0fresolutionWidth\x12+\n" +
 	"\x11resolution_height\x18\x03 \x01(\rR\x10resolutionHeight\x126\n" +
 	"\x17refresh_rate_millihertz\x18\x04 \x01(\rR\x15refreshRateMillihertz\x12\x18\n" +
 	"\aprimary\x18\x05 \x01(\bR\aprimary\x12\x14\n" +
-	"\x05state\x18\x06 \x01(\tR\x05state\"~\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x12\x1f\n" +
+	"\vdevice_name\x18\a \x01(\tR\n" +
+	"deviceName\x12\x1d\n" +
+	"\n" +
+	"position_x\x18\b \x01(\x05R\tpositionX\x12\x1d\n" +
+	"\n" +
+	"position_y\x18\t \x01(\x05R\tpositionY\x12\x13\n" +
+	"\x05dpi_x\x18\n" +
+	" \x01(\rR\x04dpiX\x12\x13\n" +
+	"\x05dpi_y\x18\v \x01(\rR\x04dpiY\x12#\n" +
+	"\rscale_percent\x18\f \x01(\rR\fscalePercent\"~\n" +
 	"\x10ServiceInventory\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +

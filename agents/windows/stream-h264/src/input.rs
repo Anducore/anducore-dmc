@@ -56,8 +56,8 @@ pub struct InputEvent {
 
 /// Geometria da região capturada no espaço virtual do desktop, compartilhada
 /// pelo loop de captura com o injetor. origem é o canto superior esquerdo da
-/// região em coordenadas virtuais — (0,0) no monitor primário atual, outra
-/// quando a seleção de monitor/multi-monitor chegar.
+/// região em coordenadas virtuais — (0,0) no monitor primário, outra origem
+/// (inclusive negativa) em monitores secundários ou na área virtual completa.
 #[derive(Clone, Copy, Default)]
 pub struct CaptureGeometry {
     pub width: u32,
@@ -72,23 +72,20 @@ pub fn new_shared_geometry() -> SharedGeometry {
     Arc::new(Mutex::new(CaptureGeometry::default()))
 }
 
-/// Geometria do desktop virtual completo — usada pelo backend GDI, que
-/// captura a área virtual inteira.
-pub fn virtual_screen_geometry() -> CaptureGeometry {
-    let (vx, vy, vw, vh) = virtual_screen();
-    CaptureGeometry {
-        width: vw.max(0) as u32,
-        height: vh.max(0) as u32,
-        origin_x: vx,
-        origin_y: vy,
-    }
-}
-
 /// Atualiza a geometria compartilhada — chamado pelo loop de captura quando
 /// as dimensões de captura são (re)conhecidas.
 pub fn publish_geometry(shared: &SharedGeometry, width: u32, height: u32, origin_x: i32, origin_y: i32) {
     if let Ok(mut g) = shared.lock() {
         *g = CaptureGeometry { width, height, origin_x, origin_y };
+    }
+}
+
+/// Invalida a geometria autorizada, usado quando a captura falha de forma que
+/// impede afirmar que a imagem entregue e o input ainda compartilham a mesma
+/// topologia.
+pub fn clear_geometry(shared: &SharedGeometry) {
+    if let Ok(mut g) = shared.lock() {
+        *g = CaptureGeometry::default();
     }
 }
 
@@ -108,24 +105,52 @@ fn buttons_swapped() -> bool {
 }
 
 /// Converte fração da imagem de vídeo em coordenada absoluta normalizada de
-/// SendInput (0–65535 sobre o desktop virtual). Fora da região capturada o
-/// resultado é saturado para a borda mais próxima.
+/// SendInput (0–65535 sobre o desktop virtual). Eventos fora da imagem ou da
+/// topologia válida são descartados, nunca saturados para a borda.
 fn to_absolute(fx: f64, fy: f64, geo: CaptureGeometry) -> Option<(i32, i32)> {
-    if geo.width == 0 || geo.height == 0 {
-        return None;
-    }
     let (vx, vy, vw, vh) = virtual_screen();
-    if vw <= 0 || vh <= 0 {
+    to_absolute_in_virtual(fx, fy, geo, vx, vy, vw, vh)
+}
+
+/// Matemática pura da conversão, separada das chamadas Win32 para validar
+/// origens negativas e monitores individuais sem depender da topologia da
+/// máquina que executa os testes.
+fn to_absolute_in_virtual(
+    fx: f64,
+    fy: f64,
+    geo: CaptureGeometry,
+    vx: i32,
+    vy: i32,
+    vw: i32,
+    vh: i32,
+) -> Option<(i32, i32)> {
+    // A fração é uma autorização somente dentro da imagem entregue. Valores
+    // fora de [0,1], NaN ou infinito são descartados — nunca aproximados para
+    // a borda, porque isso poderia produzir um clique real a partir de um
+    // evento que o operador não fez dentro da área visível.
+    if !fx.is_finite() || !fy.is_finite() || fx < 0.0 || fx > 1.0 || fy < 0.0 || fy > 1.0 {
         return None;
     }
-    let dx = geo.origin_x as f64 + fx.clamp(0.0, 1.0) * (geo.width.saturating_sub(1)) as f64;
-    let dy = geo.origin_y as f64 + fy.clamp(0.0, 1.0) * (geo.height.saturating_sub(1)) as f64;
+    if geo.width == 0 || geo.height == 0 || vw <= 0 || vh <= 0 {
+        return None;
+    }
+    let dx = geo.origin_x as f64 + fx * (geo.width.saturating_sub(1)) as f64;
+    let dy = geo.origin_y as f64 + fy * (geo.height.saturating_sub(1)) as f64;
+    // Se uma mudança de topologia invalidou a geometria publicada, o evento
+    // é descartado. Saturar para o desktop virtual atual poderia deslocar o
+    // clique para outro monitor/janela.
+    if dx < vx as f64 || dx > (vx + vw - 1) as f64 || dy < vy as f64 || dy > (vy + vh - 1) as f64 {
+        return None;
+    }
     // MSDN: a coordenada absoluta normaliza sobre o espaço virtual —
     // (pixel - origem) * 65535 / (dimensão - 1), com ajuste fino de meio
     // pixel recomendado para precisão de centro.
     let nx = (((dx - vx as f64) * 65535.0) / ((vw - 1).max(1)) as f64).round() as i32;
     let ny = (((dy - vy as f64) * 65535.0) / ((vh - 1).max(1)) as f64).round() as i32;
-    Some((nx.clamp(0, 65535), ny.clamp(0, 65535)))
+    if !(0..=65535).contains(&nx) || !(0..=65535).contains(&ny) {
+        return None;
+    }
+    Some((nx, ny))
 }
 
 fn send(inputs: &mut [INPUT]) {
@@ -231,5 +256,49 @@ pub fn inject(event: &InputEvent, shared: &SharedGeometry) {
             send(&mut inputs);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn virtual_geo() -> CaptureGeometry {
+        CaptureGeometry { width: 5760, height: 2160, origin_x: -1920, origin_y: -1080 }
+    }
+
+    #[test]
+    fn rejects_invalid_fractions_and_missing_geometry() {
+        let geo = virtual_geo();
+        assert!(to_absolute_in_virtual(f64::NAN, 0.5, geo, -1920, -1080, 5760, 2160).is_none());
+        assert!(to_absolute_in_virtual(f64::INFINITY, 0.5, geo, -1920, -1080, 5760, 2160).is_none());
+        assert!(to_absolute_in_virtual(-0.01, 0.5, geo, -1920, -1080, 5760, 2160).is_none());
+        assert!(to_absolute_in_virtual(1.01, 0.5, geo, -1920, -1080, 5760, 2160).is_none());
+        assert!(to_absolute_in_virtual(0.5, 0.5, CaptureGeometry::default(), -1920, -1080, 5760, 2160).is_none());
+    }
+
+    #[test]
+    fn absolute_coordinates_cover_virtual_desktop_edges() {
+        let geo = virtual_geo();
+        assert_eq!(to_absolute_in_virtual(0.0, 0.0, geo, -1920, -1080, 5760, 2160), Some((0, 0)));
+        assert_eq!(to_absolute_in_virtual(1.0, 1.0, geo, -1920, -1080, 5760, 2160), Some((65535, 65535)));
+    }
+
+    #[test]
+    fn absolute_coordinates_include_negative_monitor_origin() {
+        // Monitor individual à esquerda/acima do primário: sua borda direita
+        // permanece interior ao desktop virtual, nunca recomeça em zero.
+        let geo = CaptureGeometry { width: 1920, height: 1080, origin_x: -1920, origin_y: -1080 };
+        assert_eq!(to_absolute_in_virtual(0.0, 0.0, geo, -1920, -1080, 5760, 2160), Some((0, 0)));
+        let (nx, ny) = to_absolute_in_virtual(1.0, 1.0, geo, -1920, -1080, 5760, 2160)
+            .expect("coordenada dentro da área virtual");
+        assert!(nx > 0 && nx < 65535, "nx={nx}");
+        assert!(ny > 0 && ny < 65535, "ny={ny}");
+    }
+
+    #[test]
+    fn rejects_geometry_outside_current_virtual_desktop() {
+        let geo = CaptureGeometry { width: 1920, height: 1080, origin_x: 5000, origin_y: 0 };
+        assert!(to_absolute_in_virtual(1.0, 1.0, geo, 0, 0, 3840, 2160).is_none());
     }
 }

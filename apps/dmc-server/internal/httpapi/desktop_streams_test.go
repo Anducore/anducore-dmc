@@ -82,7 +82,7 @@ func (h *fakeDesktopStreamHandler) emitFrame(seq uint64, tilePayload []byte) {
 	h.mu.Unlock()
 	reporter.EmitStreamFrame(&agentv1.DesktopStreamFrame{
 		StreamId: streamID, Sequence: seq, Width: 320, Height: 200, Keyframe: seq == 1,
-		Tiles:      []*agentv1.DesktopStreamTile{{X: 0, Y: 0, Width: 320, Height: 200, Jpeg: tilePayload}},
+		Tiles:             []*agentv1.DesktopStreamTile{{X: 0, Y: 0, Width: 320, Height: 200, Jpeg: tilePayload}},
 		CaptureDurationMs: 5, EncodeDurationMs: 3, TimestampMs: time.Now().UnixMilli(),
 	})
 }
@@ -90,16 +90,16 @@ func (h *fakeDesktopStreamHandler) emitFrame(seq uint64, tilePayload []byte) {
 func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
-	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamAgentVersion)
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, minimumDesktopStreamMonitorAgentVersion)
 
 	httpServer := httptest.NewServer(handler)
 	defer httpServer.Close()
 	streamHandler := newFakeDesktopStreamHandler()
-	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumDesktopStreamAgentVersion, agentcore.OperationHandlers{DesktopStream: streamHandler})
+	cancel, agentDone := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, minimumDesktopStreamMonitorAgentVersion, agentcore.OperationHandlers{DesktopStream: streamHandler})
 	defer cancel()
 	waitForDeviceOnline(t, handler, cookie, deviceID)
 
-	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70}`), cookie, true)
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/desktop-streams", []byte(`{"fps":5,"quality":70,"monitor_selection":"all"}`), cookie, true)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("criar stream status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -112,8 +112,11 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente não recebeu início de stream")
 	}
-	if start.TargetFps != 5 || start.JpegQuality != 70 || start.ConsentMode != remoteAccessConsentDisabled || start.RequestedBy == "" {
+	if start.TargetFps != 5 || start.JpegQuality != 70 || start.ConsentMode != remoteAccessConsentDisabled || start.RequestedBy == "" || start.MonitorSelection != "all" {
 		t.Fatalf("parâmetros entregues ao agente inesperados: %#v", start)
+	}
+	if created["monitor_selection"] != "all" {
+		t.Fatalf("snapshot inicial sem seleção de monitor: %#v", created)
 	}
 
 	// Navegador conecta ao WebSocket do servidor.
@@ -202,7 +205,7 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 		t.Fatalf("consultar stream status=%d", stateResponse.Code)
 	}
 	stream := decodeResponse(t, stateResponse)["stream"].(map[string]any)
-	if stream["state"] != "started" || stream["mechanism"] != "fake_stream" {
+	if stream["state"] != "started" || stream["mechanism"] != "fake_stream" || stream["monitor_selection"] != "all" {
 		t.Fatalf("estado do stream inesperado: %#v", stream)
 	}
 	if stream["frames_relayed"].(float64) == 0 {
@@ -233,6 +236,21 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 	case <-agentDone:
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente de teste não encerrou")
+	}
+}
+
+func TestDesktopStreamMonitorSelectionValidation(t *testing.T) {
+	valid := []string{"", "primary", "PRIMARY", "all", `\\.\DISPLAY1`, `\\.\DISPLAY12`}
+	for _, selection := range valid {
+		if !desktopStreamMonitorSelectionValid(selection) {
+			t.Fatalf("seleção válida recusada: %q", selection)
+		}
+	}
+	invalid := []string{"display1", `\\.\DISPLAY`, `\\.\DISPLAYx`, `\\.\DISPLAY1x`, `\\.\DISPLAY1` + string(rune(0)), strings.Repeat("9", 129)}
+	for _, selection := range invalid {
+		if desktopStreamMonitorSelectionValid(selection) {
+			t.Fatalf("seleção inválida aceita: %q", selection)
+		}
 	}
 }
 

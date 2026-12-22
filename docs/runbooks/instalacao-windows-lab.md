@@ -407,6 +407,27 @@ Validação rápida em laboratório ou com usuário avisado:
 5. valide aviso/consentimento local conforme a política configurada, recusa/timeout no modo de consentimento e bloqueio de usuário sem concessão/exceção;
 6. verifique `device.desktop_capture_requested`, `device.desktop_capture_finished` e `device.desktop_capture_image_accessed` na Auditoria. Baixar ou abrir o JPEG em nova guia é uma decisão do operador e cria/exibe uma cópia sensível fora da retenção curta do servidor.
 
+### Desktop remoto interativo e seleção de monitores
+
+O streaming interativo existe desde as versões 0.5.x/0.6.x e, a partir da versão 0.7.8, agentes Windows permitem escolher antes da sessão entre monitor primário, um monitor individual da topologia atual ou todos os monitores. A seleção é fixa durante a sessão; para controlar outro monitor, encerre e inicie uma nova visualização. O modo de todos os monitores usa a moldura retangular da área virtual e pode conter espaços vazios em topologias não retangulares.
+
+Requisitos operacionais adicionais:
+
+- agente Windows 0.7.8 ou superior para seleção explícita;
+- autorização efetiva `desktop` para visualizar e `desktop_control` para habilitar mouse/teclado;
+- inventário de displays atualizado no console, usado somente para apresentação — o agente revalida a topologia viva ao iniciar e durante a captura.
+
+Validação recomendada em estação com pelo menos dois monitores:
+
+1. no inventário do dispositivo, confirme posição `(x,y)`, resolução, primário, DPI/escala e identificador operacional de cada monitor;
+2. inicie uma sessão no monitor primário, habilite o controle e valide clique, arraste, rolagem, digitação e posição do cursor remoto;
+3. repita em um monitor secundário individual, preferencialmente posicionado à esquerda ou acima do primário para produzir coordenadas negativas, e confirme que os cliques caem exatamente na janela visível;
+4. use escalas diferentes por monitor, por exemplo 100% e 150%/175%, e confirme alinhamento de cliques e cursor em pixels reais;
+5. inicie o modo de todos os monitores e confirme enquadramento, leitura da moldura, input em cada monitor e comportamento correto nos espaços vazios;
+6. desconecte ou desative o monitor selecionado durante uma sessão de teste e confirme falha explícita/bloqueio de input em vez de deslocamento silencioso para outra área;
+7. em agente anterior à 0.7.8, confirme que o console não oferece seleção explícita e que o servidor recusa pedidos explícitos incompatíveis;
+8. verifique início/fim da sessão na auditoria com a seleção registrada.
+
 Validação opcional de consentimento/indicação local em laboratório:
 
 1. em **Configurações**, selecione indicação local sem bloqueio e execute um comando com um usuário autorizado em um dispositivo com sessão gráfica ativa, confirmando o aviso local e a execução imediata;

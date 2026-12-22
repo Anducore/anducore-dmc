@@ -30,6 +30,7 @@ struct ControlMessage {
     keyframe: Option<bool>,
     stop: Option<bool>,
     input: Option<input::InputEvent>,
+    monitor: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -57,9 +58,18 @@ fn main() {
 }
 
 fn run() -> i32 {
-    // DPI awareness para capturar as dimensões reais da área de trabalho.
+    // Per-monitor DPI awareness v2 é obrigatório para geometria multi-monitor:
+    // posições, resoluções e o espaço virtual precisam estar em pixels reais,
+    // não na métrica virtualizada do monitor primário. Mantém o fallback da
+    // API clássica para Windows antigo sem a API moderna.
     unsafe {
-        let _ = windows::Win32::UI::WindowsAndMessaging::SetProcessDPIAware();
+        if windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        )
+        .is_err()
+        {
+            let _ = windows::Win32::UI::WindowsAndMessaging::SetProcessDPIAware();
+        }
     }
     if let Err(e) = encoder::mf_startup() {
         eprintln!("{e}");
@@ -145,18 +155,70 @@ fn stream_loop() -> Result<(), String> {
     });
 
     let mut params = Params::default();
-    // DXGI Desktop Duplication é o backend primário: captura atômica sem
-    // tearing, custo de CPU muito menor que BitBlt e repouso real em tela
-    // estática. GDI permanece como fallback para sessões/plataformas sem
-    // suporte à duplicação.
-    let mut backend = match dxgi::DxgiCapture::new() {
-        Ok(c) => {
-            eprintln!("captura: DXGI Desktop Duplication");
-            Backend::Dxgi(c)
+    // O agente envia a configuração inicial imediatamente após o spawn. Ela
+    // precisa ser consumida antes da criação do backend porque a seleção de
+    // monitor define a saída DXGI/região GDI autorizada. Um timeout curto
+    // preserva execução manual/depuração com o padrão primary.
+    let mut monitor_value: Option<String> = None;
+    let initial_wait = Instant::now();
+    while initial_wait.elapsed() < Duration::from_millis(1500) {
+        match control_rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(message) => {
+                if let Some(fps) = message.fps {
+                    if fps > 0 && fps <= 60 {
+                        params.fps = fps;
+                    }
+                }
+                if let Some(bitrate) = message.bitrate_kbps {
+                    if (200..=20000).contains(&bitrate) {
+                        params.bitrate_kbps = bitrate;
+                    }
+                }
+                if let Some(width) = message.max_width {
+                    if width > 0 {
+                        params.max_width = width;
+                    }
+                }
+                if let Some(height) = message.max_height {
+                    if height > 0 {
+                        params.max_height = height;
+                    }
+                }
+                monitor_value = message.monitor;
+                break;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err("canal de controle encerrado antes da configuração inicial".into()),
         }
-        Err(e) => {
-            eprintln!("DXGI indisponível ({e}) — fallback GDI");
-            Backend::Gdi(capture::GdiCapture::new())
+    }
+    let selection = match capture::CaptureSelection::parse(monitor_value.as_deref()) {
+        Ok(selection) => selection,
+        Err(e) => return Err(e),
+    };
+    // Valida a seleção antes de produzir qualquer frame. Erro aqui encerra o
+    // helper e chega ao operador como falha explícita da sessão.
+    if let Err(e) = selection.resolve() {
+        return Err(e);
+    }
+
+    // DXGI Desktop Duplication é o backend primário para monitores
+    // individuais: captura atômica sem tearing, custo de CPU muito menor que
+    // BitBlt e repouso real em tela estática. O modo all não é representável
+    // por uma única saída DXGI; ele usa GDI deliberadamente nesta etapa (ver
+    // ADR 0006), o que também cobre topologias distribuídas entre adaptadores.
+    let mut backend = if selection == capture::CaptureSelection::All {
+        eprintln!("captura: GDI da área virtual completa (modo todos os monitores)");
+        Backend::Gdi(capture::GdiCapture::new(selection.clone()))
+    } else {
+        match dxgi::DxgiCapture::new(selection.clone()) {
+            Ok(c) => {
+                eprintln!("captura: DXGI Desktop Duplication do monitor selecionado");
+                Backend::Dxgi(c)
+            }
+            Err(e) => {
+                eprintln!("DXGI indisponível ({e}) — fallback GDI da região selecionada");
+                Backend::Gdi(capture::GdiCapture::new(selection.clone()))
+            }
         }
     };
     let mut last_encode_at: Option<Instant> = None;
@@ -267,7 +329,8 @@ fn stream_loop() -> Result<(), String> {
                         Ok(None) => continue 'stream,
                         Err(e) => {
                             eprintln!("dxgi: {e} — fallback GDI permanente");
-                            backend = Backend::Gdi(capture::GdiCapture::new());
+                            input::clear_geometry(&geometry);
+                            backend = Backend::Gdi(capture::GdiCapture::new(selection.clone()));
                             continue 'stream;
                         }
                     }
@@ -285,7 +348,9 @@ fn stream_loop() -> Result<(), String> {
                     Err(e) => {
                         // Falhas transitórias (troca de sessão, bloqueio de
                         // tela) não derrubam o stream — mesmo critério do
-                        // helper Go.
+                        // helper Go. Enquanto não há prova de geometria
+                        // atualizada, input fica bloqueado por segurança.
+                        input::clear_geometry(&geometry);
                         eprintln!("captura: {e}");
                         std::thread::sleep(Duration::from_millis(500));
                         continue 'stream;
@@ -295,13 +360,13 @@ fn stream_loop() -> Result<(), String> {
         };
         // Publica a geometria real de captura para o injetor de input: as
         // dimensões são as nativas da região capturada (não as reescaladas
-        // de saída) e a origem no espaço virtual — primário em (0,0) no
-        // DXGI, área virtual completa no GDI.
+        // de saída) e a origem no espaço virtual — incluindo origens
+        // negativas de monitores à esquerda/acima do primário.
         match &backend {
-            Backend::Dxgi(c) => input::publish_geometry(&geometry, c.width(), c.height(), 0, 0),
-            Backend::Gdi(_) => {
-                let g = input::virtual_screen_geometry();
-                input::publish_geometry(&geometry, g.width, g.height, g.origin_x, g.origin_y);
+            Backend::Dxgi(c) => input::publish_geometry(&geometry, c.width(), c.height(), c.origin_x(), c.origin_y()),
+            Backend::Gdi(c) => {
+                let g = c.region();
+                input::publish_geometry(&geometry, g.width as u32, g.height as u32, g.origin_x, g.origin_y);
             }
         }
         let capture_ts = stream_t0.elapsed().as_millis() as u64;

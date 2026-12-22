@@ -440,7 +440,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
             ) : null}
             {openTabs.includes("remote-control") ? (
               <section className={activeTab === "remote-control" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
-                <DesktopStreamPanel device={device} isAdmin={isAdmin} />
+                <DesktopStreamPanel device={device} isAdmin={isAdmin} inventory={detail?.inventory ?? null} />
               </section>
             ) : null}
             {openTabs.includes("command") ? (

@@ -1,12 +1,12 @@
 # Roadmap executivo — Anducore DMC
 
-**Versão 0.3 — sincronizado com a linha de base 0.7.7 de 2026-12-22**
+**Versão 0.4 — sincronizado com a linha de base 0.7.8 de 2026-12-22**
 
 Este documento transforma a fila conceitual de recursos em uma proposta de releases priorizadas. Ele é o ponto de consulta rápido para decidir **o que vem primeiro**, **qual problema cada release resolve** e **quais dependências precisam ser respeitadas**.
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.7.7**, publicada em produção em 2026-12-22.
+- Linha de base atual: **0.7.8**, empacotada em 2026-12-22; a publicação operacional no portal é registrada separadamente quando executada.
 - A numeração funcional das versões anteriores deste roadmap foi superada pela execução real: as séries **0.6.x/0.7.x** foram consumidas pelo controle remoto, correções de desktop remoto, proteção contra desinstalação e melhorias do console — não por colaboração/estabilização, como previa o planejamento original. Esta versão do roadmap corrige esse desalinhamento.
 - As versões-alvo abaixo são **previsões de agrupamento executivo**, não compromissos de data nem garantia de escopo fechado. A ordem, as dependências e os critérios de saída são mais importantes que o número final.
 - Correções, endurecimento e pequenos recursos podem continuar saindo em patches **0.7.x** enquanto a próxima release maior é desenvolvida.
@@ -26,7 +26,7 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 
 “Gate técnico” e “gate obrigatório” não são classes de prioridade: indicam conjuntos de critérios que precisam ser atendidos antes de avançar para release candidate ou produção formal.
 
-## 3. Fotografia da linha de base 0.7.7
+## 3. Fotografia da linha de base 0.7.8
 
 ### 3.1 Capacidades já consolidadas
 
@@ -35,7 +35,7 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 - Terminal remoto, execução de comandos, inventário/monitoramento ampliados, processos, serviços, usuários/sessões, hardware/periféricos, GPU, armazenamento, telas, teste de velocidade dispositivo–servidor, análise visual de disco, logs do sistema, programas de inicialização e bloqueio remoto básico.
 - Explorador de arquivos com navegação hierárquica, seleção múltipla, exclusão recursiva durável, upload/download pelo navegador, transferências agente-agente persistentes/retomáveis, políticas de diretório, concessões granulares, estratégias de colisão e preservação de metadados suportados.
 - Captura estática sob demanda da área de trabalho, política de indicação/consentimento local e instalação assistida de captura para cenários Linux específicos.
-- Desktop remoto contínuo em Windows e Linux X11 por jpeg-tiles; WebRTC/H.264 na perna servidor↔navegador para Windows, com fallback automático jpeg-tiles/TCP quando WebRTC/UDP não conecta.
+- Desktop remoto contínuo em Windows e Linux X11 por jpeg-tiles; WebRTC/H.264 na perna servidor↔navegador para Windows, com fallback automático jpeg-tiles/TCP quando WebRTC/UDP não conecta. Em Windows 0.7.8+, o operador seleciona monitor primário, monitor individual ou todos os monitores, com geometria explícita de captura/input/cursor e rejeição de coordenadas fora da área autorizada.
 - Controle remoto de mouse/teclado em Windows, sempre iniciando em somente visualização, com permissão `desktop_control` separada, auditoria, compensação de botões invertidos e injeção por scan code.
 - Em Windows, helpers de streaming podem executar como SYSTEM dentro da sessão interativa; o modo jpeg-tiles acompanha desktop seguro/UAC/tela de logon, permite clicar em elevações e envia Ctrl+Alt+Del por `SendSAS` a partir do processo de serviço.
 - Proteção contra desinstalação por senha em níveis global/grupo/dispositivo, aplicada também offline pelo último estado conhecido, com desinstalação remota autorizada pelo servidor.
@@ -44,7 +44,7 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 ### 3.2 Limitações atuais que orientam a próxima fila
 
 - O controle remoto está implementado em **Windows**; Linux ainda está em visualização, sem injeção completa de mouse/teclado.
-- No caminho DXGI/H.264, a captura está centrada no **monitor primário**; não há seleção segura de monitor individual/todos os monitores nem matriz completa de coordenadas em múltiplos monitores/escalas.
+- A seleção multi-monitor segura já existe no Windows 0.7.8+, mas o modo H.264 **todos os monitores** usa composição GDI de maior custo em vez de um compositor DXGI multi-output; monitores rotacionados recaem no caminho GDI. A validação de campo ampliada da matriz de input continua necessária.
 - O modo jpeg-tiles já acompanha desktop seguro/UAC/tela de logon; o pipeline **H.264/Rust** ainda precisa de paridade completa ou de fallback explícito nesses cenários.
 - A indicação visual local de sessão visualizada/controlada ainda não está implementada no dispositivo.
 - A política explícita de acesso **unattended** ainda não existe como permissão/configuração própria.
@@ -93,8 +93,7 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 
 | Item | Prioridade | Dependências e observações |
 |---|---:|---|
-| Multi-monitor seguro no Windows | R0 | Seleção de monitor individual e modo todos os monitores; representação explícita de geometria, origem, escala/DPI e monitor ativo; mapeamento de coordenadas validado antes de liberar controle. O backend DXGI cobre hoje o monitor primário e o fallback GDI cobre a área virtual sem seleção segura. |
-| Matriz de input em múltiplos monitores/escalas | R0 | Validar coordenadas absolutas, letterbox, monitores com resoluções/escalas diferentes e posicionamento não linear; impedir injeção no monitor errado ou fora da área capturada. |
+| Compositor DXGI multi-output e validação ampliada multi-monitor | R1 | A seleção segura Windows foi entregue na 0.7.8. Restam otimizar o modo todos os monitores por composição DXGI quando tecnicamente viável e exercitar a matriz humana ampliada de cliques/arraste/rolagem em topologias com origens negativas, resoluções diferentes e escalas distintas. |
 | Paridade H.264 com desktop seguro/UAC/tela de logon | R0 | Levar ao helper Rust/H.264 o acompanhamento de desktop já validado no jpeg-tiles, ou implementar fallback explícito/automático para jpeg-tiles nesses cenários sem tela preta nem perda de controle. |
 | Validação do endurecimento de credenciais do Windows | R0 | Medir o efeito de KB5080542/CVE-2026-20824 em logon e campos de credenciais; ajustar mecanismo legítimo quando possível e documentar limitações reais sem prometer contorno da segurança local. |
 | Indicação visual local de sessão ativa/controlada | R0 | Indicação no dispositivo quando tecnicamente viável, distinguindo visualização e controle, integrada à política de consentimento/indicação. Não é a cortina de privacidade avançada; é a sinalização básica pendente do beta. |
@@ -105,7 +104,7 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 
 ### 6.2 Critérios de saída
 
-- Operador consegue escolher monitor individual ou todos os monitores onde a plataforma suportar, com coordenadas corretas e sem vazamento de input para área não exibida.
+- Operador consegue escolher monitor individual ou todos os monitores onde a plataforma suportar, com coordenadas corretas e sem vazamento de input para área não exibida; a fatia Windows existe desde a 0.7.8 e precisa permanecer sem regressão na validação de campo.
 - Sessões Windows/UAC/tela de logon funcionam com paridade real entre H.264 e jpeg-tiles ou com fallback automático claramente informado, sem regressão das correções de tela preta.
 - Toda sessão continua iniciando somente visualização; controle exige ação consciente, permissão `desktop_control` e auditoria.
 - Indicação local, consentimento, encerramento e política unattended seguem configuração explícita e são auditáveis.

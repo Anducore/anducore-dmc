@@ -6,6 +6,43 @@ import (
 	"testing"
 )
 
+func TestStreamMonitorArgumentRoundTrip(t *testing.T) {
+	selections := []string{"", "primary", "all", `\\.\DISPLAY1`, `\\.\DISPLAY23`}
+	for _, selection := range selections {
+		decoded, err := decodeStreamMonitorArg(encodeStreamMonitorArg(selection))
+		if err != nil {
+			t.Fatalf("decodificar seleção %q: %v", selection, err)
+		}
+		wanted := selection
+		if wanted == "" {
+			wanted = "primary"
+		}
+		if decoded != wanted {
+			t.Fatalf("roundtrip da seleção %q resultou em %q", selection, decoded)
+		}
+	}
+	if _, err := decodeStreamMonitorArg("%%%"); err == nil {
+		t.Fatal("seleção interna inválida deve ser recusada")
+	}
+}
+
+func TestParseStreamHelperParamsAcceptsLegacyAndMonitorForms(t *testing.T) {
+	legacy, err := parseStreamHelperParams([]string{"15", "75", "1920", "1080"})
+	if err != nil {
+		t.Fatalf("forma legada de 4 argumentos: %v", err)
+	}
+	if legacy.Monitor != "" {
+		t.Fatalf("forma legada deve manter seleção vazia/implícita, veio %q", legacy.Monitor)
+	}
+	withMonitor, err := parseStreamHelperParams([]string{"15", "75", "1920", "1080", encodeStreamMonitorArg(`\\.\DISPLAY2`)})
+	if err != nil {
+		t.Fatalf("forma com monitor: %v", err)
+	}
+	if withMonitor.Monitor != `\\.\DISPLAY2` {
+		t.Fatalf("monitor decodificado incorreto: %q", withMonitor.Monitor)
+	}
+}
+
 func TestStreamDifferFirstFrameIsKeyframe(t *testing.T) {
 	differ := newStreamDiffer()
 	frame := image.NewNRGBA(image.Rect(0, 0, 128, 128))

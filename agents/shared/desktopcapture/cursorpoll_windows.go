@@ -7,10 +7,12 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/fnv"
+	"runtime"
 	"strconv"
 	"time"
 	"unsafe"
 
+	sharedplatform "github.com/superard/anducore-dmc/agents/shared/platform"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"golang.org/x/sys/windows"
 )
@@ -30,14 +32,16 @@ import (
 // visualizador mantém cache por shape_id e renderiza a imagem real.
 
 var (
-	cursorUser32      = windows.NewLazySystemDLL("user32.dll")
-	cursorGdi32       = windows.NewLazySystemDLL("gdi32.dll")
-	procGetCursorPos  = cursorUser32.NewProc("GetCursorPos")
-	procGetCursorInfo = cursorUser32.NewProc("GetCursorInfo")
-	procGetIconInfo   = cursorUser32.NewProc("GetIconInfo")
-	procDrawIconEx    = cursorUser32.NewProc("DrawIconEx")
-	procGetObjectW    = cursorGdi32.NewProc("GetObjectW")
-	procCreateDIBSec  = cursorGdi32.NewProc("CreateDIBSection")
+	cursorUser32              = windows.NewLazySystemDLL("user32.dll")
+	cursorGdi32               = windows.NewLazySystemDLL("gdi32.dll")
+	procGetCursorPos          = cursorUser32.NewProc("GetCursorPos")
+	procGetPhysicalCursorPos  = cursorUser32.NewProc("GetPhysicalCursorPos")
+	procSetThreadDpiAwareness = cursorUser32.NewProc("SetThreadDpiAwarenessContext")
+	procGetCursorInfo         = cursorUser32.NewProc("GetCursorInfo")
+	procGetIconInfo           = cursorUser32.NewProc("GetIconInfo")
+	procDrawIconEx            = cursorUser32.NewProc("DrawIconEx")
+	procGetObjectW            = cursorGdi32.NewProc("GetObjectW")
+	procCreateDIBSec          = cursorGdi32.NewProc("CreateDIBSection")
 )
 
 const (
@@ -77,11 +81,49 @@ type bitmapStruct struct {
 	bmBits       uintptr
 }
 
+// makeCursorThreadDPIAware coloca o thread dedicado do poller em contexto
+// per-monitor v2. Sem isso, coordenadas Win32 podem ser virtualizadas conforme
+// o DPI do monitor primário e deixar de corresponder às dimensões físicas da
+// captura em estações com escala acima de 100%. O poller prende a goroutine ao
+// thread porque o contexto de DPI é por thread, não global ao processo.
+func makeCursorThreadDPIAware() (uintptr, bool) {
+	if err := procSetThreadDpiAwareness.Find(); err != nil {
+		return 0, false
+	}
+	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4.
+	previous, _, _ := procSetThreadDpiAwareness.Call(uintptr(^uint64(3)))
+	return previous, previous != 0
+}
+
+func restoreCursorThreadDPIAwareness(previous uintptr) {
+	_, _, _ = procSetThreadDpiAwareness.Call(previous)
+}
+
+// translateCursorToRegion é a matemática pura da projeção do cursor no
+// vídeo entregue. Posições absolutas do desktop virtual viram coordenadas
+// locais da região; cursor fora da área capturada ou geometria inválida é
+// invisível, nunca aproximado para uma borda que o operador não está vendo.
+func translateCursorToRegion(x, y int32, visible bool, region sharedplatform.DisplayRegion, regionValid bool) (int32, int32, bool) {
+	inside := regionValid && visible && region.Width > 0 && region.Height > 0 &&
+		x >= region.X && x < region.X+region.Width &&
+		y >= region.Y && y < region.Y+region.Height
+	if !inside {
+		return 0, 0, false
+	}
+	return x - region.X, y - region.Y, true
+}
+
 func readCursorState() (x, y int32, visible bool, handle windows.Handle, err error) {
 	var point struct{ X, Y int32 }
-	ret, _, callErr := procGetCursorPos.Call(uintptr(unsafe.Pointer(&point)))
+	// GetPhysicalCursorPos é explícito sobre pixels físicos. O fallback para
+	// GetCursorPos preserva Windows antigo/cenários em que a API falhe; nesses
+	// casos o contexto per-monitor do thread ainda evita a virtualização.
+	ret, _, callErr := procGetPhysicalCursorPos.Call(uintptr(unsafe.Pointer(&point)))
 	if ret == 0 {
-		return 0, 0, false, 0, callErr
+		ret, _, callErr = procGetCursorPos.Call(uintptr(unsafe.Pointer(&point)))
+		if ret == 0 {
+			return 0, 0, false, 0, callErr
+		}
 	}
 	info := cursorInfoStruct{cbSize: uint32(unsafe.Sizeof(cursorInfoStruct{}))}
 	ret, _, callErr = procGetCursorInfo.Call(uintptr(unsafe.Pointer(&info)))
@@ -223,10 +265,18 @@ type cursorEmitter interface {
 // somente transições reais — tela parada com cursor parado não gera tráfego.
 // Os pixels de cada forma são enviados uma única vez por sessão; transições
 // seguintes carregam apenas o shape_id, que o visualizador resolve pelo cache.
-func runCursorPoller(ctx context.Context, streamID string, sink DesktopStreamSink) {
+func runCursorPoller(ctx context.Context, streamID string, monitorSelection string, sink DesktopStreamSink) {
 	emitter, ok := sink.(cursorEmitter)
 	if !ok {
 		return
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if previous, changed := makeCursorThreadDPIAware(); changed {
+		// O contexto de DPI é uma propriedade do thread de sistema operacional.
+		// Restaurá-lo antes de destravar evita vazar awareness por monitor para
+		// goroutines não relacionadas quando o thread retornar ao pool da runtime.
+		defer restoreCursorThreadDPIAwareness(previous)
 	}
 	ticker := time.NewTicker(33 * time.Millisecond)
 	defer ticker.Stop()
@@ -235,6 +285,10 @@ func runCursorPoller(ctx context.Context, streamID string, sink DesktopStreamSin
 	var lastX, lastY int32
 	var lastVisible bool
 	var lastShapeID string
+	var lastWidth, lastHeight int32
+	var geometry sharedplatform.DisplayRegion
+	var geometryValid bool
+	var geometryLoadedAt time.Time
 	first := true
 	for {
 		select {
@@ -258,16 +312,35 @@ func runCursorPoller(ctx context.Context, streamID string, sink DesktopStreamSin
 		if shape != nil {
 			shapeID = shape.id
 		}
-		if first || x != lastX || y != lastY || visible != lastVisible || shapeID != lastShapeID {
-			// Dimensões do desktop virtual inteiro (todos os monitores): o
-			// visualizador deriva a escala vídeo/desktop e esconde o cursor
-			// quando ele está fora da região capturada.
-			cxw, _, _ := procGetSystemMetrics.Call(76) // SM_CXVIRTUALSCREEN
-			cyh, _, _ := procGetSystemMetrics.Call(77) // SM_CYVIRTUALSCREEN
+		// A posição Win32 é absoluta no desktop virtual, enquanto o vídeo
+		// entregue representa somente a região selecionada. A geometria é a
+		// mesma seleção resolvida pela captura, revalidada em uma cadência
+		// curta para acompanhar mudança de resolução/topologia sem enumerar
+		// monitores a cada amostra de 33ms.
+		if geometryLoadedAt.IsZero() || time.Since(geometryLoadedAt) >= time.Second {
+			resolved, resolveErr := sharedplatform.ResolveDisplaySelection(monitorSelection)
+			geometryValid = resolveErr == nil && resolved.Width > 0 && resolved.Height > 0
+			if geometryValid {
+				geometry = resolved
+			} else {
+				geometry = sharedplatform.DisplayRegion{}
+			}
+			geometryLoadedAt = time.Now()
+		}
+		cursorX, cursorY, inside := translateCursorToRegion(x, y, visible, geometry, geometryValid)
+		width, height := int32(0), int32(0)
+		if geometryValid {
+			width, height = geometry.Width, geometry.Height
+		}
+		if first || cursorX != lastX || cursorY != lastY || inside != lastVisible || shapeID != lastShapeID || width != lastWidth || height != lastHeight {
+			// X/Y e dimensões são locais à região capturada, já sem a origem
+			// virtual — inclusive negativa — aplicada. Cursor fora da região
+			// entregue é reportado como invisível em vez de projetado sobre
+			// outra parte do vídeo.
 			update := &agentv1.DesktopCursorUpdate{
-				StreamId: streamID, X: x, Y: y, Visible: visible, Shape: "arrow",
+				StreamId: streamID, X: cursorX, Y: cursorY, Visible: inside, Shape: "arrow",
 				TimestampMs:  time.Now().UnixMilli(),
-				DesktopWidth: uint32(cxw), DesktopHeight: uint32(cyh),
+				DesktopWidth: uint32(width), DesktopHeight: uint32(height),
 			}
 			if shape != nil {
 				update.ShapeId = shape.id
@@ -281,7 +354,7 @@ func runCursorPoller(ctx context.Context, streamID string, sink DesktopStreamSin
 				}
 			}
 			emitter.EmitCursorUpdate(update)
-			lastX, lastY, lastVisible, lastShapeID, first = x, y, visible, shapeID, false
+			lastX, lastY, lastVisible, lastShapeID, lastWidth, lastHeight, first = cursorX, cursorY, inside, shapeID, width, height, false
 		}
 	}
 }

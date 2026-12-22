@@ -19,9 +19,13 @@
 //! CPU. O custo do draw é irrisório para qualquer GPU com driver WDDM, e a
 //! qualidade bilinear supera o nearest-neighbor que a conversão aplicava.
 //!
-//! Limitação conhecida da primeira etapa: captura apenas o monitor primário
-//! (a duplicação é por saída). Quando a duplicação não está disponível —
-//! sessão 0, secure desktop, plataforma sem WDDM — o chamador cai para GDI.
+//! A duplicação continua sendo por saída individual: monitores explícitos e o
+//! primário usam este backend; o modo "todos os monitores" não é representável
+//! por uma única saída DXGI e segue pelo fallback GDI do chamador. Quando a
+//! duplicação não está disponível — sessão 0, secure desktop, plataforma sem
+//! WDDM — o chamador também cai para GDI.
+
+use crate::capture::CaptureSelection;
 
 use windows::core::Interface;
 use windows::Win32::Foundation::RECT;
@@ -36,7 +40,7 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING,
     D3D11_VIEWPORT,
 };
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_MODE_ROTATION_IDENTITY};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ERROR_ACCESS_LOST, DXGI_ERROR_WAIT_TIMEOUT, IDXGIAdapter1,
     IDXGIFactory1, IDXGIOutput1, IDXGIOutputDuplication, IDXGIResource, DXGI_OUTDUPL_FRAME_INFO,
@@ -76,6 +80,9 @@ pub struct DxgiCapture {
     staging: Option<ID3D11Texture2D>,
     width: u32,
     height: u32,
+    origin_x: i32,
+    origin_y: i32,
+    selection: CaptureSelection,
     // Buffer contíguo persistente da imagem acumulada da tela: somente as
     // linhas sujas são copiadas do staging a cada quadro; as demais já estão
     // corretas de quadros anteriores. Persistente também para eliminar a
@@ -113,7 +120,7 @@ pub struct DxgiFrame {
 }
 
 impl DxgiCapture {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(selection: CaptureSelection) -> Result<Self, String> {
         unsafe {
             let mut device = None;
             let mut context = None;
@@ -138,6 +145,9 @@ impl DxgiCapture {
                 staging: None,
                 width: 0,
                 height: 0,
+                origin_x: 0,
+                origin_y: 0,
+                selection,
                 pixels: Vec::new(),
                 dirty_rects: vec![RECT::default(); MAX_DIRTY_RECTS],
                 move_rects: vec![DXGI_OUTDUPL_MOVE_RECT::default(); MAX_DIRTY_RECTS],
@@ -165,12 +175,51 @@ impl DxgiCapture {
     unsafe fn create_duplication(&mut self) -> Result<(), String> {
         let factory: IDXGIFactory1 =
             CreateDXGIFactory1().map_err(|e| format!("CreateDXGIFactory1: {e}"))?;
-        let adapter: IDXGIAdapter1 = factory
-            .EnumAdapters1(0)
-            .map_err(|e| format!("EnumAdapters1: {e}"))?;
-        let output = adapter
-            .EnumOutputs(0)
-            .map_err(|e| format!("EnumOutputs: {e}"))?;
+        let mut selected = None;
+        'adapters: for adapter_index in 0..64 {
+            let adapter: IDXGIAdapter1 = match factory.EnumAdapters1(adapter_index) {
+                Ok(adapter) => adapter,
+                Err(_) => break,
+            };
+            for output_index in 0..64 {
+                let output = match adapter.EnumOutputs(output_index) {
+                    Ok(output) => output,
+                    Err(_) => break,
+                };
+                let desc = match output.GetDesc() {
+                    Ok(desc) => desc,
+                    Err(_) => continue,
+                };
+                if !desc.AttachedToDesktop.as_bool() {
+                    continue;
+                }
+                let matches = match &self.selection {
+                    // O monitor primário é sempre a origem (0,0) do desktop
+                    // virtual. Essa invariante evita depender de ordem de
+                    // enumeração de adaptadores/saídas.
+                    CaptureSelection::Primary => desc.DesktopCoordinates.left == 0 && desc.DesktopCoordinates.top == 0,
+                    CaptureSelection::Device(device) => decode_device_name(&desc.DeviceName).eq_ignore_ascii_case(device),
+                    CaptureSelection::All => false,
+                };
+                if matches {
+                    selected = Some((output, desc));
+                    break 'adapters;
+                }
+            }
+        }
+        let (output, output_desc) = match selected {
+            Some(value) => value,
+            None => {
+                return Err(match &self.selection {
+                    CaptureSelection::Primary => "nenhuma saída DXGI primária anexada ao desktop".into(),
+                    CaptureSelection::Device(device) => format!("o monitor {device} não existe como saída DXGI ativa"),
+                    CaptureSelection::All => "o modo todos os monitores não é capturável por uma única saída DXGI".into(),
+                });
+            }
+        };
+        if output_desc.Rotation != DXGI_MODE_ROTATION_IDENTITY {
+            return Err("saída DXGI rotacionada; usando fallback GDI para preservar o mapeamento correto".into());
+        }
         let output1: IDXGIOutput1 = output.cast().map_err(|e| format!("IDXGIOutput1: {e}"))?;
         let duplication = output1
             .DuplicateOutput(&self.device)
@@ -179,6 +228,8 @@ impl DxgiCapture {
         let desc = duplication.GetDesc();
         self.width = desc.ModeDesc.Width;
         self.height = desc.ModeDesc.Height;
+        self.origin_x = output_desc.DesktopCoordinates.left;
+        self.origin_y = output_desc.DesktopCoordinates.top;
         self.staging = None;
         self.duplication = Some(duplication);
         Ok(())
@@ -461,9 +512,10 @@ impl DxgiCapture {
                 full_dirty = true;
             }
 
-            // Dirty rects do compositor, em coordenadas de desktop. Move
-            // rects não constam dos dirty rects segundo a MSDN: seus destinos
-            // também alteram pixels e entram no mesmo mapa de linhas.
+            // Dirty rects do compositor, em coordenadas locais da saída
+            // duplicada. Move rects não constam dos dirty rects segundo a
+            // MSDN: origem e destino alteram pixels e entram no mesmo mapa
+            // de linhas, como na implementação de referência do WebRTC.
             let mut dirty_rows = vec![false; height];
             let mut degraded = false;
             // Fator de mapeamento desktop→readback: 1.0 sem reescala.
@@ -505,9 +557,23 @@ impl DxgiCapture {
                 .is_ok()
             {
                 let count = move_required as usize / std::mem::size_of::<DXGI_OUTDUPL_MOVE_RECT>();
-                for mv in self.move_rects.iter().take(count.min(MAX_DIRTY_RECTS)) {
-                    mark_rows(mv.DestinationRect.top, mv.DestinationRect.bottom, &mut dirty_rows);
+                if count > MAX_DIRTY_RECTS {
+                    degraded = true;
+                } else {
+                    for mv in self.move_rects.iter().take(count) {
+                        // Move rects "unmoved" não alteram pixel algum; para
+                        // os demais, tanto a área de origem quanto a de
+                        // destino precisam ser recopiadas da imagem atual.
+                        if mv.SourcePoint.x == mv.DestinationRect.left && mv.SourcePoint.y == mv.DestinationRect.top {
+                            continue;
+                        }
+                        let move_height = mv.DestinationRect.bottom - mv.DestinationRect.top;
+                        mark_rows(mv.SourcePoint.y, mv.SourcePoint.y.saturating_add(move_height), &mut dirty_rows);
+                        mark_rows(mv.DestinationRect.top, mv.DestinationRect.bottom, &mut dirty_rows);
+                    }
                 }
+            } else {
+                degraded = true;
             }
 
             let staging = if rescaling {
@@ -586,4 +652,15 @@ impl DxgiCapture {
     pub fn height(&self) -> u32 {
         self.height
     }
+    pub fn origin_x(&self) -> i32 {
+        self.origin_x
+    }
+    pub fn origin_y(&self) -> i32 {
+        self.origin_y
+    }
+}
+
+fn decode_device_name(raw: &[u16]) -> String {
+    let end = raw.iter().position(|c| *c == 0).unwrap_or(raw.len());
+    String::from_utf16_lossy(&raw[..end])
 }

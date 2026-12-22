@@ -149,7 +149,7 @@ func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*de
 	// argumentos de linha de comando, todo parâmetro chega pelo stdin.
 	initial := streamParams{
 		FPS: params.FPS, MaxWidth: params.MaxWidth, MaxHeight: params.MaxHeight,
-		BitrateKbps: params.BitrateKbps, Keyframe: true,
+		BitrateKbps: params.BitrateKbps, Keyframe: true, Monitor: params.Monitor,
 	}
 	encoder := &streamControlWriter{writer: stdinWrite}
 	if err := encoder.send(initial); err != nil {
@@ -194,7 +194,7 @@ func spawnH264HelperDirect(helper string, params streamParams) (*desktopStreamPr
 	}
 	initial := streamParams{
 		FPS: params.FPS, MaxWidth: params.MaxWidth, MaxHeight: params.MaxHeight,
-		BitrateKbps: params.BitrateKbps, Keyframe: true,
+		BitrateKbps: params.BitrateKbps, Keyframe: true, Monitor: params.Monitor,
 	}
 	encoder := &streamControlWriter{writer: stdinPipe}
 	if err := encoder.send(initial); err != nil {

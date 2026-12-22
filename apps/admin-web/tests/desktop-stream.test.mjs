@@ -50,6 +50,28 @@ test("renderiza controles de visualização remota com aviso de somente leitura"
   assert.match(markup, /Qualidade/);
 });
 
+test("renderiza seleção de monitores para agente Windows compatível", async () => {
+  const Panel = await loadPanel();
+  const inventory = {
+    displays: [
+      { name: "Monitor esquerdo", deviceName: String.raw`\\.\DISPLAY1`, resolutionWidth: 1920, resolutionHeight: 1080, positionX: -1920, positionY: 0, scalePercent: 100 },
+      { name: "Monitor principal", deviceName: String.raw`\\.\DISPLAY2`, resolutionWidth: 3840, resolutionHeight: 2160, positionX: 0, positionY: 0, scalePercent: 150, primary: true },
+    ],
+  };
+  const markup = renderToStaticMarkup(createElement(Panel, { device: deviceFixture({ agent_version: "0.7.8" }), inventory }));
+  assert.match(markup, />Monitor</);
+  assert.match(markup, /Monitor primário/);
+  assert.match(markup, /Monitor esquerdo/);
+  assert.match(markup, /Todos os monitores/);
+  assert.match(markup, /5760×2160/);
+});
+
+test("oculta seleção de monitores em agentes sem suporte", async () => {
+  const Panel = await loadPanel();
+  const markup = renderToStaticMarkup(createElement(Panel, { device: deviceFixture({ agent_version: "0.7.7" }) }));
+  assert.doesNotMatch(markup, />Monitor</);
+});
+
 test("informa requisito de versão para agentes antigos", async () => {
   const Panel = await loadPanel();
   const markup = renderToStaticMarkup(createElement(Panel, { device: deviceFixture({ agent_version: "0.2.31" }) }));
@@ -70,6 +92,13 @@ test("possui traduções em inglês para visualização remota contínua", () =>
     "X11 nativo contínuo (sem dependências)",
     "Portal XDG contínuo (Wayland, modo degradado)",
     "Windows GDI contínuo na sessão interativa",
+    "Monitor",
+    "Monitor primário",
+    "Todos os monitores",
+    "primário",
+    "Encerre a visualização para selecionar outro monitor. A seleção não muda no meio de uma sessão ativa.",
+    "Seleciona qual monitor remoto será visualizado e controlado nesta sessão.",
+    "Monitor visualizado/controlado nesta sessão",
   ];
   for (const key of keys) {
     assert.ok(englishTranslations[key], `tradução ausente: ${key}`);

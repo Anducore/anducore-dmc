@@ -337,6 +337,14 @@ message DesktopStreamStart {
   // bitrate_kbps é o teto de bits por segundo do bitstream H.264; zero usa
   // o padrão do agente. Não se aplica ao codec jpeg-tiles.
   uint32 bitrate_kbps = 11;
+  // monitor_selection define a região autorizada de captura/input no Windows:
+  // vazio ou primary usa o monitor primário; all usa o desktop virtual
+  // completo; qualquer outro valor é o nome de dispositivo GDI/DXGI da
+  // topologia corrente (por exemplo \\.\DISPLAY1), validado pelo agente no
+  // início da sessão. Agentes antigos desconhecem o campo e mantêm o
+  // comportamento legado; o console não deve oferecer seleção explícita sem
+  // a versão/capacidade compatível.
+  string monitor_selection = 12;
 }
 
 // DesktopStreamStop encerra uma sessão de streaming em andamento. reason é
@@ -419,7 +427,8 @@ message DesktopVideoFrame {
 // canal separado dos quadros de vídeo, em alta taxa e custo irrisório: o
 // navegador sobrepõe o cursor sobre o vídeo, restaurando a responsividade
 // percebida mesmo quando os quadros chegam em taxa menor. Coordenadas em
-// pixels do desktop virtual na origem da captura; shape identifica a forma
+// pixels locais da região capturada (origem virtual já subtraída), com cursor
+// fora da região reportado como invisível; shape identifica a forma
 // lógica (arrow, ibeam, hand, wait, cross, size_*, none ou desconhecida) para
 // renderização vetorial no visualizador.
 message DesktopCursorUpdate {
@@ -440,9 +449,9 @@ message DesktopCursorUpdate {
   uint32 shape_height = 10;
   int32 hotspot_x = 11;
   int32 hotspot_y = 12;
-  // Dimensões do desktop virtual na origem — o visualizador deriva a escala
-  // entre coordenadas do cursor e pixels do vídeo (a captura pode ser
-  // reescalada), inclusive para esconder o cursor fora da região capturada.
+  // Dimensões nativas da região capturada — o visualizador deriva a escala
+  // entre coordenadas locais do cursor e pixels do vídeo (a captura pode ser
+  // reescalada).
   uint32 desktop_width = 13;
   uint32 desktop_height = 14;
 }
@@ -582,6 +591,11 @@ message HardwareComponent {
 // é a taxa de atualização padrão em mili-hertz (60000 = 60 Hz); zero indica que
 // a plataforma não a expôs. resolution_width/height são os pixels do modo
 // atual ou preferido; state usa connected, disconnected ou unknown.
+// device_name é o identificador operacional opaco da topologia corrente no
+// Windows (por exemplo \\.\DISPLAY1), não uma identidade física permanente;
+// position_x/y são a origem do monitor no desktop virtual e podem ser
+// negativos. dpi_x/y e scale_percent descrevem a escala efetiva quando a
+// plataforma a expõe; zero indica desconhecido.
 message DisplayInventory {
   string name = 1;
   uint32 resolution_width = 2;
@@ -589,6 +603,12 @@ message DisplayInventory {
   uint32 refresh_rate_millihertz = 4;
   bool primary = 5;
   string state = 6;
+  string device_name = 7;
+  int32 position_x = 8;
+  int32 position_y = 9;
+  uint32 dpi_x = 10;
+  uint32 dpi_y = 11;
+  uint32 scale_percent = 12;
 }
 
 // ServiceInventory é um retrato de serviço do sistema operacional. state usa

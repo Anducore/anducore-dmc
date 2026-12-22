@@ -203,6 +203,12 @@ export interface DeviceDisplay {
   refreshRateMillihertz?: number;
   primary?: boolean;
   state?: string;
+  deviceName?: string;
+  positionX?: number;
+  positionY?: number;
+  dpiX?: number;
+  dpiY?: number;
+  scalePercent?: number;
 }
 
 export interface DeviceService {

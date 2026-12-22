@@ -9,6 +9,8 @@ import (
 	"os"
 	"runtime"
 	"unsafe"
+
+	sharedplatform "github.com/superard/anducore-dmc/agents/shared/platform"
 )
 
 // RunDesktopStreamHelper executa dentro da sessão interativa e produz frames
@@ -16,8 +18,8 @@ import (
 // GDI entre frames — criar DC/bitmap por frame custaria alocações de megabytes
 // por segundo sem necessidade.
 func RunDesktopStreamHelper(args []string) int {
-	if len(args) != 4 {
-		_, _ = fmt.Fprintln(os.Stderr, "uso interno: desktop-stream-helper <fps> <quality> <max-width> <max-height>")
+	if len(args) != 4 && len(args) != 5 {
+		_, _ = fmt.Fprintln(os.Stderr, "uso interno: desktop-stream-helper <fps> <quality> <max-width> <max-height> [monitor-b64]")
 		return 2
 	}
 	params, err := parseStreamHelperParams(args)
@@ -38,7 +40,7 @@ func RunDesktopStreamHelper(args []string) int {
 	// de controle do runStreamLoop: EOF no stdin fecha o canal de controle e
 	// encerra o loop, sem um vigia separado disputando os mesmos bytes.
 
-	session := &gdiStreamSession{}
+	session := &gdiStreamSession{selection: params.Monitor}
 	defer session.release()
 	if err := runStreamLoop(ctx, session.capture, os.Stdout, os.Stdin, params); err != nil && err != context.Canceled {
 		_, _ = fmt.Fprintln(os.Stderr, err.Error())
@@ -52,14 +54,15 @@ func RunDesktopStreamHelper(args []string) int {
 // desktop de input muda — os objetos pertencem ao desktop em que foram
 // criados e leem o desktop errado após uma troca.
 type gdiStreamSession struct {
-	screenDC uintptr
-	memoryDC uintptr
-	bitmap   uintptr
-	width    int
-	height   int
-	x        int
-	y        int
-	desktop  string
+	screenDC  uintptr
+	memoryDC  uintptr
+	bitmap    uintptr
+	width     int
+	height    int
+	x         int
+	y         int
+	desktop   string
+	selection string
 }
 
 func (s *gdiStreamSession) release() {
@@ -82,21 +85,25 @@ func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	x := int(getSystemMetric(smXVirtualScreen))
-	y := int(getSystemMetric(smYVirtualScreen))
-	width := int(getSystemMetric(smCXVirtualScreen))
-	height := int(getSystemMetric(smCYVirtualScreen))
-	if width <= 0 || height <= 0 {
-		width = int(getSystemMetric(0))
-		height = int(getSystemMetric(1))
-		x = 0
-		y = 0
+	region, err := sharedplatform.ResolveDisplaySelection(s.selection)
+	if err != nil {
+		// Se a seleção deixou de existir, a geometria anterior não é mais uma
+		// autorização válida para input. Bloquear imediatamente evita cliques
+		// traduzidos por uma topologia abandonada.
+		clearStreamInputGeometry()
+		return nil, err
 	}
+	x := int(region.X)
+	y := int(region.Y)
+	width := int(region.Width)
+	height := int(region.Height)
 	if width <= 0 || height <= 0 {
-		return nil, fmt.Errorf("não foi possível determinar as dimensões da área de trabalho")
+		clearStreamInputGeometry()
+		return nil, fmt.Errorf("não foi possível determinar as dimensões da região de captura")
 	}
 	if width > maxSourceWidth || height > maxSourceHeight || int64(width)*int64(height) > maxSourcePixels {
-		return nil, fmt.Errorf("dimensões da área de trabalho %dx%d excedem o limite seguro", width, height)
+		clearStreamInputGeometry()
+		return nil, fmt.Errorf("dimensões da região de captura %dx%d excedem o limite seguro", width, height)
 	}
 	// A realocação é decidida pelo desktop registrado na sessão, não pelo flag
 	// de troca do followInputDesktop: a anexação pode acontecer dentro da
@@ -111,6 +118,11 @@ func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
 		}
 		s.desktop = desktop
 	}
+
+	// Publica a geometria somente após a região e os objetos de captura terem
+	// sido resolvidos. Input e imagem passam a referenciar o mesmo retângulo,
+	// inclusive quando esse retângulo tem origem negativa no desktop virtual.
+	publishStreamInputGeometry(int32(width), int32(height), int32(x), int32(y))
 
 	result, _, callErr := procBitBlt.Call(s.memoryDC, 0, 0, uintptr(width), uintptr(height), s.screenDC, uintptr(int32(x)), uintptr(int32(y)), uintptr(srccopy|captureblt))
 	if result == 0 {
@@ -135,7 +147,7 @@ func (s *gdiStreamSession) capture(ctx context.Context) (image.Image, error) {
 		output.Pix[sourceOffset+2] = pixels[sourceOffset]
 		output.Pix[sourceOffset+3] = 255
 	}
-return output, nil
+	return output, nil
 }
 
 func (s *gdiStreamSession) allocate(width, height, x, y int) error {

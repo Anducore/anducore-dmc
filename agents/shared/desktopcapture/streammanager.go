@@ -34,6 +34,7 @@ type desktopStreamSession struct {
 	id        string
 	mechanism string
 	codec     string
+	monitor   string
 	process   *desktopStreamProcess
 	control   *streamControlWriter
 	cancel    context.CancelFunc
@@ -106,6 +107,7 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 	if params.BitrateKbps <= 0 {
 		params.BitrateKbps = 1500
 	}
+	params.Monitor = request.MonitorSelection
 
 	codec := request.Codec
 	var process *desktopStreamProcess
@@ -126,7 +128,7 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	session := &desktopStreamSession{
-		id: request.StreamId, mechanism: mechanism, codec: codec, process: process,
+		id: request.StreamId, mechanism: mechanism, codec: codec, monitor: params.Monitor, process: process,
 		control: &streamControlWriter{writer: process.Stdin}, cancel: cancel, done: make(chan struct{}),
 		stopping: make(chan struct{}),
 	}
@@ -265,7 +267,7 @@ func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStream
 	// Cursor em canal separado, amostrado a ~30Hz enquanto a sessão vive:
 	// independe da taxa de quadros e restaura a visibilidade do cursor no
 	// backend DXGI, que não o inclui na imagem capturada.
-	go runCursorPoller(ctx, session.id, sink)
+	go runCursorPoller(ctx, session.id, session.monitor, sink)
 
 	if session.codec == "h264" {
 		s.readH264Loop(ctx, session, sink, &framesSent, &bytesSent, &started, &streamErr)

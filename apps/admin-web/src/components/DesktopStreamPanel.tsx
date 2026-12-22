@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { Device } from "../types";
+import type { Device, DeviceDisplay, DeviceInventory } from "../types";
 import DesktopCaptureButton from "./DesktopCaptureButton";
 import { versionAtLeast } from "./RemoteOperations";
 import { Alert, Button } from "./ui";
@@ -23,6 +23,7 @@ interface StreamSession {
   frames_relayed?: number;
   frames_dropped?: number;
   bytes_received?: number;
+  monitor_selection?: string;
 }
 
 interface FrameTileMeta {
@@ -63,6 +64,44 @@ function formatKbps(bytesPerSecond: number) {
     return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MiB/s`;
   }
   return `${(bytesPerSecond / 1024).toFixed(0)} KiB/s`;
+}
+
+interface MonitorOption {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+function displayDimensions(display: DeviceDisplay) {
+  return display.resolutionWidth && display.resolutionHeight ? `${display.resolutionWidth}×${display.resolutionHeight}` : "";
+}
+
+function displayScale(display: DeviceDisplay) {
+  return display.scalePercent ? `${display.scalePercent}%` : "";
+}
+
+function displayOptionLabel(display: DeviceDisplay, index: number, t: (message: string) => string) {
+  const parts = [
+    `${index + 1}. ${display.name || display.deviceName || t("Monitor")}`,
+    displayDimensions(display),
+    displayScale(display),
+    display.primary ? t("primário") : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+function monitorInventoryBounds(displays: DeviceDisplay[]) {
+  if (!displays.length) {
+    return null;
+  }
+  const minX = Math.min(...displays.map((display) => display.positionX ?? 0));
+  const minY = Math.min(...displays.map((display) => display.positionY ?? 0));
+  const maxX = Math.max(...displays.map((display) => (display.positionX ?? 0) + (display.resolutionWidth ?? 0)));
+  const maxY = Math.max(...displays.map((display) => (display.positionY ?? 0) + (display.resolutionHeight ?? 0)));
+  if (maxX <= minX || maxY <= minY) {
+    return null;
+  }
+  return { width: maxX - minX, height: maxY - minY };
 }
 
 // Formas vetoriais do cursor sobrepostas ao vídeo. O contorno branco com
@@ -292,7 +331,7 @@ function containFraction(el: HTMLElement, vw: number, vh: number, clientX: numbe
   return { x, y };
 }
 
-export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device; isAdmin?: boolean }) {
+export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }: { device: Device; isAdmin?: boolean; inventory?: DeviceInventory | null }) {
   const { t } = usePreferences();
   const supported = versionAtLeast(device.agent_version, 0, 4, 0);
   const [phase, setPhase] = useState<StreamPhase>("idle");
@@ -306,6 +345,62 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
   // servidor. O ref espelha o estado para uso em handlers de eventos sem
   // re-registrar listeners a cada transição.
   const [controlEnabled, setControlEnabled] = useState(false);
+  const [monitorSelection, setMonitorSelection] = useState("primary");
+  const monitorSelectionRef = useRef("primary");
+
+  const windowsDevice = /windows/i.test(device.os_type || "");
+  const monitorCapable = windowsDevice && versionAtLeast(device.agent_version, 0, 7, 8);
+  const inventoriedDisplays = useMemo(() => {
+    const displays = (inventory?.displays || []).filter((display) => display.deviceName);
+    return [...displays].sort((left, right) => {
+      const y = (left.positionY ?? 0) - (right.positionY ?? 0);
+      return y !== 0 ? y : (left.positionX ?? 0) - (right.positionX ?? 0);
+    });
+  }, [inventory?.displays]);
+  const monitorOptions = useMemo<MonitorOption[]>(() => {
+    const primary = inventoriedDisplays.find((display) => display.primary);
+    const primaryDetails = primary ? [displayDimensions(primary), displayScale(primary)].filter(Boolean).join(" · ") : "";
+    const options: MonitorOption[] = [{
+      value: "primary",
+      label: primaryDetails ? `${t("Monitor primário")} · ${primaryDetails}` : t("Monitor primário"),
+      description: primary?.deviceName,
+    }];
+    inventoriedDisplays.forEach((display, index) => {
+      if (!display.deviceName) {
+        return;
+      }
+      options.push({
+        value: display.deviceName,
+        label: displayOptionLabel(display, index, t),
+        description: display.deviceName,
+      });
+    });
+    // O modo all não depende do inventário detalhado: a área virtual é
+    // resolvida pelo próprio agente. Ele continua oferecido quando o
+    // inventário ainda não chegou ou veio de antes da atualização do agente.
+    if (inventoriedDisplays.length !== 1) {
+      const bounds = monitorInventoryBounds(inventoriedDisplays);
+      options.push({
+        value: "all",
+        label: bounds ? `${t("Todos os monitores")} · ${bounds.width}×${bounds.height}` : t("Todos os monitores"),
+      });
+    }
+    return options;
+  }, [inventoriedDisplays, t]);
+
+  const selectMonitor = useCallback((value: string) => {
+    monitorSelectionRef.current = value;
+    setMonitorSelection(value);
+  }, []);
+
+  useEffect(() => {
+    if (!inventory?.displays?.length || monitorSelection === "primary" || monitorSelection === "all") {
+      return;
+    }
+    if (!monitorOptions.some((option) => option.value === monitorSelection)) {
+      selectMonitor("primary");
+    }
+  }, [inventory?.displays?.length, monitorOptions, monitorSelection, selectMonitor]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -700,6 +795,7 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
         && /windows/i.test(device.os_type || "")
         && typeof RTCPeerConnection !== "undefined";
       const bitrateForQuality = (value: number) => (value >= 85 ? 4000 : value >= 70 ? 1500 : 600);
+      const monitorPayload = monitorCapable ? { monitor_selection: monitorSelectionRef.current } : {};
 
       let stream: StreamSession | null = null;
       let usedCodec: "jpeg-tiles" | "h264" = "jpeg-tiles";
@@ -707,7 +803,7 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
         try {
           const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
             method: "POST",
-            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateForQuality(quality) },
+            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateForQuality(quality), ...monitorPayload },
           });
           stream = response.stream;
           usedCodec = "h264";
@@ -729,7 +825,7 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
           try {
             const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
               method: "POST",
-              body: { fps: fpsTarget, quality, method: "auto" },
+              body: { fps: fpsTarget, quality, method: "auto", ...monitorPayload },
             });
             stream = response.stream;
           } catch (error) {
@@ -833,7 +929,7 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
       setPhase("failed");
       setStreamError(error instanceof Error ? error.message : t("Não foi possível iniciar a visualização remota."));
     }
-  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, processFrameQueue, quality, resetControl, t]);
+  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, monitorCapable, processFrameQueue, quality, resetControl, t]);
   startStreamRef.current = startStream;
 
   // sendInput serializa um evento de input remoto no canal de sinalização —
@@ -1035,6 +1131,28 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
             <option value={85}>{t("Nítida")}</option>
           </select>
         </label>
+        {monitorCapable ? (
+          <label
+            className="flex items-center gap-1.5 text-xs text-slate-300"
+            title={active
+              ? t("Encerre a visualização para selecionar outro monitor. A seleção não muda no meio de uma sessão ativa.")
+              : t("Seleciona qual monitor remoto será visualizado e controlado nesta sessão.")}
+          >
+            {t("Monitor")}
+            <select
+              className="max-w-72 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs disabled:opacity-60"
+              value={monitorSelection}
+              onChange={(event) => selectMonitor(event.target.value)}
+              disabled={active}
+            >
+              {monitorOptions.map((option) => (
+                <option key={option.value} value={option.value} title={option.description || option.label}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {phase === "started" ? (
           <Button size="sm" variant="secondary" onClick={enterFullscreen}>
             {t("Tela cheia")}
@@ -1048,6 +1166,11 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
               <span>{stats.fps} fps</span>
               <span>{formatKbps(stats.kbps)}</span>
               <span title={t("Mecanismo de captura")}>{streamMechanismLabel(mechanism, t)}</span>
+              {monitorCapable ? (
+                <span title={t("Monitor visualizado/controlado nesta sessão")}>
+                  {monitorOptions.find((option) => option.value === monitorSelection)?.label || monitorSelection}
+                </span>
+              ) : null}
             </>
           ) : null}
         </div>

@@ -6269,6 +6269,24 @@ components:
         state:
           type: string
           enum: [connected, disconnected, unknown]
+        deviceName:
+          type: string
+          description: Nome operacional do dispositivo de vídeo na topologia corrente do Windows no formato \\.\DISPLAYn, quando exposto pelo agente 0.7.8 ou superior.
+        positionX:
+          type: integer
+          description: Origem horizontal do monitor no desktop virtual do Windows, em pixels reais; pode ser negativa.
+        positionY:
+          type: integer
+          description: Origem vertical do monitor no desktop virtual do Windows, em pixels reais; pode ser negativa.
+        dpiX:
+          type: integer
+          description: DPI efetivo horizontal reportado pelo Windows, quando disponível.
+        dpiY:
+          type: integer
+          description: DPI efetivo vertical reportado pelo Windows, quando disponível.
+        scalePercent:
+          type: integer
+          description: Escala efetiva da interface em percentual derivada do DPI (96 DPI = 100%).
     DeviceService:
       type: object
       description: Serviço do sistema operacional reportado no inventário periódico. Estados e tipos de inicialização variam conforme Windows/Linux.
@@ -7589,6 +7607,10 @@ components:
           maximum: 20000
           default: 0
           description: Bitrate alvo do encoder H.264 em kbps; zero usa a seleção automática do agente. Ignorado no codec jpeg-tiles.
+        monitor_selection:
+          type: string
+          maxLength: 128
+          description: Seleção de monitor da sessão em agentes Windows 0.7.8 ou superior. Vazio/primary usa o monitor primário; all captura o desktop virtual completo; um identificador Windows no formato \\.\DISPLAYn captura somente aquele monitor. A seleção é fixa durante a sessão e eventos de input fora da região entregue são rejeitados pelo agente.
     DesktopStream:
       type: object
       required: [id, device_id, state, created_at]
@@ -7624,6 +7646,9 @@ components:
         codec:
           type: string
           description: Codec efetivo da sessão (jpeg-tiles ou h264). Em sessões h264 o mecanismo reportado é windows_mf_h264_helper e o vídeo é entregue ao navegador por WebRTC; o endpoint /ws da sessão carrega a sinalização SDP/ICE em vez de tiles JPEG.
+        monitor_selection:
+          type: string
+          description: Seleção de monitor efetivamente solicitada para a sessão (vazio em sessões antigas sem suporte explícito).
         consent_mode:
           type: string
           enum: [disabled, notify, consent]

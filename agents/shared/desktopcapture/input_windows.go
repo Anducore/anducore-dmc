@@ -4,6 +4,7 @@ package desktopcapture
 
 import (
 	"encoding/binary"
+	"math"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -17,7 +18,8 @@ import (
 // convertidas para o espaço virtual do desktop, compensação de SM_SWAPBUTTON
 // e teclas por scan code PS/2 set 1. O pipeline jpeg-tiles captura a área
 // virtual inteira, então a geometria de referência é o próprio desktop
-// virtual — lido a cada evento, sem estado compartilhado.
+// virtual completa ou um monitor individual — publicada pela própria captura
+// para que imagem e input nunca usem geometrias independentes.
 
 var (
 	inputUser32               = windows.NewLazySystemDLL("user32.dll")
@@ -76,7 +78,41 @@ func buildKeyboardInput(scanCode uint32, flags uint32) [40]byte {
 	return input
 }
 
-var sendInputMu sync.Mutex
+// streamInputGeometry é a única geometria autorizada para traduzir input do
+// pipeline jpeg-tiles. Ela é publicada pela captura depois de resolver a
+// seleção de monitor; input nunca usa uma suposição independente, porque a
+// imagem entregue e o clique precisam referenciar exatamente a mesma região.
+type streamInputGeometry struct {
+	width   int32
+	height  int32
+	originX int32
+	originY int32
+	valid   bool
+}
+
+var (
+	sendInputMu sync.Mutex
+	geometryMu  sync.RWMutex
+	geometry    streamInputGeometry
+)
+
+func publishStreamInputGeometry(width, height, originX, originY int32) {
+	geometryMu.Lock()
+	geometry = streamInputGeometry{width: width, height: height, originX: originX, originY: originY, valid: width > 0 && height > 0}
+	geometryMu.Unlock()
+}
+
+func clearStreamInputGeometry() {
+	geometryMu.Lock()
+	geometry = streamInputGeometry{}
+	geometryMu.Unlock()
+}
+
+func currentStreamInputGeometry() streamInputGeometry {
+	geometryMu.RLock()
+	defer geometryMu.RUnlock()
+	return geometry
+}
 
 func sendInputs(inputs [][40]byte) {
 	if len(inputs) == 0 {
@@ -102,9 +138,17 @@ func sendInputs(inputs [][40]byte) {
 }
 
 // inputAbsolute converte fração da imagem em coordenada absoluta normalizada
-// de SendInput (0–65535 sobre o desktop virtual). A captura jpeg-tiles cobre
-// a área virtual inteira, então a geometria de referência é ela mesma.
+// de SendInput (0–65535 sobre o desktop virtual). A geometria de referência é
+// a região publicada pela captura — monitor individual ou desktop virtual —
+// e frações fora de [0,1] são rejeitadas em vez de saturadas para a borda.
 func inputAbsolute(fx, fy float64) (int32, int32, bool) {
+	if math.IsNaN(fx) || math.IsNaN(fy) || math.IsInf(fx, 0) || math.IsInf(fy, 0) || fx < 0 || fx > 1 || fy < 0 || fy > 1 {
+		return 0, 0, false
+	}
+	region := currentStreamInputGeometry()
+	if !region.valid || region.width <= 0 || region.height <= 0 {
+		return 0, 0, false
+	}
 	vx := inputSystemMetric(76) // SM_XVIRTUALSCREEN
 	vy := inputSystemMetric(77) // SM_YVIRTUALSCREEN
 	vw := inputSystemMetric(78) // SM_CXVIRTUALSCREEN
@@ -112,33 +156,25 @@ func inputAbsolute(fx, fy float64) (int32, int32, bool) {
 	if vw <= 1 || vh <= 1 {
 		return 0, 0, false
 	}
-	if fx < 0 {
-		fx = 0
+	return inputAbsoluteInVirtual(fx, fy, region, vx, vy, vw, vh)
+}
+
+// inputAbsoluteInVirtual é a matemática pura da tradução, separada das
+// chamadas Win32 para permitir validação estática de topologias com origens
+// negativas, monitores individuais e área virtual completa.
+func inputAbsoluteInVirtual(fx, fy float64, region streamInputGeometry, vx, vy, vw, vh int32) (int32, int32, bool) {
+	dx := float64(region.originX) + fx*float64(region.width-1)
+	dy := float64(region.originY) + fy*float64(region.height-1)
+	// A fração válida sempre deveria permanecer dentro do desktop virtual. Se
+	// uma mudança de topologia tornou a geometria publicada inconsistente, a
+	// resposta segura é descartar o evento — nunca aproximar para outra área.
+	if dx < float64(vx) || dx > float64(vx+vw-1) || dy < float64(vy) || dy > float64(vy+vh-1) {
+		return 0, 0, false
 	}
-	if fx > 1 {
-		fx = 1
-	}
-	if fy < 0 {
-		fy = 0
-	}
-	if fy > 1 {
-		fy = 1
-	}
-	dx := float64(vx) + fx*float64(vw-1)
-	dy := float64(vy) + fy*float64(vh-1)
 	nx := int32(((dx-float64(vx))*65535.0)/float64(vw-1) + 0.5)
 	ny := int32(((dy-float64(vy))*65535.0)/float64(vh-1) + 0.5)
-	if nx < 0 {
-		nx = 0
-	}
-	if nx > 65535 {
-		nx = 65535
-	}
-	if ny < 0 {
-		ny = 0
-	}
-	if ny > 65535 {
-		ny = 65535
+	if nx < 0 || nx > 65535 || ny < 0 || ny > 65535 {
+		return 0, 0, false
 	}
 	return nx, ny, true
 }

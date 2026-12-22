@@ -96,7 +96,7 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 		_ = windows.SetHandleInformation(windows.Handle(file.Fd()), windows.HANDLE_FLAG_INHERIT, 0)
 	}
 
-	commandLine := fmt.Sprintf(`"%s" desktop-stream-helper %d %d %d %d`, executable, params.FPS, params.Quality, params.MaxWidth, params.MaxHeight)
+	commandLine := fmt.Sprintf(`"%s" desktop-stream-helper %d %d %d %d %s`, executable, params.FPS, params.Quality, params.MaxWidth, params.MaxHeight, encodeStreamMonitorArg(params.Monitor))
 	commandLineUTF16, err := windows.UTF16PtrFromString(commandLine)
 	if err != nil {
 		return nil, "", err
@@ -169,7 +169,7 @@ func windowsProcessSessionId() (uint32, error) {
 func spawnDesktopStreamHelperDirect(executable string, params streamParams) (*desktopStreamProcess, string, error) {
 	command := exec.Command(executable, "desktop-stream-helper",
 		strconv.Itoa(params.FPS), strconv.Itoa(params.Quality),
-		strconv.Itoa(params.MaxWidth), strconv.Itoa(params.MaxHeight))
+		strconv.Itoa(params.MaxWidth), strconv.Itoa(params.MaxHeight), encodeStreamMonitorArg(params.Monitor))
 	stdinPipe, err := command.StdinPipe()
 	if err != nil {
 		return nil, "", fmt.Errorf("criar pipe de controle do streaming: %w", err)
