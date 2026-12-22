@@ -161,8 +161,8 @@ func injectStreamInput(event *streamInputEvent) {
 	}
 	// Input vai para o desktop que está na tela — área de trabalho, UAC ou
 	// logon. O anexo do thread acontece no loop de captura, mas eventos podem
-	// chegar entre ticks; alinha aqui também. Falha é degradada silenciosamente:
-	// SendInput no desktop errado simplesmente não produz efeito.
+	// chegar entre ticks; alinha aqui também — followInputDesktop só anexa em
+	// troca genuína desde a 0.7.1 (anexação redundante corrompe a injeção).
 	_, _, _ = followInputDesktop()
 	switch event.Type {
 	case "ctrl_alt_del":

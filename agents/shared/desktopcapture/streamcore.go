@@ -456,7 +456,15 @@ func runStreamLoop(ctx context.Context, capture streamCaptureFunc, output io.Wri
 	defer stopControl()
 	go func() {
 		defer close(controlLines)
-		decoder := json.NewDecoder(io.LimitReader(control, streamMaxControlBytes*16))
+		// O canal de controle é um pipe privado entre o agente e seu processo
+		// filho — não é fronteira de segurança e não existe escrita externa.
+		// Até a 0.7.0 um LimitReader de 64KB VITALÍCIO protegia o canal — cota
+		// pensada para ajustes ocasionais de parâmetros, mas o input remoto
+		// (0.6.5+) despeja eventos de mouse contínuos de ~160 bytes: segundos
+		// de movimento esgotavam a cota, o decoder morria em EOF permanente e
+		// a sessão inteira terminava — controle e vídeo. Removido na 0.7.1
+		// após a investigação de campo expor o desenho incorreto.
+		decoder := json.NewDecoder(control)
 		for {
 			var update streamParams
 			if err := decoder.Decode(&update); err != nil {

@@ -45,6 +45,7 @@ var (
 	procOpenInputDesktop       = captureUser32.NewProc("OpenInputDesktop")
 	procCloseDesktop           = captureUser32.NewProc("CloseDesktop")
 	procGetUserObjectInfo      = captureUser32.NewProc("GetUserObjectInformationW")
+	procGetThreadDesktop       = captureUser32.NewProc("GetThreadDesktop")
 	procSetThreadDesktop       = captureUser32.NewProc("SetThreadDesktop")
 	procSetProcessDpiAwareness = captureUser32.NewProc("SetProcessDpiAwarenessContext")
 	procSetProcessDPIAware     = captureUser32.NewProc("SetProcessDPIAware")
@@ -262,7 +263,19 @@ func followInputDesktop() (string, bool, error) {
 		return "", false, fmt.Errorf("não foi possível identificar o desktop interativo: %w", syscallErr(callErr))
 	}
 	name := strings.TrimSpace(windows.UTF16ToString(buffer[:]))
-	if strings.EqualFold(name, lastThreadDesktopName) {
+	// A anexação só pode acontecer quando o desktop de input difere do desktop
+	// REAL do thread — nunca pelo registro em cache. Descoberta da investigação
+	// da 0.7.1: SetThreadDesktop redundante (anexar ao desktop em que o thread
+	// já está) corrompe a capacidade de injeção do thread — SendInput passa a
+	// falhar com ERROR_ACCESS_DENIED dali em diante, mesmo no desktop default
+	// do próprio usuário. O mecanismo exato é interno do win32k, mas o efeito
+	// foi reproduzido e isolado em laboratório: mesma sessão, mesmo usuário,
+	// a única variável é a anexação redundante. Como o helper já nasce no
+	// desktop default da sessão interativa, na prática a anexação só acontece
+	// nas trocas genuínas (UAC, logon) — onde ela é indispensável.
+	current := currentThreadDesktopName()
+	if strings.EqualFold(name, current) {
+		lastThreadDesktopName = name
 		return name, false, nil
 	}
 	attached, _, attachErr := procSetThreadDesktop.Call(desktop)
@@ -272,6 +285,22 @@ func followInputDesktop() (string, bool, error) {
 	changed := lastThreadDesktopName != ""
 	lastThreadDesktopName = name
 	return name, changed, nil
+}
+
+// currentThreadDesktopName informa o nome do desktop ao qual o thread corrente
+// está anexado — a referência real para decidir se a troca é necessária.
+func currentThreadDesktopName() string {
+	threadDesktop, _, _ := procGetThreadDesktop.Call(uintptr(windows.GetCurrentThreadId()))
+	if threadDesktop == 0 {
+		return ""
+	}
+	var buffer [256]uint16
+	var needed uint32
+	result, _, _ := procGetUserObjectInfo.Call(threadDesktop, uoiName, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)*2), uintptr(unsafe.Pointer(&needed)))
+	if result == 0 {
+		return ""
+	}
+	return strings.TrimSpace(windows.UTF16ToString(buffer[:]))
 }
 
 // currentInputDesktopName informa o desktop de input ativo sem alterar o

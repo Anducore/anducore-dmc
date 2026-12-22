@@ -4,6 +4,17 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.1] — 2026-12-21 — controle remoto efetivamente funcional
+
+### Corrigido
+
+- **Controle completamente inoperante na 0.7.0 — duas causas raiz, ambas expostas pela primeira validação de campo**: o vídeo funcionava inclusive em UAC e tela de logon, mas mouse, teclado e Ctrl+Alt+Del não produziam efeito algum. A investigação em laboratório com instrumentação temporária no injetor revelou `SendInput` falhando com `ERROR_ACCESS_DENIED` em 100% das chamadas — inclusive executando o helper como o próprio usuário interativo. O bisect isolou a variável única: **`SetThreadDesktop` redundante corrompe a capacidade de injeção do thread** — anexar o thread ao desktop em que ele já está (o que acontecia na primeira iteração de captura, porque o registro de desktop vigente começava vazio) faz o win32k passar a negar injeção dali em diante, mesmo no desktop default do próprio usuário. A correção compara o desktop de input com o desktop REAL do thread antes de anexar — a anexação passa a acontecer somente nas trocas genuínas (UAC, logon), onde é indispensável. Validado empiricamente: após a correção, o cursor responde a eventos em direções opostas terminando no alvo exato, com o ciclo de captura rodando.
+- **Cota vitalícia de 64KB no canal de controle do helper**: o `LimitReader` que protegia o stdin do helper foi dimensionado para ajustes ocasionais de parâmetros — mas o input remoto despeja eventos de mouse contínuos de ~160 bytes, e segundos de uso real esgotariam a cota, encerrando a sessão inteira (controle e vídeo). A proteção foi removida: o pipe é privado entre o agente e seu processo filho, não é fronteira de segurança. Esta falha latente explica o "funcionou por um tempo" do primeiro teste de campo da 0.6.5, então atribuído à rede.
+
+### Nota de validação
+
+- Mecanismo de injeção SYSTEM validado isoladamente antes da caça ao bug: harness executado como SYSTEM na sessão interativa comprovou `SendInput` aceito e cursor respondendo — o que permitiu concentrar a investigação no estado interno do thread em vez de teorias sobre privilégio.
+
 ## [0.7.0] — 2026-12-21 — proteção contra desinstalação por senha e controle remoto com privilégio pleno
 
 ### Adicionado — acesso remoto com privilégio pleno (UAC, aplicativos elevados e tela de logon)
