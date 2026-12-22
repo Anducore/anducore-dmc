@@ -4,6 +4,12 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.6.4] — 2026-12-21 — correção da corrida do lado do agente no fallback de vídeo
+
+### Corrigido
+
+- **Sessão de compatibilidade não morre mais no nascimento**: na substituição de sessão pelo servidor (o deslocamento de órfãs da 0.6.2), stop e start seguem ordenados pelo mesmo canal — mas o encerramento da sessão no agente é assíncrono: o processo de captura precisa morrer e a limpeza concluir antes de liberar o slot. O start da sessão nova chegava nesse intervalo e o agente recusava com "já existe uma sessão de streaming ativa neste agente" — a sessão de compatibilidade do fallback morria no mesmo milissegundo em que nascia (exposto pelo log de campo da 0.6.3) e o visualizador ficava preso numa sessão fantasma com tela preta. O agente agora distingue sessão em encerramento de sessão saudável: na primeira, aguarda o teardown concluir e prossegue; na segunda, mantém a recusa imediata que protege a visualização em curso. Cobertura de teste nova exercita o caminho de espera com teardown atrasado — falha no código anterior.
+
 ## [0.6.3] — 2026-12-21 — correção da corrida do fallback de vídeo pela internet
 
 ### Corrigido
