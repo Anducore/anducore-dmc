@@ -76,6 +76,13 @@ type desktopStreamSession struct {
 	mechanism string
 	codec     string
 
+	// lastKeyframeRequestAt limita os pedidos de reparo de keyframe enviados
+	// ao agente quando frames são descartados no relé — cada descarte
+	// dessincroniza o pipeline por diferença do visualizador e somente um
+	// keyframe repara, mas sob congestão os descartes são frequentes e o
+	// próprio keyframe é o frame mais caro do pipeline.
+	lastKeyframeRequestAt time.Time
+
 	// controlEnabled marca a habilitação explícita de injeção de input pelo
 	// operador — sessões iniciam sempre somente visualização e cada
 	// transição é auditada, conforme a especificação de controle remoto.
@@ -375,10 +382,29 @@ func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.Desktop
 		default:
 		}
 		manager.mu.Lock()
+		needKeyframe := false
 		if current := manager.sessions[frame.StreamId]; current != nil {
 			current.framesDropped++
+			// Cada frame descartado dessincroniza o estado de tiles do
+			// visualizador (pipeline por diferença): os frames seguintes
+			// aplicam deltas sobre uma base que o cliente não possui, e a
+			// imagem degradada em buracos persiste até o próximo keyframe —
+			// o que sob fps degradado por congestão podia demorar mais de um
+			// minuto (intervalo de 150 frames a 2-4fps). O servidor sabe
+			// exatamente quando isso acontece, então pede o reparo ao agente
+			// com limitação de taxa. No codec h264 o pipeline tem reparo
+			// próprio no decoder e o descarte segue outra estratégia.
+			if current.codec != "h264" && time.Since(current.lastKeyframeRequestAt) > 3*time.Second {
+				current.lastKeyframeRequestAt = time.Now()
+				needKeyframe = true
+			}
 		}
 		manager.mu.Unlock()
+		if needKeyframe {
+			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+				DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: frame.StreamId, ForceKeyframe: true},
+			}})
+		}
 	}
 }
 

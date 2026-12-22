@@ -526,6 +526,17 @@ func runStreamLoop(ctx context.Context, capture streamCaptureFunc, output io.Wri
 					params.MaxHeight = update.MaxHeight
 					resized = true
 				}
+				// Pedido explícito de keyframe — o servidor o emite quando
+				// descarta frames no relé: o descarte dessincroniza o estado
+				// de tiles do visualizador (pipeline por diferença) e somente
+				// um frame completo repara. O campo existia de ponta a ponta
+				// mas o consumo aqui nunca tinha sido ligado — buracos de
+				// imagem persistiam até o keyframe periódico, que sob fps
+				// degradado pela congestão da transição de desktop seguro
+				// podia demorar mais de um minuto.
+				if update.Keyframe {
+					resized = true
+				}
 				if resized {
 					differ.invalidate()
 				}
@@ -553,7 +564,13 @@ func runStreamLoop(ctx context.Context, capture streamCaptureFunc, output io.Wri
 			// momentâneo). Falhas contínuas encerram o helper para que o serviço
 			// reporte erro explícito em vez de manter uma sessão morta.
 			consecutiveCaptureFailures++
-			if consecutiveCaptureFailures >= 10 {
+			// 60 tentativas a 500ms ≈ 30s de tolerância. Transições de
+			// desktop seguro (UAC, Ctrl+Alt+Del, logon/bloqueio) no Windows
+			// produzem janelas de captura impossível bem maiores que os 5s
+			// do limite anterior — a sessão morria exatamente no cenário que
+			// a captura multi-desktop foi construída para atender, e o
+			// visualizador ficava com a tela preta definitiva.
+			if consecutiveCaptureFailures >= 60 {
 				return fmt.Errorf("captura falhando continuamente: %w", err)
 			}
 			select {

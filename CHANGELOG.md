@@ -4,6 +4,15 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.3] — 2026-12-21 — recuperação rápida do vídeo após desktop seguro
+
+### Corrigido
+
+- **Tela preta longa (às vezes definitiva) ao sair do UAC ou da tela de segurança**: a validação de campo da 0.7.2 mostrou o vídeo correto durante o desktop seguro, mas ao retornar ao desktop normal a imagem ficava preta por dezenas de segundos — e às vezes não voltava, exigindo reiniciar a visualização. Três defeitos encadeados, todos no pipeline de vídeo e nenhum na injeção:
+  1. **Descarte no relé sem reparo**: quando o downlink do visualizador não escoa, o servidor descarta frames para preservar os mais recentes — correto para vídeo ao vivo, mas cada descarte dessincroniza o pipeline por diferença: os frames seguintes aplicam deltas de tiles sobre uma base que o navegador não possui. O reparo só vinha no keyframe periódico a cada 150 frames — que, com o fps degradado a 2-4 pela própria congestão da transição, significava 37 a 75 segundos de imagem quebrada/preta. O servidor, que sabe exatamente quando descarta, passou a pedir keyframe ao agente nesse momento, com limitação de uma requisição a cada 3s por sessão.
+  2. **O pedido de keyframe existia de ponta a ponta mas o último elo nunca foi ligado**: o campo `ForceKeyframe` atravessava servidor, protocolo e agente até o helper — que simplesmente ignorava o parâmetro. Ligado: o pedido agora invalida o estado de diff e força frame completo.
+  3. **Tolerância de falha de captura curta demais para transições de desktop**: 10 falhas consecutivas (~5s) encerravam o helper. As transições de desktop seguro no Windows (entrada e saída de UAC, tela de segurança, bloqueio/logon) produzem janelas de captura impossível maiores que isso — a sessão morria exatamente no cenário que a captura multi-desktop foi construída para atender, resultado na tela preta definitiva. Tolerância elevada para ~30s contínuos, mantendo o encerramento explícito para sessões genuinamente mortas.
+
 ## [0.7.2] — 2026-12-21 — controle efetivo do desktop seguro: UAC clicável e Ctrl+Alt+Del real
 
 ### Corrigido
