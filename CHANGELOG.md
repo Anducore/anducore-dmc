@@ -4,6 +4,17 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.6] — 2026-12-22 — página do dispositivo mais compacta e desktop remoto ampliado
+
+### Alterado
+
+- **Página do dispositivo mais compacta e desktop remoto ampliado**: a faixa inferior de captura estática foi eliminada da guia de desktop remoto — a captura virou um botão na barra de controles do streaming que baixa o JPEG diretamente para o computador do navegador, sem exibição na página (a oferta de instalação do gnome-screenshot para Linux/Wayland é sondada preguiçosamente só quando uma captura falha, em vez de ocupar espaço permanente). A área de vídeo passa a ocupar todo o espaço vertical disponível sem necessidade de tela cheia. Cabeçalho da página, botões de recursos, guias e controles do streaming ficaram mais compactos em altura, mantendo os mesmos alvos de toque em telas estreitas.
+
+### Validação
+
+- Mudança restrita ao console web — nenhuma alteração em servidor ou agentes; os instaladores são republicados para manter a paridade de versão da família.
+- Console `tsc` limpo, 56/56 testes verdes (incluindo os testes reescritos do botão de captura: renderização, gates de agente/plataforma e desabilitado offline) e build de produção validado.
+
 ## [0.7.5] — 2026-12-22 — a causa raiz definitiva da tela preta: corrida entre injeção e captura no thread único
 
 ### Corrigido
@@ -81,7 +92,6 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - **Guarda de desinstalação nos fluxos padrão das plataformas**: custom action diferida no MSI do Windows (`REMOVE="ALL"` e não-upgrade, antes de parar o serviço) e `prerm` do pacote DEB (somente em `remove` — upgrades passam livres) executam o subcomando interno `dmc-agent uninstall-guard`, que valida a senha contra os verificadores persistidos e aborta a desinstalação com rollback quando não confirmada. A senha chega por prompt nativo — `CredUIPromptForCredentialsW` no Windows (caixa de credenciais do próprio sistema na sessão interativa), terminal no Linux — ou não interativamente pela propriedade MSI `UNINSTALLPASSWORD` (marcada como oculta dos logs) e pela variável `DMC_UNINSTALL_PASSWORD` para automação legítima. Senha incorreta fornecida não interativamente falha imediatamente, sem prompt, para não pendurar automações. Sem nenhuma proteção configurada o fluxo de desinstalação segue livre, inclusive para instalações que nunca receberam configuração.
 - **Desinstalação remota iniciada pelo servidor**: decisão administrativa na página do dispositivo com confirmação textual `DESINSTALAR`, exigindo agente online em versão 0.7.0 ou superior. O comando trafega autenticado pelo canal protobuf e dispensa a senha local — a autorização efetiva é a do próprio servidor. O agente limpa o estado de proteção e dispara o desinstalador da plataforma em processo destacado com atraso curto (unidade transitória systemd no Linux, cmd/misexec detalhado no Windows), que sobrevive à parada do próprio serviço; o resultado `started`/`failed` retorna ao console com trilha de auditoria completa.
 - **Console web**: seção de proteção nas configurações do servidor (senha global), gerenciamento por grupo na página de grupos e guia "Desinstalação" na página do dispositivo com visão da proteção vigente, fontes ativas, senha individual e a operação de desinstalação remota — tudo com internacionalização pt/en.
-- **Página do dispositivo mais compacta e desktop remoto ampliado**: a faixa inferior de captura estática foi eliminada da guia de desktop remoto — a captura virou um botão na barra de controles do streaming que baixa o JPEG diretamente para o computador do navegador, sem exibição na página (a oferta de instalação do gnome-screenshot para Linux/Wayland é sondada preguiçosamente só quando uma captura falha, em vez de ocupar espaço permanente). A área de vídeo passa a ocupar todo o espaço vertical disponível sem necessidade de tela cheia. Cabeçalho da página, botões de recursos, guias e controles do streaming ficaram mais compactos em altura, mantendo os mesmos alvos de toque em telas estreitas.
 
 ### Segurança
 
