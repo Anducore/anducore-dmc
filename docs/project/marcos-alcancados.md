@@ -5,7 +5,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 ## 2026-12-22 — 0.7.5: a causa raiz definitiva da tela preta — corrida entre injeção e captura
 
 - **O fim da saga da tela preta, validado empiricamente antes do empacotamento**: a reprodução ponta a ponta em loopback isolou a variável decisiva — cancelar o Ctrl+Alt+Del clicando pelo console travava preto permanente; com Esc físico, recuperava. A causa: captura e injeção compartilham o thread único e a injeção podia executar a reanexação de desktop descartando o evento de troca — a captura nunca realocava os objetos GDI, que liam o Winlogon abandonado para sempre, sem erro algum em camada alguma. A correção (comparação do nome do desktop de alocação com o atual a cada frame) foi validada em dois ciclos completos do cenário exato da falha antes do build de release.
-- **Publicação em produção no mesmo dia** (registro operacional 6.11.45 do runbook do portal).
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.45 do runbook do portal) e **validação de campo confirmada no mesmo dia**: servidor e agente NEON em 0.7.5, Ctrl+Alt+Del cancelado pelo clique no console com retorno do vídeo em segundos — o cenário que produzia preto permanente em todas as versões anteriores.
 
 ## 2026-12-22 — 0.7.4: reparo definitivo da tela preta na saída do desktop seguro
 
