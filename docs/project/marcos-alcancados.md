@@ -2,6 +2,12 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.7.1: controle remoto efetivamente funcional em campo
+
+- **Caça ao bug de thread do win32k com método científico completo**: validação empírica isolada do privilégio (harness SYSTEM comprova injeção funcional) → instrumentação temporária revela `ERROR_ACCESS_DENIED` em 100% das chamadas mesmo como usuário → bisect por construções sucessivas do binário real isola a variável única em ciclos de minutos: `SetThreadDesktop` redundante corrompe permanentemente a capacidade de injeção do thread. Correção comparando com o desktop real do thread — anexação somente em trocas genuínas — validada com o cursor respondendo a eventos em direções opostas e parando no alvo exato.
+- **Removida a cota vitalícia de 64KB do canal de controle** que encerraria sessões em segundos de uso real do mouse — falha latente desde a 0.6.0, explicação retroativa do controle que "funcionou por um tempo" na 0.6.5.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.41 do runbook do portal).
+
 ## 2026-12-21 — 0.7.0: controle remoto com privilégio pleno e proteção contra desinstalação
 
 - **Controle remoto alcança UAC, aplicativos elevados e tela de logon** (ADR 0005): as duas barreiras estruturais do Windows — UIPI e secure desktop — foram superadas pela técnica padrão da indústria documentada no código aberto do agente DW Service: helpers de streaming spawnados como SYSTEM dentro da sessão interativa (token duplicado + retarget de sessão, com fallback para o usuário), com captura e injeção acompanhando o desktop de input a cada ciclo. O operador autorizado responde prompts de elevação, controla o Gerenciador de Tarefas e aplicativos administrativos, opera máquinas sem ninguém logado e faz logon remotamente — paridade funcional com os RMMs de referência. Ctrl+Alt+Del passa a existir como comando explícito do console via SAS window.
