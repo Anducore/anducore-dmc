@@ -2,6 +2,13 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-21 — 0.6.5: controle remoto completo no modo de compatibilidade de vídeo
+
+- **Mouse e teclado implementados de ponta a ponta no modo jpeg-tiles** — a lacuna era estrutural nas três camadas: canvas inerte no console (sem handlers, sem foco, mapeamento de coordenadas acoplado ao `<video>` inexistente nesse modo), canal jpeg do servidor sem os casos `set_control`/`input`, e helper jpeg do agente ignorando input por desenho. Implementação espelhando a governança do caminho WebRTC: mesma permissão `desktop_control`, mesma auditoria, mesmos formatos de evento — com injeção SendInput nativa nova em Go portando a semântica do helper Rust (desktop virtual, compensação de botões trocados, scan codes, move+clique atômico).
+- **Cursor remoto no modo compatibilidade**: relay generalizado para a fila tipada do visualizador jpeg e overlay do console desacoplado do elemento de vídeo — o operador não controla mais às cegas.
+- **Validação empírica do layout SendInput que pegou um bug real antes da publicação**: teste executável na estação comprovou coordenadas normalizadas com erro de 1 pixel e aceitação de teclas — e expôs a ordem invertida dos argumentos da syscall (`SendInput(cInputs, pInputs, cbSize)`), que faria o controle chegar natimorto ao campo. Gates de versão 0.6.5 no servidor e no console evitam a ilusão de controle contra agentes antigos.
+- **Publicação em produção no mesmo dia** (registro operacional 6.11.39 do runbook do portal).
+
 ## 2026-12-21 — 0.6.4: modo de compatibilidade da visualização remota funcional de ponta a ponta
 
 - **Correção da corrida agente-side na substituição de sessões**: o start da sessão nova chegava antes do teardown da anterior concluir no dispositivo e era recusado — a sessão de compatibilidade morria no nascimento. O agente passa a aguardar o encerramento em curso em vez de recusar, completando a cadeia de quatro correções da visualização em campo (firewall → sessões zumbis → corrida de socket no console → corrida de teardown no agente).
