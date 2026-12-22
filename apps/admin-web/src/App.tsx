@@ -20,7 +20,7 @@ import LicensePage from "./pages/LicensePage";
 import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import RemoteTerminalPage from "./pages/RemoteTerminalPage";
-import SettingsPage from "./pages/SettingsPage";
+import SettingsPage, { settingsSectionFromPath, type SettingsSection } from "./pages/SettingsPage";
 import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
@@ -30,6 +30,7 @@ interface AppRoute {
   page: AppPage;
   deviceId?: string;
   terminalShell?: ShellName;
+  settingsSection?: SettingsSection;
 }
 
 const pageHashes: Record<Exclude<AppPage, "device-detail" | "remote-terminal">, string> = {
@@ -65,6 +66,11 @@ function routeFromHash(hash: string): AppRoute {
     if (encodedId) {
       return { page: "remote-terminal", deviceId: decodeHashComponent(encodedId), terminalShell };
     }
+  }
+  const settingsPrefix = `${pageHashes.settings}/`;
+  if (normalizedHash.startsWith(settingsPrefix)) {
+    const settingsSection = settingsSectionFromPath(normalizedHash.slice(settingsPrefix.length));
+    return { page: "settings", settingsSection };
   }
   const devicePrefix = `${pageHashes.devices}/`;
   if (normalizedHash.startsWith(devicePrefix)) {
@@ -322,7 +328,7 @@ export default function App() {
         ) : currentPage === "audit" ? (
           <AuditPage />
         ) : currentPage === "settings" ? (
-          <SettingsPage isAdmin={user.role === "admin"} currentUserId={user.id} />
+          <SettingsPage isAdmin={user.role === "admin"} currentUserId={user.id} section={currentRoute.settingsSection} />
         ) : (
           <DashboardPage user={user} />
         )
