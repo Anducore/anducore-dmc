@@ -38,6 +38,8 @@ type desktopStreamSession struct {
 	control   *streamControlWriter
 	cancel    context.CancelFunc
 	done      chan struct{}
+	stopping  chan struct{}
+	stopOnce  sync.Once
 }
 
 // DesktopStreamer gerencia a única sessão de streaming ativa do agente. O
@@ -53,6 +55,13 @@ func NewDesktopStreamer() *DesktopStreamer {
 	return &DesktopStreamer{}
 }
 
+// Pontos de injeção dos spawns de helper para testes do ciclo de vida do
+// streamer — em produção valem as implementações reais de plataforma.
+var (
+	spawnDesktopStreamHelperFn     = spawnDesktopStreamHelper
+	spawnDesktopStreamH264HelperFn = spawnDesktopStreamH264Helper
+)
+
 // StartStream seleciona a sessão gráfica, dispara o helper da plataforma e
 // inicia o encaminhamento de frames. Erros de disponibilidade (sem sessão,
 // mecanismo inaplicável, falha de spawn) retornam imediatamente; falhas
@@ -64,11 +73,28 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 		return fmt.Errorf("pedido de streaming inválido")
 	}
 	s.mu.Lock()
-	if s.active != nil {
-		s.mu.Unlock()
-		return fmt.Errorf("já existe uma sessão de streaming ativa neste agente")
-	}
+	active := s.active
 	s.mu.Unlock()
+	if active != nil {
+		// Se a sessão vigente já está em encerramento (stop recebido do
+		// servidor), o start novo é a continuação legítima do operador — o
+		// servidor envia stop e start ordenados no mesmo canal ao substituir
+		// uma sessão. Aguardar a limpeza concluir em vez de recusar: o
+		// teardown é assíncrono (o helper precisa morrer e a goroutine de
+		// sessão desmontar) e uma recusa aqui matava a sessão nova no mesmo
+		// instante em que nascia — corrida observada em campo no fallback
+		// ICE→jpeg-tiles, invisível em localhost onde o fallback nunca dispara.
+		select {
+		case <-active.stopping:
+		default:
+			return fmt.Errorf("já existe uma sessão de streaming ativa neste agente")
+		}
+		select {
+		case <-active.done:
+		case <-time.After(5 * time.Second):
+			return fmt.Errorf("a sessão anterior não concluiu o encerramento a tempo")
+		}
+	}
 
 	params := normalizeStreamParams(streamParams{
 		FPS:       int(request.TargetFps),
@@ -88,11 +114,11 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 	if codec == "h264" {
 		// Codec H.264: pipeline exclusivamente Windows nesta etapa (Media
 		// Foundation, ADR 0004). Outras plataformas recusam explicitamente.
-		process, err = spawnDesktopStreamH264Helper(ctx, params)
+		process, err = spawnDesktopStreamH264HelperFn(ctx, params)
 		mechanism = "windows_mf_h264_helper"
 	} else {
 		codec = "jpeg-tiles"
-		process, mechanism, err = spawnDesktopStreamHelper(ctx, params, request.Method)
+		process, mechanism, err = spawnDesktopStreamHelperFn(ctx, params, request.Method)
 	}
 	if err != nil {
 		return err
@@ -102,6 +128,7 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 	session := &desktopStreamSession{
 		id: request.StreamId, mechanism: mechanism, codec: codec, process: process,
 		control: &streamControlWriter{writer: process.Stdin}, cancel: cancel, done: make(chan struct{}),
+		stopping: make(chan struct{}),
 	}
 	s.mu.Lock()
 	if s.active != nil {
@@ -159,6 +186,7 @@ func (s *DesktopStreamer) StopStream(streamID, reason string) {
 	if active == nil || (streamID != "" && active.id != streamID) {
 		return
 	}
+	active.stopOnce.Do(func() { close(active.stopping) })
 	// stop explícito via controle; EOF subsequente reforça. Kill é a
 	// contingência aplicada pela goroutine de sessão se o helper não sair.
 	_ = active.control.send(streamParams{Stop: true})
