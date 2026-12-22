@@ -2,6 +2,11 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-22 — 0.7.6: página do dispositivo compacta e captura de tela como download direto
+
+- **Desktop remoto ocupa todo o espaço vertical da página sem tela cheia**: a faixa inferior de captura estática (sondagens, seletores, histórico e visualização) foi eliminada da guia de desktop remoto — a captura virou um botão na barra de controles do streaming que baixa o JPEG diretamente para o computador do navegador. Cabeçalho, botões de recursos, guias e controles compactados em altura. Ganho real da ordem de 300+ pixels verticais para o vídeo.
+- **Release de console puro publicada em produção** (registro operacional 6.11.46 do runbook do portal): nenhuma alteração em servidor ou agentes; cerimônia executada integralmente por sessão de IA distinta da implementação, validando que a documentação operacional é suficiente para um operador novo — incluindo verificação criptográfica Ed25519 6/6, swap atômico, health `0.7.6`, monitor 15/15 e limpeza segura dos artefatos 0.7.5 com confirmação individual no backup.
+
 ## 2026-12-22 — 0.7.5: a causa raiz definitiva da tela preta — corrida entre injeção e captura
 
 - **O fim da saga da tela preta, validado empiricamente antes do empacotamento**: a reprodução ponta a ponta em loopback isolou a variável decisiva — cancelar o Ctrl+Alt+Del clicando pelo console travava preto permanente; com Esc físico, recuperava. A causa: captura e injeção compartilham o thread único e a injeção podia executar a reanexação de desktop descartando o evento de troca — a captura nunca realocava os objetos GDI, que liam o Winlogon abandonado para sempre, sem erro algum em camada alguma. A correção (comparação do nome do desktop de alocação com o atual a cada frame) foi validada em dois ciclos completos do cenário exato da falha antes do build de release.
