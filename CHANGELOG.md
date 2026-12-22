@@ -25,7 +25,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - MSI do agente compilado com WiX 6 validando a custom action diferida e a passagem da senha pelo padrão `CustomActionData`; pacote DEB inspecionado com o `prerm` de guarda em LF correto.
 - Console `tsc` limpo e 49/49 testes verdes; compilação cruzada dos agentes Windows/Linux e do servidor OK.
 
-## [Em desenvolvimento — 0.6.5] — controle remoto no modo de compatibilidade de vídeo
+## [0.6.5] — 2026-12-21 — controle remoto no modo de compatibilidade de vídeo
 
 ### Adicionado
 
