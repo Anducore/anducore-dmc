@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { Device } from "../types";
+import DesktopCaptureButton from "./DesktopCaptureButton";
 import { versionAtLeast } from "./RemoteOperations";
 import { Alert, Button } from "./ui";
 
@@ -291,7 +292,7 @@ function containFraction(el: HTMLElement, vw: number, vh: number, clientX: numbe
   return { x, y };
 }
 
-export function DesktopStreamPanel({ device }: { device: Device }) {
+export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device; isAdmin?: boolean }) {
   const { t } = usePreferences();
   const supported = versionAtLeast(device.agent_version, 0, 4, 0);
   const [phase, setPhase] = useState<StreamPhase>("idle");
@@ -966,20 +967,21 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
   const active = phase === "starting" || phase === "started";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 sm:p-3">
+      <div className="flex flex-wrap items-center gap-2">
         {active ? (
-          <Button variant="danger" onClick={() => void stopStream()}>
+          <Button size="sm" variant="danger" onClick={() => void stopStream()}>
             {t("Encerrar visualização")}
           </Button>
         ) : (
-          <Button variant="primary" onClick={() => void startStream()}>
+          <Button size="sm" variant="primary" onClick={() => void startStream()}>
             {t("Iniciar visualização remota")}
           </Button>
         )}
         {active && versionAtLeast(device.agent_version, 0, 6, 0) && /windows/i.test(device.os_type || "")
           && (codec !== "jpeg-tiles" || versionAtLeast(device.agent_version, 0, 6, 5)) ? (
           <Button
+            size="sm"
             variant={controlEnabled ? "danger" : "secondary"}
             onClick={toggleControl}
             title={t("Quando habilitado, seus eventos de mouse e teclado sobre o vídeo são injetados na área de trabalho remota. A transição é registrada em auditoria.")}
@@ -989,6 +991,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         ) : null}
         {active && controlEnabled && versionAtLeast(device.agent_version, 0, 6, 6) && /windows/i.test(device.os_type || "") ? (
           <Button
+            size="sm"
             variant="secondary"
             onClick={() => sendInput({ kind: "ctrl_alt_del" })}
             title={t("Envia Ctrl+Alt+Del de verdade à estação remota — necessário para desbloquear, fazer logon ou abrir o menu de segurança. Exige agente 0.6.6 ou superior.")}
@@ -996,10 +999,10 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             {t("Ctrl+Alt+Del")}
           </Button>
         ) : null}
-        <label className="flex items-center gap-2 text-sm text-slate-300">
+        <label className="flex items-center gap-1.5 text-xs text-slate-300">
           {t("Taxa de quadros")}
           <select
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm"
+            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
             value={fpsTarget}
             onChange={(event) => adjustQuality(Number(event.target.value), quality)}
             disabled={false}
@@ -1009,10 +1012,10 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             ))}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm text-slate-300">
+        <label className="flex items-center gap-1.5 text-xs text-slate-300">
           {t("Qualidade")}
           <select
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm"
+            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
             value={quality}
             onChange={(event) => adjustQuality(fpsTarget, Number(event.target.value))}
           >
@@ -1022,10 +1025,11 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
           </select>
         </label>
         {phase === "started" ? (
-          <Button variant="secondary" onClick={enterFullscreen}>
+          <Button size="sm" variant="secondary" onClick={enterFullscreen}>
             {t("Tela cheia")}
           </Button>
         ) : null}
+        <DesktopCaptureButton device={device} isAdmin={isAdmin} />
         <div className="ms-auto flex items-center gap-4 text-xs text-slate-400">
           {phase === "started" ? (
             <>

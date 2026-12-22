@@ -10,7 +10,7 @@ import { englishTranslations } from "../src/lib/translations-en.ts";
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(testDirectory, "..");
 
-async function loadPanel() {
+async function loadButton() {
   const vite = await createServer({
     root: appRoot,
     logLevel: "silent",
@@ -18,7 +18,7 @@ async function loadPanel() {
     server: { middlewareMode: true },
   });
   try {
-    const module = await vite.ssrLoadModule("/src/components/DesktopCapturePanel.tsx");
+    const module = await vite.ssrLoadModule("/src/components/DesktopCaptureButton.tsx");
     return module.default;
   } finally {
     await vite.close();
@@ -41,43 +41,50 @@ function deviceFixture(overrides = {}) {
   };
 }
 
-test("renderiza captura estática com aviso de privacidade e sem promessa de controle", async () => {
-  const DesktopCapturePanel = await loadPanel();
-  const html = renderToStaticMarkup(createElement(DesktopCapturePanel, { device: deviceFixture() }));
+test("renderiza botão de captura com promessa de download direto sem exibição na página", async () => {
+  const DesktopCaptureButton = await loadButton();
+  const html = renderToStaticMarkup(createElement(DesktopCaptureButton, { device: deviceFixture() }));
 
-  assert.match(html, /Visualização remota da área de trabalho/);
-  assert.match(html, /Capturar tela agora/);
-  assert.match(html, /não há streaming contínuo nem controle de mouse\/teclado/);
-  assert.match(html, /somente em memória por poucos minutos/);
-  assert.match(html, /Nenhuma captura disponível/);
+  assert.match(html, /Capturar tela/);
+  assert.match(html, /baixa o arquivo JPEG diretamente neste computador, sem exibição na página/);
+  assert.match(html, /política de consentimento local/);
 });
 
-test("informa requisito de versão para captura de desktop", async () => {
-  const DesktopCapturePanel = await loadPanel();
-  const html = renderToStaticMarkup(createElement(DesktopCapturePanel, { device: deviceFixture({ agent_version: "0.2.25" }) }));
+test("não renderiza botão para agente sem suporte à captura", async () => {
+  const DesktopCaptureButton = await loadButton();
+  const html = renderToStaticMarkup(createElement(DesktopCaptureButton, { device: deviceFixture({ agent_version: "0.2.25" }) }));
 
-  assert.match(html, /exige agente 0\.2\.26 ou superior/);
+  assert.equal(html, "");
+});
+
+test("não renderiza botão para plataforma sem suporte à captura", async () => {
+  const DesktopCaptureButton = await loadButton();
+  const html = renderToStaticMarkup(createElement(DesktopCaptureButton, { device: deviceFixture({ os_type: "darwin" }) }));
+
+  assert.equal(html, "");
+});
+
+test("botão de captura fica desabilitado com dispositivo offline", async () => {
+  const DesktopCaptureButton = await loadButton();
+  const html = renderToStaticMarkup(createElement(DesktopCaptureButton, { device: deviceFixture({ status: "offline" }) }));
+
+  assert.match(html, /Capturar tela/);
+  assert.match(html, /disabled/);
 });
 
 test("possui traduções em inglês para captura de desktop", () => {
   for (const key of [
-    "Visualização remota da área de trabalho",
-    "Captura estática sob demanda",
-    "Capturar tela agora",
-    "Capturar área de trabalho agora?",
-    "Dimensão máxima",
-    "Qualidade JPEG",
-    "A captura pode revelar documentos, credenciais visíveis, notificações e outras informações confidenciais exibidas na tela do usuário. Confirme que esta visualização é necessária e autorizada. Dependendo da política do servidor, o usuário local será notificado ou precisará autorizar explicitamente.",
-    "Captura de desktop exige agente 0.2.26 ou superior. Atualize o agente antes de usar este recurso.",
-    "Nenhuma captura disponível",
-    "Área de trabalho remota",
-    "Capacidades de captura do dispositivo",
-    "Método de captura",
-    "Automático (recomendado)",
+    "Capturar tela",
+    "Capturando...",
+    "Captura baixada",
+    "Captura a área de trabalho agora e baixa o arquivo JPEG diretamente neste computador, sem exibição na página. Segue a política de consentimento local e é auditado.",
+    "Disponível com o dispositivo online e agente 0.2.26 ou superior.",
+    "A captura não pôde ser concluída neste dispositivo.",
+    "Não foi possível solicitar a captura de desktop.",
     "Instalar gnome-screenshot",
-    "Instalar gnome-screenshot no dispositivo?",
-    "Captura nativa X11 (sem dependências)",
-    "Sondar novamente",
+    "Instalar gnome-screenshot no dispositivo",
+    "Em sessões GNOME/Wayland sem ferramenta de captura, o agente pode instalar o pacote gnome-screenshot pelo apt. A instalação altera o sistema do dispositivo e é auditada.",
+    "gnome-screenshot instalado. Tente a captura novamente.",
   ]) {
     assert.ok(englishTranslations[key], `tradução ausente: ${key}`);
   }

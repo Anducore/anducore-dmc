@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import DesktopCapturePanel from "../components/DesktopCapturePanel";
 import { DesktopStreamPanel } from "../components/DesktopStreamPanel";
 import DeviceConsentPolicyPanel from "../components/DeviceConsentPolicyPanel";
 import DeviceUninstallProtectionPanel from "../components/DeviceUninstallProtectionPanel";
@@ -309,21 +308,20 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-slate-950 text-slate-100">
       <header className="flex shrink-0 flex-col border-b border-slate-800 bg-slate-900/80 lg:flex-row">
-        <div className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 sm:px-4 sm:py-3 lg:w-80 lg:border-b-0 lg:border-e">
+        <div className="flex min-w-0 items-center justify-between gap-2 border-b border-slate-800 px-3 py-1.5 sm:px-4 lg:w-80 lg:border-b-0 lg:border-e">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {!hideBackButton ? (
               <a
                 href="#/dispositivos"
                 aria-label={t("Dispositivos")}
                 title={t("Dispositivos")}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950/70 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950/70 text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-200"
               >
                 <Icon name="chevron-left" size={17} />
               </a>
             ) : null}
             <div className="min-w-0">
-              <div className="hidden text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500 sm:block">Anducore DMC</div>
-              <h1 className="truncate text-base font-semibold text-slate-50 sm:mt-1 sm:text-lg" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
+              <h1 className="truncate text-sm font-semibold text-slate-50 sm:text-base" title={device?.name ?? ""}>{device?.name ?? t("Carregando dispositivo...")}</h1>
               {device?.hostname ? <p className="truncate font-mono text-xs text-slate-500">{device.hostname}</p> : null}
               {device?.groups?.length ? (
                 <div className="mt-1 flex flex-wrap gap-1" aria-label={t("Grupos")}>
@@ -343,7 +341,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
           </div>
           {device ? <StatusBadge tone={statusTone(device.status)}>{statusLabel(device.status, t)}</StatusBadge> : null}
         </div>
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-2 py-2 sm:px-3 sm:py-2.5" aria-label={t("Recursos remotos")}>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 py-1.5 sm:px-3" aria-label={t("Recursos remotos")}>
           {resources.map((resource) => {
             const isOpen = openTabs.includes(resource.id);
             return (
@@ -354,7 +352,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 disabled={resource.disabled}
                 onClick={() => openResource(resource)}
                 aria-label={resource.label}
-                className={`flex min-h-10 min-w-max items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3 ${
+                className={`flex min-h-8 min-w-max items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 disabled:cursor-not-allowed disabled:opacity-50 ${
                   isOpen
                     ? "border-cyan-400/60 bg-cyan-400/10 text-cyan-100"
                     : "border-slate-700 bg-slate-950/70 text-slate-200 hover:border-cyan-500/40 hover:bg-slate-900"
@@ -369,7 +367,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         </div>
       </header>
 
-      <div className="flex shrink-0 items-center overflow-x-auto border-b border-slate-800 bg-slate-900/55 px-2 pt-1.5" role="tablist" aria-label={t("Recursos abertos")}>
+      <div className="flex shrink-0 items-center overflow-x-auto border-b border-slate-800 bg-slate-900/55 px-2 pt-1" role="tablist" aria-label={t("Recursos abertos")}>
         {visibleTabs.length === 0 ? (
           <div className="px-3 py-2 text-xs text-slate-500">{t("Nenhum recurso aberto.")}</div>
         ) : visibleTabs.map((tab) => {
@@ -388,7 +386,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
                 aria-selected={active}
                 aria-label={resource?.label ?? tab}
                 title={resource?.label ?? tab}
-                className="flex items-center gap-2 px-3 py-2"
+                className="flex items-center gap-1.5 px-2.5 py-1.5"
                 onClick={() => setActiveTab(tab)}
               >
                 {resource ? <ResourceIcon name={resource.icon} className="h-3.5 w-3.5" /> : null}
@@ -396,7 +394,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
               </button>
               <button
                 type="button"
-                className="me-1 flex h-8 w-8 items-center justify-center rounded text-slate-500 transition hover:bg-slate-800 hover:text-slate-100"
+                className="me-0.5 flex h-6 w-6 items-center justify-center rounded text-slate-500 transition hover:bg-slate-800 hover:text-slate-100"
                 aria-label={t("Fechar {resource}", { resource: resource?.label ?? tab })}
                 onClick={() => closeResource(tab)}
               >
@@ -442,10 +440,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
             ) : null}
             {openTabs.includes("remote-control") ? (
               <section className={activeTab === "remote-control" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
-                <DesktopStreamPanel device={device} />
-                <div className="max-h-72 shrink-0 overflow-y-auto border-t border-slate-800">
-                  <DesktopCapturePanel device={device} isAdmin={isAdmin} />
-                </div>
+                <DesktopStreamPanel device={device} isAdmin={isAdmin} />
               </section>
             ) : null}
             {openTabs.includes("command") ? (
