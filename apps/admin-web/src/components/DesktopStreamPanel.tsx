@@ -333,6 +333,17 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
   const startStreamRef = useRef<((forceJpeg?: boolean) => Promise<void>) | null>(null);
   const [streamNotice, setStreamNotice] = useState("");
 
+  // O aviso de modo de compatibilidade é um toast com autodesligamento: some
+  // sozinho após alguns segundos (a barra de progresso no rodapé do toast usa
+  // a mesma duração) e o usuário pode fechar antes pelo X.
+  useEffect(() => {
+    if (!streamNotice) {
+      return;
+    }
+    const timer = window.setTimeout(() => setStreamNotice(""), 10000);
+    return () => window.clearTimeout(timer);
+  }, [streamNotice]);
+
   const closeWebSocket = useCallback(() => {
     if (wsRef.current) {
       try {
@@ -1042,14 +1053,8 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
         </div>
       </div>
 
-      {phase === "starting" ? (
-        <Alert variant="info">{t("Iniciando a sessão de visualização remota. Dependendo da política de consentimento, o usuário local pode precisar autorizar no dispositivo.")}</Alert>
-      ) : null}
       {phase === "failed" && streamError ? (
         <Alert variant="error">{streamError}</Alert>
-      ) : null}
-      {streamNotice && phase !== "failed" ? (
-        <Alert variant="info">{streamNotice}</Alert>
       ) : null}
       {phase === "ended" ? (
         <Alert variant="info">{t("Sessão de visualização encerrada.")}</Alert>
@@ -1132,6 +1137,43 @@ export function DesktopStreamPanel({ device, isAdmin = false }: { device: Device
             {t("A visualização remota exibe a área de trabalho do dispositivo em tempo real, somente leitura nesta etapa. Nenhuma imagem é gravada no servidor ou no navegador.")}
           </div>
         )}
+        {phase === "starting" ? (
+          // O aviso de estabelecimento flutua sobre a área preta e some por
+          // conta própria quando a transmissão começa — sem ocupar espaço de
+          // layout nem empurrar o vídeo.
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-8">
+            <p className="max-w-md text-center text-sm text-slate-300">
+              {t("Iniciando a sessão de visualização remota. Dependendo da política de consentimento, o usuário local pode precisar autorizar no dispositivo.")}
+            </p>
+          </div>
+        ) : null}
+        {streamNotice && phase !== "failed" ? (
+          // Toast de modo de compatibilidade: canto superior direito, some
+          // sozinho ao fim da barra de progresso ou pelo X.
+          <div className="absolute right-3 top-3 z-30 w-72 overflow-hidden rounded-md border border-cyan-500/40 bg-slate-950/90 text-cyan-100 shadow-lg backdrop-blur-sm">
+            <div className="flex items-start gap-2 px-3 pb-1.5 pt-2.5">
+              <p className="flex-1 text-xs leading-relaxed">{streamNotice}</p>
+              <button
+                type="button"
+                className="shrink-0 rounded p-0.5 text-cyan-200/70 transition-colors hover:bg-cyan-500/20 hover:text-cyan-100"
+                onClick={() => setStreamNotice("")}
+                aria-label={t("Fechar aviso")}
+                title={t("Fechar aviso")}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M2 2l10 10M12 2L2 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="h-0.5 w-full bg-cyan-500/15">
+              <div
+                key={streamNotice}
+                className="h-full bg-cyan-400/70"
+                style={{ animation: "toast-progress 10s linear forwards" }}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

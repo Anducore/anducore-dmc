@@ -102,3 +102,12 @@ textarea {
   scrollbar-width: thin;
   scrollbar-color: var(--color-slate-700) transparent;
 }
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}

@@ -4,6 +4,16 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.7] — em desenvolvimento
+
+### Alterado
+
+- **Mensagens da guia de desktop remoto não ocupam mais espaço de layout**: o aviso "Iniciando a sessão de visualização remota..." passa a flutuar centralizado sobre a própria área preta do vídeo e some por conta própria quando a transmissão começa, em vez de empurrar o layout da página. O aviso de modo de compatibilidade (TCP) de menor fluidez virou um toast no canto superior direito da área de vídeo, com barra de progresso que o descarta sozinho após dez segundos e botão X para fechar antes — ambos sem ocupar espaço vertical permanente.
+
+### Validação
+
+- Mudança restrita ao console web. Console `tsc` limpo, 56/56 testes verdes e build de produção validado.
+
 ## [0.7.6] — 2026-12-22 — página do dispositivo mais compacta e desktop remoto ampliado
 
 ### Alterado
