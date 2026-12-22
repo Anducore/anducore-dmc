@@ -168,6 +168,15 @@ func (s *DesktopStreamer) SendInputEvent(event *agentv1.DesktopInputEvent) {
 	if event == nil {
 		return
 	}
+	// ctrl_alt_del não segue para o helper da sessão: a API SendSAS só é
+	// honrada quando o chamador é um processo de serviço (evidência de campo
+	// consistente — processo SYSTEM filho do serviço na sessão interativa tem
+	// a chamada ignorada silenciosamente). Este processo é o serviço do
+	// agente, então a sequência é acionada aqui mesmo.
+	if event.Type == "ctrl_alt_del" {
+		go invokeServiceSAS()
+		return
+	}
 	s.mu.Lock()
 	active := s.active
 	s.mu.Unlock()

@@ -4,6 +4,18 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.7.2] — 2026-12-21 — controle efetivo do desktop seguro: UAC clicável e Ctrl+Alt+Del real
+
+### Corrigido
+
+- **Injeção de input no desktop seguro desbloqueada — UAC agora é clicável de verdade**: a validação de campo da 0.7.1 mostrou captura correta do prompt de UAC e da tela de logon, mas sem interação alguma. A causa raiz estava na máscara de acesso usada ao abrir o desktop de input: faltava `DESKTOP_JOURNALPLAYBACK` (e demais direitos da máscara completa que o agente DW Service usa), direito que o `SendInput` exige internamente — um thread anexado ao desktop por handle sem esse direito tem toda injeção negada com `ERROR_ACCESS_DENIED`. Era também a explicação retroativa da "corrupção" por anexação redundante caçada na 0.7.1. **Validação empírica decisiva**: helper executado como SYSTEM na sessão interativa injetou Alt+Y num prompt de UAC real com o thread anexado ao desktop Winlogon — `SendInput` aceito nos quatro eventos e a autorização confirmada meio segundo depois da injeção, sem toque humano.
+- **Ctrl+Alt+Del reimplementado pelo único caminho que funciona no Windows moderno**: a implementação anterior postava `WM_HOTKEY` para a "SAS window" do desktop Winlogon — mecanismo legado cuja janela simplesmente não existe mais (instrumentação confirmou `FindWindow=0` em campo). A reimplementação usa a API documentada `SendSAS` (sas.dll) com a política `SoftwareSASGeneration` escrita temporariamente em volta da chamada, na prática das implementações de referência (DW Service, RustDesk). E o achado arquitetural decisivo, confirmado por evidência de campo medida de outros fornecedores e reproduzido em laboratório: **`SendSAS` só é honrada quando o chamador é um processo de serviço iniciado pelo SCM** — um processo SYSTEM filho do serviço executando na sessão interativa tem a chamada silenciosamente ignorada. Por isso o evento `ctrl_alt_del` passou a ser interceptado no processo do agente — que é serviço de verdade — em vez de seguir para o helper da sessão. **Validação empírica**: probe executado como serviço genuíno abriu a tela de segurança do Windows sozinho, confirmada visualmente e pela presença do `LogonUI.exe`; a mesma chamada a partir do processo SYSTEM da sessão nunca produziu efeito.
+
+### Notas de campo e limitações conhecidas
+
+- **Endurecimento de janeiro/2026 (KB5080542, CVE-2026-20824)**: diálogos de autenticação do Windows passaram a aceitar input apenas de fontes locais confiáveis (teclado físico, aplicativos de acessibilidade com UIAccess assinados, aplicativos elevados). A interação com a tela de logon se beneficia dos mecanismos desta release — o helper é SYSTEM e acompanha o desktop — mas campos de credenciais podem impor restrições adicionais conforme o estado de atualização do Windows. Validação de campo orientará a trilha seguinte.
+- Detalhe operacional descoberto na validação: nos prompts de UAC do Windows atual o botão focado por padrão é "Não" — Enter físico nega; a interação remota por mouse (clique direto no "Sim") não é afetada.
+
 ## [0.7.1] — 2026-12-21 — controle remoto efetivamente funcional
 
 ### Corrigido

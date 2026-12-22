@@ -28,11 +28,25 @@ const (
 	captureblt   = 0x40000000
 	dibRGBColors = 0
 
-	desktopReadObjects   = 0x0001
-	desktopSwitchDesktop = 0x0100
-	desktopWriteObjects  = 0x0080
-	desktopHookControl   = 0x0008
-	uoiName              = 2
+	desktopReadObjects     = 0x0001
+	desktopCreateWindow    = 0x0002
+	desktopCreateMenu      = 0x0004
+	desktopHookControl     = 0x0008
+	desktopJournalRecord   = 0x0010
+	desktopJournalPlayback = 0x0020
+	desktopEnumerate       = 0x0040
+	desktopWriteObjects    = 0x0080
+	desktopSwitchDesktop   = 0x0100
+	// Máscara completa de interação, espelhando o getInputDesktop do agente DW
+	// Service (windowsdesktop.cpp). DESKTOP_JOURNALPLAYBACK é a peça crítica:
+	// SendInput usa internamente o mecanismo de journal playback — um thread
+	// anexado ao desktop por handle SEM esse direito tem a injeção negada com
+	// ERROR_ACCESS_DENIED. Foi o que aconteceu na 0.7.0: a máscara limitada
+	// fazia toda anexação (redundante ou genuína) matar a injeção.
+	desktopAccessAll = desktopReadObjects | desktopCreateWindow | desktopCreateMenu |
+		desktopHookControl | desktopJournalRecord | desktopJournalPlayback |
+		desktopEnumerate | desktopWriteObjects | desktopSwitchDesktop
+	uoiName = 2
 )
 
 var (
@@ -250,7 +264,7 @@ var lastThreadDesktopName string
 // Sem privilégio SYSTEM o anexo ao desktop seguro falha — degradação com erro
 // explícito, o mesmo comportamento de antes da 0.6.6.
 func followInputDesktop() (string, bool, error) {
-	access := uintptr(desktopReadObjects | desktopSwitchDesktop | desktopWriteObjects | desktopHookControl)
+	access := uintptr(desktopAccessAll)
 	desktop, _, callErr := procOpenInputDesktop.Call(0, 0, access)
 	if desktop == 0 {
 		return "", false, fmt.Errorf("não foi possível inspecionar o desktop interativo: %w", syscallErr(callErr))

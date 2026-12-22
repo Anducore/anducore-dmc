@@ -407,4 +407,3 @@ func parseWindowsCaptureHelperOutput(data []byte) (windowsCaptureHelperOutput, e
 	}
 	return windowsCaptureHelperOutput{metadata: metadata, image: imageData}, nil
 }
-

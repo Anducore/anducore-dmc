@@ -217,11 +217,11 @@ func readStreamFrame(reader io.Reader) (streamFrameMeta, [][]byte, error) {
 // a lista de tiles alterados. O estado anterior é substituído a cada frame;
 // mudança de dimensões força keyframe.
 type streamDiffer struct {
-	previous     *image.NRGBA
-	framesSince  int
-	forceKey     bool
-	tileSize     int
-	totalTiles   int
+	previous    *image.NRGBA
+	framesSince int
+	forceKey    bool
+	tileSize    int
+	totalTiles  int
 }
 
 func newStreamDiffer() *streamDiffer {
@@ -721,4 +721,3 @@ func readStreamVideoFrame(reader io.Reader) (streamVideoMeta, []byte, error) {
 	}
 	return meta, payload, nil
 }
-

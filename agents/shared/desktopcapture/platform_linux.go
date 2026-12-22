@@ -443,4 +443,3 @@ func compactCaptureCommandError(err error, stderr string) string {
 	}
 	return compactCaptureError(errors.New(message), 180)
 }
-

@@ -23,10 +23,7 @@ var (
 	inputUser32               = windows.NewLazySystemDLL("user32.dll")
 	procSendInput             = inputUser32.NewProc("SendInput")
 	procInputGetSystemMetrics = inputUser32.NewProc("GetSystemMetrics")
-	procOpenDesktop           = inputUser32.NewProc("OpenDesktopW")
 	procInputCloseDesktop     = inputUser32.NewProc("CloseDesktop")
-	procFindWindow            = inputUser32.NewProc("FindWindowW")
-	procPostMessage           = inputUser32.NewProc("PostMessageW")
 	procInputSetThreadDesktop = inputUser32.NewProc("SetThreadDesktop")
 )
 
@@ -51,12 +48,6 @@ const (
 	keyeventfScancode    = 0x0008
 
 	smSwapButton = 23
-
-	wmHotkey    = 0x0312
-	vkDelete    = 0x2E
-	modAlt      = 0x0001
-	modControl  = 0x0002
-	hwndBroadcast = 0xFFFF
 )
 
 func inputSystemMetric(index int32) int32 {
@@ -135,8 +126,8 @@ func inputAbsolute(fx, fy float64) (int32, int32, bool) {
 	}
 	dx := float64(vx) + fx*float64(vw-1)
 	dy := float64(vy) + fy*float64(vh-1)
-	nx := int32(((dx - float64(vx)) * 65535.0) / float64(vw-1) + 0.5)
-	ny := int32(((dy - float64(vy)) * 65535.0) / float64(vh-1) + 0.5)
+	nx := int32(((dx-float64(vx))*65535.0)/float64(vw-1) + 0.5)
+	ny := int32(((dy-float64(vy))*65535.0)/float64(vh-1) + 0.5)
 	if nx < 0 {
 		nx = 0
 	}
@@ -165,8 +156,6 @@ func injectStreamInput(event *streamInputEvent) {
 	// troca genuína desde a 0.7.1 (anexação redundante corrompe a injeção).
 	_, _, _ = followInputDesktop()
 	switch event.Type {
-	case "ctrl_alt_del":
-		invokeSecureAttentionSequence()
 	case "mouse_move":
 		if nx, ny, ok := inputAbsolute(event.X, event.Y); ok {
 			sendInputs([][40]byte{buildMouseInput(nx, ny, mouseeventfMove|mouseeventfAbsolute|mouseeventfVirtualDesk, 0)})
@@ -226,40 +215,4 @@ func injectStreamInput(event *streamInputEvent) {
 		}
 		sendInputs([][40]byte{buildKeyboardInput(event.ScanCode, flags)})
 	}
-}
-
-// invokeSecureAttentionSequence aciona Ctrl+Alt+Del de verdade. A sequência
-// não pode ser injetada por SendInput — o Windows a bloqueia de propósito
-// contra simulação por software. O caminho legítimo, documentado no estudo
-// do agente DW Service (windowsdesktop.cpp::ctrlaltcanc): postar WM_HOTKEY
-// para a janela SAS do desktop Winlogon, privilégio que só processos SYSTEM
-// detêm — mais um motivo para o helper executar como SYSTEM na sessão.
-func invokeSecureAttentionSequence() {
-	desktopName, err := windows.UTF16PtrFromString("Winlogon")
-	if err != nil {
-		return
-	}
-	desktop, _, _ := procOpenDesktop.Call(uintptr(unsafe.Pointer(desktopName)), 0, 0, desktopReadObjects|desktopWriteObjects|desktopSwitchDesktop)
-	if desktop == 0 {
-		return
-	}
-	defer procInputCloseDesktop.Call(desktop)
-	if attached, _, _ := procInputSetThreadDesktop.Call(desktop); attached == 0 {
-		return
-	}
-	className, errClass := windows.UTF16PtrFromString("SAS window class")
-	windowName, errName := windows.UTF16PtrFromString("SAS window")
-	if errClass != nil || errName != nil {
-		return
-	}
-	hwnd, _, _ := procFindWindow.Call(uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(windowName)))
-	if hwnd == 0 {
-		hwnd = hwndBroadcast
-	}
-	lparam := uintptr((modAlt | modControl) | (vkDelete << 16))
-	_, _, _ = procPostMessage.Call(hwnd, wmHotkey, 0, lparam)
-	// O thread fica no desktop Winlogon até a próxima reconciliação — zera o
-	// registro para forçar followInputDesktop a reanexar ao desktop de input
-	// vigente no próximo tick de captura.
-	lastThreadDesktopName = ""
 }

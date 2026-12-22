@@ -166,4 +166,3 @@ func (s *x11StreamSession) capture(ctx context.Context) (image.Image, error) {
 	}
 	return img, nil
 }
-

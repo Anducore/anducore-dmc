@@ -177,7 +177,7 @@ func TestEncodeStreamTilesParallelMatchesSequentialOrder(t *testing.T) {
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
 			offset := source.PixOffset(x, y)
-			source.Pix[offset] = uint8((x * 7 + y * 3) % 256)
+			source.Pix[offset] = uint8((x*7 + y*3) % 256)
 			source.Pix[offset+1] = uint8((x*11 + y*5) % 256)
 			source.Pix[offset+2] = uint8((x*13 + y*17) % 256)
 			source.Pix[offset+3] = 255
