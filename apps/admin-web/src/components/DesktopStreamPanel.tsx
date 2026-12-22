@@ -148,7 +148,9 @@ function rasterizeCursorImage(
 // do object-fit: contain — manipulação direta de DOM porque as atualizações
 // chegam a ~30Hz e não devem passar pelo ciclo de render do React.
 function updateCursorOverlay(
-  video: HTMLVideoElement | null,
+  video: HTMLElement | null,
+  intrinsicW: number,
+  intrinsicH: number,
   cursorEl: HTMLDivElement | null,
   message: {
     x?: number; y?: number; visible?: boolean; shape?: string;
@@ -163,8 +165,8 @@ function updateCursorOverlay(
     cursorEl.style.display = "none";
     return;
   }
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
+  const vw = intrinsicW;
+  const vh = intrinsicH;
   const cw = video.clientWidth;
   const ch = video.clientHeight;
   if (!vw || !vh || !cw || !ch) {
@@ -269,15 +271,13 @@ const SCAN_CODES: Record<string, { code: number; extended: boolean }> = (() => {
 // vídeo entregue, invertendo a matemática do object-fit: contain — o inverso
 // exato do que o overlay de cursor usa na direção oposta. Retorna null fora
 // da área desenhada (letterbox não é pixel remoto).
-function videoFraction(video: HTMLVideoElement, clientX: number, clientY: number): { x: number; y: number } | null {
-  const vw = video.videoWidth;
-  const vh = video.videoHeight;
-  const cw = video.clientWidth;
-  const ch = video.clientHeight;
+function containFraction(el: HTMLElement, vw: number, vh: number, clientX: number, clientY: number): { x: number; y: number } | null {
+  const cw = el.clientWidth;
+  const ch = el.clientHeight;
   if (!vw || !vh || !cw || !ch) {
     return null;
   }
-  const rect = video.getBoundingClientRect();
+  const rect = el.getBoundingClientRect();
   const scale = Math.min(cw / vw, ch / vh);
   const drawnW = vw * scale;
   const drawnH = vh * scale;
@@ -620,7 +620,8 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             closeWebSocket();
           }
         } else if (message.type === "cursor") {
-          updateCursorOverlay(videoRef.current, cursorRef.current, message);
+          const video = videoRef.current;
+          updateCursorOverlay(video, video?.videoWidth || 0, video?.videoHeight || 0, cursorRef.current, message);
         } else if (message.type === "control") {
           controlEnabledRef.current = !!message.enabled;
           setControlEnabled(!!message.enabled);
@@ -761,6 +762,14 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
                 setStreamError(message.error || "");
                 closeWebSocket();
               }
+            } else if (message.type === "cursor") {
+              const canvas = canvasRef.current;
+              updateCursorOverlay(canvas, canvas?.width || 0, canvas?.height || 0, cursorRef.current, message);
+            } else if (message.type === "control") {
+              controlEnabledRef.current = !!message.enabled;
+              setControlEnabled(!!message.enabled);
+            } else if (message.type === "error") {
+              setStreamError(message.error || t("Falha na sessão de vídeo."));
             }
           } catch {
             // mensagem de controle inválida é ignorada
@@ -819,6 +828,25 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     socket.send(JSON.stringify({ type: "set_control", enabled: !controlEnabledRef.current }));
   }, []);
 
+  // Superfície de renderização conforme o codec: <video> no H.264/WebRTC,
+  // <canvas> no modo compatibilidade jpeg-tiles. O controle remoto existe nos
+  // dois modos — as coordenadas normalizadas são calculadas sobre o elemento
+  // vigente com a mesma matemática de object-fit: contain.
+  const surfaceFractionAt = useCallback((clientX: number, clientY: number) => {
+    if (codecRef.current === "h264") {
+      const video = videoRef.current;
+      if (!video) {
+        return null;
+      }
+      return containFraction(video, video.videoWidth, video.videoHeight, clientX, clientY);
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return null;
+    }
+    return containFraction(canvas, canvas.width, canvas.height, clientX, clientY);
+  }, []);
+
   // Handlers de mouse no container do vídeo. Movimento é coalescido por
   // requestAnimationFrame — a taxa de eventos do navegador supera qualquer
   // benefício perceptível e inundaria o canal; cliques e rolagem nunca são
@@ -827,11 +855,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     if (!controlEnabledRef.current) {
       return;
     }
-    const video = videoRef.current;
-    if (!video) {
-      return;
-    }
-    const frac = videoFraction(video, event.clientX, event.clientY);
+    const frac = surfaceFractionAt(event.clientX, event.clientY);
     lastMouseMoveRef.current = frac;
     if (!frac || mouseMoveScheduledRef.current) {
       return;
@@ -844,33 +868,25 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
         sendInput({ kind: "mouse_move", x: pending.x, y: pending.y });
       }
     });
-  }, [sendInput]);
+  }, [sendInput, surfaceFractionAt]);
 
   const handleRemoteMouseButton = useCallback((event: React.MouseEvent, pressed: boolean) => {
     if (!controlEnabledRef.current) {
       return;
     }
-    const video = videoRef.current;
-    if (!video) {
-      return;
-    }
-    const frac = videoFraction(video, event.clientX, event.clientY);
+    const frac = surfaceFractionAt(event.clientX, event.clientY);
     if (!frac) {
       return;
     }
     event.preventDefault();
     sendInput({ kind: "mouse_button", x: frac.x, y: frac.y, button: event.button, pressed });
-  }, [sendInput]);
+  }, [sendInput, surfaceFractionAt]);
 
   const handleRemoteWheel = useCallback((event: React.WheelEvent) => {
     if (!controlEnabledRef.current) {
       return;
     }
-    const video = videoRef.current;
-    if (!video) {
-      return;
-    }
-    const frac = videoFraction(video, event.clientX, event.clientY);
+    const frac = surfaceFractionAt(event.clientX, event.clientY);
     if (!frac) {
       return;
     }
@@ -882,7 +898,7 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
     if (delta !== 0) {
       sendInput({ kind: "mouse_wheel", x: frac.x, y: frac.y, wheel_delta: delta });
     }
-  }, [sendInput]);
+  }, [sendInput, surfaceFractionAt]);
 
   const handleRemoteKey = useCallback((event: React.KeyboardEvent, pressed: boolean) => {
     if (!controlEnabledRef.current) {
@@ -942,7 +958,8 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
             {t("Iniciar visualização remota")}
           </Button>
         )}
-        {active && codec === "h264" && versionAtLeast(device.agent_version, 0, 6, 0) && /windows/i.test(device.os_type || "") ? (
+        {active && versionAtLeast(device.agent_version, 0, 6, 0) && /windows/i.test(device.os_type || "")
+          && (codec !== "jpeg-tiles" || versionAtLeast(device.agent_version, 0, 6, 5)) ? (
           <Button
             variant={controlEnabled ? "danger" : "secondary"}
             onClick={toggleControl}
@@ -1046,7 +1063,37 @@ export function DesktopStreamPanel({ device }: { device: Device }) {
               />
             </div>
           ) : (
-            <canvas ref={canvasRef} className="absolute inset-0 h-full w-full object-contain" />
+            // Modo compatibilidade jpeg-tiles: o canvas recebe o mesmo
+            // wrapper interativo do vídeo — foco para captura de teclado,
+            // handlers de mouse/roda e overlay do cursor remoto. Sem ele o
+            // controle não existia neste modo.
+            <div
+              className="absolute inset-0 outline-none"
+              tabIndex={0}
+              onMouseMove={handleRemoteMouseMove}
+              onMouseDown={(event) => handleRemoteMouseButton(event, true)}
+              onMouseUp={(event) => handleRemoteMouseButton(event, false)}
+              onWheel={handleRemoteWheel}
+              onKeyDown={(event) => handleRemoteKey(event, true)}
+              onKeyUp={(event) => handleRemoteKey(event, false)}
+              onContextMenu={(event) => {
+                if (controlEnabledRef.current) {
+                  event.preventDefault();
+                }
+              }}
+              onMouseDownCapture={() => {
+                if (controlEnabledRef.current) {
+                  containerRef.current?.querySelector<HTMLElement>("[tabindex]")?.focus();
+                }
+              }}
+            >
+              <canvas ref={canvasRef} className="h-full w-full object-contain" />
+              <div
+                ref={cursorRef}
+                className="pointer-events-none absolute left-0 top-0 z-10"
+                style={{ display: "none" }}
+              />
+            </div>
           )
         ) : (
           <div className="p-8 text-center text-sm text-slate-500">

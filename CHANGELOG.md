@@ -25,6 +25,20 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - MSI do agente compilado com WiX 6 validando a custom action diferida e a passagem da senha pelo padrão `CustomActionData`; pacote DEB inspecionado com o `prerm` de guarda em LF correto.
 - Console `tsc` limpo e 49/49 testes verdes; compilação cruzada dos agentes Windows/Linux e do servidor OK.
 
+## [Em desenvolvimento — 0.6.5] — controle remoto no modo de compatibilidade de vídeo
+
+### Adicionado
+
+- **Controle remoto (mouse e teclado) no modo de compatibilidade jpeg-tiles, de ponta a ponta**: o modo TCP que salvou o acesso pela internet chegou sem controle algum — a lacuna era estrutural nas três pontas. No console, o canvas do modo jpeg era um elemento inerte: sem captura de mouse/teclado, sem gerenciamento de foco e com o mapeamento de coordenadas acoplado ao elemento `<video>` que só existe no modo H.264. No servidor, o canal do visualizador jpeg processava apenas `stats` e `set_params` — `set_control` e `input` não existiam. No agente, o helper jpeg ignorava eventos de input completamente (a injeção SendInput existia somente no helper Rust do H.264). As três camadas foram implementadas espelhando a governança do caminho WebRTC: mesma validação de permissão `desktop_control`, mesma auditoria de ativação/desativação, mesmos formatos de evento — e injeção nativa nova em Go no helper jpeg com porte fiel da semântica Rust (coordenadas normalizadas sobre o desktop virtual, compensação de botões trocados, scan codes estendidos, move+clique atômico no mesmo batch de SendInput).
+- **Cursor remoto no modo jpeg-tiles**: o relay de posição/forma do cursor era exclusivo do canal RTC — no modo compatibilidade o operador controlava às cegas. O cursor agora trafega como mensagem de texto na fila tipada do visualizador jpeg e o overlay do console foi generalizado para renderizar sobre canvas ou vídeo com a mesma matemática de `object-fit: contain`.
+- **Gates de versão fim a fim**: o controle sobre jpeg-tiles exige agente 0.6.5 ou superior — antes disso a injeção simplesmente não existia no helper, e a recusa explícita (servidor e console) evita a ilusão de controle. O controle no modo H.264 segue exigindo 0.6.0, sem mudança.
+
+### Validação
+
+- **Validação empírica do layout binário de SendInput**: teste executável na máquina de desenvolvimento comprovou a matemática de coordenadas normalizadas (cursor parou a 1 pixel do alvo — arredondamento) e a aceitação dos eventos de teclado. O exercício expôs e corrigiu um bug real antes da publicação: os argumentos da syscall estavam na ordem invertida — `SendInput(cInputs, pInputs, cbSize)` tem a contagem como primeiro argumento, e a ordem errada fazia o Windows interpretar o ponteiro como contagem e falhar com `ERROR_NOACCESS` (erro idêntico ao documentado na issue golang/go#31685). Sem a validação empírica, o controle jpeg chegaria ao campo natimorto.
+- Testes Go dos agentes e do servidor verdes; compilação cruzada Windows/Linux OK; console `tsc` limpo.
+
+
 ## [0.6.4] — 2026-12-21 — correção da corrida do lado do agente no fallback de vídeo
 
 ### Corrigido

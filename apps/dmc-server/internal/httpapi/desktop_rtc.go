@@ -27,6 +27,11 @@ import (
 // desconhecê-lo, e a recusa explícita aqui evita a ilusão de controle.
 const minimumDesktopControlAgentVersion = "0.6.0"
 
+// minimumTilesDesktopControlAgentVersion é a versão mínima do agente cujo
+// helper jpeg-tiles injeta input — a injeção no pipeline de compatibilidade
+// chega depois da do backend H.264.
+const minimumTilesDesktopControlAgentVersion = "0.6.5"
+
 // Gateway WebRTC da perna servidor↔navegador (ADR 0004). O agente produz o
 // bitstream H.264 e o envia pelo canal WSS autenticado; este gateway repacotiza
 // os NAL units em RTP e os entrega ao navegador por WebRTC — decode por
@@ -542,11 +547,42 @@ func (s *Server) relayDesktopCursorUpdate(deviceID string, update *agentv1.Deskt
 		manager.mu.Unlock()
 		return
 	}
-	viewer := session.h264Viewer
+	rtcViewer := session.h264Viewer
+	tilesViewer := session.viewer
 	manager.mu.Unlock()
-	if viewer == nil {
+	if tilesViewer != nil {
+		// Modo compatibilidade: o cursor trafega pela fila tipada do canal de
+		// tiles como mensagem de texto. Descarte quando congestionada é
+		// correto — posição de cursor é estado instantâneo, não histórico.
+		payload := map[string]any{
+			"type": "cursor", "x": update.GetX(), "y": update.GetY(),
+			"visible": update.GetVisible(), "shape": update.GetShape(),
+		}
+		if update.GetDesktopWidth() > 0 {
+			payload["desktopWidth"] = update.GetDesktopWidth()
+			payload["desktopHeight"] = update.GetDesktopHeight()
+		}
+		if update.GetShapeId() != "" {
+			payload["shapeId"] = update.GetShapeId()
+			payload["shapeWidth"] = update.GetShapeWidth()
+			payload["shapeHeight"] = update.GetShapeHeight()
+			payload["hotspotX"] = update.GetHotspotX()
+			payload["hotspotY"] = update.GetHotspotY()
+			if len(update.GetShapeRgba()) > 0 {
+				payload["shapeRgba"] = update.GetShapeRgba()
+			}
+		}
+		if data, err := json.Marshal(payload); err == nil {
+			select {
+			case tilesViewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+			default:
+			}
+		}
+	}
+	if rtcViewer == nil {
 		return
 	}
+	viewer := rtcViewer
 	select {
 	case <-viewer.connected:
 	default:

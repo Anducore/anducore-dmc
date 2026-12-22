@@ -51,6 +51,23 @@ type streamParams struct {
 	BitrateKbps int  `json:"bitrate_kbps,omitempty"`
 	Keyframe    bool `json:"keyframe,omitempty"`
 	Stop        bool `json:"stop,omitempty"`
+	// Input carrega um evento de input remoto a injetar na sessão gráfica —
+	// produzido pelo streamer do agente quando o operador controla a sessão.
+	Input *streamInputEvent `json:"input,omitempty"`
+}
+
+// streamInputEvent é o evento de input remoto no protocolo de controle do
+// helper, espelhando DesktopInputEvent do canal agente-servidor. Coordenadas
+// normalizadas em [0,1] relativas à imagem entregue.
+type streamInputEvent struct {
+	Type        string  `json:"type"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Button      uint32  `json:"button"`
+	Pressed     bool    `json:"pressed"`
+	WheelDelta  int32   `json:"wheel_delta"`
+	ScanCode    uint32  `json:"scan_code"`
+	ExtendedKey bool    `json:"extended_key"`
 }
 
 func normalizeStreamParams(params streamParams) streamParams {
@@ -417,6 +434,9 @@ func runStreamLoop(ctx context.Context, capture streamCaptureFunc, output io.Wri
 				}
 				if update.Stop {
 					return false
+				}
+				if update.Input != nil {
+					injectStreamInput(update.Input)
 				}
 				resized := false
 				if update.FPS > 0 {

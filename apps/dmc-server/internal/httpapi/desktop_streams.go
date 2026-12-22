@@ -102,9 +102,17 @@ type desktopStreamSession struct {
 	noViewerSince time.Time
 }
 
+// desktopStreamOutboundMessage distingue frames binários de mensagens de
+// controle em texto (cursor, controle remoto) na fila do visualizador — o
+// websocket precisa rotular o tipo correto ou o navegador lê JSON como frame.
+type desktopStreamOutboundMessage struct {
+	data []byte
+	text bool
+}
+
 type desktopStreamViewer struct {
 	conn      *websocket.Conn
-	outbound  chan []byte
+	outbound  chan desktopStreamOutboundMessage
 	closed    chan struct{}
 	closeOnce sync.Once
 }
@@ -342,7 +350,7 @@ func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.Desktop
 	}
 	payload := encodeDesktopStreamViewerFrame(frame)
 	select {
-	case viewer.outbound <- payload:
+	case viewer.outbound <- desktopStreamOutboundMessage{data: payload}:
 		manager.mu.Lock()
 		if current := manager.sessions[frame.StreamId]; current != nil {
 			current.framesRelayed++
@@ -356,7 +364,7 @@ func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.Desktop
 		default:
 		}
 		select {
-		case viewer.outbound <- payload:
+		case viewer.outbound <- desktopStreamOutboundMessage{data: payload}:
 		default:
 		}
 		manager.mu.Lock()
@@ -460,6 +468,27 @@ func (v *desktopStreamViewer) notifyState(state, message, mechanism string) {
 	// de frames antigos, o que é desejável — frescor sobre ordem estrita.
 	_ = v.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 	_ = v.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+// sendControlNotice envia mensagens JSON de controle (confirmação de control
+// e erros de permissão/versão) pela fila tipada do visualizador — texto, não
+// binário, para o navegador interpretar como controle e não como frame.
+func (v *desktopStreamViewer) sendControlNotice(kind, message string, enabled bool) {
+	payload := map[string]any{"type": kind}
+	if message != "" {
+		payload["error"] = message
+	}
+	if kind == "control" {
+		payload["enabled"] = enabled
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	select {
+	case v.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+	default:
+	}
 }
 
 func (v *desktopStreamViewer) close() {
@@ -810,7 +839,7 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(64 * 1024)
 
 	viewer := &desktopStreamViewer{
-		conn: conn, outbound: make(chan []byte, desktopStreamViewerQueue), closed: make(chan struct{}),
+		conn: conn, outbound: make(chan desktopStreamOutboundMessage, desktopStreamViewerQueue), closed: make(chan struct{}),
 	}
 	s.desktopStreams.mu.Lock()
 	if session.viewer != nil {
@@ -828,9 +857,13 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		defer close(writerDone)
 		for {
 			select {
-			case payload := <-viewer.outbound:
+			case outbound := <-viewer.outbound:
 				_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-				if err := conn.WriteMessage(websocket.BinaryMessage, payload); err != nil {
+				kind := websocket.BinaryMessage
+				if outbound.text {
+					kind = websocket.TextMessage
+				}
+				if err := conn.WriteMessage(kind, outbound.data); err != nil {
 					return
 				}
 			case <-viewer.closed:
@@ -872,12 +905,14 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		var message struct {
-			Type        string  `json:"type"`
-			FPS         int     `json:"fps,omitempty"`
-			Quality     int     `json:"quality,omitempty"`
-			MeasuredFPS float64 `json:"measured_fps,omitempty"`
-			DecodeMS    float64 `json:"decode_ms,omitempty"`
-			Dropped     uint64  `json:"dropped,omitempty"`
+			Type        string         `json:"type"`
+			FPS         int            `json:"fps,omitempty"`
+			Quality     int            `json:"quality,omitempty"`
+			MeasuredFPS float64        `json:"measured_fps,omitempty"`
+			DecodeMS    float64        `json:"decode_ms,omitempty"`
+			Dropped     uint64         `json:"dropped,omitempty"`
+			Enabled     bool           `json:"enabled,omitempty"`
+			Input       *rtcInputEvent `json:"input,omitempty"`
 		}
 		if err := conn.ReadJSON(&message); err != nil {
 			return
@@ -885,6 +920,64 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		switch message.Type {
 		case "stats":
 			s.adaptDesktopStream(session, message.MeasuredFPS, message.DecodeMS)
+		case "set_control":
+			// Mesma governança do canal RTC: permissão específica desktop_control,
+			// versão mínima do agente, auditoria por transição. Sem isso o modo de
+			// compatibilidade ficava sem controle algum — o canal jpeg simplesmente
+			// não implementava o caminho de input.
+			if status, code, msg := s.validateDeviceRemoteAccess(r.Context(), current.User, device, remoteAccessPermissionDesktopControl); code != "" {
+				_ = status
+				viewer.sendControlNotice("error", msg, false)
+				continue
+			}
+			if message.Enabled {
+				// No pipeline jpeg-tiles a injeção de input no helper chega na
+				// 0.6.5 — antes disso o controle existia somente no backend
+				// H.264 (0.6.0). Agentes mais antigos aceitariam a habilitação
+				// sem efeito algum, o pior resultado para o operador.
+				minimum := minimumDesktopControlAgentVersion
+				if session.codec == "jpeg-tiles" {
+					minimum = minimumTilesDesktopControlAgentVersion
+				}
+				comparison, cmpErr := updatemeta.CompareVersions(device.AgentVersion.String, minimum)
+				if !device.AgentVersion.Valid || cmpErr != nil || comparison < 0 {
+					viewer.sendControlNotice("error", "controle remoto neste modo exige agente na versão "+minimum+" ou superior", false)
+					continue
+				}
+			}
+			s.desktopStreams.mu.Lock()
+			previous := session.controlEnabled
+			session.controlEnabled = message.Enabled
+			s.desktopStreams.mu.Unlock()
+			if previous != message.Enabled {
+				action := "device.desktop_stream_control_disabled"
+				if message.Enabled {
+					action = "device.desktop_stream_control_enabled"
+				}
+				s.audit(context.Background(), sql.NullString{String: current.User.ID, Valid: true}, action, "device", deviceID, map[string]any{
+					"stream_id": session.id,
+				}, "")
+			}
+			viewer.sendControlNotice("control", "", message.Enabled)
+		case "input":
+			if message.Input == nil {
+				continue
+			}
+			s.desktopStreams.mu.Lock()
+			enabled := session.controlEnabled
+			s.desktopStreams.mu.Unlock()
+			if !enabled {
+				continue
+			}
+			session.inputSequence++
+			event := message.Input
+			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopInputEvent{
+				DesktopInputEvent: &agentv1.DesktopInputEvent{
+					StreamId: session.id, Type: event.Kind, X: event.X, Y: event.Y,
+					Button: event.Button, Pressed: event.Pressed, WheelDelta: event.WheelDelta,
+					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: session.inputSequence,
+				},
+			}})
 		case "set_params":
 			fps := message.FPS
 			quality := message.Quality
