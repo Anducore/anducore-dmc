@@ -283,17 +283,108 @@ func launchWindowsPrompt(sessionID uint32, payload string, timeoutSeconds uint32
 	return int(exitCode), nil
 }
 
+// startWindowsIndicationProcess dispara o helper de indicação na sessão
+// interativa com um pipe herdável no stdin — o serviço escreve mensagens de
+// controle ({"control":true/false}) para que o aviso persistente distinga
+// visualização de controle sem reiniciar.
+func startWindowsIndicationProcess(sessionID uint32, payload string) (windows.Handle, *os.File, error) {
+	sessionToken, err := queryWTSConsentUserToken(sessionID)
+	if err != nil {
+		return 0, nil, fmt.Errorf("obter token da sessão interativa: %w", err)
+	}
+	defer sessionToken.Close()
+
+	var primaryToken windows.Token
+	desiredAccess := uint32(tokenAssignPrimary | tokenDuplicate | tokenQuery | tokenAdjustDefault)
+	if err := windows.DuplicateTokenEx(sessionToken, desiredAccess, nil, windows.SecurityImpersonation, windows.TokenPrimary, &primaryToken); err != nil {
+		return 0, nil, fmt.Errorf("duplicar token da sessão interativa: %w", err)
+	}
+	defer primaryToken.Close()
+
+	stdinRead, stdinWrite, err := inheritableConsentPipe()
+	if err != nil {
+		return 0, nil, fmt.Errorf("criar pipe de controle da indicação: %w", err)
+	}
+
+	executable, err := os.Executable()
+	if err != nil {
+		return 0, nil, fmt.Errorf("localizar executável do agente: %w", err)
+	}
+	if stat, err := os.Stat(executable); err != nil || stat.IsDir() {
+		return 0, nil, fmt.Errorf("executável do agente não encontrado para o aviso local")
+	}
+	commandLine := `"` + executable + `" remote-consent-helper ` + payload
+	if len(commandLine) > 8000 {
+		return 0, nil, fmt.Errorf("solicitação local excede o limite seguro da linha de comando")
+	}
+	commandLineUTF16, err := windows.UTF16PtrFromString(commandLine)
+	if err != nil {
+		return 0, nil, err
+	}
+	desktopUTF16, err := windows.UTF16PtrFromString(`winsta0\default`)
+	if err != nil {
+		return 0, nil, err
+	}
+	workingDirUTF16, err := windows.UTF16PtrFromString(filepath.Join(windowsConsentSystemRoot(), "System32"))
+	if err != nil {
+		return 0, nil, err
+	}
+	startupInfo := windows.StartupInfo{
+		Cb: uint32(unsafe.Sizeof(windows.StartupInfo{})), Desktop: desktopUTF16,
+		Flags: windows.STARTF_USESTDHANDLES, StdInput: windows.Handle(stdinRead.Fd()),
+	}
+	var processInfo windows.ProcessInformation
+	creationFlags := uint32(windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_NO_WINDOW)
+	if err := windows.CreateProcessAsUser(primaryToken, nil, commandLineUTF16, nil, nil, true, creationFlags, nil, workingDirUTF16, &startupInfo, &processInfo); err != nil {
+		stdinRead.Close()
+		stdinWrite.Close()
+		return 0, nil, fmt.Errorf("iniciar aviso na sessão interativa: %w", err)
+	}
+	_ = windows.CloseHandle(processInfo.Thread)
+	stdinRead.Close()
+	return processInfo.Process, stdinWrite, nil
+}
+
+func inheritableConsentPipe() (*os.File, *os.File, error) {
+	var readHandle, writeHandle windows.Handle
+	sa := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), InheritHandle: 1}
+	if err := windows.CreatePipe(&readHandle, &writeHandle, &sa, 0); err != nil {
+		return nil, nil, err
+	}
+	// O lado de escrita fica com o serviço e não deve ser herdado.
+	_ = windows.SetHandleInformation(writeHandle, windows.HANDLE_FLAG_INHERIT, 0)
+	return os.NewFile(uintptr(readHandle), "indication-stdin"), os.NewFile(uintptr(writeHandle), "indication-control"), nil
+}
+
 type windowsLocalIndication struct {
 	process windows.Handle
+	control *os.File
 	once    sync.Once
 }
 
 func (i *windowsLocalIndication) Close() {
 	i.once.Do(func() {
+		if i.control != nil {
+			_ = i.control.Close()
+		}
 		_ = windows.TerminateProcess(i.process, 0)
 		_, _ = windows.WaitForSingleObject(i.process, 1000)
 		_ = windows.CloseHandle(i.process)
 	})
+}
+
+// SetControlEnabled alterna o aviso persistente entre visualização e
+// controle escrevendo no pipe do helper. Falhas são melhor esforço — um
+// helper morto ou pipe fechado não deve afetar a sessão.
+func (i *windowsLocalIndication) SetControlEnabled(enabled bool) {
+	if i.control == nil {
+		return
+	}
+	message := []byte(`{"control":false}` + "\n")
+	if enabled {
+		message = []byte(`{"control":true}` + "\n")
+	}
+	_, _ = i.control.Write(message)
 }
 
 func (h *Handler) StartIndication(ctx context.Context, request agentcore.LocalConsentRequest) (agentcore.LocalIndication, error) {
@@ -328,11 +419,11 @@ func (h *Handler) StartIndication(ctx context.Context, request agentcore.LocalCo
 	if err != nil {
 		return nil, err
 	}
-	process, err := startWindowsPromptProcess(target, base64.RawURLEncoding.EncodeToString(payloadBytes))
+	process, control, err := startWindowsIndicationProcess(target, base64.RawURLEncoding.EncodeToString(payloadBytes))
 	if err != nil {
 		return nil, err
 	}
-	return &windowsLocalIndication{process: process}, nil
+	return &windowsLocalIndication{process: process, control: control}, nil
 }
 
 func showWindowsMessageBox(title, text string, flags uintptr) uintptr {
@@ -368,7 +459,13 @@ func RunInteractiveHelper(args []string) int {
 	}
 	text := promptText(request)
 	flags := uintptr(mbIconWarning | mbSetForeground | mbTopMost)
-	if payload.Mode == "notify" || payload.Mode == "active" {
+	if payload.Mode == "active" {
+		// Indicação persistente de sessão: faixa sempre visível no topo da
+		// tela que alterna visualização↔controle via mensagens no stdin —
+		// substitui a antiga MessageBox modal que sumia ao primeiro OK.
+		return runActiveIndicator(payload)
+	}
+	if payload.Mode == "notify" {
 		result := showWindowsMessageBox("Anducore DMC — acesso remoto", text, flags|mbOK)
 		if result == 0 {
 			return 2

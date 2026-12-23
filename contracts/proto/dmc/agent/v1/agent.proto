@@ -371,6 +371,12 @@ message DesktopStreamUpdate {
   // usado quando um visualizador se anexa no meio da sessão ou reporta perda
   // de referência (RTCP PLI). Não se aplica ao codec jpeg-tiles.
   bool force_keyframe = 7;
+  // control_enabled informa ao agente que a sessão ganhou (true) ou perdeu
+  // (false) controle remoto — usado para que a indicação visual local possa
+  // distinguir visualização de controle. Optional para que updates de
+  // parâmetros de qualidade não toquem no estado de controle; agentes
+  // antigos ignoram o campo.
+  optional bool control_enabled = 8;
 }
 
 // DesktopStreamTile é uma região retangular alterada da imagem, codificada em

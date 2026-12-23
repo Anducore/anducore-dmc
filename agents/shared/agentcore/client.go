@@ -351,6 +351,15 @@ type LocalIndicationStarter interface {
 	StartIndication(ctx context.Context, request LocalConsentRequest) (LocalIndication, error)
 }
 
+// ControlAwareIndication é uma indicação local que reflete ao vivo a mudança
+// de modo da sessão remota — visualização versus controle — sem reiniciar o
+// aviso. Implementações atualizam a apresentação do indicador persistente;
+// plataformas sem indicação persistente simplesmente não implementam.
+type ControlAwareIndication interface {
+	LocalIndication
+	SetControlEnabled(enabled bool)
+}
+
 type closeOnceIndication struct {
 	once  sync.Once
 	close func()
@@ -573,6 +582,12 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 	telemetryEnabled := atomic.Bool{}
 	telemetryEnabled.Store(result.DeviceStatus != "pending" && result.DeviceStatus != "disabled")
 	telemetryNow := make(chan struct{}, 1)
+
+	// Indicação persistente da sessão de streaming ativa, quando a plataforma
+	// suporta atualização ao vivo — o handler de DesktopStreamUpdate alterna
+	// visualização↔controle nela.
+	var streamIndicationMu sync.Mutex
+	var streamIndication ControlAwareIndication
 
 	readErrors := make(chan error, 1)
 	go func() {
@@ -873,9 +888,12 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 						return
 					}
 					// Indicação persistente durante a sessão quando a
-					// plataforma suporta — mesmo desenho do terminal.
+					// plataforma suporta — mesmo desenho do terminal. Vale
+					// para qualquer consent_mode: em sessões unattended
+					// (consentimento desabilitado) a sinalização local é
+					// ainda mais importante.
 					var indication LocalIndication
-					if starter, ok := operations.LocalConsent.(LocalIndicationStarter); ok && request.ConsentMode != "" && request.ConsentMode != "disabled" {
+					if starter, ok := operations.LocalConsent.(LocalIndicationStarter); ok {
 						if started, err := starter.StartIndication(connectionCtx, LocalConsentRequest{
 							Operation: "visualização remota da área de trabalho", Detail: detail,
 							RequestedBy: request.RequestedBy, Mode: request.ConsentMode, TimeoutSeconds: request.ConsentTimeoutSeconds,
@@ -884,6 +902,20 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 						}
 					}
 					reporter := newDesktopStreamChannelReporter(connectionCtx, writer, indication)
+					// Registra a indicação da sessão para que updates de
+					// controle (DesktopStreamUpdate.control_enabled) possam
+					// alternar o aviso local visualização↔controle, e limpa
+					// a referência quando a sessão encerra.
+					if ca, ok := indication.(ControlAwareIndication); ok && ca != nil {
+						streamIndicationMu.Lock()
+						streamIndication = ca
+						streamIndicationMu.Unlock()
+						defer func() {
+							streamIndicationMu.Lock()
+							streamIndication = nil
+							streamIndicationMu.Unlock()
+						}()
+					}
 					if err := operations.DesktopStream.StartStream(connectionCtx, request, reporter); err != nil {
 						if indication != nil {
 							indication.Close()
@@ -902,6 +934,16 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 				continue
 			}
 			if streamUpdate := envelope.GetDesktopStreamUpdate(); streamUpdate != nil {
+				// Transição de controle vinda do servidor: a indicação local
+				// persistente alterna entre visualização e controle.
+				if streamUpdate.ControlEnabled != nil {
+					streamIndicationMu.Lock()
+					indication := streamIndication
+					streamIndicationMu.Unlock()
+					if indication != nil {
+						indication.SetControlEnabled(streamUpdate.GetControlEnabled())
+					}
+				}
 				if operations.DesktopStream != nil {
 					operations.DesktopStream.UpdateStream(streamUpdate)
 				}

@@ -1086,6 +1086,12 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 				s.audit(context.Background(), sql.NullString{String: current.User.ID, Valid: true}, action, "device", deviceID, map[string]any{
 					"stream_id": session.id,
 				}, "")
+				// Mesmo aviso ao agente do caminho RTC: a indicação local
+				// distingue visualização de controle a partir da transição.
+				enabled := message.Enabled
+				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ControlEnabled: &enabled},
+				}})
 			}
 			viewer.sendControlNotice("control", "", message.Enabled)
 		case "input":

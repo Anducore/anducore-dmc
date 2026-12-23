@@ -423,6 +423,13 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 				s.audit(context.Background(), sql.NullString{String: user.ID, Valid: true}, action, "device", deviceID, map[string]any{
 					"stream_id": session.id,
 				}, "")
+				// Informa o agente para que a indicação visual local possa
+				// distinguir visualização de controle (agentes novos lêem o
+				// campo; antigos o ignoram por ser aditivo).
+				enabled := message.Enabled
+				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ControlEnabled: &enabled},
+				}})
 			}
 			viewer.writeSignal(rtcSignalMessage{Type: "control", Enabled: message.Enabled})
 		case "input":
