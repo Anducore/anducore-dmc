@@ -4,7 +4,7 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
-## [Unreleased]
+## [0.8.0] — 2026-12-23 — EULA beta vigente, operação comercial completa do portal e endurecimento R0 do desktop remoto
 
 ### Adicionado
 
