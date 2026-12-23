@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { usePortalLang, type PortalLanguage } from "../lib/i18n";
 import type { MarketingPageKey } from "../lib/routes";
 import { BrandLockup, BrandMark } from "./Brand";
 
@@ -38,7 +39,31 @@ const navigation: Array<{ page: MarketingPageKey; label: string; href: string }>
   { page: "about", label: "Sobre", href: "#/sobre" },
 ];
 
+export function LangToggle({ className = "" }: { className?: string }) {
+  const { lang, setLang, t } = usePortalLang();
+  const options: Array<{ value: PortalLanguage; label: string }> = [
+    { value: "pt-BR", label: "PT" },
+    { value: "en", label: "EN" },
+  ];
+  return (
+    <div className={`lang-toggle ${className}`} role="group" aria-label={t("Idioma")}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className={`lang-toggle-option ${lang === option.value ? "lang-toggle-active" : ""}`}
+          aria-pressed={lang === option.value}
+          onClick={() => setLang(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function MarketingLayout({ page, authenticated, children }: { page: MarketingPageKey; authenticated: boolean; children: ReactNode }) {
+  const { t } = usePortalLang();
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [page]);
   return (
@@ -46,22 +71,23 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
       <div className="marketing-ambient" aria-hidden="true" />
       <header className="marketing-header">
         <div className="marketing-container flex h-18 items-center justify-between gap-4">
-          <a href="#/" className="flex items-center gap-2.5 text-slate-950 transition hover:opacity-85" aria-label="Anducore DMC — página inicial">
+          <a href="#/" className="flex items-center gap-2.5 text-slate-950 transition hover:opacity-85" aria-label={t("Anducore DMC — página inicial")}>
             <BrandLockup />
             <span className="marketing-beta-pill">Beta</span>
           </a>
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Navegação principal">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label={t("Navegação principal")}>
             {navigation.map((item) => (
-              <a key={item.page} className={`marketing-nav-link ${page === item.page ? "marketing-nav-link-active" : ""}`} href={item.href}>{item.label}</a>
+              <a key={item.page} className={`marketing-nav-link ${page === item.page ? "marketing-nav-link-active" : ""}`} href={item.href}>{t(item.label)}</a>
             ))}
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
-            <a className="marketing-login-link" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? "Área do cliente" : "Entrar"}</a>
+            <LangToggle />
+            <a className="marketing-login-link" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
             <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "#/conta/downloads" : "#/criar-conta"}>
-              {authenticated ? "Downloads" : "Começar"}
+              {authenticated ? t("Downloads") : t("Começar")}
             </a>
           </div>
-          <button className="marketing-menu-button lg:hidden" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? "Fechar menu" : "Abrir menu"} onClick={() => setMenuOpen(!menuOpen)}>
+          <button className="marketing-menu-button lg:hidden" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? t("Fechar menu") : t("Abrir menu")} onClick={() => setMenuOpen(!menuOpen)}>
             <span />
             <span />
             <span />
@@ -69,13 +95,14 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
         </div>
         {menuOpen ? (
           <div className="border-t border-cyan-100/80 bg-white/95 px-4 py-4 shadow-xl shadow-cyan-950/10 backdrop-blur lg:hidden">
-            <nav className="mx-auto grid max-w-7xl gap-1" aria-label="Navegação móvel">
+            <nav className="mx-auto grid max-w-7xl gap-1" aria-label={t("Navegação móvel")}>
               {navigation.map((item) => (
-                <a key={item.page} className={`marketing-nav-link ${page === item.page ? "marketing-nav-link-active" : ""}`} href={item.href} onClick={() => setMenuOpen(false)}>{item.label}</a>
+                <a key={item.page} className={`marketing-nav-link ${page === item.page ? "marketing-nav-link-active" : ""}`} href={item.href} onClick={() => setMenuOpen(false)}>{t(item.label)}</a>
               ))}
-              <div className="mt-3 flex gap-3 border-t border-cyan-100 pt-4">
-                <a className="marketing-button marketing-button-secondary marketing-button-small" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? "Área do cliente" : "Entrar"}</a>
-                <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "#/conta/downloads" : "#/criar-conta"}>{authenticated ? "Downloads" : "Começar"}</a>
+              <div className="mt-3 flex items-center gap-3 border-t border-cyan-100 pt-4">
+                <a className="marketing-button marketing-button-secondary marketing-button-small" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
+                <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "#/conta/downloads" : "#/criar-conta"}>{authenticated ? t("Downloads") : t("Começar")}</a>
+                <LangToggle className="ml-auto" />
               </div>
             </nav>
           </div>
@@ -89,31 +116,32 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
           <div>
             <BrandLockup subtitle="Device Management Center" />
             <p className="mt-5 max-w-sm text-sm leading-7 text-slate-600">
-              Plataforma self-hosted para administrar dispositivos com controle operacional, segurança e licenciamento transparente.
+              {t("Plataforma self-hosted para administrar dispositivos com controle operacional, segurança e licenciamento transparente.")}
             </p>
+            <LangToggle className="mt-5" />
           </div>
-          <FooterGroup title="Produto" links={[
-            ["Visão geral", "#/"],
-            ["Planos", "#/planos"],
-            ["Evolução", "#/evolucao"],
-            ["Downloads", "#/conta/downloads"],
+          <FooterGroup title={t("Produto")} links={[
+            [t("Visão geral"), "#/"],
+            [t("Planos"), "#/planos"],
+            [t("Evolução"), "#/evolucao"],
+            [t("Downloads"), "#/conta/downloads"],
           ]} />
-          <FooterGroup title="Recursos" links={[
-            ["Ajuda", "#/ajuda"],
-            ["Suporte", "#/suporte"],
-            ["Segurança e LGPD", "#/seguranca"],
+          <FooterGroup title={t("Recursos")} links={[
+            [t("Ajuda"), "#/ajuda"],
+            [t("Suporte"), "#/suporte"],
+            [t("Segurança e LGPD"), "#/seguranca"],
           ]} />
-          <FooterGroup title="Empresa" links={[
-            ["Sobre nós", "#/sobre"],
-            ["Contrato (EULA)", "#/contrato"],
-            ["Área do cliente", "#/conta"],
-            ["Criar conta", "#/criar-conta"],
+          <FooterGroup title={t("Empresa")} links={[
+            [t("Sobre nós"), "#/sobre"],
+            [t("Contrato (EULA)"), "#/contrato"],
+            [t("Área do cliente"), "#/conta"],
+            [t("Criar conta"), "#/criar-conta"],
           ]} />
         </div>
         <div className="border-t border-cyan-100/80 py-5">
           <div className="marketing-container flex flex-col gap-2 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-            <span>© 2026 Anducore. Todos os direitos reservados.</span>
-            <span>Device Management Center self-hosted para operação segura, transparente e sob seu controle.</span>
+            <span>{t("© 2026 Anducore. Todos os direitos reservados.")}</span>
+            <span>{t("Device Management Center self-hosted para operação segura, transparente e sob seu controle.")}</span>
           </div>
         </div>
       </footer>
@@ -179,18 +207,21 @@ export function PlaceholderPanel({ title, description, icon }: { title: string; 
   );
 }
 
-export function CTABand({ title = "Comece com controle desde a primeira instalação.", description = "Crie sua conta comercial, ative a franquia inicial e mantenha a infraestrutura sob sua administração." }: { title?: string; description?: string }) {
+export function CTABand({ title, description }: { title?: string; description?: string }) {
+  const { t } = usePortalLang();
+  const resolvedTitle = title ?? t("Comece com controle desde a primeira instalação.");
+  const resolvedDescription = description ?? t("Crie sua conta comercial, ative a franquia inicial e mantenha a infraestrutura sob sua administração.");
   return (
     <section className="marketing-container pb-20">
       <div className="marketing-cta-band">
         <div className="relative z-10 max-w-2xl">
           <div className="text-xs font-bold uppercase tracking-[0.22em] text-cyan-200">Anducore DMC</div>
-          <h2 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">{title}</h2>
-          <p className="mt-4 text-base leading-7 text-cyan-50/85">{description}</p>
+          <h2 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">{resolvedTitle}</h2>
+          <p className="mt-4 text-base leading-7 text-cyan-50/85">{resolvedDescription}</p>
         </div>
         <div className="relative z-10 flex flex-wrap gap-3">
-          <a className="marketing-button marketing-button-light" href="#/criar-conta">Criar conta gratuita</a>
-          <a className="marketing-button marketing-button-outline-light" href="#/ajuda">Ver primeiros passos</a>
+          <a className="marketing-button marketing-button-light" href="#/criar-conta">{t("Criar conta gratuita")}</a>
+          <a className="marketing-button marketing-button-outline-light" href="#/ajuda">{t("Ver primeiros passos")}</a>
         </div>
       </div>
     </section>
@@ -198,6 +229,7 @@ export function CTABand({ title = "Comece com controle desde a primeira instala�
 }
 
 export function ProductVisual() {
+  const { t } = usePortalLang();
   return (
     <div className="product-visual" aria-hidden="true">
       <div className="product-visual-glow" />
@@ -215,20 +247,20 @@ export function ProductVisual() {
           <div className="p-4">
             <div className="grid grid-cols-3 gap-3">
               <div className="product-kpi"><span>Online</span><strong>128</strong></div>
-              <div className="product-kpi"><span>Licença</span><strong>5/5</strong></div>
-              <div className="product-kpi"><span>Alertas</span><strong>3</strong></div>
+              <div className="product-kpi"><span>{t("Licença")}</span><strong>5/5</strong></div>
+              <div className="product-kpi"><span>{t("Alertas")}</span><strong>3</strong></div>
             </div>
             <div className="mt-4 rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm">
               <div className="mb-3 flex items-center justify-between">
                 <div className="h-2.5 w-28 rounded-full bg-slate-200" />
-                <div className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">SAUDÁVEL</div>
+                <div className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">{t("SAUDÁVEL")}</div>
               </div>
               <div className="product-chart">
                 {[42, 58, 48, 72, 66, 84, 74, 92, 80, 96].map((height, index) => <span key={index} style={{ height: `${height}%` }} />)}
               </div>
             </div>
             <div className="mt-4 grid gap-2">
-              {["Servidor financeiro", "Estação suporte-07", "Notebook diretoria"].map((name, index) => (
+              {[t("Servidor financeiro"), t("Estação suporte-07"), t("Notebook diretoria")].map((name, index) => (
                 <div key={name} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-white px-3 py-2.5 shadow-sm">
                   <span className={`h-2 w-2 rounded-full ${index === 2 ? "bg-amber-400" : "bg-emerald-400"}`} />
                   <span className="text-xs font-semibold text-slate-700">{name}</span>
@@ -241,11 +273,11 @@ export function ProductVisual() {
       </div>
       <div className="product-floating-card product-floating-card-one">
         <MarketingIcon name="shield" className="h-5 w-5" />
-        <div><strong>Identidade verificada</strong><span>MFA + sessões protegidas</span></div>
+        <div><strong>{t("Identidade verificada")}</strong><span>{t("MFA + sessões protegidas")}</span></div>
       </div>
       <div className="product-floating-card product-floating-card-two">
         <MarketingIcon name="server" className="h-5 w-5" />
-        <div><strong>Self-hosted</strong><span>dados sob seu controle</span></div>
+        <div><strong>Self-hosted</strong><span>{t("dados sob seu controle")}</span></div>
       </div>
     </div>
   );

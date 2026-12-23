@@ -3,17 +3,19 @@ export type AccountPage = "overview" | "codes" | "installations" | "downloads" |
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
 export type PortalRoute =
-  | { kind: "marketing"; page: MarketingPageKey; version?: string }
+  | { kind: "marketing"; page: MarketingPageKey; version?: string; lang?: string }
   | { kind: "auth"; view: AuthRouteView; token: string }
   | { kind: "account"; page: AccountPage }
   | { kind: "admin" };
 
 export function parsePortalRoute(hash: string): PortalRoute {
   const [path, query = ""] = hash.split("?");
-  const token = new URLSearchParams(query).get("token") ?? "";
+  const params = new URLSearchParams(query);
+  const token = params.get("token") ?? "";
+  const lang = params.get("lang") ?? "";
 
   if (path.startsWith("#/contrato/v/")) {
-    return { kind: "marketing", page: "contract", version: decodeURIComponent(path.slice("#/contrato/v/".length)) };
+    return { kind: "marketing", page: "contract", version: decodeURIComponent(path.slice("#/contrato/v/".length)), lang: lang || undefined };
   }
 
   switch (path) {
@@ -28,7 +30,7 @@ export function parsePortalRoute(hash: string): PortalRoute {
     case "#/sobre":
       return { kind: "marketing", page: "about" };
     case "#/contrato":
-      return { kind: "marketing", page: "contract" };
+      return { kind: "marketing", page: "contract", lang: lang || undefined };
     case "#/ajuda":
       return { kind: "marketing", page: "help" };
     case "#/planos":
@@ -84,7 +86,10 @@ export function canonicalHashForRoute(route: PortalRoute): string {
       case "changelog": return "#/evolucao";
       case "support": return "#/suporte";
       case "about": return "#/sobre";
-      case "contract": return route.version ? `#/contrato/v/${encodeURIComponent(route.version)}` : "#/contrato";
+      case "contract": {
+        const langSuffix = route.lang ? `?lang=${encodeURIComponent(route.lang)}` : "";
+        return route.version ? `#/contrato/v/${encodeURIComponent(route.version)}${langSuffix}` : `#/contrato${langSuffix}`;
+      }
       case "help": return "#/ajuda";
       case "pricing": return "#/planos";
       default: return "#/";

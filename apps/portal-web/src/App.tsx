@@ -3,6 +3,7 @@ import AccountLayout, { AccountThemeRoot } from "./components/AccountLayout";
 import { MarketingLayout } from "./components/marketing";
 import { Button, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
+import { PortalLangProvider } from "./lib/i18n";
 import { canonicalHashForRoute, parsePortalRoute } from "./lib/routes";
 import { EmailConfirmationPage, PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/AccountSecurityPages";
 import ActivationCodesPage from "./pages/ActivationCodesPage";
@@ -193,7 +194,7 @@ export default function App() {
   if (route.kind === "marketing") {
     return (
       <MarketingLayout page={route.page} authenticated={authState === "authenticated"}>
-        {route.page === "contract" ? <ContractPage version={route.version} /> : <MarketingPageContent page={route.page} />}
+        {route.page === "contract" ? <ContractPage version={route.version} langOverride={route.lang} /> : <MarketingPageContent page={route.page} />}
       </MarketingLayout>
     );
   }

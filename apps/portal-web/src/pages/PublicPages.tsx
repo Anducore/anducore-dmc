@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CTABand, FeatureCard, MarketingIcon, PageHero, ProductVisual, SectionHeading } from "../components/marketing";
+import { usePortalLang } from "../lib/i18n";
 
 function ContentPanel({ eyebrow, title, children, className = "" }: { eyebrow: string; title: string; children: ReactNode; className?: string }) {
   return (
@@ -42,6 +43,7 @@ function CommandBlock({ lines }: { lines: string[] }) {
 }
 
 function HomePage() {
+  const { t } = usePortalLang();
   return (
     <>
       <section className="marketing-hero">
@@ -49,23 +51,23 @@ function HomePage() {
           <div>
             <div className="marketing-hero-badge">
               <span className="h-2 w-2 rounded-full bg-cyan-500 shadow-[0_0_18px_rgb(6_182_212/0.8)]" />
-              Versão Beta — Device Management Center self-hosted
+              {t("Versão Beta — Device Management Center self-hosted")}
             </div>
             <h1 className="mt-7 max-w-4xl text-5xl font-bold tracking-[-0.055em] text-slate-950 sm:text-6xl lg:text-7xl">
-              Gerencie dispositivos com o controle na sua infraestrutura.
+              {t("Gerencie dispositivos com o controle na sua infraestrutura.")}
             </h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600 sm:text-xl sm:leading-9">
-              O Anducore DMC centraliza administração, acesso remoto, monitoramento e licenciamento de dispositivos em um servidor operado por você — sem transformar seus dados em dependência de uma nuvem terceira.
+              {t("O Anducore DMC centraliza administração, acesso remoto, monitoramento e licenciamento de dispositivos em um servidor operado por você — sem transformar seus dados em dependência de uma nuvem terceira.")}
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
-              <a className="marketing-button marketing-button-primary marketing-button-large" href="#/criar-conta">Começar gratuitamente</a>
-              <a className="marketing-button marketing-button-secondary marketing-button-large" href="#/planos">Ver planos</a>
+              <a className="marketing-button marketing-button-primary marketing-button-large" href="#/criar-conta">{t("Começar gratuitamente")}</a>
+              <a className="marketing-button marketing-button-secondary marketing-button-large" href="#/planos">{t("Ver planos")}</a>
             </div>
             <div className="mt-10 grid grid-cols-1 max-w-2xl gap-3 sm:grid-cols-3">
               {[
-                ["Servidor próprio", "controle operacional e dados locais"],
-                ["MFA obrigatório", "proteção das ações comerciais"],
-                ["Franquia inicial", "cinco dispositivos por conta"],
+                [t("Servidor próprio"), t("controle operacional e dados locais")],
+                [t("MFA obrigatório"), t("proteção das ações comerciais")],
+                [t("Franquia inicial"), t("cinco dispositivos por conta")],
               ].map(([title, description]) => (
                 <div key={title} className="marketing-proof-item">
                   <MarketingIcon name="check" className="h-4 w-4 text-cyan-700" />
@@ -83,7 +85,7 @@ function HomePage() {
           <div className="marketing-beta-banner">
             <span className="marketing-beta-pill marketing-beta-banner-tag">Beta</span>
             <div>
-              <strong>Produto em fase de testes.</strong> O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase, <strong>somente a franquia gratuita de até 5 dispositivos</strong> está disponível para quem quiser testar o produto — a compra de licenças pagas ainda não está liberada, e os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.
+              <strong>{t("Produto em fase de testes.")}</strong> {t("O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase,")} <strong>{t("somente a franquia gratuita de até 5 dispositivos")}</strong> {t("está disponível para quem quiser testar o produto — a compra de licenças pagas ainda não está liberada, e os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.")}
             </div>
           </div>
         </div>
@@ -92,15 +94,15 @@ function HomePage() {
       <section className="marketing-section">
         <div className="marketing-container">
           <SectionHeading
-            eyebrow="Plataforma"
-            title="Uma base comercial preparada para o produto inteiro"
-            description="O DMC reúne inventário, operação remota, licenciamento, documentação e portal do cliente em uma experiência única, mantendo a infraestrutura sob controle da organização."
+            eyebrow={t("Plataforma")}
+            title={t("Uma base comercial preparada para o produto inteiro")}
+            description={t("O DMC reúne inventário, operação remota, licenciamento, documentação e portal do cliente em uma experiência única, mantendo a infraestrutura sob controle da organização.")}
           />
           <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
-            <FeatureCard icon="devices" title="Inventário centralizado">Aprove dispositivos pendentes, acompanhe inventário e estado dos agentes, visualize capacidade licenciada e mantenha auditoria das operações.</FeatureCard>
-            <FeatureCard icon="terminal" title="Operação remota">Execute comandos e terminal remoto em agentes Windows e Linux, com contexto controlado, diagnóstico operacional e shells nativos de cada plataforma.</FeatureCard>
-            <FeatureCard icon="server" title="Arquitetura self-hosted">O servidor e os dados operacionais permanecem na infraestrutura do cliente; o portal comercial cuida de conta, licenças e distribuição de artefatos.</FeatureCard>
-            <FeatureCard icon="shield" title="Segurança por desenho">MFA, confirmação de e-mail, sessões protegidas, identidade Ed25519, licenças assinadas e verificação de integridade fazem parte do fluxo real.</FeatureCard>
+            <FeatureCard icon="devices" title={t("Inventário centralizado")}>{t("Aprove dispositivos pendentes, acompanhe inventário e estado dos agentes, visualize capacidade licenciada e mantenha auditoria das operações.")}</FeatureCard>
+            <FeatureCard icon="terminal" title={t("Operação remota")}>{t("Execute comandos e terminal remoto em agentes Windows e Linux, com contexto controlado, diagnóstico operacional e shells nativos de cada plataforma.")}</FeatureCard>
+            <FeatureCard icon="server" title={t("Arquitetura self-hosted")}>{t("O servidor e os dados operacionais permanecem na infraestrutura do cliente; o portal comercial cuida de conta, licenças e distribuição de artefatos.")}</FeatureCard>
+            <FeatureCard icon="shield" title={t("Segurança por desenho")}>{t("MFA, confirmação de e-mail, sessões protegidas, identidade Ed25519, licenças assinadas e verificação de integridade fazem parte do fluxo real.")}</FeatureCard>
           </div>
         </div>
       </section>
@@ -109,15 +111,15 @@ function HomePage() {
         <div className="marketing-container grid grid-cols-1 items-center gap-12 lg:grid-cols-[0.9fr_1.1fr]">
           <SectionHeading
             align="left"
-            eyebrow="Como funciona"
-            title="Da conta comercial ao servidor ativado em poucos passos"
-            description="O fluxo foi desenhado para ser simples para o cliente e seguro para a operação: conta verificada, MFA, código de ativação e servidor self-hosted vinculado à licença."
+            eyebrow={t("Como funciona")}
+            title={t("Da conta comercial ao servidor ativado em poucos passos")}
+            description={t("O fluxo foi desenhado para ser simples para o cliente e seguro para a operação: conta verificada, MFA, código de ativação e servidor self-hosted vinculado à licença.")}
           />
           <div className="marketing-steps">
             {[
-              ["01", "Crie e proteja sua conta", "Confirme o e-mail, configure MFA e mantenha controle sobre sessões e credenciais."],
-              ["02", "Instale o servidor DMC", "Execute a instalação self-hosted no ambiente da organização e acesse o console administrativo."],
-              ["03", "Ative e administre", "Gere o código no portal, vincule a instalação e acompanhe licença, capacidade e renovações."],
+              ["01", t("Crie e proteja sua conta"), t("Confirme o e-mail, configure MFA e mantenha controle sobre sessões e credenciais.")],
+              ["02", t("Instale o servidor DMC"), t("Execute a instalação self-hosted no ambiente da organização e acesse o console administrativo.")],
+              ["03", t("Ative e administre"), t("Gere o código no portal, vincule a instalação e acompanhe licença, capacidade e renovações.")],
             ].map(([number, title, description]) => (
               <div key={number} className="marketing-step">
                 <div className="marketing-step-number">{number}</div>
@@ -131,17 +133,17 @@ function HomePage() {
       <section className="marketing-section">
         <div className="marketing-container">
           <SectionHeading
-            eyebrow="Capacidades atuais"
-            title="O que já pode ser validado em operação controlada"
-            description="A versão atual não é o produto final, mas já demonstra a base operacional completa: instalação, enrollment, administração inicial, proteção comercial e distribuição autenticada."
+            eyebrow={t("Capacidades atuais")}
+            title={t("O que já pode ser validado em operação controlada")}
+            description={t("A versão atual não é o produto final, mas já demonstra a base operacional completa: instalação, enrollment, administração inicial, proteção comercial e distribuição autenticada.")}
           />
           <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            <FeatureCard icon="devices" title="Enrollment com aprovação" tone="white">Agentes podem ser instalados com autorregistro, inclusive em massa, mas permanecem sem administração até aprovação manual no console.</FeatureCard>
-            <FeatureCard icon="terminal" title="Terminal e comandos remotos" tone="white">Operação remota em Windows e Linux com terminal dedicado, ações contextuais e suporte a cenários reais de diagnóstico e manutenção.</FeatureCard>
-            <FeatureCard icon="download" title="Atualização de agentes" tone="white">Pacotes Windows e Linux assinados com Ed25519, verificação de SHA-256/tamanho, atualização remota por plataforma/arquitetura e opção de atualização automática controlada.</FeatureCard>
-            <FeatureCard icon="server" title="Backup e restauração" tone="white">Backup manual criptografado do servidor e fluxo de restauração pensados para proteger identidade, configurações e dados operacionais.</FeatureCard>
-            <FeatureCard icon="license" title="Licenciamento operacional" tone="white">Ativação online, franquia gratuita de cinco dispositivos, renovação periódica, tolerância controlada, revogação e migração assistida pelo portal.</FeatureCard>
-            <FeatureCard icon="shield" title="Distribuição verificável" tone="white">Downloads autenticados no portal com metadados, SHA-256 e instruções de verificação antes da instalação.</FeatureCard>
+            <FeatureCard icon="devices" title={t("Enrollment com aprovação")} tone="white">{t("Agentes podem ser instalados com autorregistro, inclusive em massa, mas permanecem sem administração até aprovação manual no console.")}</FeatureCard>
+            <FeatureCard icon="terminal" title={t("Terminal e comandos remotos")} tone="white">{t("Operação remota em Windows e Linux com terminal dedicado, ações contextuais e suporte a cenários reais de diagnóstico e manutenção.")}</FeatureCard>
+            <FeatureCard icon="download" title={t("Atualização de agentes")} tone="white">{t("Pacotes Windows e Linux assinados com Ed25519, verificação de SHA-256/tamanho, atualização remota por plataforma/arquitetura e opção de atualização automática controlada.")}</FeatureCard>
+            <FeatureCard icon="server" title={t("Backup e restauração")} tone="white">{t("Backup manual criptografado do servidor e fluxo de restauração pensados para proteger identidade, configurações e dados operacionais.")}</FeatureCard>
+            <FeatureCard icon="license" title={t("Licenciamento operacional")} tone="white">{t("Ativação online, franquia gratuita de cinco dispositivos, renovação periódica, tolerância controlada, revogação e migração assistida pelo portal.")}</FeatureCard>
+            <FeatureCard icon="shield" title={t("Distribuição verificável")} tone="white">{t("Downloads autenticados no portal com metadados, SHA-256 e instruções de verificação antes da instalação.")}</FeatureCard>
           </div>
         </div>
       </section>
@@ -149,18 +151,18 @@ function HomePage() {
       <section className="marketing-section">
         <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div className="marketing-story-card lg:col-span-2">
-            <div className="marketing-eyebrow">Direção do produto</div>
-            <h2 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-slate-950">Feito para profissionais que precisam administrar ambientes reais.</h2>
+            <div className="marketing-eyebrow">{t("Direção do produto")}</div>
+            <h2 className="mt-3 text-3xl font-bold tracking-[-0.03em] text-slate-950">{t("Feito para profissionais que precisam administrar ambientes reais.")}</h2>
             <p className="mt-4 max-w-3xl text-base leading-8 text-slate-600">
-              O DMC evolui por etapas validadas: servidor, agentes, aprovação de dispositivos, terminal remoto, backup, licenciamento, portal comercial e downloads autenticados. A página de evolução registra publicamente o que muda em cada versão.
+              {t("O DMC evolui por etapas validadas: servidor, agentes, aprovação de dispositivos, terminal remoto, backup, licenciamento, portal comercial e downloads autenticados. A página de evolução registra publicamente o que muda em cada versão.")}
             </p>
             <a className="mt-7 inline-flex items-center gap-2 font-semibold text-cyan-700 transition hover:text-cyan-800" href="#/evolucao">
-              Acompanhar evolução <span aria-hidden="true">→</span>
+              {t("Acompanhar evolução")} <span aria-hidden="true">→</span>
             </a>
           </div>
           <div className="grid grid-cols-1 gap-5">
-            <MiniCard title="Documentação orientada à operação">A central de ajuda já orienta download, verificação, instalação, ativação e aprovação de agentes, com estrutura preparada para manuais completos.</MiniCard>
-            <MiniCard title="Suporte com contexto">A área de suporte define categorias, checklist de diagnóstico e limites de segurança antes da abertura formal de chamados por instalação.</MiniCard>
+            <MiniCard title={t("Documentação orientada à operação")}>{t("A central de ajuda já orienta download, verificação, instalação, ativação e aprovação de agentes, com estrutura preparada para manuais completos.")}</MiniCard>
+            <MiniCard title={t("Suporte com contexto")}>{t("A área de suporte define categorias, checklist de diagnóstico e limites de segurança antes da abertura formal de chamados por instalação.")}</MiniCard>
           </div>
         </div>
       </section>
@@ -171,84 +173,88 @@ function HomePage() {
 }
 
 function SecurityPage() {
+  const { t } = usePortalLang();
   return (
     <>
       <PageHero
-        eyebrow="Segurança e LGPD"
-        title="Controle, criptografia e transparência desde a primeira versão."
-        description="O Anducore DMC é self-hosted e single-tenant por instalação: os dados operacionais ficam no servidor administrado pelo cliente, enquanto o portal comercial trata apenas os dados necessários à conta, ao licenciamento e à segurança da operação."
+        eyebrow={t("Segurança e LGPD")}
+        title={t("Controle, criptografia e transparência desde a primeira versão.")}
+        description={t("O Anducore DMC é self-hosted e single-tenant por instalação: os dados operacionais ficam no servidor administrado pelo cliente, enquanto o portal comercial trata apenas os dados necessários à conta, ao licenciamento e à segurança da operação.")}
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
-            <FeatureCard icon="lock" title="Conta comercial protegida" tone="white">Senha com Argon2id, confirmação de e-mail, MFA TOTP, cookies HttpOnly, proteção CSRF e invalidação de sessões após recuperação de senha.</FeatureCard>
-            <FeatureCard icon="shield" title="Identidade de instalação" tone="white">Cada servidor possui identidade Ed25519. Ativação e renovação usam prova de posse e licenças assinadas, com bloqueio de revogação e anti-rollback.</FeatureCard>
-            <FeatureCard icon="server" title="Dados sob seu controle" tone="white">Inventário, dispositivos, usuários, comandos, auditoria operacional e backups pertencem à instalação self-hosted administrada pelo cliente.</FeatureCard>
-            <FeatureCard icon="docs" title="Privacidade documentada" tone="white">O portal registra apenas dados comerciais e técnicos mínimos de licenciamento, com finalidades e limitações descritas de forma transparente.</FeatureCard>
+            <FeatureCard icon="lock" title={t("Conta comercial protegida")} tone="white">{t("Senha com Argon2id, confirmação de e-mail, MFA TOTP, cookies HttpOnly, proteção CSRF e invalidação de sessões após recuperação de senha.")}</FeatureCard>
+            <FeatureCard icon="shield" title={t("Identidade de instalação")} tone="white">{t("Cada servidor possui identidade Ed25519. Ativação e renovação usam prova de posse e licenças assinadas, com bloqueio de revogação e anti-rollback.")}</FeatureCard>
+            <FeatureCard icon="server" title={t("Dados sob seu controle")} tone="white">{t("Inventário, dispositivos, usuários, comandos, auditoria operacional e backups pertencem à instalação self-hosted administrada pelo cliente.")}</FeatureCard>
+            <FeatureCard icon="docs" title={t("Privacidade documentada")} tone="white">{t("O portal registra apenas dados comerciais e técnicos mínimos de licenciamento, com finalidades e limitações descritas de forma transparente.")}</FeatureCard>
           </div>
 
           <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <ContentPanel eyebrow="Modelo de segurança" title="Camadas independentes, sem promessa absoluta">
+            <ContentPanel eyebrow={t("Modelo de segurança")} title={t("Camadas independentes, sem promessa absoluta")}>
               <p>
-                A proteção do produto não depende de ofuscação ou de um único mecanismo. O desenho combina autenticação de usuários, sessões protegidas, MFA, identidade criptográfica da instalação, licenças assinadas, autorização por papéis, auditoria e verificação de integridade dos pacotes de atualização.
+                {t("A proteção do produto não depende de ofuscação ou de um único mecanismo. O desenho combina autenticação de usuários, sessões protegidas, MFA, identidade criptográfica da instalação, licenças assinadas, autorização por papéis, auditoria e verificação de integridade dos pacotes de atualização.")}
               </p>
               <CheckList items={[
-                "MFA TOTP obrigatório para operações sensíveis do portal comercial.",
-                "Confirmação de e-mail antes da emissão de códigos de ativação.",
-                "Revogação e migração de instalações com confirmação textual explícita.",
-                "Pacotes de atualização de agentes com manifesto Ed25519, SHA-256 e tamanho verificados.",
-                "Dispositivos autorregistrados permanecem pendentes até aprovação manual no console DMC.",
-                "Auditoria de eventos de segurança e licenciamento no portal e no servidor.",
+                t("MFA TOTP obrigatório para operações sensíveis do portal comercial."),
+                t("Confirmação de e-mail antes da emissão de códigos de ativação."),
+                t("Revogação e migração de instalações com confirmação textual explícita."),
+                t("Pacotes de atualização de agentes com manifesto Ed25519, SHA-256 e tamanho verificados."),
+                t("Dispositivos autorregistrados permanecem pendentes até aprovação manual no console DMC."),
+                t("Auditoria de eventos de segurança e licenciamento no portal e no servidor."),
               ]} />
             </ContentPanel>
 
-            <ContentPanel eyebrow="Separação de dados" title="O que fica no portal e o que fica na sua instalação">
+            <ContentPanel eyebrow={t("Separação de dados")} title={t("O que fica no portal e o que fica na sua instalação")}>
               <div className="grid grid-cols-1 gap-4">
-                <MiniCard title="Portal comercial Anducore">
-                  Trata conta comercial, nome/e-mail de acesso, estado de confirmação de e-mail, MFA, códigos de ativação, identificadores e chaves públicas das instalações, estado/capacidade de licenças, eventos técnicos de licenciamento e registros de segurança necessários à operação do serviço.
+                <MiniCard title={t("Portal comercial Anducore")}>
+                  {t("Trata conta comercial, nome/e-mail de acesso, estado de confirmação de e-mail, MFA, códigos de ativação, identificadores e chaves públicas das instalações, estado/capacidade de licenças, eventos técnicos de licenciamento e registros de segurança necessários à operação do serviço.")}
                 </MiniCard>
-                <MiniCard title="Servidor DMC do cliente">
-                  Mantém usuários administrativos, dispositivos, inventário, comandos, terminal, logs operacionais, auditoria, credenciais de agentes e backups. Esses dados operacionais não são hospedados pela Anducore no modelo self-hosted.
+                <MiniCard title={t("Servidor DMC do cliente")}>
+                  {t("Mantém usuários administrativos, dispositivos, inventário, comandos, terminal, logs operacionais, auditoria, credenciais de agentes e backups. Esses dados operacionais não são hospedados pela Anducore no modelo self-hosted.")}
                 </MiniCard>
-                <MiniCard title="Telemetria de licenciamento">
-                  A comunicação com o portal é restrita ao necessário para ativação, renovação, revogação, migração, segurança e prevenção a abuso. Ela não é um canal de coleta de conteúdo dos dispositivos administrados.
+                <MiniCard title={t("Telemetria de licenciamento")}>
+                  {t("A comunicação com o portal é restrita ao necessário para ativação, renovação, revogação, migração, segurança e prevenção a abuso. Ela não é um canal de coleta de conteúdo dos dispositivos administrados.")}
                 </MiniCard>
               </div>
             </ContentPanel>
           </div>
 
           <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <ContentPanel eyebrow="LGPD" title="Responsabilidades e direitos dos titulares">
+            <ContentPanel eyebrow="LGPD" title={t("Responsabilidades e direitos dos titulares")}>
               <p>
-                Para os dados da conta comercial e do licenciamento, a Anducore atua como controladora no tratamento necessário à execução do contrato, segurança do serviço, prevenção a fraude e cumprimento de obrigações legais. Para os dados operacionais tratados dentro da instalação self-hosted, o cliente controlador define finalidades, acessos, retenção e medidas internas.
+                {t("Para os dados da conta comercial e do licenciamento, a Anducore atua como controladora no tratamento necessário à execução do contrato, segurança do serviço, prevenção a fraude e cumprimento de obrigações legais. Para os dados operacionais tratados dentro da instalação self-hosted, o cliente controlador define finalidades, acessos, retenção e medidas internas.")}
               </p>
               <p className="mt-3">
-                O produto deve ser configurado pelo cliente com atenção às políticas internas, bases legais, registros de atividades, perfis de usuários e informações coletadas dos dispositivos administrados. Recursos sensíveis devem ser utilizados conforme a lei, contratos internos e expectativa razoável de privacidade dos usuários finais.
+                {t("O produto deve ser configurado pelo cliente com atenção às políticas internas, bases legais, registros de atividades, perfis de usuários e informações coletadas dos dispositivos administrados. Recursos sensíveis devem ser utilizados conforme a lei, contratos internos e expectativa razoável de privacidade dos usuários finais.")}
               </p>
               <p className="mt-3">
-                Canal formal de privacidade, prazo de retenção definitivo e política pública completa serão publicados antes da abertura comercial ampla. Nesta fase, o conteúdo desta página é informativo e não substitui assessoria jurídica.
+                {t("Canal formal de privacidade, prazo de retenção definitivo e política pública completa serão publicados antes da abertura comercial ampla. Nesta fase, o conteúdo desta página é informativo e não substitui assessoria jurídica.")}
               </p>
             </ContentPanel>
 
-            <ContentPanel eyebrow="Operação segura" title="Recomendações para administradores">
+            <ContentPanel eyebrow={t("Operação segura")} title={t("Recomendações para administradores")}>
               <CheckList items={[
-                "Não exponha uma instalação em validação diretamente à internet; use rede controlada, VPN ou reverse proxy apropriado quando aplicável.",
-                "Proteja a conta comercial com MFA e não compartilhe códigos de ativação em canais públicos.",
-                "Copie instaladores para disco local e verifique SHA-256 antes de executar.",
-                "Use navegadores confiáveis somente em equipamentos controlados; senha continua obrigatória.",
-                "Faça backups criptografados e proteja a chave privada da instalação e as credenciais administrativas.",
-                "Não envie senhas, códigos TOTP, chaves privadas, credenciais de licenciamento ou conteúdo sensível em solicitações de suporte.",
+                t("Não exponha uma instalação em validação diretamente à internet; use rede controlada, VPN ou reverse proxy apropriado quando aplicável."),
+                t("Proteja a conta comercial com MFA e não compartilhe códigos de ativação em canais públicos."),
+                t("Copie instaladores para disco local e verifique SHA-256 antes de executar."),
+                t("Use navegadores confiáveis somente em equipamentos controlados; senha continua obrigatória."),
+                t("Faça backups criptografados e proteja a chave privada da instalação e as credenciais administrativas."),
+                t("Não envie senhas, códigos TOTP, chaves privadas, credenciais de licenciamento ou conteúdo sensível em solicitações de suporte."),
               ]} />
             </ContentPanel>
           </div>
         </div>
       </section>
-      <CTABand title="Segurança também é operação bem executada." description="Consulte a central de ajuda antes de instalar e acompanhe a evolução pública das versões para saber quando novas proteções forem incorporadas." />
+      <CTABand title={t("Segurança também é operação bem executada.")} description={t("Consulte a central de ajuda antes de instalar e acompanhe a evolução pública das versões para saber quando novas proteções forem incorporadas.")} />
     </>
   );
 }
 
 function ChangelogPage() {
+  const { t } = usePortalLang();
+  // Notas de versão são conteúdo editorial por release e permanecem em pt-BR;
+  // o chrome da página é traduzido e um aviso informa isso em inglês.
   const releases = [
     ["0.7.8", "Desktop remoto Windows com seleção segura de monitores", "Em computadores Windows com mais de uma tela, o operador agora escolhe exatamente o que será visualizado e controlado: o monitor primário, um monitor específico identificado pela topologia do dispositivo ou todos os monitores em uma visão única. O console mostra identificação, resolução e escala de cada tela, enquanto servidor e agente validam a seleção antes da sessão. Cliques, arraste, rolagem e o cursor exibido passam a usar a mesma geometria da imagem entregue — incluindo monitores com posições negativas, resoluções diferentes e escalas de DPI distintas — e eventos fora da área autorizada são descartados pelo agente em vez de arriscar uma ação no monitor errado. O recurso exige agente Windows 0.7.8 ou superior; dispositivos mais antigos continuam no comportamento anterior, sem uma falsa promessa de seleção."],
     ["0.7.7", "Console mais organizado: usuários em área própria, ações rápidas e visão geral personalizável", "A administração de usuários locais sai de dentro das Configurações e ganha item próprio no menu lateral. A lista de dispositivos ganha um menu de ações rápidas por máquina: além de remover, agora é possível renomear o dispositivo no console, adicionar ou mover para grupos e capturar a tela com um clique — a imagem é baixada diretamente no computador do operador, sem abrir a página do dispositivo. A área de acesso rápido da visão geral passa a ser personalizável: cada usuário escolhe de zero a quatro atalhos exibidos, e a escolha fica salva em sua conta. Os avisos da tela de desktop remoto também foram refinados — a mensagem de início de sessão agora flutua sobre a área de vídeo e some sozinha, e o aviso de modo de compatibilidade virou uma notificação discreta no canto que desaparece automaticamente. A melhoria é do servidor e do console; os agentes não precisam ser atualizados."],
@@ -330,17 +336,20 @@ function ChangelogPage() {
   ];
   return (
     <>
-      <PageHero eyebrow="Evolução do produto" title="Acompanhe o que muda a cada versão." description="Uma linha do tempo pública para release notes, melhorias, correções e mudanças operacionais relevantes do Anducore DMC." />
+      <PageHero eyebrow={t("Evolução do produto")} title={t("Acompanhe o que muda a cada versão.")} description={t("Uma linha do tempo pública para release notes, melhorias, correções e mudanças operacionais relevantes do Anducore DMC.")} />
       <section className="marketing-section pt-0">
         <div className="marketing-container max-w-4xl">
+          <p className="mb-6 rounded-2xl border border-cyan-100 bg-white/80 px-5 py-4 text-xs leading-6 text-slate-500">
+            {t("As notas de versão são publicadas em português, idioma de origem do produto.")}
+          </p>
           <div className="marketing-timeline">
             {releases.map(([version, title, description], index) => (
-              <article key={version} className="marketing-release">
+              <article key={`${version}-${index}`} className="marketing-release">
                 <div className="marketing-release-marker">{index === 0 ? <span /> : null}</div>
                 <div className="marketing-release-card">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="marketing-version-pill">v{version}</span>
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">registro de versão</span>
+                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{t("registro de versão")}</span>
                   </div>
                   <h2 className="mt-3 text-xl font-bold text-slate-950">{title}</h2>
                   <p className="mt-2 text-sm leading-7 text-slate-600">{description}</p>
@@ -349,7 +358,7 @@ function ChangelogPage() {
             ))}
           </div>
           <div className="mt-8 rounded-2xl border border-cyan-100 bg-cyan-50/70 p-5 text-sm leading-7 text-cyan-950">
-            As próximas versões serão publicadas nesta linha do tempo com foco nas mudanças relevantes para clientes, administradores e operação da plataforma.
+            {t("As próximas versões serão publicadas nesta linha do tempo com foco nas mudanças relevantes para clientes, administradores e operação da plataforma.")}
           </div>
         </div>
       </section>
@@ -358,30 +367,31 @@ function ChangelogPage() {
 }
 
 function SupportPage() {
+  const { t } = usePortalLang();
   return (
     <>
       <PageHero
-        eyebrow="Suporte"
-        title="Suporte com contexto, sem expor credenciais."
-        description="A central de suporte está sendo preparada para vincular solicitações à conta, instalação, versão e licença. Enquanto o formulário definitivo não é publicado, esta página orienta o que observar, como diagnosticar e quais informações nunca devem ser enviadas."
+        eyebrow={t("Suporte")}
+        title={t("Suporte com contexto, sem expor credenciais.")}
+        description={t("A central de suporte está sendo preparada para vincular solicitações à conta, instalação, versão e licença. Enquanto o formulário definitivo não é publicado, esta página orienta o que observar, como diagnosticar e quais informações nunca devem ser enviadas.")}
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 md:grid-cols-3">
-          <FeatureCard icon="support" title="Suporte operacional" tone="white">Instalação, inicialização de serviços, acesso ao console, autorregistro de agentes, aprovação de dispositivos e atualização.</FeatureCard>
-          <FeatureCard icon="license" title="Suporte de licenciamento" tone="white">Ativação, renovação, capacidade esgotada, revogação, migração, recuperação de ativação e inconsistências de estado.</FeatureCard>
-          <FeatureCard icon="shield" title="Suporte de conta" tone="white">Acesso, confirmação de e-mail, recuperação de senha, MFA e segurança da conta comercial — sempre sem solicitar senha ou código TOTP.</FeatureCard>
+          <FeatureCard icon="support" title={t("Suporte operacional")} tone="white">{t("Instalação, inicialização de serviços, acesso ao console, autorregistro de agentes, aprovação de dispositivos e atualização.")}</FeatureCard>
+          <FeatureCard icon="license" title={t("Suporte de licenciamento")} tone="white">{t("Ativação, renovação, capacidade esgotada, revogação, migração, recuperação de ativação e inconsistências de estado.")}</FeatureCard>
+          <FeatureCard icon="shield" title={t("Suporte de conta")} tone="white">{t("Acesso, confirmação de e-mail, recuperação de senha, MFA e segurança da conta comercial — sempre sem solicitar senha ou código TOTP.")}</FeatureCard>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[1.05fr_0.95fr]">
-          <ContentPanel eyebrow="Antes de abrir uma solicitação" title="Checklist de diagnóstico inicial">
+          <ContentPanel eyebrow={t("Antes de abrir uma solicitação")} title={t("Checklist de diagnóstico inicial")}>
             <CheckList items={[
-              "Confirme a versão exibida no console DMC e a versão do agente ou instalador envolvido.",
-              "Verifique se os serviços DMCServer/DMCAgent estão em execução no Windows ou se dmc-agent.service está ativo no Linux.",
-              "Teste o healthcheck local do servidor antes de investigar rede, firewall ou agentes.",
-              "Confirme se a instalação está ativada e se há capacidade licenciada disponível antes de aprovar dispositivos.",
-              "Para agentes pendentes, verifique URL do servidor, código de enrollment, conectividade e log do serviço.",
-              "Para licenciamento, registre a mensagem exata da interface e o horário aproximado do erro.",
-              "Reinicie apenas depois de preservar logs relevantes, para não perder evidências da falha original.",
+              t("Confirme a versão exibida no console DMC e a versão do agente ou instalador envolvido."),
+              t("Verifique se os serviços DMCServer/DMCAgent estão em execução no Windows ou se dmc-agent.service está ativo no Linux."),
+              t("Teste o healthcheck local do servidor antes de investigar rede, firewall ou agentes."),
+              t("Confirme se a instalação está ativada e se há capacidade licenciada disponível antes de aprovar dispositivos."),
+              t("Para agentes pendentes, verifique URL do servidor, código de enrollment, conectividade e log do serviço."),
+              t("Para licenciamento, registre a mensagem exata da interface e o horário aproximado do erro."),
+              t("Reinicie apenas depois de preservar logs relevantes, para não perder evidências da falha original."),
             ]} />
             <CommandBlock lines={[
               "Get-Service DMCServer",
@@ -393,21 +403,21 @@ function SupportPage() {
           </ContentPanel>
 
           <div className="grid grid-cols-1 content-start gap-5">
-            <ContentPanel eyebrow="Informações úteis" title="O que reunir com segurança">
+            <ContentPanel eyebrow={t("Informações úteis")} title={t("O que reunir com segurança")}>
               <CheckList items={[
-                "Versão do servidor, do agente e do portal exibida em healthcheck ou interface.",
-                "Descrição objetiva do que foi feito, resultado esperado e resultado observado.",
-                "Mensagem de erro completa, horário aproximado e se o problema é repetível.",
-                "Trechos relevantes de log, removendo endereços internos, nomes de usuários ou dados que não sejam necessários.",
-                "Identificador público da instalação ou fingerprint, quando aplicável — nunca a chave privada.",
+                t("Versão do servidor, do agente e do portal exibida em healthcheck ou interface."),
+                t("Descrição objetiva do que foi feito, resultado esperado e resultado observado."),
+                t("Mensagem de erro completa, horário aproximado e se o problema é repetível."),
+                t("Trechos relevantes de log, removendo endereços internos, nomes de usuários ou dados que não sejam necessários."),
+                t("Identificador público da instalação ou fingerprint, quando aplicável — nunca a chave privada."),
               ]} />
             </ContentPanel>
-            <ContentPanel eyebrow="Nunca envie" title="Informações proibidas em chamados">
+            <ContentPanel eyebrow={t("Nunca envie")} title={t("Informações proibidas em chamados")}>
               <CheckList items={[
-                "Senhas de qualquer usuário, códigos TOTP ou segredos de autenticador.",
-                "Chaves privadas de instalação, licenciamento, assinatura ou certificados.",
-                "Códigos de ativação ainda válidos ou credenciais de renovação.",
-                "Conteúdo de terminal, arquivos ou inventário com dados pessoais/empresariais sem necessidade e revisão.",
+                t("Senhas de qualquer usuário, códigos TOTP ou segredos de autenticador."),
+                t("Chaves privadas de instalação, licenciamento, assinatura ou certificados."),
+                t("Códigos de ativação ainda válidos ou credenciais de renovação."),
+                t("Conteúdo de terminal, arquivos ou inventário com dados pessoais/empresariais sem necessidade e revisão."),
               ]} />
             </ContentPanel>
           </div>
@@ -416,13 +426,13 @@ function SupportPage() {
         <div className="mt-10">
           <div className="marketing-support-panel">
             <div>
-              <div className="marketing-eyebrow">Central em consolidação</div>
-              <h2 className="mt-3 text-2xl font-bold text-slate-950">Abertura de chamados vinculada à instalação</h2>
+              <div className="marketing-eyebrow">{t("Central em consolidação")}</div>
+              <h2 className="mt-3 text-2xl font-bold text-slate-950">{t("Abertura de chamados vinculada à instalação")}</h2>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
-                O formulário autenticado será publicado nesta área com seleção de instalação, categoria, impacto, descrição e orientações de anexo. Essa estrutura evita que o cliente precise informar repetidamente versão, conta ou estado de licença.
+                {t("O formulário autenticado será publicado nesta área com seleção de instalação, categoria, impacto, descrição e orientações de anexo. Essa estrutura evita que o cliente precise informar repetidamente versão, conta ou estado de licença.")}
               </p>
             </div>
-            <a className="marketing-button marketing-button-primary" href="#/entrar">Entrar na conta</a>
+            <a className="marketing-button marketing-button-primary" href="#/entrar">{t("Entrar na conta")}</a>
           </div>
         </div>
       </section>
@@ -431,55 +441,56 @@ function SupportPage() {
 }
 
 function AboutPage() {
+  const { t } = usePortalLang();
   return (
     <>
       <PageHero
-        eyebrow="Sobre nós"
-        title="Software de infraestrutura com controle, clareza e evolução verificável."
-        description="A Anducore desenvolve o DMC para profissionais de TI que precisam administrar dispositivos reais sem transferir o controle operacional do ambiente para uma nuvem terceira."
+        eyebrow={t("Sobre nós")}
+        title={t("Software de infraestrutura com controle, clareza e evolução verificável.")}
+        description={t("A Anducore desenvolve o DMC para profissionais de TI que precisam administrar dispositivos reais sem transferir o controle operacional do ambiente para uma nuvem terceira.")}
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <FeatureCard icon="spark" title="Propósito" tone="white">Reduzir a complexidade de operar, dar suporte e manter dispositivos sem exigir que o cliente abra mão da própria infraestrutura.</FeatureCard>
-          <FeatureCard icon="check" title="Método" tone="white">Desenvolvimento por marcos pequenos e validados, documentação operacional, correção pela causa raiz e transparência sobre limitações.</FeatureCard>
-          <FeatureCard icon="shield" title="Princípio" tone="white">Segurança, privacidade e licenciamento fazem parte da arquitetura do produto — não são camadas comerciais adicionadas depois.</FeatureCard>
+          <FeatureCard icon="spark" title={t("Propósito")} tone="white">{t("Reduzir a complexidade de operar, dar suporte e manter dispositivos sem exigir que o cliente abra mão da própria infraestrutura.")}</FeatureCard>
+          <FeatureCard icon="check" title={t("Método")} tone="white">{t("Desenvolvimento por marcos pequenos e validados, documentação operacional, correção pela causa raiz e transparência sobre limitações.")}</FeatureCard>
+          <FeatureCard icon="shield" title={t("Princípio")} tone="white">{t("Segurança, privacidade e licenciamento fazem parte da arquitetura do produto — não são camadas comerciais adicionadas depois.")}</FeatureCard>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[1.08fr_0.92fr]">
-          <ContentPanel eyebrow="O que acreditamos" title="Ferramentas de administração devem respeitar quem opera o ambiente">
+          <ContentPanel eyebrow={t("O que acreditamos")} title={t("Ferramentas de administração devem respeitar quem opera o ambiente")}>
             <p>
-              Profissionais de TI precisam de visibilidade, controle e auditabilidade. Também precisam entender o que acontece quando uma instalação falha, quando uma licença é renovada ou quando um agente é atualizado. O DMC foi concebido para tornar essas operações explícitas, verificáveis e documentadas.
+              {t("Profissionais de TI precisam de visibilidade, controle e auditabilidade. Também precisam entender o que acontece quando uma instalação falha, quando uma licença é renovada ou quando um agente é atualizado. O DMC foi concebido para tornar essas operações explícitas, verificáveis e documentadas.")}
             </p>
             <p className="mt-3">
-              Por isso o servidor é self-hosted e single-tenant: cada organização executa sua própria instalação. O portal comercial existe para contas, licenciamento, distribuição autenticada e evolução do produto — não para centralizar os dados operacionais dos clientes.
+              {t("Por isso o servidor é self-hosted e single-tenant: cada organização executa sua própria instalação. O portal comercial existe para contas, licenciamento, distribuição autenticada e evolução do produto — não para centralizar os dados operacionais dos clientes.")}
             </p>
             <p className="mt-3">
-              A evolução é intencionalmente progressiva. Em vez de prometer uma plataforma completa desde o primeiro dia, publicamos incrementos validados e registramos publicamente o que muda em cada versão.
+              {t("A evolução é intencionalmente progressiva. Em vez de prometer uma plataforma completa desde o primeiro dia, publicamos incrementos validados e registramos publicamente o que muda em cada versão.")}
             </p>
           </ContentPanel>
 
           <div className="grid grid-cols-1 content-start gap-5">
-            <ContentPanel eyebrow="Compromissos públicos" title="Como queremos operar">
+            <ContentPanel eyebrow={t("Compromissos públicos")} title={t("Como queremos operar")}>
               <CheckList items={[
-                "Ser claros sobre o que já funciona, o que está em validação e o que ainda não foi implementado.",
-                "Evitar coleta desnecessária e separar dados comerciais de dados operacionais.",
-                "Distribuir artefatos com metadados e hashes verificáveis.",
-                "Documentar instalação, operação, problemas conhecidos e decisões relevantes.",
-                "Priorizar correções de segurança, integridade de licenciamento e previsibilidade operacional.",
+                t("Ser claros sobre o que já funciona, o que está em validação e o que ainda não foi implementado."),
+                t("Evitar coleta desnecessária e separar dados comerciais de dados operacionais."),
+                t("Distribuir artefatos com metadados e hashes verificáveis."),
+                t("Documentar instalação, operação, problemas conhecidos e decisões relevantes."),
+                t("Priorizar correções de segurança, integridade de licenciamento e previsibilidade operacional."),
               ]} />
             </ContentPanel>
-            <ContentPanel eyebrow="Estágio atual" title="Produto em construção validada">
+            <ContentPanel eyebrow={t("Estágio atual")} title={t("Produto em construção validada")}>
               <p>
-                O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, operações remotas iniciais, backup, atualização de agentes Windows, licenciamento, portal comercial e downloads autenticados. Desktop remoto, plataformas adicionais, automações avançadas e recursos comerciais completos continuam no roteiro.
+                {t("O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, operações remotas iniciais, backup, atualização de agentes Windows, licenciamento, portal comercial e downloads autenticados. Desktop remoto, plataformas adicionais, automações avançadas e recursos comerciais completos continuam no roteiro.")}
               </p>
             </ContentPanel>
           </div>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
-          <MiniCard title="Transparência">A página de evolução registra versões, correções e mudanças operacionais relevantes, inclusive durante a fase inicial.</MiniCard>
-          <MiniCard title="Controle">A instalação é operada pelo cliente, com aprovação manual de dispositivos e dados operacionais fora da infraestrutura da Anducore.</MiniCard>
-          <MiniCard title="Responsabilidade">Segurança é tratada em camadas, sem promessas absolutas e com orientação clara sobre o papel do cliente na operação segura.</MiniCard>
+          <MiniCard title={t("Transparência")}>{t("A página de evolução registra versões, correções e mudanças operacionais relevantes, inclusive durante a fase inicial.")}</MiniCard>
+          <MiniCard title={t("Controle")}>{t("A instalação é operada pelo cliente, com aprovação manual de dispositivos e dados operacionais fora da infraestrutura da Anducore.")}</MiniCard>
+          <MiniCard title={t("Responsabilidade")}>{t("Segurança é tratada em camadas, sem promessas absolutas e com orientação clara sobre o papel do cliente na operação segura.")}</MiniCard>
         </div>
       </section>
     </>
@@ -487,24 +498,25 @@ function AboutPage() {
 }
 
 function HelpPage() {
+  const { t } = usePortalLang();
   return (
     <>
       <PageHero
-        eyebrow="Central de ajuda"
-        title="Instale, ative e comece a administrar com segurança."
-        description="Este guia apresenta o caminho operacional essencial do Anducore DMC. Os manuais completos serão expandidos por perfil e plataforma à medida que novas capacidades forem publicadas."
+        eyebrow={t("Central de ajuda")}
+        title={t("Instale, ative e comece a administrar com segurança.")}
+        description={t("Este guia apresenta o caminho operacional essencial do Anducore DMC. Os manuais completos serão expandidos por perfil e plataforma à medida que novas capacidades forem publicadas.")}
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-8 lg:grid-cols-[0.88fr_1.12fr]">
           <div>
-            <SectionHeading align="left" eyebrow="Início rápido" title="Sequência recomendada de implantação" description="A ordem abaixo evita os problemas mais comuns: artefato não verificado, instalação em caminho de rede, licença não ativada e agentes aprovados antes da hora." />
+            <SectionHeading align="left" eyebrow={t("Início rápido")} title={t("Sequência recomendada de implantação")} description={t("A ordem abaixo evita os problemas mais comuns: artefato não verificado, instalação em caminho de rede, licença não ativada e agentes aprovados antes da hora.")} />
             <div className="mt-8 grid grid-cols-1 gap-4">
               {[
-                ["1", "Baixe e verifique os artefatos", "Entre na área do cliente, acesse Downloads e confirme o SHA-256 do MSI ou DEB antes de executar."],
-                ["2", "Instale o servidor DMC", "Use um disco local, execute o MSI no Windows ou instale o DEB no Linux, e valide serviço, healthcheck e console administrativo."],
-                ["3", "Proteja a conta comercial", "Confirme o e-mail, configure MFA e gere o código de ativação no portal."],
-                ["4", "Ative a instalação", "Informe o código na página Licenciamento do servidor e confirme estado válido, plano e capacidade."],
-                ["5", "Instale e aprove agentes", "Use códigos de enrollment para autorregistro e aprove manualmente cada dispositivo antes de administrá-lo."],
+                ["1", t("Baixe e verifique os artefatos"), t("Entre na área do cliente, acesse Downloads e confirme o SHA-256 do MSI ou DEB antes de executar.")],
+                ["2", t("Instale o servidor DMC"), t("Use um disco local, execute o MSI no Windows ou instale o DEB no Linux, e valide serviço, healthcheck e console administrativo.")],
+                ["3", t("Proteja a conta comercial"), t("Confirme o e-mail, configure MFA e gere o código de ativação no portal.")],
+                ["4", t("Ative a instalação"), t("Informe o código na página Licenciamento do servidor e confirme estado válido, plano e capacidade.")],
+                ["5", t("Instale e aprove agentes"), t("Use códigos de enrollment para autorregistro e aprove manualmente cada dispositivo antes de administrá-lo.")],
               ].map(([number, title, description]) => (
                 <div key={number} className="marketing-step marketing-step-small">
                   <div className="marketing-step-number">{number}</div>
@@ -515,74 +527,74 @@ function HelpPage() {
           </div>
 
           <div className="grid grid-cols-1 content-start gap-5">
-            <ContentPanel eyebrow="Verificação" title="Confira a integridade antes de instalar">
-              <p>Na área de downloads, copie o hash ou o comando de verificação do artefato. Compare o SHA-256 exibido pelo portal com o hash local no Windows ou Linux:</p>
+            <ContentPanel eyebrow={t("Verificação")} title={t("Confira a integridade antes de instalar")}>
+              <p>{t("Na área de downloads, copie o hash ou o comando de verificação do artefato. Compare o SHA-256 exibido pelo portal com o hash local no Windows ou Linux:")}</p>
               <CommandBlock lines={[
                 "Get-FileHash .\Anducore-DMC-Server-0.2.7-x64.msi -Algorithm SHA256",
                 "Get-FileHash .\Anducore-DMC-Agent-0.2.7-x64.msi -Algorithm SHA256",
                 "sha256sum ./dmc-server_0.2.7_amd64.deb",
                 "sha256sum ./dmc-agent_0.2.7_amd64.deb",
               ]} />
-              <p className="mt-3">Se o hash não corresponder exatamente, não execute o arquivo. Baixe novamente e verifique a origem.</p>
+              <p className="mt-3">{t("Se o hash não corresponder exatamente, não execute o arquivo. Baixe novamente e verifique a origem.")}</p>
             </ContentPanel>
 
-            <ContentPanel eyebrow="Servidor" title="Validação após a instalação">
-              <p>Copie o MSI ou DEB para um disco local do servidor e execute a instalação. Depois verifique o serviço e o healthcheck no Windows ou no Linux:</p>
+            <ContentPanel eyebrow={t("Servidor")} title={t("Validação após a instalação")}>
+              <p>{t("Copie o MSI ou DEB para um disco local do servidor e execute a instalação. Depois verifique o serviço e o healthcheck no Windows ou no Linux:")}</p>
               <CommandBlock lines={[
                 "Get-Service DMCServer",
                 "Invoke-RestMethod http://127.0.0.1:8080/api/v1/health",
                 "systemctl status dmc-server.service --no-pager",
                 "curl http://127.0.0.1:8080/api/v1/health",
               ]} />
-              <p className="mt-3">O console inicial fica disponível em <code>http://localhost:8080</code> no próprio servidor. Crie o administrador, configure MFA e revise as orientações de rede antes de liberar acesso a outros computadores.</p>
+              <p className="mt-3">{t("O console inicial fica disponível em")} <code>http://localhost:8080</code> {t("no próprio servidor. Crie o administrador, configure MFA e revise as orientações de rede antes de liberar acesso a outros computadores.")}</p>
             </ContentPanel>
           </div>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <ContentPanel eyebrow="Licenciamento" title="Ativação da instalação">
+          <ContentPanel eyebrow={t("Licenciamento")} title={t("Ativação da instalação")}>
             <CheckList items={[
-              "Crie ou acesse a conta comercial no portal.",
-              "Confirme o e-mail e configure MFA.",
-              "Gere um código de ativação em Códigos de ativação.",
-              "Abra Licenciamento no console DMC e informe o código.",
-              "Confirme estado válido, plano, capacidade e próxima renovação.",
+              t("Crie ou acesse a conta comercial no portal."),
+              t("Confirme o e-mail e configure MFA."),
+              t("Gere um código de ativação em Códigos de ativação."),
+              t("Abra Licenciamento no console DMC e informe o código."),
+              t("Confirme estado válido, plano, capacidade e próxima renovação."),
             ]} />
-            <p className="mt-4">Dispositivos pendentes não consomem licença. A capacidade passa a ser usada somente quando um dispositivo é aprovado como administrado.</p>
+            <p className="mt-4">{t("Dispositivos pendentes não consomem licença. A capacidade passa a ser usada somente quando um dispositivo é aprovado como administrado.")}</p>
           </ContentPanel>
 
-          <ContentPanel eyebrow="Agentes" title="Instalação e aprovação">
+          <ContentPanel eyebrow={t("Agentes")} title={t("Instalação e aprovação")}>
             <CheckList items={[
-              "Gere um código de enrollment no console DMC.",
-              "Instale o agente localmente informando URL do servidor e código.",
-              "Aguarde o autorregistro aparecer como pendente.",
-              "Confira nome, sistema e identidade antes de aprovar.",
-              "Remova ou rejeite registros desconhecidos sem aprová-los.",
+              t("Gere um código de enrollment no console DMC."),
+              t("Instale o agente localmente informando URL do servidor e código."),
+              t("Aguarde o autorregistro aparecer como pendente."),
+              t("Confira nome, sistema e identidade antes de aprovar."),
+              t("Remova ou rejeite registros desconhecidos sem aprová-los."),
             ]} />
-            <p className="mt-4">Códigos reutilizáveis facilitam implantação em lote, mas continuam exigindo aprovação manual antes de qualquer administração.</p>
+            <p className="mt-4">{t("Códigos reutilizáveis facilitam implantação em lote, mas continuam exigindo aprovação manual antes de qualquer administração.")}</p>
           </ContentPanel>
 
-          <ContentPanel eyebrow="Ambiente controlado" title="Limitações importantes da fase atual">
+          <ContentPanel eyebrow={t("Ambiente controlado")} title={t("Limitações importantes da fase atual")}>
             <CheckList items={[
-              "A versão atual é adequada a validação controlada e ainda não deve ser exposta diretamente à internet.",
-              "Os pacotes atuais não possuem assinatura Authenticode ou assinatura de repositório Debian; a verificação SHA-256 publicada no portal é obrigatória.",
-              "TLS/HTTPS de produção, hardening completo e automação comercial avançada fazem parte da evolução.",
-              "Consulte a página de evolução antes de instalar uma versão em ambiente mais sensível.",
+              t("A versão atual é adequada a validação controlada e ainda não deve ser exposta diretamente à internet."),
+              t("Os pacotes atuais não possuem assinatura Authenticode ou assinatura de repositório Debian; a verificação SHA-256 publicada no portal é obrigatória."),
+              t("TLS/HTTPS de produção, hardening completo e automação comercial avançada fazem parte da evolução."),
+              t("Consulte a página de evolução antes de instalar uma versão em ambiente mais sensível."),
             ]} />
           </ContentPanel>
         </div>
 
         <div className="mt-10">
-          <ContentPanel eyebrow="Biblioteca de manuais" title="Estrutura de referência que será expandida">
+          <ContentPanel eyebrow={t("Biblioteca de manuais")} title={t("Estrutura de referência que será expandida")}>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <MiniCard title="Administrador da instalação">Instalação, usuários, MFA, dispositivos, grupos, auditoria, backup, restauração, licenciamento e atualização.</MiniCard>
-              <MiniCard title="Operador de suporte">Diagnóstico inicial, terminal remoto, comandos, inventário, monitoramento, aprovação e remoção de agentes.</MiniCard>
-              <MiniCard title="Titular da conta comercial">Conta, MFA, confirmação de e-mail, códigos de ativação, instalações, migração, revogação e downloads.</MiniCard>
-              <MiniCard title="Implantação em massa">Instalação silenciosa, códigos reutilizáveis, autorregistro pendente, scripts, GPO e verificação de integridade.</MiniCard>
+              <MiniCard title={t("Administrador da instalação")}>{t("Instalação, usuários, MFA, dispositivos, grupos, auditoria, backup, restauração, licenciamento e atualização.")}</MiniCard>
+              <MiniCard title={t("Operador de suporte")}>{t("Diagnóstico inicial, terminal remoto, comandos, inventário, monitoramento, aprovação e remoção de agentes.")}</MiniCard>
+              <MiniCard title={t("Titular da conta comercial")}>{t("Conta, MFA, confirmação de e-mail, códigos de ativação, instalações, migração, revogação e downloads.")}</MiniCard>
+              <MiniCard title={t("Implantação em massa")}>{t("Instalação silenciosa, códigos reutilizáveis, autorregistro pendente, scripts, GPO e verificação de integridade.")}</MiniCard>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
-              <a className="marketing-button marketing-button-primary" href="#/conta/downloads">Ir para downloads</a>
-              <a className="marketing-button marketing-button-secondary" href="#/evolucao">Ver evolução das versões</a>
+              <a className="marketing-button marketing-button-primary" href="#/conta/downloads">{t("Ir para downloads")}</a>
+              <a className="marketing-button marketing-button-secondary" href="#/evolucao">{t("Ver evolução das versões")}</a>
             </div>
           </ContentPanel>
         </div>
@@ -592,53 +604,54 @@ function HelpPage() {
 }
 
 function PricingPage() {
+  const { t } = usePortalLang();
   const plans: Array<{ name: string; highlight: string; price: string; description: string; features: string[]; action: string; href: string; badge?: string; featured?: boolean }> = [
     {
       name: "Free",
-      highlight: "Para avaliação, laboratório e pequenos ambientes",
+      highlight: t("Para avaliação, laboratório e pequenos ambientes"),
       price: "USD 0",
-      description: "Franquia gratuita ativada online e vinculada a uma instalação designada da conta.",
-      features: ["Até 5 dispositivos aprovados simultaneamente", "Uma instalação ativa com franquia por vez", "Ativação e renovação online", "Portal do cliente e downloads autenticados", "Funcionalidades principais sem limitação artificial"],
-      action: "Começar gratuitamente",
+      description: t("Franquia gratuita ativada online e vinculada a uma instalação designada da conta."),
+      features: [t("Até 5 dispositivos aprovados simultaneamente"), t("Uma instalação ativa com franquia por vez"), t("Ativação e renovação online"), t("Portal do cliente e downloads autenticados"), t("Funcionalidades principais sem limitação artificial")],
+      action: t("Começar gratuitamente"),
       href: "#/criar-conta",
     },
     {
       name: "Professional",
-      highlight: "Para equipes que precisam ampliar capacidade",
-      price: "a partir de USD 1/dispositivo/mês",
-      description: "Licenças adicionais e pacotes por assinatura mensal ou anual, somados à franquia gratuita quando aplicável.",
-      features: ["Capacidade somada à franquia gratuita quando aplicável", "Licenças individuais e pacotes", "Gestão comercial pelo portal", "Pacote 10 por USD 9/mês, Pacote 50 por USD 40/mês e Pacote 100 por USD 75/mês", "Assinatura anual com 20% de desconto sobre doze meses"],
-      action: "Entrar para contratar",
+      highlight: t("Para equipes que precisam ampliar capacidade"),
+      price: t("a partir de USD 1/dispositivo/mês"),
+      description: t("Licenças adicionais e pacotes por assinatura mensal ou anual, somados à franquia gratuita quando aplicável."),
+      features: [t("Capacidade somada à franquia gratuita quando aplicável"), t("Licenças individuais e pacotes"), t("Gestão comercial pelo portal"), t("Pacote 10 por USD 9/mês, Pacote 50 por USD 40/mês e Pacote 100 por USD 75/mês"), t("Assinatura anual com 20% de desconto sobre doze meses")],
+      action: t("Entrar para contratar"),
       href: "#/conta/assinaturas",
-      badge: "Indisponível no Beta",
+      badge: t("Indisponível no Beta"),
       featured: true,
     },
     {
       name: "Unlimited",
-      highlight: "Para grandes ambientes sem contagem de dispositivos",
+      highlight: t("Para grandes ambientes sem contagem de dispositivos"),
       price: "USD 350/mês ou USD 3.360/ano",
-      description: "Capacidade ilimitada de dispositivos em uma instalação, por assinatura mensal ou anual.",
-      features: ["Capacidade ilimitada na instalação contratada", "Substitui as demais assinaturas da mesma instalação, canceladas ao fim do período já pago", "Assinaturas de outras instalações não são afetadas", "Anual com 20% de desconto sobre doze meses", "Gestão comercial pelo portal"],
-      action: "Entrar para contratar",
+      description: t("Capacidade ilimitada de dispositivos em uma instalação, por assinatura mensal ou anual."),
+      features: [t("Capacidade ilimitada na instalação contratada"), t("Substitui as demais assinaturas da mesma instalação, canceladas ao fim do período já pago"), t("Assinaturas de outras instalações não são afetadas"), t("Anual com 20% de desconto sobre doze meses"), t("Gestão comercial pelo portal")],
+      action: t("Entrar para contratar"),
       href: "#/conta/assinaturas",
-      badge: "Indisponível no Beta",
+      badge: t("Indisponível no Beta"),
     },
     {
       name: "Enterprise",
-      highlight: "Para requisitos contratuais e operacionais específicos",
-      price: "Sob consulta",
-      description: "Condições personalizadas para ambientes com exigências comerciais, de segurança ou capacidade específicas.",
-      features: ["Capacidade negociada", "Condições contratuais específicas", "Acompanhamento comercial", "Requisitos de implantação e segurança avaliados", "Disponibilização após o MVP comercial"],
-      action: "Conhecer o produto",
+      highlight: t("Para requisitos contratuais e operacionais específicos"),
+      price: t("Sob consulta"),
+      description: t("Condições personalizadas para ambientes com exigências comerciais, de segurança ou capacidade específicas."),
+      features: [t("Capacidade negociada"), t("Condições contratuais específicas"), t("Acompanhamento comercial"), t("Requisitos de implantação e segurança avaliados"), t("Disponibilização após o MVP comercial")],
+      action: t("Conhecer o produto"),
       href: "#/ajuda",
     },
   ];
   return (
     <>
       <PageHero
-        eyebrow="Planos e preços"
-        title="Capacidade por dispositivo, licença verificável e portal de gestão."
-        description="O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. Durante a fase Beta, somente a franquia gratuita de até 5 dispositivos está disponível para testes — a contratação de capacidade adicional ainda não está liberada, e os preços abaixo são indicativos e podem ser ajustados antes do lançamento comercial."
+        eyebrow={t("Planos e preços")}
+        title={t("Capacidade por dispositivo, licença verificável e portal de gestão.")}
+        description={t("O licenciamento do DMC é contado por dispositivos administrados aprovados na instalação. Durante a fase Beta, somente a franquia gratuita de até 5 dispositivos está disponível para testes — a contratação de capacidade adicional ainda não está liberada, e os preços abaixo são indicativos e podem ser ajustados antes do lançamento comercial.")}
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
@@ -649,10 +662,10 @@ function PricingPage() {
                   <h2 className="text-2xl font-bold tracking-tight text-slate-950">{plan.name}</h2>
                   <p className="mt-1 text-sm font-medium text-cyan-700">{plan.highlight}</p>
                 </div>
-                {plan.badge ? <span className="marketing-beta-pill">{plan.badge}</span> : plan.featured ? <span className="marketing-version-pill">assinatura</span> : null}
+                {plan.badge ? <span className="marketing-beta-pill">{plan.badge}</span> : plan.featured ? <span className="marketing-version-pill">{t("assinatura")}</span> : null}
               </div>
               <div className="mt-7 border-y border-cyan-100 py-6">
-                <div className="text-sm uppercase tracking-[0.16em] text-slate-400">Preço</div>
+                <div className="text-sm uppercase tracking-[0.16em] text-slate-400">{t("Preço")}</div>
                 <div className="mt-2 text-3xl font-bold tracking-tight text-slate-950">{plan.price}</div>
                 <p className="mt-2 text-sm leading-6 text-slate-600">{plan.description}</p>
               </div>
@@ -670,35 +683,35 @@ function PricingPage() {
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[1.05fr_0.95fr]">
-          <ContentPanel eyebrow="Como a capacidade é contada" title="Dispositivos aprovados, não simplesmente instalados">
+          <ContentPanel eyebrow={t("Como a capacidade é contada")} title={t("Dispositivos aprovados, não simplesmente instalados")}>
             <p>
-              Um agente instalado entra inicialmente como registro pendente de autorização. Nesse estado ele não pode ser administrado e não consome licença. Quando um administrador aprova o dispositivo, ele passa a consumir uma posição da capacidade licenciada. Ao remover um dispositivo administrado, a posição volta a ficar disponível.
+              {t("Um agente instalado entra inicialmente como registro pendente de autorização. Nesse estado ele não pode ser administrado e não consome licença. Quando um administrador aprova o dispositivo, ele passa a consumir uma posição da capacidade licenciada. Ao remover um dispositivo administrado, a posição volta a ficar disponível.")}
             </p>
             <CommandBlock lines={[
-              "capacidade total = franquia gratuita atribuída + licenças pagas ativas",
-              "franquia gratuita atual = 5 dispositivos, em uma instalação designada",
+              t("capacidade total = franquia gratuita atribuída + licenças pagas ativas"),
+              t("franquia gratuita atual = 5 dispositivos, em uma instalação designada"),
             ]} />
-            <p className="mt-3">A capacidade efetiva é emitida no token de licença assinado, evitando cálculo divergente entre portal e servidor.</p>
+            <p className="mt-3">{t("A capacidade efetiva é emitida no token de licença assinado, evitando cálculo divergente entre portal e servidor.")}</p>
           </ContentPanel>
 
-          <ContentPanel eyebrow="Regras importantes" title="Transparência antes da compra">
+          <ContentPanel eyebrow={t("Regras importantes")} title={t("Transparência antes da compra")}>
             <CheckList items={[
-              "Toda instalação, inclusive gratuita, exige conta comercial e ativação online.",
-              "A franquia gratuita é uma por conta e pode ser usada por uma única instalação por vez.",
-              "Reinstalações corretamente vinculadas podem reaproveitar posição sem consumir capacidade adicional.",
-              "Migração para outra instalação exige fluxo controlado e revogação da instalação anterior.",
-              "A licença é renovada periodicamente; há tolerância operacional para indisponibilidade temporária, conforme implementação vigente.",
-              "O catálogo interno é em dólar americano; impostos, moeda de cobrança e meios de pagamento são apresentados pelo checkout Paddle conforme a jurisdição.",
-              "Cancelamento interrompe renovações futuras e mantém a capacidade até o fim do período já pago; não há reembolso automático proporcional.",
-              "Cada instalação tem sua própria capacidade: é possível manter, por exemplo, um servidor gratuito, um servidor com pacotes e um servidor ilimitado na mesma conta.",
-              "Ao contratar o plano Ilimitado para uma instalação, as demais assinaturas dela são agendadas para cancelamento automático ao fim do período já pago, com aviso prévio antes da compra.",
+              t("Toda instalação, inclusive gratuita, exige conta comercial e ativação online."),
+              t("A franquia gratuita é uma por conta e pode ser usada por uma única instalação por vez."),
+              t("Reinstalações corretamente vinculadas podem reaproveitar posição sem consumir capacidade adicional."),
+              t("Migração para outra instalação exige fluxo controlado e revogação da instalação anterior."),
+              t("A licença é renovada periodicamente; há tolerância operacional para indisponibilidade temporária, conforme implementação vigente."),
+              t("O catálogo interno é em dólar americano; impostos, moeda de cobrança e meios de pagamento são apresentados pelo checkout Paddle conforme a jurisdição."),
+              t("Cancelamento interrompe renovações futuras e mantém a capacidade até o fim do período já pago; não há reembolso automático proporcional."),
+              t("Cada instalação tem sua própria capacidade: é possível manter, por exemplo, um servidor gratuito, um servidor com pacotes e um servidor ilimitado na mesma conta."),
+              t("Ao contratar o plano Ilimitado para uma instalação, as demais assinaturas dela são agendadas para cancelamento automático ao fim do período já pago, com aviso prévio antes da compra."),
             ]} />
           </ContentPanel>
         </div>
 
         <div className="mt-10">
           <div className="rounded-2xl border border-cyan-100 bg-white/80 p-5 text-sm leading-7 text-slate-600 shadow-sm">
-            <strong className="text-slate-950">Contratação durante o Beta:</strong> nesta fase, somente a franquia gratuita de até 5 dispositivos está disponível, gerenciada na área do cliente. A compra de licenças pagas ainda não está liberada — os planos pagos serão disponibilizados no lançamento comercial — e os preços anunciados são indicativos e podem ser ajustados até lá. Condições jurídicas e fiscais definitivas também continuam sujeitas à revisão antes da abertura comercial ampla.
+            <strong className="text-slate-950">{t("Contratação durante o Beta:")}</strong> {t("nesta fase, somente a franquia gratuita de até 5 dispositivos está disponível, gerenciada na área do cliente. A compra de licenças pagas ainda não está liberada — os planos pagos serão disponibilizados no lançamento comercial — e os preços anunciados são indicativos e podem ser ajustados até lá. Condições jurídicas e fiscais definitivas também continuam sujeitas à revisão antes da abertura comercial ampla.")}
           </div>
         </div>
       </section>

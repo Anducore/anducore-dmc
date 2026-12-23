@@ -1120,3 +1120,35 @@ body {
   font-size: 0.75rem;
   color: #94a3b8;
 }
+
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgb(207 250 254 / 0.9);
+  background: rgb(255 255 255 / 0.8);
+}
+
+.lang-toggle-option {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.lang-toggle-option:hover {
+  color: #0e7490;
+}
+
+.lang-toggle-option.lang-toggle-active {
+  background: #0891b2;
+  color: #ffffff;
+}

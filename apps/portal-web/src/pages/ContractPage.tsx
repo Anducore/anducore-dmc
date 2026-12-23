@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { usePortalLang, type PortalLanguage } from "../lib/i18n";
 import { PageHero } from "../components/marketing";
 
 type ContractBlock = {
@@ -49,13 +50,16 @@ type ContractVersionResponse = {
   url: string;
 };
 
-const contractStatusLabel: Record<string, string> = {
-  draft: "Minuta em revisão",
-  current: "Vigente",
-  superseded: "Substituída",
-};
+function contractStatusLabel(status: string, lang: PortalLanguage) {
+  const labels: Record<string, Record<PortalLanguage, string>> = {
+    draft: { "pt-BR": "Minuta em revisão", en: "Draft under review" },
+    current: { "pt-BR": "Vigente", en: "Current" },
+    superseded: { "pt-BR": "Substituída", en: "Superseded" },
+  };
+  return labels[status]?.[lang] ?? status;
+}
 
-function formatContractDate(value: string) {
+function formatContractDate(value: string, lang: PortalLanguage) {
   if (!value) {
     return "";
   }
@@ -63,7 +67,7 @@ function formatContractDate(value: string) {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(parsed);
+  return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "pt-BR", { dateStyle: "long" }).format(parsed);
 }
 
 function ContractBlockView({ block }: { block: ContractBlock }) {
@@ -83,7 +87,9 @@ function ContractBlockView({ block }: { block: ContractBlock }) {
   return <p>{block.text}</p>;
 }
 
-export function ContractPage({ version }: { version?: string }) {
+export function ContractPage({ version, langOverride }: { version?: string; langOverride?: string }) {
+  const { lang, t } = usePortalLang();
+  const requestedLang: PortalLanguage = langOverride === "en" || langOverride === "pt-BR" ? langOverride : lang;
   const [index, setIndex] = useState<ContractIndexResponse | null>(null);
   const [document, setDocument] = useState<ContractDocument | null>(null);
   const [currentVersion, setCurrentVersion] = useState("");
@@ -102,10 +108,24 @@ export function ContractPage({ version }: { version?: string }) {
         setIndex(idx);
         const target = version || idx.current_version || idx.versions[0]?.version || "";
         if (!target) {
-          setLoadError("Nenhuma versão contratual foi publicada ainda.");
+          setLoadError(t("Nenhuma versão contratual foi publicada ainda."));
           return;
         }
-        const result = await api<ContractVersionResponse>(`/contracts/eula/versions/${encodeURIComponent(target)}`);
+        // A API serve o idioma pedido via ?lang=; quando a tradução da versão
+        // ainda não existe, cai para o idioma prevalente e o banner avisa.
+        let result: ContractVersionResponse;
+        try {
+          result = await api<ContractVersionResponse>(
+            `/contracts/eula/versions/${encodeURIComponent(target)}?lang=${encodeURIComponent(requestedLang)}`,
+          );
+        } catch (cause) {
+          if (requestedLang === "pt-BR") {
+            throw cause;
+          }
+          result = await api<ContractVersionResponse>(
+            `/contracts/eula/versions/${encodeURIComponent(target)}?lang=pt-BR`,
+          );
+        }
         if (cancelled) {
           return;
         }
@@ -113,28 +133,30 @@ export function ContractPage({ version }: { version?: string }) {
         setCurrentVersion(result.current_version);
       } catch (cause) {
         if (!cancelled) {
-          setLoadError(version ? "A versão contratual solicitada não foi encontrada." : errorMessage(cause));
+          setLoadError(version ? t("A versão contratual solicitada não foi encontrada.") : errorMessage(cause));
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, requestedLang, t]);
 
   const superseded = document ? Boolean(currentVersion) && document.version !== currentVersion : false;
+  const langFallback = document ? document.language !== requestedLang : false;
+  const uiLang = requestedLang;
 
   return (
     <>
       <PageHero
-        eyebrow="Contrato — EULA"
-        title={document ? document.title : "Termos contratuais do Anducore DMC."}
+        eyebrow={t("Contrato — EULA")}
+        title={document ? document.title : t("Termos contratuais do Anducore DMC.")}
         description={
           document
-            ? `Versão contratual ${document.version}` +
-              (document.effective_date ? `, vigente desde ${formatContractDate(document.effective_date)}` : " (data de vigência a definir)") +
+            ? t("Versão contratual {version}", { version: document.version }) +
+              (document.effective_date ? t(", vigente desde {date}", { date: formatContractDate(document.effective_date, uiLang) }) : t(" (data de vigência a definir)")) +
               "."
-            : "Carregando a versão contratual publicada."
+            : t("Carregando a versão contratual publicada.")
         }
       />
       <section className="marketing-section pt-0">
@@ -145,15 +167,20 @@ export function ContractPage({ version }: { version?: string }) {
           {document ? (
             <div className="contract-layout">
               <article className="contract-doc">
+                {langFallback ? (
+                  <div className="contract-banner" role="note">
+                    {t("Esta versão contratual ainda não foi publicada em inglês; exibindo o texto no idioma juridicamente prevalente.")}
+                  </div>
+                ) : null}
                 {document.status === "draft" ? (
                   <div className="contract-banner contract-banner-warning" role="note">
-                    Minuta em revisão jurídica — este documento ainda não é a versão contratual vigente.
+                    {t("Minuta em revisão jurídica — este documento ainda não é a versão contratual vigente.")}
                   </div>
                 ) : null}
                 {document.status !== "draft" && superseded ? (
                   <div className="contract-banner" role="note">
-                    Esta versão foi substituída pela versão contratual {currentVersion}.{" "}
-                    <a href="#/contrato">Ver a versão vigente</a>.
+                    {t("Esta versão foi substituída pela versão contratual {version}.", { version: currentVersion })}{" "}
+                    <a href="#/contrato">{t("Ver a versão vigente")}</a>.
                   </div>
                 ) : null}
                 {document.notice ? <p className="contract-notice">{document.notice}</p> : null}
@@ -170,15 +197,15 @@ export function ContractPage({ version }: { version?: string }) {
                 ))}
                 {document.prevailing_language ? (
                   <p className="contract-note">
-                    Texto juridicamente prevalente: {document.prevailing_language === "pt-BR" ? "português (Brasil)" : document.prevailing_language}.
+                    {t("Texto juridicamente prevalente:")} {document.prevailing_language === "pt-BR" ? t("português (Brasil)") : document.prevailing_language}.
                   </p>
                 ) : null}
               </article>
               {index ? (
-                <aside className="contract-history" aria-label="Histórico de versões contratuais">
-                  <h2>Versões contratuais</h2>
+                <aside className="contract-history" aria-label={t("Histórico de versões contratuais")}>
+                  <h2>{t("Versões contratuais")}</h2>
                   <p className="contract-history-lead">
-                    Cada versão permanece disponível em endereço imutável. Instaladores e avisos de atualização referenciam a versão exata de cada artefato.
+                    {t("Cada versão permanece disponível em endereço imutável. Instaladores e avisos de atualização referenciam a versão exata de cada artefato.")}
                   </p>
                   <ul>
                     {index.versions.map((entry) => (
@@ -186,8 +213,8 @@ export function ContractPage({ version }: { version?: string }) {
                         <a className={entry.version === document.version ? "contract-history-active" : ""} href={`#/contrato/v/${entry.version}`}>
                           {entry.version}
                         </a>
-                        <span className={`contract-status contract-status-${entry.status}`}>{contractStatusLabel[entry.status] ?? entry.status}</span>
-                        {entry.effective_date ? <span className="contract-history-date">{formatContractDate(entry.effective_date)}</span> : null}
+                        <span className={`contract-status contract-status-${entry.status}`}>{contractStatusLabel(entry.status, uiLang)}</span>
+                        {entry.effective_date ? <span className="contract-history-date">{formatContractDate(entry.effective_date, uiLang)}</span> : null}
                       </li>
                     ))}
                   </ul>
