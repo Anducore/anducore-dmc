@@ -183,7 +183,11 @@ export function ContractPage({ version, langOverride }: { version?: string; lang
                     <a href="#/contrato">{t("Ver a versão vigente")}</a>.
                   </div>
                 ) : null}
-                {document.notice ? <p className="contract-notice">{document.notice}</p> : null}
+                {document.notice ? (
+                  <div className="contract-banner contract-banner-warning" role="note">
+                    {document.notice}
+                  </div>
+                ) : null}
                 {document.preamble.map((paragraph, index) => (
                   <p key={`preamble-${index}`}>{paragraph}</p>
                 ))}

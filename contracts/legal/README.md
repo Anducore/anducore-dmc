@@ -14,6 +14,15 @@ uma versão nova (`beta-2`, `1.0`, …) com `supersedes` apontando para a anteri
 É essa imutabilidade que permite que instaladores e avisos de atualização
 apontem para a versão contratual exata de cada artefato.
 
+## Estado atual
+
+- `eula` → `current: beta-1` (vigente desde 2026-12-23), somente pt-BR.
+- **Publicada aguardando revisão jurídica externa** por decisão do mantenedor:
+  o documento exibe aviso "REVISÃO JURÍDICA PENDENTE" no portal, no RTF do MSI
+  e nos avisos de atualização, informando que alterações podem ocorrer. Quando
+  a versão revisada chegar, publica-se como nova versão (`beta-2`) que
+  substitui esta — o fluxo de aceite contratual é disparado normalmente.
+
 ## Ciclo de vida (`status`)
 
 1. `draft` — minuta em redação/revisão jurídica; a página pública a exibe com

@@ -216,7 +216,7 @@ A trilha do portal avança sem esperar o desktop remoto, porque ativação, cobr
 
 | Momento sugerido | Item | Prioridade |
 |---|---|---:|
-| Imediato e bloqueador de novas distribuições beta externas | EULA beta completo, validação jurídica, publicação versionada no portal, aceite no instalador do servidor e aviso de atualização vinculado à versão contratual vigente | R0 |
+| Imediato e bloqueador de novas distribuições beta externas | EULA beta completo, validação jurídica, publicação versionada no portal, aceite no instalador do servidor e aviso de atualização vinculado à versão contratual vigente | R0 | **Concluída (2026-12-23)** — `beta-1` publicada como `current` por decisão do mantenedor antes da revisão jurídica externa: o documento carrega aviso de revisão pendente visível no portal, MSI e avisos; a versão revisada substituirá esta como nova versão contratual (fluxo de aceite já ativo). Revisão jurídica é acompanhada fora do roadmap, não como pendência de engenharia. |
 | Próxima evolução da área pública/do cliente | Formulário “Bug Report / Feature Request” com envio simples para `support@anducore.com`, instruções de preenchimento/anexos e contato opcional explícito | R1 |
 | Próxima evolução do painel interno | Execução manual de backup completo do portal, além da rotina automatizada da fase beta | R1 |
 | Antes de campanhas promocionais | Chaves promocionais geradas pela administração interna, com tipo, quantidade e validade configuráveis; resgate na conta comercial do cliente | R1 |

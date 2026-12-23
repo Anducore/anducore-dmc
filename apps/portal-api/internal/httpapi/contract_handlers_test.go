@@ -40,7 +40,7 @@ func TestContractIndexListsVersionsWithImmutableURLs(t *testing.T) {
 		t.Fatalf("versions=%#v", decoded["versions"])
 	}
 	entry := versions[0].(map[string]any)
-	if entry["version"] != "beta-1" || entry["status"] != "draft" {
+	if entry["version"] != "beta-1" || entry["status"] != "current" {
 		t.Fatalf("entry=%#v", entry)
 	}
 	if entry["url"] != "https://portal.exemplo.com/#/contrato/v/beta-1" {

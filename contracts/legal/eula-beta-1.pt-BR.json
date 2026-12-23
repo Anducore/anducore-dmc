@@ -1,13 +1,13 @@
 {
   "contract": "eula",
   "version": "beta-1",
-  "status": "draft",
-  "effective_date": "",
+  "status": "current",
+  "effective_date": "2026-12-23",
   "language": "pt-BR",
   "prevailing_language": "pt-BR",
   "supersedes": "",
   "title": "Contrato de Licença de Uso de Software — Anducore DMC — Versão Beta",
-  "notice": "MINUTA EM REVISÃO JURÍDICA — este documento ainda não é a versão contratual vigente e não pode ser exibido como texto vigente em instaladores ou avisos de atualização antes da validação externa exigida pela especificação do portal (docs/portal/portal-comercial.md, seção 17.2).",
+  "notice": "REVISÃO JURÍDICA PENDENTE — esta é a versão contratual vigente do Anducore DMC Beta, publicada antes da conclusão da revisão jurídica externa. Alterações podem ocorrer e serão publicadas como uma nova versão contratual, que substituirá esta em novos artefatos e atualizações; esta versão permanecerá disponível em endereço imutável para consulta.",
   "preamble": [
     "Este Contrato de Licença de Uso de Software (\"EULA\") regula o uso do produto Anducore DMC (\"Software\"), software proprietário e fechado de gerenciamento centralizado de dispositivos, licenciado pela Anducore (\"Licenciante\") à pessoa física ou jurídica que o instala, ativa ou utiliza (\"Licenciado\").",
     "O Software é distribuído no modelo self-hosted e single-tenant: cada instalação do servidor DMC é provisionada e operada pelo próprio Licenciado, em infraestrutura sob seu controle, e atende exclusivamente à organização titular da instalação.",

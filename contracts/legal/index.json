@@ -2,15 +2,15 @@
   "contracts": {
     "eula": {
       "route": "contrato",
-      "current": "",
+      "current": "beta-1",
       "versions": [
         {
           "version": "beta-1",
-          "status": "draft",
-          "effective_date": "",
+          "status": "current",
+          "effective_date": "2026-12-23",
           "languages": ["pt-BR"],
           "supersedes": "",
-          "note": "Minuta para revisão jurídica. Promover a status \"current\" e preencher effective_date somente após a validação externa da seção 17.2 de docs/portal/portal-comercial.md."
+          "note": "Publicada aguardando revisão jurídica externa (decisão do mantenedor em 2026-12-23): o aviso de revisão pendente permanece no próprio documento e alterações são esperadas — a versão revisada substituirá esta como nova versão contratual, nunca por edição desta."
         }
       ]
     }
