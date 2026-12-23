@@ -24,6 +24,11 @@ var version = "0.1.0-dev"
 var updatePublicKey = ""
 var licensePublicKey = ""
 
+// contractVersion é a versão contratual do EULA exibida pelo instalador que
+// empacotou este binário; injetada via -ldflags -X main.contractVersion=...
+// vazia em builds de desenvolvimento.
+var contractVersion = ""
+
 func main() {
 	os.Exit(run())
 }
@@ -131,6 +136,7 @@ func runServer(ctx context.Context, configPath string) int {
 	}
 
 	serverCtx, shutdownServer := context.WithCancel(ctx)
+	httpapi.SetBundledContractVersion(contractVersion)
 	api := httpapi.NewServer(cfg, logger, db, storegen.New(db), version)
 	api.SetServerRestartHooks(httpapi.ServerRestartHooks{
 		Supported: serviceRestartSupported(),

@@ -160,7 +160,12 @@ export default function ServerUpdatesPanel() {
     try {
       const response = await api<ServerUpdateResponse>("/server-update/apply", {
         method: "POST",
-        body: { version: targetVersion },
+        body: {
+          version: targetVersion,
+          ...(serverUpdate.contract_changed && serverUpdate.update.contract_version
+            ? { contract_version: serverUpdate.update.contract_version }
+            : {}),
+        },
       });
       setServerUpdate(response.server_update);
       window.dispatchEvent(new Event("dmc:server-update-started"));
@@ -258,6 +263,11 @@ export default function ServerUpdatesPanel() {
                     {t("A versão {version} está disponível. Ao confirmar, o servidor baixará o pacote assinado, criará um backup local criptografado de contingência, executará o instalador e reiniciará o serviço automaticamente.", { version: serverUpdate.update.version })}
                   </Alert>
                 ) : null}
+                {serverUpdate.status === "available" && serverUpdate.contract_changed && serverUpdate.update?.contract_version ? (
+                  <Alert variant="info">
+                    {t("Esta versão exige o aceite da nova versão contratual {contract} do EULA, apresentada na confirmação.", { contract: serverUpdate.update.contract_version })}
+                  </Alert>
+                ) : null}
                 {serverUpdate.status === "downloading" || serverUpdate.status === "installing" ? (
                   <Alert variant="info">
                     {t("A atualização está em andamento. A interface pode ficar temporariamente indisponível enquanto o serviço é substituído e reiniciado.")}
@@ -307,7 +317,20 @@ export default function ServerUpdatesPanel() {
             void applyServerUpdate();
           }}
           onCancel={() => setConfirmingServerUpdate(false)}
-        />
+        >
+          {serverUpdate.contract_changed && serverUpdate.update.contract_version ? (
+            <Alert variant="info">
+              <p>
+                {t("Esta atualização está vinculada à versão contratual {version} do EULA, diferente da aceita nesta instalação. Ao prosseguir, você declara que leu e aceita os novos termos.", { version: serverUpdate.update.contract_version })}
+              </p>
+              {serverUpdate.update.contract_url ? (
+                <a className="mt-2 inline-block font-medium underline underline-offset-2" href={serverUpdate.update.contract_url} target="_blank" rel="noreferrer">
+                  {t("Ler o contrato (versão {version})", { version: serverUpdate.update.contract_version })}
+                </a>
+              ) : null}
+            </Alert>
+          ) : null}
+        </ConfirmDialog>
       ) : null}
     </div>
   );

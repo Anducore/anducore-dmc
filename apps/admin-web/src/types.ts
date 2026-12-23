@@ -53,6 +53,8 @@ export interface ServerUpdateInfo {
   signature: string;
   released_at?: string;
   download_path: string;
+  contract_version?: string;
+  contract_url?: string;
 }
 
 export interface ServerUpdateState {
@@ -70,6 +72,8 @@ export interface ServerUpdateState {
   progress_updated_at?: number;
   last_completed_version?: string;
   last_completed_at?: number;
+  accepted_contract_version?: string;
+  contract_changed?: boolean;
 }
 
 export interface ServerUpdateResponse {

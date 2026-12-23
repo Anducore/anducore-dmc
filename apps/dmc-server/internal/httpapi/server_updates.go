@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -34,35 +35,39 @@ const (
 )
 
 type serverUpdateInfo struct {
-	Schema       string `json:"schema"`
-	ArtifactID   string `json:"artifact_id"`
-	OSType       string `json:"os_type"`
-	Arch         string `json:"arch"`
-	Version      string `json:"version"`
-	FileName     string `json:"file_name"`
-	SizeBytes    uint64 `json:"size_bytes"`
-	SHA256       string `json:"sha256"`
-	Signature    string `json:"signature"`
-	ReleasedAt   string `json:"released_at,omitempty"`
-	DownloadPath string `json:"download_path"`
+	Schema          string `json:"schema"`
+	ArtifactID      string `json:"artifact_id"`
+	OSType          string `json:"os_type"`
+	Arch            string `json:"arch"`
+	Version         string `json:"version"`
+	FileName        string `json:"file_name"`
+	SizeBytes       uint64 `json:"size_bytes"`
+	SHA256          string `json:"sha256"`
+	Signature       string `json:"signature"`
+	ReleasedAt      string `json:"released_at,omitempty"`
+	DownloadPath    string `json:"download_path"`
+	ContractVersion string `json:"contract_version,omitempty"`
+	ContractURL     string `json:"contract_url,omitempty"`
 }
 
 type serverUpdateState struct {
-	Status               string            `json:"status"`
-	Supported            bool              `json:"supported"`
-	CurrentVersion       string            `json:"current_version"`
-	PlatformOS           string            `json:"platform_os"`
-	PlatformArch         string            `json:"platform_arch"`
-	LastCheckedAt        int64             `json:"last_checked_at,omitempty"`
-	LastError            string            `json:"last_error,omitempty"`
-	Update               *serverUpdateInfo `json:"update,omitempty"`
-	StartedAt            int64             `json:"started_at,omitempty"`
-	OperationInstance    string            `json:"operation_instance,omitempty"`
-	ProgressStage        string            `json:"progress_stage,omitempty"`
-	DownloadedBytes      uint64            `json:"downloaded_bytes,omitempty"`
-	ProgressUpdatedAt    int64             `json:"progress_updated_at,omitempty"`
-	LastCompletedVersion string            `json:"last_completed_version,omitempty"`
-	LastCompletedAt      int64             `json:"last_completed_at,omitempty"`
+	Status                  string            `json:"status"`
+	Supported               bool              `json:"supported"`
+	CurrentVersion          string            `json:"current_version"`
+	PlatformOS              string            `json:"platform_os"`
+	PlatformArch            string            `json:"platform_arch"`
+	LastCheckedAt           int64             `json:"last_checked_at,omitempty"`
+	LastError               string            `json:"last_error,omitempty"`
+	Update                  *serverUpdateInfo `json:"update,omitempty"`
+	StartedAt               int64             `json:"started_at,omitempty"`
+	OperationInstance       string            `json:"operation_instance,omitempty"`
+	ProgressStage           string            `json:"progress_stage,omitempty"`
+	DownloadedBytes         uint64            `json:"downloaded_bytes,omitempty"`
+	ProgressUpdatedAt       int64             `json:"progress_updated_at,omitempty"`
+	LastCompletedVersion    string            `json:"last_completed_version,omitempty"`
+	LastCompletedAt         int64             `json:"last_completed_at,omitempty"`
+	AcceptedContractVersion string            `json:"accepted_contract_version,omitempty"`
+	ContractChanged         bool              `json:"contract_changed,omitempty"`
 }
 
 type portalServerUpdateResponse struct {
@@ -70,9 +75,20 @@ type portalServerUpdateResponse struct {
 	Update    *serverUpdateInfo `json:"update"`
 }
 
+// bundledContractVersion é a versão contratual do EULA embutida no build
+// (ldflags -X main.contractVersion), usada como versão aceita inicial —
+// o instalador exibiu essa versão e a execução da instalação constitui o
+// aceite. Vazia em builds de desenvolvimento.
+var bundledContractVersion = ""
+
+// SetBundledContractVersion registra a versão contratual embutida no build.
+func SetBundledContractVersion(v string) {
+	bundledContractVersion = strings.TrimSpace(v)
+}
+
 func defaultServerUpdateState(version string) serverUpdateState {
 	platformOS, platformArch := serverupdate.PortalPlatform()
-	return serverUpdateState{Status: "unknown", Supported: serverupdate.Supported(), CurrentVersion: version, PlatformOS: platformOS, PlatformArch: platformArch}
+	return serverUpdateState{Status: "unknown", Supported: serverupdate.Supported(), CurrentVersion: version, PlatformOS: platformOS, PlatformArch: platformArch, AcceptedContractVersion: bundledContractVersion}
 }
 
 func (s *Server) readServerUpdateState(ctx context.Context) serverUpdateState {
@@ -92,6 +108,9 @@ func (s *Server) readServerUpdateState(ctx context.Context) serverUpdateState {
 	state.CurrentVersion = s.version
 	state.Supported = serverupdate.Supported()
 	state.PlatformOS, state.PlatformArch = serverupdate.PortalPlatform()
+	if state.AcceptedContractVersion == "" {
+		state.AcceptedContractVersion = bundledContractVersion
+	}
 	return state
 }
 
@@ -198,7 +217,11 @@ func serverUpdateManifest(info serverUpdateInfo) updatemeta.Manifest {
 	}
 }
 
-func validateServerUpdateInfo(info serverUpdateInfo) error {
+// contractVersionPattern restringe o formato do identificador contratual
+// recebido do portal (ex.: "beta-1").
+var contractVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func (s *Server) validateServerUpdateInfo(info serverUpdateInfo) error {
 	if info.ArtifactID == "" || info.DownloadPath == "" {
 		return errors.New("metadados de atualização incompletos")
 	}
@@ -215,6 +238,36 @@ func validateServerUpdateInfo(info serverUpdateInfo) error {
 	}
 	if info.SizeBytes > maxServerUpdateBytes {
 		return errors.New("pacote de atualização do servidor grande demais")
+	}
+	if err := s.validateContractMetadata(info); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateContractMetadata confere a vinculação contratual não assinada dos
+// metadados: a URL exibida no aviso de aceite deve apontar para a página de
+// contrato do portal de licenciamento configurado, nunca para origem externa.
+func (s *Server) validateContractMetadata(info serverUpdateInfo) error {
+	if info.ContractVersion == "" {
+		if info.ContractURL != "" {
+			return errors.New("metadados de atualização com URL contratual sem versão contratual")
+		}
+		return nil
+	}
+	if !contractVersionPattern.MatchString(info.ContractVersion) {
+		return errors.New("versão contratual inválida nos metadados de atualização")
+	}
+	contractURL, err := url.Parse(info.ContractURL)
+	if err != nil || contractURL.Host == "" || (contractURL.Scheme != "https" && contractURL.Scheme != "http") {
+		return errors.New("URL contratual inválida nos metadados de atualização")
+	}
+	portalURL, err := url.Parse(strings.TrimRight(s.cfg.LicensePortalURL, "/"))
+	if err != nil || !strings.EqualFold(contractURL.Host, portalURL.Host) || contractURL.Scheme != portalURL.Scheme {
+		return errors.New("URL contratual fora do portal de licenciamento configurado")
+	}
+	if !strings.HasPrefix(contractURL.Fragment, "/contrato/v/") {
+		return errors.New("URL contratual não aponta para uma versão do contrato")
 	}
 	return nil
 }
@@ -332,7 +385,7 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 		return state, nil
 	}
 	candidate := *portalResponse.Update
-	if err := validateServerUpdateInfo(candidate); err != nil {
+	if err := s.validateServerUpdateInfo(candidate); err != nil {
 		state.Status = "failed"
 		state.LastError = "metadados de atualização inválidos: " + err.Error()
 		s.writeServerUpdateState(ctx, state)
@@ -531,10 +584,16 @@ func createPreUpdateBackup(ctx context.Context, db *sql.DB, configSnapshot any, 
 }
 
 type applyServerUpdateRequest struct {
-	Version string `json:"version"`
+	Version         string `json:"version"`
+	ContractVersion string `json:"contract_version,omitempty"`
 }
 
-func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, actorUserID, ip string) (serverUpdateState, error) {
+// startServerUpdate inicia a aplicação da atualização disponível. Quando o
+// artefato está vinculado a uma versão contratual do EULA diferente da aceita
+// anteriormente nesta instalação, acceptedContractVersion deve repeti-la —
+// a confirmação enviada pelo console após o aviso contratual constitui o
+// aceite, que fica persistido e auditado.
+func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, acceptedContractVersion, actorUserID, ip string) (serverUpdateState, error) {
 	s.serverUpdateMu.Lock()
 	state := s.reconcileServerUpdateState(ctx)
 	if !state.Supported {
@@ -550,13 +609,17 @@ func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, actorU
 		return state, errors.New("a versão confirmada não corresponde à atualização disponível; verifique novamente")
 	}
 	info := *state.Update
-	if err := validateServerUpdateInfo(info); err != nil {
+	if err := s.validateServerUpdateInfo(info); err != nil {
 		s.serverUpdateMu.Unlock()
 		return state, err
 	}
 	if err := updatemeta.VerifyServer(serverUpdateManifest(info), s.cfg.UpdatePublicKey); err != nil {
 		s.serverUpdateMu.Unlock()
 		return state, err
+	}
+	if info.ContractVersion != "" && info.ContractVersion != state.AcceptedContractVersion && acceptedContractVersion != info.ContractVersion {
+		s.serverUpdateMu.Unlock()
+		return state, fmt.Errorf("a atualização está vinculada à versão contratual %s do EULA — confirme o aceite no aviso contratual para prosseguir", info.ContractVersion)
 	}
 	credential, err := s.installationCredentialForUpdates(ctx)
 	if err != nil {
@@ -572,6 +635,14 @@ func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, actorU
 	state.DownloadedBytes = 0
 	state.ProgressUpdatedAt = now
 	state.LastError = ""
+	if info.ContractVersion != "" && info.ContractVersion != state.AcceptedContractVersion {
+		state.AcceptedContractVersion = info.ContractVersion
+		s.audit(ctx, nullString(actorUserID), "server.contract_version_accepted", "server", "local", map[string]any{
+			"contract_version": info.ContractVersion,
+			"contract_url":     info.ContractURL,
+			"target_version":   info.Version,
+		}, ip)
+	}
 	s.writeServerUpdateState(ctx, state)
 	s.audit(ctx, nullString(actorUserID), "server.update_requested", "server", "local", map[string]any{
 		"current_version": s.version,
@@ -659,6 +730,7 @@ func (s *Server) finishServerUpdate(ctx context.Context, info serverUpdateInfo, 
 
 func publicServerUpdateState(state serverUpdateState) serverUpdateState {
 	state.OperationInstance = ""
+	state.ContractChanged = state.Update != nil && state.Update.ContractVersion != "" && state.Update.ContractVersion != state.AcceptedContractVersion
 	return state
 }
 
@@ -692,8 +764,9 @@ func (s *Server) handleApplyServerUpdate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	request.Version = strings.TrimSpace(request.Version)
+	request.ContractVersion = strings.TrimSpace(request.ContractVersion)
 	current, _ := currentAuth(r)
-	state, err := s.startServerUpdate(r.Context(), request.Version, current.User.ID, requestIP(r))
+	state, err := s.startServerUpdate(r.Context(), request.Version, request.ContractVersion, current.User.ID, requestIP(r))
 	if err != nil {
 		writeError(w, http.StatusConflict, "server_update_not_started", err.Error())
 		return

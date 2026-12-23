@@ -158,7 +158,7 @@ Endpoints iniciais:
 - `POST /license/renew` — renova manualmente o token de licença junto ao portal, restrito a administradores;
 - `GET /server-update` — estado da autoatualização do servidor e versão disponível, restrito a administradores;
 - `POST /server-update/check` — verifica imediatamente no portal comercial se há atualização assinada do servidor, restrito a administradores;
-- `POST /server-update/apply` — confirma e inicia a atualização do servidor para a versão disponível informada, restrito a administradores;
+- `POST /server-update/apply` — confirma e inicia a atualização do servidor para a versão disponível informada, restrito a administradores; quando a atualização carrega `contract_version` diferente do aceito pela instalação, o corpo deve repetir `contract_version` (aceite confirmado no aviso contratual do console, persistido e auditado em `server.contract_version_accepted`);
 - `GET /server-settings` — configurações gerais da instalação, restrito a administradores;
 - `PUT /server-settings` — salva configurações gerais da instalação, incluindo atualização automática de agentes e política global de indicação/consentimento local para terminal/comandos/captura de área de trabalho, restrito a administradores;
 - `GET /devices` — lista dispositivos, incluindo o último usuário interativo conhecido quando reportado pelo agente e resumos `id`/`name` dos grupos manuais associados;

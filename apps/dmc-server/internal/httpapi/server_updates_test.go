@@ -136,7 +136,7 @@ func TestStartServerUpdateReturnsBeforeBackgroundDownloadFinishes(t *testing.T) 
 	if _, err := server.performServerUpdateCheck(t.Context()); err != nil {
 		t.Fatalf("verificar atualização: %v", err)
 	}
-	state, err := server.startServerUpdate(t.Context(), "0.1.29", "", "")
+	state, err := server.startServerUpdate(t.Context(), "0.1.29", "", "", "")
 	if err != nil {
 		t.Fatalf("iniciar atualização: %v", err)
 	}
@@ -274,5 +274,78 @@ func TestReconcileServerUpdateFailsInterruptedDownloadFromPreviousProcess(t *tes
 	state := server.reconcileServerUpdateState(t.Context())
 	if state.Status != "failed" || !strings.Contains(state.LastError, "reiniciou durante o download") {
 		t.Fatalf("estado reconciliado inválido: %#v", state)
+	}
+}
+
+func TestServerUpdateContractAcceptanceRequiredAndPersisted(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/server-updates/latest" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"supported": true, "update": update})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer portal.Close()
+
+	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	update.ContractVersion = "beta-1"
+	update.ContractURL = portal.URL + "/#/contrato/v/beta-1"
+
+	if _, err := server.startServerUpdate(t.Context(), "0.1.29", "", "", ""); err == nil || !strings.Contains(err.Error(), "não há uma atualização") {
+		t.Fatalf("apply sem estado disponível deveria falhar antes do aceite: %v", err)
+	}
+	server.writeServerUpdateState(t.Context(), serverUpdateState{
+		Status:         "available",
+		Supported:      true,
+		CurrentVersion: "0.1.28",
+		Update:         &update,
+	})
+
+	public := publicServerUpdateState(server.readServerUpdateState(t.Context()))
+	if !public.ContractChanged {
+		t.Fatalf("contract_changed deveria ser verdadeiro para versão contratual nova: %#v", public)
+	}
+
+	if _, err := server.startServerUpdate(t.Context(), "0.1.29", "", "", ""); err == nil || !strings.Contains(err.Error(), "versão contratual beta-1") {
+		t.Fatalf("apply sem aceite contratual deveria falhar: %v", err)
+	}
+	if _, err := server.startServerUpdate(t.Context(), "0.1.29", "beta-0", "", ""); err == nil || !strings.Contains(err.Error(), "versão contratual beta-1") {
+		t.Fatalf("apply com versão contratual divergente deveria falhar: %v", err)
+	}
+
+	state, err := server.startServerUpdate(t.Context(), "0.1.29", "beta-1", "", "")
+	if err != nil {
+		t.Fatalf("apply com aceite contratual: %v", err)
+	}
+	if state.Status != "downloading" || state.AcceptedContractVersion != "beta-1" {
+		t.Fatalf("estado inválido após aceite: %#v", state)
+	}
+	persisted := server.readServerUpdateState(t.Context())
+	if persisted.AcceptedContractVersion != "beta-1" {
+		t.Fatalf("versão contratual aceita não persistida: %#v", persisted)
+	}
+}
+
+func TestPerformServerUpdateCheckRejectsContractURLOutsidePortal(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	update.ContractVersion = "beta-1"
+	update.ContractURL = "https://malicioso.example/#/contrato/v/beta-1"
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"supported": true, "update": update})
+	}))
+	defer portal.Close()
+
+	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
+	if _, err := server.performServerUpdateCheck(t.Context()); err == nil || !strings.Contains(err.Error(), "portal de licenciamento") {
+		t.Fatalf("URL contratual fora do portal deveria ser rejeitada: %v", err)
 	}
 }

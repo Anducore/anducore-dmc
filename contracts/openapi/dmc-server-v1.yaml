@@ -5870,6 +5870,13 @@ components:
         version:
           type: string
           description: Versão exata da atualização disponível que o administrador confirma aplicar.
+        contract_version:
+          type: string
+          description: >-
+            Versão contratual do EULA aceita pelo administrador no aviso de
+            confirmação. Obrigatória quando a atualização disponível está
+            vinculada a uma versão contratual diferente da já aceita pela
+            instalação; deve repetir exatamente o contract_version do artefato.
     ServerUpdateInfo:
       type: object
       required: [schema, artifact_id, os_type, arch, version, file_name, size_bytes, sha256, signature, download_path]
@@ -5904,6 +5911,18 @@ components:
         download_path:
           type: string
           description: Caminho machine-to-machine no portal para download autenticado do pacote.
+        contract_version:
+          type: string
+          description: >-
+            Identificador da versão contratual do EULA vinculada a este
+            artefato (ex.: beta-1). Ausente em artefatos publicados antes da
+            promoção do primeiro contrato vigente.
+        contract_url:
+          type: string
+          description: >-
+            URL imutável no portal comercial para a versão contratual exata do
+            artefato (formato #/contrato/v/{versão}). Validada pelo servidor
+            contra o LicensePortalURL configurado antes de ser exibida.
     ServerUpdateState:
       type: object
       required: [status, supported, current_version]
@@ -5948,6 +5967,19 @@ components:
         last_completed_at:
           type: integer
           format: int64
+        accepted_contract_version:
+          type: string
+          description: >-
+            Última versão contratual do EULA aceita nesta instalação —
+            inicialmente a versão embutida no instalador, depois atualizada a
+            cada aceite confirmado em atualização.
+        contract_changed:
+          type: boolean
+          description: >-
+            Verdadeiro quando a atualização disponível está vinculada a uma
+            versão contratual diferente da aceita; o console deve exibir o
+            aviso contratual com o link imutável e enviar contract_version no
+            apply.
     ServerUpdateResponse:
       type: object
       required: [server_update]
