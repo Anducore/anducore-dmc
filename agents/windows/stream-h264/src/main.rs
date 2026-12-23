@@ -11,6 +11,7 @@
 
 mod capture;
 mod convert;
+mod desktop;
 mod dxgi;
 mod encoder;
 mod input;
@@ -97,6 +98,45 @@ enum Backend {
     Gdi(capture::GdiCapture),
 }
 
+/// Escolhe o backend de captura para o desktop de input informado. DXGI só
+/// entra quando os três requisitos valem juntos: seleção de monitor individual
+/// (o modo all é GDI por decisão do ADR 0006), desktop de trabalho "default"
+/// (DXGI não duplica o desktop seguro) e nenhuma falha DXGI registrada no
+/// desktop default desta sessão. Marca dxgi_failed quando o construtor DXGI
+/// falha no desktop normal — falha genuína de driver/GPU.
+fn build_backend(
+    selection: &capture::CaptureSelection,
+    input_desktop: &str,
+    dxgi_failed: &mut bool,
+) -> Backend {
+    if *selection != capture::CaptureSelection::All
+        && desktop::is_default_desktop(input_desktop)
+        && !*dxgi_failed
+    {
+        match dxgi::DxgiCapture::new(selection.clone()) {
+            Ok(c) => {
+                eprintln!("captura: DXGI Desktop Duplication do monitor selecionado");
+                return Backend::Dxgi(c);
+            }
+            Err(e) => {
+                eprintln!("DXGI indisponível ({e}) — fallback GDI da região selecionada");
+                *dxgi_failed = true;
+                return Backend::Gdi(capture::GdiCapture::new(selection.clone()));
+            }
+        }
+    }
+    if desktop::is_default_desktop(input_desktop) {
+        if *selection == capture::CaptureSelection::All {
+            eprintln!("captura: GDI da área virtual completa (modo todos os monitores)");
+        } else {
+            eprintln!("captura: GDI da região selecionada");
+        }
+    } else {
+        eprintln!("captura: GDI no desktop de input {input_desktop} (DXGI não opera sobre desktop seguro)");
+    }
+    Backend::Gdi(capture::GdiCapture::new(selection.clone()))
+}
+
 fn stream_loop() -> Result<(), String> {
     let stdin = std::io::stdin();
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>();
@@ -125,6 +165,12 @@ fn stream_loop() -> Result<(), String> {
                                     let consumed = de.byte_offset();
                                     if let Ok(message) = serde_json::from_value::<ControlMessage>(value) {
                                         if let Some(event) = &message.input {
+                                            // SendInput exige a thread anexada
+                                            // ao desktop visível — o acompanhamento
+                                            // por evento cobre trocas que chegaram
+                                            // entre quadros (mesmo critério do
+                                            // input_windows.go do helper Go).
+                                            let _ = desktop::follow_input_desktop();
                                             input::inject(event, &geometry_reader);
                                         }
                                         if control_tx.send(message).is_err() {
@@ -202,25 +248,22 @@ fn stream_loop() -> Result<(), String> {
     }
 
     // DXGI Desktop Duplication é o backend primário para monitores
-    // individuais: captura atômica sem tearing, custo de CPU muito menor que
-    // BitBlt e repouso real em tela estática. O modo all não é representável
-    // por uma única saída DXGI; ele usa GDI deliberadamente nesta etapa (ver
-    // ADR 0006), o que também cobre topologias distribuídas entre adaptadores.
-    let mut backend = if selection == capture::CaptureSelection::All {
-        eprintln!("captura: GDI da área virtual completa (modo todos os monitores)");
-        Backend::Gdi(capture::GdiCapture::new(selection.clone()))
-    } else {
-        match dxgi::DxgiCapture::new(selection.clone()) {
-            Ok(c) => {
-                eprintln!("captura: DXGI Desktop Duplication do monitor selecionado");
-                Backend::Dxgi(c)
-            }
-            Err(e) => {
-                eprintln!("DXGI indisponível ({e}) — fallback GDI da região selecionada");
-                Backend::Gdi(capture::GdiCapture::new(selection.clone()))
-            }
-        }
-    };
+    // individuais no desktop de trabalho: captura atômica sem tearing, custo
+    // de CPU muito menor que BitBlt e repouso real em tela estática. O modo
+    // all não é representável por uma única saída DXGI; ele usa GDI
+    // deliberadamente nesta etapa (ver ADR 0006), o que também cobre
+    // topologias distribuídas entre adaptadores. DXGI não opera sobre o
+    // desktop seguro (logon/SAS/UAC) — fora do "default" o backend é sempre
+    // GDI BitBlt, e a transição recria a captura por inteiro porque os
+    // objetos pertencem ao desktop em que foram criados (mesma lição do
+    // streamhelper_windows.go: sem realocar, a captura lê o desktop
+    // abandonado para sempre).
+    let mut dxgi_failed = false;
+    let mut active_desktop = desktop::follow_input_desktop().unwrap_or_else(|e| {
+        eprintln!("desktop: {e} — assumindo default");
+        "default".to_string()
+    });
+    let mut backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
     let mut last_encode_at: Option<Instant> = None;
     let mut encoder: Option<encoder::H264Encoder> = None;
     let mut sequence: u64 = 0;
@@ -283,6 +326,39 @@ fn stream_loop() -> Result<(), String> {
             return Ok(());
         }
 
+        // Reconcilia o desktop de input antes de cada aquisição: a anexação
+        // da thread segue o desktop visível e a troca de desktop recria o
+        // backend — objetos GDI/DXGI criados num desktop leem o desktop
+        // errado após a mudança. Voltando ao "default", o DXGI é tentado de
+        // novo mesmo após falha anterior: o dxgi_failed zera a cada retorno
+        // para não condenar o backend por um erro causado pela própria
+        // transição para o desktop seguro.
+        match desktop::follow_input_desktop() {
+            Ok(name) if name != active_desktop => {
+                eprintln!("desktop de input: {active_desktop} → {name} — recriando captura");
+                if desktop::is_default_desktop(&name) {
+                    dxgi_failed = false;
+                }
+                active_desktop = name;
+                input::clear_geometry(&geometry);
+                backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
+                // IDR no primeiro quadro do novo desktop: o conteúdo muda por
+                // completo e o decodificador recebe referência válida de
+                // imediato em vez de deltas sobre o quadro do desktop anterior.
+                keyframe_requested = true;
+            }
+            Ok(_) => {}
+            Err(e) => {
+                // Falha transitória de inspeção/anexação (meio de uma troca de
+                // desktop, sessão desconectada): mesmo critério das falhas de
+                // captura — sem geometria válida, input permanece bloqueado.
+                input::clear_geometry(&geometry);
+                eprintln!("desktop: {e}");
+                std::thread::sleep(Duration::from_millis(500));
+                continue 'stream;
+            }
+        }
+
         let frame_start = Instant::now();
         let frame_budget = Duration::from_secs_f64(1.0 / params.fps as f64);
         // Aquisição depende do backend: no DXGI, o timeout do
@@ -328,9 +404,20 @@ fn stream_loop() -> Result<(), String> {
                         // próprio AcquireNextFrame.
                         Ok(None) => continue 'stream,
                         Err(e) => {
-                            eprintln!("dxgi: {e} — fallback GDI permanente");
+                            eprintln!("dxgi: {e} — fallback GDI");
                             input::clear_geometry(&geometry);
-                            backend = Backend::Gdi(capture::GdiCapture::new(selection.clone()));
+                            // Falha DXGI só marca o backend como quebrado se o
+                            // desktop de input ainda é o default: um erro
+                            // causado pela transição para o desktop seguro não
+                            // pode condenar o DXGI na volta.
+                            let now = desktop::follow_input_desktop().unwrap_or_else(|_| active_desktop.clone());
+                            if now != active_desktop {
+                                eprintln!("desktop de input: {active_desktop} → {now}");
+                                active_desktop = now;
+                            } else if desktop::is_default_desktop(&now) {
+                                dxgi_failed = true;
+                            }
+                            backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
                             continue 'stream;
                         }
                     }

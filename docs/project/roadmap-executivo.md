@@ -45,12 +45,12 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 
 - O controle remoto está implementado em **Windows**; Linux ainda está em visualização, sem injeção completa de mouse/teclado.
 - A seleção multi-monitor segura já existe no Windows 0.7.8+, mas o modo H.264 **todos os monitores** usa composição GDI de maior custo em vez de um compositor DXGI multi-output; monitores rotacionados recaem no caminho GDI. A validação de campo ampliada da matriz de input continua necessária.
-- O modo jpeg-tiles já acompanha desktop seguro/UAC/tela de logon; o pipeline **H.264/Rust** ainda precisa de paridade completa ou de fallback explícito nesses cenários.
+- O pipeline **H.264/Rust** já acompanha desktop seguro/UAC/tela de logon (porte do `followInputDesktop` com troca DXGI↔GDI, validado em campo na trilha 0.8.x); prompt UAC em secure desktop resta como verificação formal em estação com `PromptOnSecureDesktop=1`.
 - A indicação visual local de sessão visualizada/controlada ainda não está implementada no dispositivo.
 - A política explícita de acesso **unattended** ainda não existe como permissão/configuração própria.
 - Streaming contínuo em Linux/Wayland permanece indisponível até PipeWire/portal RemoteDesktop; o modo degradado por capturas repetidas do portal XDG foi removido por risco real à estabilidade do desktop do usuário.
 - Não há relay/STUN/TURN dedicado: WebRTC/H.264 depende de alcançabilidade direta LAN/VPN, e acesso pela internet usa o fallback jpeg-tiles/TCP.
-- O endurecimento do Windows de janeiro/2026 (KB5080542, CVE-2026-20824) pode restringir input em campos de credenciais mesmo com helper SYSTEM; a validação de campo dessa limitação orientará ajustes ou documentação final.
+- O endurecimento do Windows de janeiro/2026 (KB5080542, CVE-2026-20824) foi medido em campo na trilha 0.8.x e não restringe o mecanismo atual — helper SYSTEM-in-session segue na categoria "aplicativo elevado" mantida como mitigação; reavaliação cabe quando a Microsoft remover a mitigação (o credential provider dedicado permanece o caminho definitivo).
 - A matriz RBAC já cobre arquivos, terminal, comandos, visualização e controle de desktop, mas demais ações sensíveis — por exemplo bloqueio remoto, atualizações, desinstalação e futuras automações — ainda dependem de expansão específica.
 
 ## 4. Visão executiva das releases
@@ -94,7 +94,7 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 | Item | Prioridade | Dependências e observações |
 |---|---:|---|
 | Compositor DXGI multi-output e validação ampliada multi-monitor | R1 | A seleção segura Windows foi entregue na 0.7.8. Restam otimizar o modo todos os monitores por composição DXGI quando tecnicamente viável e exercitar a matriz humana ampliada de cliques/arraste/rolagem em topologias com origens negativas, resoluções diferentes e escalas distintas. |
-| Paridade H.264 com desktop seguro/UAC/tela de logon | R0 | Levar ao helper Rust/H.264 o acompanhamento de desktop já validado no jpeg-tiles, ou implementar fallback explícito/automático para jpeg-tiles nesses cenários sem tela preta nem perda de controle. |
+| Paridade H.264 com desktop seguro/UAC/tela de logon | R0 | **Concluída (2026-12-23)** — porte do `followInputDesktop` no helper Rust: loop de captura e thread de injeção acompanham o desktop de input, DXGI↔GDI alterna conforme o desktop (DXGI não duplica o seguro), backend recriado por transição com IDR forçado. Validação de campo: transição real SAS→Default com frames contínuos, sem tela preta nem perda de controle; prompt UAC segue como verificação formal pendente de estação habilitada. Registro em `docs/decisions/problemas-e-solucoes.md`. |
 | Validação do endurecimento de credenciais do Windows | R0 | **Concluída (2026-12-23)** — medida em Windows 11 build 26300 pós-hardening com sonda que espelha o spawn SYSTEM-in-session do agente: input injetado alcança CredUI (desktop padrão, medium e high IL), a tela SAS e o campo PIN da tela de logon (submissão processada como tentativa real). Sem ajuste de mecanismo exigido; prompt UAC em secure desktop resta exercitar em estação com `PromptOnSecureDesktop=1`. Registro completo em `docs/decisions/problemas-e-solucoes.md`. |
 | Indicação visual local de sessão ativa/controlada | R0 | Indicação no dispositivo quando tecnicamente viável, distinguindo visualização e controle, integrada à política de consentimento/indicação. Não é a cortina de privacidade avançada; é a sinalização básica pendente do beta. |
 | Política explícita unattended | R0 | Configuração por dispositivo/grupo para máquinas sem usuário local, permissão separada, auditoria e compatibilidade com indicação local. Unattended não pode ser presumido apenas porque o dispositivo está online. |

@@ -42,9 +42,9 @@ func locateH264StreamHelper() (string, error) {
 // interativa, mesmo desenho de privilégio do helper GDI desde a 0.6.6:
 // preferencialmente SYSTEM na sessão (input alcança processos elevados pela
 // hierarquia de integridade), com fallback para o token do usuário. O
-// acompanhamento de desktop seguro/UAC no pipeline h264 depende de porte no
-// helper Rust e fica para a trilha seguinte — no modo jpeg-tiles já está
-// completo nesta release.
+// acompanhamento de desktop seguro/UAC/tela de logon está implementado no
+// próprio helper Rust desde a 0.8.x — porte do followInputDesktop com troca
+// automática DXGI↔GDI (DXGI não opera sobre o desktop seguro).
 func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*desktopStreamProcess, error) {
 	helper, err := locateH264StreamHelper()
 	if err != nil {
