@@ -36,6 +36,19 @@ function MiniCard({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function GuideCard({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = usePortalLang();
+  return (
+    <div className="rounded-2xl border border-cyan-100 bg-cyan-50/55 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="font-bold text-slate-950">{title}</h3>
+        <span className="marketing-beta-pill shrink-0">{t("Em elaboração")}</span>
+      </div>
+      <div className="mt-2 text-sm leading-6 text-slate-600">{children}</div>
+    </div>
+  );
+}
+
 function CommandBlock({ lines }: { lines: string[] }) {
   return (
     <pre className="mt-4 overflow-x-auto rounded-2xl bg-slate-950 p-4 text-xs leading-6 text-cyan-100 shadow-inner">
@@ -590,8 +603,13 @@ function SupportPage() {
       <PageHero
         eyebrow={t("Suporte")}
         title={t("Suporte com contexto, sem expor credenciais.")}
-        description={t("Relate problemas ou sugira recursos pelo formulário abaixo — Bug Report e Feature Request chegam direto à equipe de suporte. A página também orienta o que observar, como diagnosticar e quais informações nunca devem ser enviadas.")}
-      />
+        description={t("Precisa falar com a equipe? Abra uma solicitação de suporte — Bug Report e Feature Request chegam direto a nós. Antes, vale consultar os guias de uso e o checklist de diagnóstico abaixo, que resolvem os problemas mais comuns sem chamado.")}
+      >
+        <div className="flex flex-wrap gap-3">
+          <a className="marketing-button marketing-button-primary" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+          <a className="marketing-button marketing-button-secondary" href="#/guias">{t("Consultar os guias")}</a>
+        </div>
+      </PageHero>
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 md:grid-cols-3">
           <FeatureCard icon="support" title={t("Suporte operacional")} tone="white">{t("Instalação, inicialização de serviços, acesso ao console, autorregistro de agentes, aprovação de dispositivos e atualização.")}</FeatureCard>
@@ -641,6 +659,40 @@ function SupportPage() {
         </div>
 
         <div className="mt-10">
+          <div className="rounded-3xl border border-cyan-100 bg-white/88 p-6 shadow-[0_20px_60px_rgb(8_145_178/0.08)] backdrop-blur sm:p-8">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <div className="marketing-eyebrow">{t("Solicitação formal")}</div>
+                <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Checklist feito? Abra a solicitação.")}</h2>
+                <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+                  {t("O formulário dedicado guia o Bug Report ou o Feature Request com um modelo de triagem. O envio não exige conta nem dados de contato — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
+                </p>
+              </div>
+              <a className="marketing-button marketing-button-primary shrink-0" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function SupportRequestPage() {
+  const { t } = usePortalLang();
+  return (
+    <>
+      <PageHero
+        eyebrow={t("Suporte")}
+        title={t("Abrir solicitação de suporte.")}
+        description={t("Bug Report ou Feature Request com modelo de triagem guiado. Se o problema for de uso, os guias de operação podem resolver imediatamente — e o checklist de diagnóstico ajuda a reunir as evidências certas.")}
+      >
+        <div className="flex flex-wrap gap-3">
+          <a className="marketing-button marketing-button-secondary" href="#/suporte">{t("Voltar ao suporte")}</a>
+          <a className="marketing-button marketing-button-secondary" href="#/guias">{t("Consultar os guias")}</a>
+        </div>
+      </PageHero>
+      <section className="marketing-section pt-0">
+        <div className="marketing-container">
           <SupportRequestForm />
         </div>
       </section>
@@ -710,10 +762,14 @@ function HelpPage() {
   return (
     <>
       <PageHero
-        eyebrow={t("Central de ajuda")}
-        title={t("Instale, ative e comece a administrar com segurança.")}
-        description={t("Este guia apresenta o caminho operacional essencial do Anducore DMC. Os manuais completos serão expandidos por perfil e plataforma à medida que novas capacidades forem publicadas.")}
-      />
+        eyebrow={t("Guias")}
+        title={t("Aprenda a usar o Anducore DMC, passo a passo.")}
+        description={t("Documentação de uso do sistema — da abertura da conta comercial à instalação e ativação do servidor local, passando por cada recurso do console. O início rápido abaixo já está disponível; a biblioteca completa de guias está em elaboração. Para falar com a equipe, use a página de suporte.")}
+      >
+        <div className="flex flex-wrap gap-3">
+          <a className="marketing-button marketing-button-secondary" href="#/suporte">{t("Falar com o suporte")}</a>
+        </div>
+      </PageHero>
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-8 lg:grid-cols-[0.88fr_1.12fr]">
           <div>
@@ -793,12 +849,19 @@ function HelpPage() {
         </div>
 
         <div className="mt-10">
-          <ContentPanel eyebrow={t("Biblioteca de manuais")} title={t("Estrutura de referência que será expandida")}>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <MiniCard title={t("Administrador da instalação")}>{t("Instalação, usuários, MFA, dispositivos, grupos, auditoria, backup, restauração, licenciamento e atualização.")}</MiniCard>
-              <MiniCard title={t("Operador de suporte")}>{t("Diagnóstico inicial, terminal remoto, comandos, inventário, monitoramento, aprovação e remoção de agentes.")}</MiniCard>
-              <MiniCard title={t("Titular da conta comercial")}>{t("Conta, MFA, confirmação de e-mail, códigos de ativação, instalações, migração, revogação e downloads.")}</MiniCard>
-              <MiniCard title={t("Implantação em massa")}>{t("Instalação silenciosa, códigos reutilizáveis, autorregistro pendente, scripts, GPO e verificação de integridade.")}</MiniCard>
+          <ContentPanel eyebrow={t("Biblioteca de guias")} title={t("Passo a passo por etapa da jornada")}>
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+              <strong>{t("Área em elaboração:")}</strong> {t("a biblioteca completa de guias está sendo escrita e será publicada aqui em breve. Cada seção abaixo mostra o escopo planejado — enquanto isso, o início rápido acima cobre o caminho essencial e a página de suporte orienta o diagnóstico de problemas.")}
+            </div>
+            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <GuideCard title={t("1. Conta comercial")}>{t("Criar conta, confirmar e-mail, configurar MFA, recuperar acesso, idioma e gerenciar ou excluir os dados da conta.")}</GuideCard>
+              <GuideCard title={t("2. Servidor local")}>{t("Requisitos, download verificado, instalação no Windows e no Linux, primeiro acesso, administrador inicial e healthcheck.")}</GuideCard>
+              <GuideCard title={t("3. Ativação e licenciamento")}>{t("Código de ativação, franquia gratuita, chaves promocionais, assinaturas, renovação e migração de instalação.")}</GuideCard>
+              <GuideCard title={t("4. Agentes e dispositivos")}>{t("Instalação Windows e Linux, enrollment, autorregistro, aprovação manual, remoção e atualização remota.")}</GuideCard>
+              <GuideCard title={t("5. Console administrativo")}>{t("Visão geral, dispositivos, grupos, usuários e papéis, sessões, auditoria e configurações da instalação.")}</GuideCard>
+              <GuideCard title={t("6. Operação remota")}>{t("Terminal remoto, comandos, inventário, monitoramento, alertas, processos, serviços e transferência de arquivos.")}</GuideCard>
+              <GuideCard title={t("7. Desktop remoto")}>{t("Permissões por papel, política de consentimento e indicação local, captura de tela, streaming e seleção de monitores.")}</GuideCard>
+              <GuideCard title={t("8. Operação contínua")}>{t("Backup e restauração, atualização do servidor, implantação em massa, diagnóstico, logs e canal de suporte.")}</GuideCard>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
               <a className="marketing-button marketing-button-primary" href="#/conta/downloads">{t("Ir para downloads")}</a>
@@ -851,7 +914,7 @@ function PricingPage() {
       description: t("Condições personalizadas para ambientes com exigências comerciais, de segurança ou capacidade específicas."),
       features: [t("Capacidade negociada"), t("Condições contratuais específicas"), t("Acompanhamento comercial"), t("Requisitos de implantação e segurança avaliados"), t("Disponibilização após o MVP comercial")],
       action: t("Conhecer o produto"),
-      href: "#/ajuda",
+      href: "#/guias",
     },
   ];
   return (
@@ -927,12 +990,13 @@ function PricingPage() {
   );
 }
 
-export function MarketingPageContent({ page }: { page: "home" | "security" | "changelog" | "support" | "about" | "help" | "pricing" }) {
+export function MarketingPageContent({ page }: { page: "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" }) {
   const pages: Record<typeof page, () => ReactNode> = {
     home: () => <HomePage />,
     security: () => <SecurityPage />,
     changelog: () => <ChangelogPage />,
     support: () => <SupportPage />,
+    supportRequest: () => <SupportRequestPage />,
     about: () => <AboutPage />,
     help: () => <HelpPage />,
     pricing: () => <PricingPage />,

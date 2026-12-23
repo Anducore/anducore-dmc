@@ -252,7 +252,7 @@ export default function DownloadsPage() {
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
             <div className="font-semibold text-cyan-300">{t("3. Ative a instalação")}</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">{t("Após instalar o servidor, gere um código em")} <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/conta/codigos">{t("Códigos de ativação")}</a> {t("e use-o na página Licenciamento do console DMC. Consulte a")} <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/ajuda">{t("central de ajuda")}</a>.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{t("Após instalar o servidor, gere um código em")} <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/conta/codigos">{t("Códigos de ativação")}</a> {t("e use-o na página Licenciamento do console DMC. Consulte a")} <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/guias">{t("central de guias")}</a>.</p>
           </div>
         </div>
       </Panel>

@@ -32,7 +32,7 @@ export function MarketingIcon({ name, className = "h-5 w-5" }: { name: Marketing
 const navigation: Array<{ page: MarketingPageKey; label: string; href: string }> = [
   { page: "security", label: "Segurança", href: "#/seguranca" },
   { page: "pricing", label: "Planos", href: "#/planos" },
-  { page: "help", label: "Ajuda", href: "#/ajuda" },
+  { page: "help", label: "Guias", href: "#/guias" },
   { page: "changelog", label: "Evolução", href: "#/evolucao" },
   { page: "support", label: "Suporte", href: "#/suporte" },
   { page: "contract", label: "Contrato", href: "#/contrato" },
@@ -76,9 +76,10 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
             <span className="marketing-beta-pill">Beta</span>
           </a>
           <nav className="hidden items-center gap-1 lg:flex" aria-label={t("Navegação principal")}>
-            {navigation.map((item) => (
-              <a key={item.page} className={`marketing-nav-link ${page === item.page ? "marketing-nav-link-active" : ""}`} href={item.href}>{t(item.label)}</a>
-            ))}
+            {navigation.map((item) => {
+              const active = page === item.page || (page === "supportRequest" && item.page === "support");
+              return <a key={item.page} className={`marketing-nav-link ${active ? "marketing-nav-link-active" : ""}`} href={item.href}>{t(item.label)}</a>;
+            })}
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             <LangToggle />
@@ -96,9 +97,10 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
         {menuOpen ? (
           <div className="border-t border-cyan-100/80 bg-white/95 px-4 py-4 shadow-xl shadow-cyan-950/10 backdrop-blur lg:hidden">
             <nav className="mx-auto grid max-w-7xl gap-1" aria-label={t("Navegação móvel")}>
-              {navigation.map((item) => (
-                <a key={item.page} className={`marketing-nav-link ${page === item.page ? "marketing-nav-link-active" : ""}`} href={item.href} onClick={() => setMenuOpen(false)}>{t(item.label)}</a>
-              ))}
+              {navigation.map((item) => {
+                const active = page === item.page || (page === "supportRequest" && item.page === "support");
+                return <a key={item.page} className={`marketing-nav-link ${active ? "marketing-nav-link-active" : ""}`} href={item.href} onClick={() => setMenuOpen(false)}>{t(item.label)}</a>;
+              })}
               <div className="mt-3 flex items-center gap-3 border-t border-cyan-100 pt-4">
                 <a className="marketing-button marketing-button-secondary marketing-button-small" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
                 <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "#/conta/downloads" : "#/criar-conta"}>{authenticated ? t("Downloads") : t("Começar")}</a>
@@ -127,7 +129,7 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
             [t("Downloads"), "#/conta/downloads"],
           ]} />
           <FooterGroup title={t("Recursos")} links={[
-            [t("Ajuda"), "#/ajuda"],
+            [t("Guias"), "#/guias"],
             [t("Suporte"), "#/suporte"],
             [t("Segurança e LGPD"), "#/seguranca"],
           ]} />
@@ -221,7 +223,7 @@ export function CTABand({ title, description }: { title?: string; description?: 
         </div>
         <div className="relative z-10 flex flex-wrap gap-3">
           <a className="marketing-button marketing-button-light" href="#/criar-conta">{t("Criar conta gratuita")}</a>
-          <a className="marketing-button marketing-button-outline-light" href="#/ajuda">{t("Ver primeiros passos")}</a>
+          <a className="marketing-button marketing-button-outline-light" href="#/guias">{t("Ver primeiros passos")}</a>
         </div>
       </div>
     </section>

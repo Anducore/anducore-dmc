@@ -1,4 +1,4 @@
-export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "about" | "help" | "pricing" | "contract";
+export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" | "contract";
 export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing" | "account";
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
@@ -25,12 +25,15 @@ export function parsePortalRoute(hash: string): PortalRoute {
       return { kind: "marketing", page: "security" };
     case "#/evolucao":
       return { kind: "marketing", page: "changelog" };
+    case "#/suporte/solicitacao":
+      return { kind: "marketing", page: "supportRequest" };
     case "#/suporte":
       return { kind: "marketing", page: "support" };
     case "#/sobre":
       return { kind: "marketing", page: "about" };
     case "#/contrato":
       return { kind: "marketing", page: "contract", lang: lang || undefined };
+    case "#/guias":
     case "#/ajuda":
       return { kind: "marketing", page: "help" };
     case "#/planos":
@@ -89,12 +92,13 @@ export function canonicalHashForRoute(route: PortalRoute): string {
       case "security": return "#/seguranca";
       case "changelog": return "#/evolucao";
       case "support": return "#/suporte";
+      case "supportRequest": return "#/suporte/solicitacao";
       case "about": return "#/sobre";
       case "contract": {
         const langSuffix = route.lang ? `?lang=${encodeURIComponent(route.lang)}` : "";
         return route.version ? `#/contrato/v/${encodeURIComponent(route.version)}${langSuffix}` : `#/contrato${langSuffix}`;
       }
-      case "help": return "#/ajuda";
+      case "help": return "#/guias";
       case "pricing": return "#/planos";
       default: return "#/";
     }
