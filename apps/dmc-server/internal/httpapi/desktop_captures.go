@@ -490,6 +490,12 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
+	// Snapshot também é acesso remoto: sem consentimento local configurado,
+	// vale a mesma permissão unattended das sessões contínuas.
+	if status, code, message := s.validateUnattendedRemoteAccess(r.Context(), current.User, device, consentSettings.RemoteAccessConsentMode); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 	operation := &desktopCaptureOperation{
 		id: captureID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r),
 		maxWidth: maxWidth, maxHeight: maxHeight, jpegQuality: quality,
@@ -513,7 +519,8 @@ func (s *Server) handleCreateDesktopCapture(w http.ResponseWriter, r *http.Reque
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.desktop_capture_requested", "device", device.ID, map[string]any{
 		"capture_id": captureID, "max_width": maxWidth, "max_height": maxHeight, "jpeg_quality": quality,
 		"consent_mode": consentSettings.RemoteAccessConsentMode, "consent_timeout_seconds": consentSettings.RemoteAccessConsentTimeoutSeconds,
-		"method": method,
+		"method":     method,
+		"unattended": consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled,
 	}, requestIP(r))
 	go s.desktopCaptureTimeout(captureID)
 	snapshot, _ := s.desktopCaptureOps.snapshot(captureID)

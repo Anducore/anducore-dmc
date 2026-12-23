@@ -111,7 +111,7 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
             value={selection}
             disabled={saving}
             onChange={(event) => setSelection(event.target.value as PolicySelection)}
-            hint={t("A exceção por dispositivo prevalece sobre a política global e é registrada em auditoria. Agentes anteriores a 0.2.24 não suportam indicação/consentimento e são bloqueados enquanto esses modos estiverem vigentes.")}
+            hint={t("A exceção por dispositivo prevalece sobre a política global e é registrada em auditoria. Agentes anteriores a 0.2.24 não suportam indicação/consentimento e são bloqueados enquanto esses modos estiverem vigentes. No modo Desativada (unattended), cada operador ainda precisa da permissão Acesso não supervisionado — não basta a política do dispositivo.")}
           >
             <option value="inherit">{t("Herdar a política global do servidor")}</option>
             <option value="disabled">{t("Desativada — acesso unattended sem aviso local")}</option>

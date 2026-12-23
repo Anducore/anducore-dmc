@@ -41,6 +41,9 @@ function permissionLabel(permission: RemoteAccessPermission, t: (message: string
   if (permission === "desktop") {
     return t("Área de trabalho remota");
   }
+  if (permission === "unattended") {
+    return t("Acesso não supervisionado");
+  }
   return t("Comando remoto");
 }
 
@@ -208,6 +211,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
             <option value="terminal">{t("Terminal remoto")}</option>
             <option value="command">{t("Comando remoto")}</option>
             <option value="desktop">{t("Área de trabalho remota")}</option>
+            <option value="unattended">{t("Acesso não supervisionado")}</option>
           </SelectField>
           <Button type="submit" loading={busy} disabled={loading || !selectedGrantDeviceId}>{t("Conceder a operator")}</Button>
         </form>
@@ -259,6 +263,7 @@ export default function RemoteAccessPermissions({ users, groups, devices }: { us
             <option value="terminal">{t("Terminal remoto")}</option>
             <option value="command">{t("Comando remoto")}</option>
             <option value="desktop">{t("Área de trabalho remota")}</option>
+            <option value="unattended">{t("Acesso não supervisionado")}</option>
           </SelectField>
           <SelectField label={t("Acesso")} value={overrideDraft.access} disabled={loading || busy} onChange={(event) => updateOverrideDraft({ access: event.target.value as RemoteAccessOverrideAccess })}>
             <option value="allow">{t("Permitido")}</option>

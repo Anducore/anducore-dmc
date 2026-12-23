@@ -1822,7 +1822,7 @@ paths:
     get:
       tags: [devices]
       summary: Resolve o acesso efetivo do usuário autenticado a terminal, comandos e área de trabalho no dispositivo
-      description: Disponível a usuários autenticados. Retorna a decisão efetiva para as permissões independentes terminal, command e desktop, incluindo fonte RBAC (admin, device_override, group_override, role_grant, role_policy ou role). Não concede acesso por si só e não expõe exceções de outros usuários.
+      description: Disponível a usuários autenticados. Retorna a decisão efetiva para as permissões independentes terminal, command, desktop e unattended, incluindo fonte RBAC (admin, device_override, group_override, role_grant, role_policy ou role). Não concede acesso por si só e não expõe exceções de outros usuários.
       security:
         - sessionCookie: []
       parameters:
@@ -1980,7 +1980,7 @@ paths:
     put:
       tags: [devices]
       summary: Cria ou substitui exceção de terminal/comando/desktop por usuário e escopo
-      description: Disponível somente para administradores. O escopo pode ser device_group ou device e cada exceção vale para uma única permissão (terminal, command ou desktop). Somente usuários operator podem receber exceções; administradores são irrestritos e viewer não pode executar ações de controle remoto nem visualizar a área de trabalho por exceção.
+      description: Disponível somente para administradores. O escopo pode ser device_group ou device e cada exceção vale para uma única permissão (terminal, command, desktop, desktop_control ou unattended). Somente usuários operator podem receber exceções; administradores são irrestritos e viewer não pode executar ações de controle remoto nem visualizar a área de trabalho por exceção.
       security:
         - sessionCookie: []
       parameters:
@@ -6832,13 +6832,15 @@ components:
           type: string
         access:
           type: object
-          required: [terminal, command, desktop]
+          required: [terminal, command, desktop, unattended]
           properties:
             terminal:
               $ref: '#/components/schemas/DeviceRemoteAccessDecision'
             command:
               $ref: '#/components/schemas/DeviceRemoteAccessDecision'
             desktop:
+              $ref: '#/components/schemas/DeviceRemoteAccessDecision'
+            unattended:
               $ref: '#/components/schemas/DeviceRemoteAccessDecision'
     RemoteAccessGrant:
       type: object
@@ -6855,7 +6857,7 @@ components:
           enum: [operator]
         permission:
           type: string
-          enum: [terminal, command, desktop]
+          enum: [terminal, command, desktop, desktop_control, unattended]
         created_at:
           type: integer
           format: int64
@@ -6871,7 +6873,7 @@ components:
           enum: [operator]
         permission:
           type: string
-          enum: [terminal, command, desktop]
+          enum: [terminal, command, desktop, desktop_control, unattended]
     RemoteAccessGrantResponse:
       type: object
       required: [grant]
@@ -6911,7 +6913,7 @@ components:
           type: string
         permission:
           type: string
-          enum: [terminal, command, desktop]
+          enum: [terminal, command, desktop, desktop_control, unattended]
         access:
           type: string
           enum: [deny, allow]
@@ -6940,7 +6942,7 @@ components:
           maxLength: 128
         permission:
           type: string
-          enum: [terminal, command, desktop]
+          enum: [terminal, command, desktop, desktop_control, unattended]
         access:
           type: string
           enum: [deny, allow]

@@ -593,3 +593,100 @@ func TestRemoteOperationsRejectConsentPolicyForOlderAgent(t *testing.T) {
 		t.Fatal("agente não encerrou")
 	}
 }
+
+// Política unattended explícita (R0.4): com consentimento local desabilitado
+// nenhum usuário no dispositivo verá a operação — exige a permissão
+// unattended além da permissão base, seja por concessão de papel ou por
+// exceção de grupo. Com consentimento ativo a barreira local basta.
+func TestRemoteAccessUnattendedPermissionRequired(t *testing.T) {
+	handler, db := newTestHandler(t)
+	adminCookie := createVerifiedAdminSession(t, handler)
+	operatorCookie := createVerifiedCopiedUserSession(t, handler, db, "operator_unattended", "operator")
+	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, adminCookie, "0.7.8")
+
+	httpServer := httptest.NewServer(handler)
+	defer httpServer.Close()
+	executed := make(chan *agentv1.ExecuteCommandRequest, 4)
+	executeHandler := func(_ context.Context, request *agentv1.ExecuteCommandRequest, report agentcore.ExecuteCommandReporter) {
+		executed <- request
+		_ = report(&agentv1.ExecuteCommandResult{State: "completed", ExitCode: 0})
+	}
+	cancel, _ := connectRemoteOperationsAgent(t, httpServer.URL, deviceID, privateKey, publicKey, "0.7.8", agentcore.OperationHandlers{ExecuteCommand: executeHandler})
+	defer cancel()
+	waitForDeviceOnline(t, handler, adminCookie, deviceID)
+
+	commandGrant, _ := json.Marshal(map[string]any{"role": "operator", "permission": "command"})
+	response := performJSONRequest(t, handler, http.MethodPut, "/api/v1/devices/"+deviceID+"/remote-access-grants", commandGrant, adminCookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar concessão de comando status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	// Política efetiva padrão é disabled: comando unattended exige a
+	// permissão própria — a concessão de command não basta.
+	status, body := commandProbeStatus(t, handler, operatorCookie, deviceID)
+	if status != http.StatusForbidden || !strings.Contains(body, "remote_access_forbidden") {
+		t.Fatalf("comando unattended sem permissão status=%d body=%s", status, body)
+	}
+
+	// Concessão base de unattended destrava o modo não supervisionado.
+	unattendedGrant, _ := json.Marshal(map[string]any{"role": "operator", "permission": "unattended"})
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/devices/"+deviceID+"/remote-access-grants", unattendedGrant, adminCookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("criar concessão unattended status=%d body=%s", response.Code, response.Body.String())
+	}
+	unattendedGrantID := decodeResponse(t, response)["grant"].(map[string]any)["id"].(string)
+	status, body = commandProbeStatus(t, handler, operatorCookie, deviceID)
+	if status != http.StatusAccepted {
+		t.Fatalf("comando unattended com concessão status=%d body=%s", status, body)
+	}
+	select {
+	case <-executed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu comando unattended")
+	}
+
+	// Exigindo consentimento local (notify), unattended deixa de ser
+	// necessário — a barreira passa a ser o usuário no dispositivo.
+	policyBody, _ := json.Marshal(map[string]any{"consent_mode": "notify"})
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/devices/"+deviceID+"/consent-policy", policyBody, adminCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("política notify status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodDelete, "/api/v1/remote-access-grants/"+unattendedGrantID, nil, adminCookie, true)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("remover concessão unattended status=%d body=%s", response.Code, response.Body.String())
+	}
+	status, body = commandProbeStatus(t, handler, operatorCookie, deviceID)
+	if status != http.StatusAccepted {
+		t.Fatalf("comando com consentimento local não deveria exigir unattended: status=%d body=%s", status, body)
+	}
+
+	// Voltando a disabled, a exigência retorna; exceção de grupo permite
+	// configuração por grupo de dispositivos.
+	policyBody, _ = json.Marshal(map[string]any{"consent_mode": "disabled"})
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/devices/"+deviceID+"/consent-policy", policyBody, adminCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("política disabled status=%d body=%s", response.Code, response.Body.String())
+	}
+	status, body = commandProbeStatus(t, handler, operatorCookie, deviceID)
+	if status != http.StatusForbidden {
+		t.Fatalf("comando unattended deveria voltar a ser negado: status=%d body=%s", status, body)
+	}
+	groupID := createDeviceGroupForRBAC(t, handler, adminCookie, "Servidores sem supervisão", []string{deviceID})
+	putRemoteAccessOverride(t, handler, adminCookie, "usr_operator_unattended", "device_group", groupID, "unattended", "allow", http.StatusCreated)
+	status, body = commandProbeStatus(t, handler, operatorCookie, deviceID)
+	if status != http.StatusAccepted {
+		t.Fatalf("exceção unattended por grupo status=%d body=%s", status, body)
+	}
+	select {
+	case <-executed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("agente não recebeu comando via exceção de grupo")
+	}
+
+	// Administrador segue irrestrito no modo não supervisionado.
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/commands", []byte(`{"shell":"powershell","command":"hostname"}`), adminCookie, true)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("comando admin unattended status=%d body=%s", response.Code, response.Body.String())
+	}
+}

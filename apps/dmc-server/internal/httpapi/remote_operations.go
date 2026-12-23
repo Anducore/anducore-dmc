@@ -392,6 +392,12 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
 		return
 	}
+	// Consentimento desabilitado = acesso não supervisionado: nenhum usuário
+	// local verá a solicitação, então exige a permissão unattended própria.
+	if status, code, message := s.validateUnattendedRemoteAccess(r.Context(), current.User, device, consentSettings.RemoteAccessConsentMode); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 	defaultShell := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("shell")))
 	if defaultShell == "" {
 		defaultShell = defaultShellForOS(osType)
@@ -536,6 +542,7 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	auditDetails := map[string]any{
 		"session_id": sessionID, "shell": shell, "cols": cols, "rows": rows, "context": contextMode,
 		"consent_mode": consentSettings.RemoteAccessConsentMode, "consent_timeout_seconds": consentSettings.RemoteAccessConsentTimeoutSeconds,
+		"unattended": consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled,
 	}
 	if contextMode == "user" {
 		auditDetails["target_username"] = username
@@ -703,6 +710,10 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
 		return
 	}
+	if status, code, message := s.validateUnattendedRemoteAccess(r.Context(), current.User, device, consentSettings.RemoteAccessConsentMode); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 
 	commandID, err := auth.NewID("cmd")
 	if err != nil {
@@ -729,6 +740,7 @@ func (s *Server) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
 	s.audit(r.Context(), sql.NullString{String: current.User.ID, Valid: true}, "device.command_requested", "device", device.ID, map[string]any{
 		"command_id": commandID, "shell": body.Shell, "timeout_seconds": body.TimeoutSeconds, "command": body.Command,
 		"consent_mode": consentSettings.RemoteAccessConsentMode, "consent_timeout_seconds": consentSettings.RemoteAccessConsentTimeoutSeconds,
+		"unattended": consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled,
 	}, requestIP(r))
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"command_id": commandID, "status": "running", "created_at": execution.createdAt.UnixMilli(), "timeout_seconds": body.TimeoutSeconds,

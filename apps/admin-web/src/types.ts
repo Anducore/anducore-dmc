@@ -615,7 +615,7 @@ export interface FileAccessOverrideResponse {
   override: FileAccessOverride;
 }
 
-export type RemoteAccessPermission = "terminal" | "command" | "desktop";
+export type RemoteAccessPermission = "terminal" | "command" | "desktop" | "unattended";
 export type RemoteAccessOverrideAccess = "deny" | "allow";
 
 export interface RemoteAccessGrant {

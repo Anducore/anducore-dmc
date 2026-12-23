@@ -692,6 +692,13 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
 		return
 	}
+	// Política unattended explícita: com consentimento local desabilitado
+	// nenhum usuário no dispositivo verá a solicitação — o operador precisa
+	// da permissão unattended além da permissão de visualização.
+	if status, code, message := s.validateUnattendedRemoteAccess(r.Context(), current.User, device, consentSettings.RemoteAccessConsentMode); code != "" {
+		writeError(w, status, code, message)
+		return
+	}
 
 	streamID, err := auth.NewID("deskstream")
 	if err != nil {
@@ -726,6 +733,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		"stream_id": streamID, "fps": body.FPS, "quality": body.Quality,
 		"max_width": body.MaxWidth, "max_height": body.MaxHeight, "method": method,
 		"consent_mode": consentSettings.RemoteAccessConsentMode, "monitor_selection": monitorSelection,
+		"unattended": consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled,
 	}, requestIP(r))
 	s.logger.Info("sessão de visualização remota criada", "stream_id", streamID, "device_id", device.ID, "codec", codec, "fps", body.FPS)
 	go s.desktopStreamWatchdog(streamID)

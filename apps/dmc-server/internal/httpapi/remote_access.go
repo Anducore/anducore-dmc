@@ -19,10 +19,11 @@ const (
 	remoteAccessPermissionCommand        = "command"
 	remoteAccessPermissionDesktop        = "desktop"
 	remoteAccessPermissionDesktopControl = "desktop_control"
+	remoteAccessPermissionUnattended     = "unattended"
 )
 
 func validRemoteAccessPermission(permission string) bool {
-	return permission == remoteAccessPermissionTerminal || permission == remoteAccessPermissionCommand || permission == remoteAccessPermissionDesktop || permission == remoteAccessPermissionDesktopControl
+	return permission == remoteAccessPermissionTerminal || permission == remoteAccessPermissionCommand || permission == remoteAccessPermissionDesktop || permission == remoteAccessPermissionDesktopControl || permission == remoteAccessPermissionUnattended
 }
 
 func normalizeRemoteAccessPermission(permission string) string {
@@ -199,6 +200,12 @@ func (s *Server) validateDeviceRemoteAccess(ctx context.Context, user storegen.U
 	if permission == remoteAccessPermissionDesktop {
 		permissionLabel = "visualização remota da área de trabalho"
 	}
+	if permission == remoteAccessPermissionDesktopControl {
+		permissionLabel = "controle remoto da área de trabalho"
+	}
+	if permission == remoteAccessPermissionUnattended {
+		permissionLabel = "acesso remoto não supervisionado"
+	}
 	switch resolution.Source {
 	case "device_override":
 		return http.StatusForbidden, "remote_access_forbidden", fmt.Sprintf("a exceção individual deste dispositivo nega %s ao usuário", permissionLabel)
@@ -211,9 +218,22 @@ func (s *Server) validateDeviceRemoteAccess(ctx context.Context, user storegen.U
 	}
 }
 
+// validateUnattendedRemoteAccess exige a permissão específica unattended
+// sempre que a política efetiva do dispositivo dispensa interação local
+// (consent_mode disabled). Nenhum usuário local verá ou aprovará a
+// solicitação — o acesso sem supervisão não pode ser presumido: além da
+// permissão base da operação, o operador precisa de concessão ou exceção
+// unattended própria; administradores seguem irrestritos.
+func (s *Server) validateUnattendedRemoteAccess(ctx context.Context, user storegen.User, device storegen.Device, consentMode string) (int, string, string) {
+	if consentMode != remoteAccessConsentDisabled {
+		return 0, "", ""
+	}
+	return s.validateDeviceRemoteAccess(ctx, user, device, remoteAccessPermissionUnattended)
+}
+
 func (s *Server) effectiveRemoteAccess(ctx context.Context, user storegen.User, device storegen.Device) (map[string]map[string]any, error) {
 	result := map[string]map[string]any{}
-	for _, permission := range []string{remoteAccessPermissionTerminal, remoteAccessPermissionCommand, remoteAccessPermissionDesktop} {
+	for _, permission := range []string{remoteAccessPermissionTerminal, remoteAccessPermissionCommand, remoteAccessPermissionDesktop, remoteAccessPermissionUnattended} {
 		resolution, err := s.resolveDeviceRemoteAccess(ctx, user, device, permission)
 		if err != nil {
 			return nil, err
@@ -303,7 +323,7 @@ func (s *Server) handlePutDeviceRemoteAccessGrant(w http.ResponseWriter, r *http
 		return
 	}
 	if !validRemoteAccessPermission(permission) {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "permissão deve ser terminal, command, desktop ou desktop_control")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_grant", "permissão deve ser terminal, command, desktop, desktop_control ou unattended")
 		return
 	}
 	existing, err := s.queries.GetRemoteAccessGrantForRoleDevicePermission(r.Context(), storegen.GetRemoteAccessGrantForRoleDevicePermissionParams{
@@ -414,7 +434,7 @@ func (s *Server) handleUpsertRemoteAccessOverride(w http.ResponseWriter, r *http
 	}
 	permission := normalizeRemoteAccessPermission(body.Permission)
 	if !validRemoteAccessPermission(permission) {
-		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "permissão deve ser terminal, command, desktop ou desktop_control")
+		writeError(w, http.StatusBadRequest, "invalid_remote_access_override", "permissão deve ser terminal, command, desktop, desktop_control ou unattended")
 		return
 	}
 	access := stringsLowerTrim(body.Access)
