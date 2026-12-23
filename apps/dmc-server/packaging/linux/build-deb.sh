@@ -49,7 +49,8 @@ mkdir -p \
     cd "$ROOT_DIR"
     UPDATE_PUBLIC_KEY="${DMC_UPDATE_PUBLIC_KEY:-}"
     LICENSE_PUBLIC_KEY="${DMC_BUILD_LICENSE_PUBLIC_KEY:-}"
-    CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.updatePublicKey=$UPDATE_PUBLIC_KEY -X main.licensePublicKey=$LICENSE_PUBLIC_KEY" -o "$STAGING/opt/anducore/dmc-server/dmc-server" ./apps/dmc-server/cmd/dmc-server
+    CONTRACT_VERSION="${DMC_BUILD_CONTRACT_VERSION:-}"
+    CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.updatePublicKey=$UPDATE_PUBLIC_KEY -X main.licensePublicKey=$LICENSE_PUBLIC_KEY -X main.contractVersion=$CONTRACT_VERSION" -o "$STAGING/opt/anducore/dmc-server/dmc-server" ./apps/dmc-server/cmd/dmc-server
 )
 
 cp -a "$PAYLOAD_DIR/web/." "$STAGING/opt/anducore/dmc-server/web/"
@@ -60,6 +61,25 @@ cp "$SCRIPT_DIR/systemd/dmc-server-update-helper.service" "$STAGING/lib/systemd/
 cp "$SCRIPT_DIR/systemd/dmc-server-update-helper.path" "$STAGING/lib/systemd/system/dmc-server-update-helper.path"
 cp "$SCRIPT_DIR/dmc-server.json.example" "$STAGING/usr/share/doc/dmc-server/dmc-server.json.example"
 
+# Quando o build embute uma versão contratual do EULA (DMC_BUILD_CONTRACT_VERSION),
+# o documento contratual integral viaja no pacote junto ao endereço imutável no
+# portal — DEBs não têm tela de aceite, então o contrato vai documentado.
+if [ -n "${DMC_BUILD_CONTRACT_VERSION:-}" ]; then
+    CONTRACT_DOC="$ROOT_DIR/contracts/legal/eula-${DMC_BUILD_CONTRACT_VERSION}.pt-BR.json"
+    if [ ! -f "$CONTRACT_DOC" ]; then
+        echo "documento contratual não encontrado: $CONTRACT_DOC" >&2
+        exit 1
+    fi
+    if grep -q '"status"[[:space:]]*:[[:space:]]*"draft"' "$CONTRACT_DOC"; then
+        echo "contract_version ${DMC_BUILD_CONTRACT_VERSION} ainda é minuta (draft) e não pode entrar em pacotes" >&2
+        exit 1
+    fi
+    cp "$CONTRACT_DOC" "$STAGING/usr/share/doc/dmc-server/eula-${DMC_BUILD_CONTRACT_VERSION}.pt-BR.json"
+    printf 'Versão contratual do EULA vinculada a este pacote: %s\nTexto integral e imutável: https://portal.anducore.com/#/contrato/v/%s\n' \
+        "$DMC_BUILD_CONTRACT_VERSION" "$DMC_BUILD_CONTRACT_VERSION" \
+        > "$STAGING/usr/share/doc/dmc-server/eula.txt"
+fi
+
 chmod 755 "$STAGING/opt/anducore/dmc-server/dmc-server"
 find "$STAGING/opt/anducore/dmc-server" -type d -exec chmod 755 {} +
 find "$STAGING/opt/anducore/dmc-server" -type f ! -name dmc-server -exec chmod 644 {} +
@@ -67,6 +87,9 @@ chmod 644 "$STAGING/lib/systemd/system/dmc-server.service"
 chmod 644 "$STAGING/lib/systemd/system/dmc-server-update-helper.service"
 chmod 644 "$STAGING/lib/systemd/system/dmc-server-update-helper.path"
 chmod 644 "$STAGING/usr/share/doc/dmc-server/dmc-server.json.example"
+if [ -n "${DMC_BUILD_CONTRACT_VERSION:-}" ]; then
+    chmod 644 "$STAGING/usr/share/doc/dmc-server/eula-${DMC_BUILD_CONTRACT_VERSION}.pt-BR.json" "$STAGING/usr/share/doc/dmc-server/eula.txt"
+fi
 
 sed -e "s/^Version:.*/Version: $VERSION/" -e "s/^Architecture:.*/Architecture: $DEB_ARCH/" "$SCRIPT_DIR/debian/control" > "$STAGING/DEBIAN/control"
 cp "$SCRIPT_DIR/debian/postinst" "$STAGING/DEBIAN/postinst"

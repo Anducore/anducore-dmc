@@ -74,6 +74,7 @@ Layout instalado:
 | `/lib/systemd/system/dmc-server-update-helper.path` | monitor systemd da solicitação de atualização |
 | `/var/lib/dmc-server/server-updates/` | pacote baixado, backup local de contingência e resultado do helper; modo `0700` do usuário do serviço |
 | `/var/lib/dmc-server-update-helper/` | área staging restrita a root usada somente durante a instalação |
+| `/usr/share/doc/dmc-server/eula*` | documento contratual do EULA vinculado ao pacote e `eula.txt` com versão contratual e link imutável; presentes apenas em builds com versão contratual vigente |
 
 Permissões esperadas:
 

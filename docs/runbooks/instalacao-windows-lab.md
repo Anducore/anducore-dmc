@@ -67,6 +67,8 @@ Na primeira execução, o script cria automaticamente uma chave local de desenvo
 
 O build também embute no executável do servidor a chave pública operacional de verificação de licenças registrada em `tools/signing/license-portal-production-public-key.txt`. Esse arquivo contém apenas chave pública e pode ser commitado. Para gerar um instalador contra outro portal controlado, defina `DMC_BUILD_LICENSE_PUBLIC_KEY` no ambiente de build com a chave pública base64url desse portal; `license_public_key`/`DMC_LICENSE_PUBLIC_KEY` em runtime continuam tendo precedência para laboratórios e correções operacionais.
 
+O build resolve ainda a **versão contratual do EULA** em `contracts/legal/index.json` (campo `current`, sobreponível por `-ContractVersion`). Quando há versão vigente, o script renderiza o documento contratual para RTF e o MSI do servidor o exibe na tela de aceite, com versão e link imutável `#/contrato/v/{versão}`; a mesma versão é embutida no executável (`-X main.contractVersion`) como versão aceita da instalação. Versões em `draft` (minutas) são recusadas — sem `current` vigente, o MSI usa as notas de instalação no lugar do EULA. Nos DEBs do servidor, a versão contratual segue pelo ambiente `DMC_BUILD_CONTRACT_VERSION` (exportado pelo script) e o documento integral é empacotado em `/usr/share/doc/dmc-server/`.
+
 ## 3. Instalar o servidor Windows
 
 Execute em um terminal elevado, no computador que será o servidor do laboratório:
@@ -483,6 +485,8 @@ Fluxo de validação em laboratório:
 6. quando a nova versão responder online, confirme o aviso bloqueante de recarregamento para carregar os arquivos atualizados da interface;
 7. depois do recarregamento, confirme a nova versão no cabeçalho e em `GET /api/v1/health`;
 8. verifique na página de auditoria os eventos `server.update_available`, `server.update_requested` e `server.update_installer_started`.
+
+Quando a atualização está vinculada a uma **versão contratual do EULA diferente da aceita pela instalação**, o console exibe `contract_changed`, avisa que a versão exige aceite contratual e o diálogo de confirmação mostra a versão e o link imutável `contract_url` — confirmar nesse aviso envia o aceite (`contract_version` no apply), que o servidor persiste como `accepted_contract_version` e registra no evento de auditoria `server.contract_version_accepted`. O servidor rejeita `apply` sem esse aceite, e a URL contratual só é aceita quando aponta para a página de contrato do portal de licenciamento configurado. A versão aceita inicial é a embutida no instalador (o aceite dado na tela do EULA da instalação).
 
 Antes de iniciar o MSI, o servidor valida anti-rollback, assinatura Ed25519, SHA-256 e tamanho do pacote e cria um backup completo `.dmcbackup` criptografado em `C:\ProgramData\Anducore\DMC\Server\server-updates\rollback\`. A senha aleatória fica no arquivo `.key` correspondente, protegida por permissões locais restritas a SYSTEM/administradores, para recuperação de contingência. Esse arquivo não substitui exportação manual/agendada de backup com senha controlada pelo administrador.
 

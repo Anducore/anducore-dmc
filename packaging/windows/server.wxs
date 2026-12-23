@@ -18,7 +18,7 @@
       </Directory>
     </StandardDirectory>
 
-    <WixVariable Id="WixUILicenseRtf" Value="packaging\windows\server-installation-notes.rtf" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.EulaRtfPath)" />
     <ui:WixUI Id="WixUI_Minimal" />
 
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="O serviço DMCServer foi configurado para iniciar automaticamente. Interface administrativa: http://localhost:8080" />

@@ -33,6 +33,22 @@ apontem para a versão contratual exata de cada artefato.
 3. Artefatos publicados a partir de então passam a referenciar a nova versão
    contratual no manifesto (`contract_version` — ver fatia de catálogo/updates).
 
+## Efeitos da promoção a `current`
+
+Quando `current` aponta para uma versão vigente, a vinculação flui por todo o
+pipeline sem passos manuais adicionais:
+
+- `tools/release/export-portal-artifacts.ps1` carimba `contract_version` nos
+  artefatos do manifesto (recusa `draft`);
+- `tools/build-windows-installers.ps1` renderiza o documento para o RTF de
+  aceite do MSI do servidor e embute a versão no binário
+  (`-X main.contractVersion`, opção `-ContractVersion` para sobrepor);
+- `apps/dmc-server/packaging/linux/build-deb.sh` embute a mesma versão nos
+  DEBs do servidor via `DMC_BUILD_CONTRACT_VERSION` e empacota o documento em
+  `/usr/share/doc/dmc-server/`;
+- servidores existentes passam a ver `contract_changed` na resposta de
+  atualização e o console exige o aceite da nova versão antes de aplicar.
+
 ## Formato do documento
 
 JSON estruturado (não markdown): `preamble` (parágrafos), `sections` numeradas

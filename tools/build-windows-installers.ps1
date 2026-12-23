@@ -2,6 +2,7 @@ param(
     [Parameter(Position = 0)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
     [string]$Version = "0.1.0",
+    [string]$ContractVersion = "",
     [switch]$SkipRustHelper
 )
 
@@ -88,6 +89,76 @@ function Ensure-WixExtension {
     }
 }
 
+# Escape RTF: ASCII passa direto; acentos e símbolos viram \uN com fallback '?'.
+function ConvertTo-RtfText {
+    param([string]$Text)
+    $sb = [System.Text.StringBuilder]::new()
+    foreach ($ch in $Text.ToCharArray()) {
+        $code = [int]$ch
+        if ($ch -eq '\' -or $ch -eq '{' -or $ch -eq '}') {
+            [void]$sb.Append('\').Append($ch)
+        }
+        elseif ($code -lt 128) {
+            [void]$sb.Append($ch)
+        }
+        else {
+            $signed = $code
+            if ($signed -gt 32767) { $signed -= 65536 }
+            [void]$sb.Append('\u').Append($signed).Append('?')
+        }
+    }
+    return $sb.ToString()
+}
+
+# Renderiza um documento contratual de contracts/legal/*.pt-BR.json para o RTF
+# exibido na tela de aceite do MSI (WixUILicenseRtf). O RTF é sempre gerado do
+# JSON - a fonte de verdade - para nunca divergir do texto publicado no portal.
+function New-EulaRtf {
+    param(
+        [string]$DocumentPath,
+        [string]$OutputPath,
+        [string]$ContractUrl
+    )
+    $doc = Get-Content $DocumentPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $sb = [System.Text.StringBuilder]::new()
+    [void]$sb.Append('{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss\fcharset0 Segoe UI;}}\viewkind4\uc1 ')
+    [void]$sb.Append('\pard\qc\b\f0\fs28 ').Append((ConvertTo-RtfText $doc.title)).Append('\b0\par' + "`n")
+
+    $meta = "Versão contratual: $($doc.version)"
+    if ($doc.effective_date) { $meta += " - vigente desde $($doc.effective_date)" }
+    [void]$sb.Append('\pard\qc\i\fs18 ').Append((ConvertTo-RtfText $meta)).Append('\i0\par' + "`n")
+    [void]$sb.Append('\pard\qc\i\fs18 ').Append((ConvertTo-RtfText $ContractUrl)).Append('\i0\par' + "`n")
+    if ($doc.notice) {
+        [void]$sb.Append('\pard\sa160\b\fs18 ').Append((ConvertTo-RtfText $doc.notice)).Append('\b0\par' + "`n")
+    }
+
+    foreach ($para in $doc.preamble) {
+        [void]$sb.Append('\pard\sa120\fs20 ').Append((ConvertTo-RtfText $para)).Append('\par' + "`n")
+    }
+    foreach ($section in $doc.sections) {
+        [void]$sb.Append('\pard\sa160\keepn\b\fs22 ').Append((ConvertTo-RtfText "$($section.number). $($section.title)")).Append('\b0\par' + "`n")
+        foreach ($block in $section.blocks) {
+            if ($block.type -eq 'paragraph') {
+                [void]$sb.Append('\pard\sa120\fs20 ').Append((ConvertTo-RtfText $block.text)).Append('\par' + "`n")
+            }
+            elseif ($block.type -eq 'list') {
+                $i = 0
+                foreach ($item in $block.items) {
+                    $i++
+                    $marker = if ($block.ordered) { "$i." } else { '' }
+                    [void]$sb.Append('\pard\fi-360\li720\sa60\fs20 ')
+                    if ($marker -eq '') { [void]$sb.Append('\u8226? ') }
+                    else { [void]$sb.Append($marker + ' ') }
+                    [void]$sb.Append((ConvertTo-RtfText $item)).Append('\par' + "`n")
+                }
+            }
+        }
+    }
+    [void]$sb.Append('\pard\sa200\i\fs18 ').Append((ConvertTo-RtfText "Texto integral e imutável desta versão contratual: $ContractUrl")).Append('\i0\par' + "`n")
+    [void]$sb.Append('}')
+    [System.IO.File]::WriteAllText($OutputPath, $sb.ToString(), [System.Text.ASCIIEncoding]::new())
+}
+
 $distRoot = Join-Path $RepoRoot "dist"
 $archiveRoot = Join-Path $distRoot "versoes-anteriores"
 if (Test-Path $distRoot) {
@@ -141,6 +212,42 @@ if ($licensePublicKeyBytes.Length -ne 32) {
     throw "Chave pública de licenciamento do build deve ter 32 bytes Ed25519."
 }
 
+# Vinculação contratual: resolve a versão do EULA exibida na tela de aceite do
+# MSI e embutida no binário do servidor (-X main.contractVersion). A fonte é
+# contracts/legal/index.json - minutas (draft) jamais entram em instaladores.
+$legalIndexPath = Join-Path $RepoRoot "contracts\legal\index.json"
+$eulaIndex = (Get-Content $legalIndexPath -Raw | ConvertFrom-Json).contracts.eula
+if ($null -eq $eulaIndex) {
+    throw "Contrato 'eula' não encontrado em $legalIndexPath"
+}
+if ($ContractVersion -eq "") {
+    $ContractVersion = [string]$eulaIndex.current
+}
+$EulaRtfPath = Join-Path $RepoRoot "packaging\windows\server-installation-notes.rtf"
+$ContractUrl = ""
+if ($ContractVersion -ne "") {
+    $contractEntry = $eulaIndex.versions | Where-Object { $_.version -eq $ContractVersion } | Select-Object -First 1
+    if ($null -eq $contractEntry) {
+        throw "contract_version '$ContractVersion' não registrada em $legalIndexPath"
+    }
+    if ($contractEntry.status -eq "draft") {
+        throw "contract_version '$ContractVersion' ainda é minuta (draft) e não pode ser exibida em instaladores"
+    }
+    $eulaDocPath = Join-Path $RepoRoot "contracts\legal\eula-$ContractVersion.pt-BR.json"
+    if (-not (Test-Path $eulaDocPath)) {
+        throw "Documento contratual não encontrado: $eulaDocPath"
+    }
+    $ContractUrl = "https://portal.anducore.com/#/$($eulaIndex.route)/v/$ContractVersion"
+    $eulaOutDir = Join-Path $RepoRoot "dist\packaging\eula"
+    New-Item -ItemType Directory -Force -Path $eulaOutDir | Out-Null
+    $EulaRtfPath = Join-Path $eulaOutDir "eula-$ContractVersion.pt-BR.rtf"
+    New-EulaRtf -DocumentPath $eulaDocPath -OutputPath $EulaRtfPath -ContractUrl $ContractUrl
+    Write-Host "EULA $ContractVersion renderizado para o instalador: $EulaRtfPath"
+}
+else {
+    Write-Host "Nenhuma versão contratual vigente em contracts/legal/index.json; o MSI exibe as notas de instalação."
+}
+
 Write-Host "Compilando pacotes DEB Linux amd64/arm64 versão $Version..."
 $GitBashCandidates = @(
     "C:\Program Files\Git\bin\bash.exe",
@@ -169,7 +276,7 @@ finally {
 Write-Host "Compilando interface administrativa..."
 Invoke-Checked $NpmExe @("run", "build:admin")
 
-# Helper nativo H.264 (Rust/Media Foundation) — a cadeia de build esta
+# Helper nativo H.264 (Rust/Media Foundation) - a cadeia de build esta
 # documentada em tools/rust-mingw-toolchain/README.md e no ADR 0004. O build
 # exige zig + shims + CRT msys2 na maquina; -SkipRustHelper preserva o fluxo
 # antigo para builds de emergencia sem streaming H.264.
@@ -197,7 +304,7 @@ if (-not $SkipRustHelper) {
 Write-Host "Compilando servidor e agente Windows versão $Version..."
 New-Item -ItemType Directory -Force -Path dist | Out-Null
 
-# Recurso de versão Win32 embutido — obrigatório para que o MSI substitua os
+# Recurso de versão Win32 embutido - obrigatório para que o MSI substitua os
 # binários em upgrades (arquivos sem versão caem na regra ambígua de "modificado
 # pelo usuário" e nunca são substituídos; ver docs/decisions/problemas-e-solucoes.md).
 function Write-VersionResource {
@@ -244,7 +351,7 @@ $agentPackageDir = Join-Path $RepoRoot "agents\windows\cmd\dmc-agent"
 Write-VersionResource -PackageDir $serverPackageDir -OriginalFilename "dmc-server.exe" -ProductName "Anducore DMC Server" -FileDescription "Servidor Device Management Center"
 Write-VersionResource -PackageDir $agentPackageDir -OriginalFilename "dmc-agent.exe" -ProductName "Anducore DMC Agent" -FileDescription "Agente Device Management Center"
 try {
-    Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey -X main.licensePublicKey=$LicensePublicKey", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
+    Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey -X main.licensePublicKey=$LicensePublicKey -X main.contractVersion=$ContractVersion", "-o", "dist\dmc-server.exe", ".\apps\dmc-server\cmd\dmc-server")
     Invoke-Checked $GoExe @("build", "-trimpath", "-ldflags", "-X main.version=$Version -X main.updatePublicKey=$UpdatePublicKey", "-o", "dist\dmc-agent.exe", ".\agents\windows\cmd\dmc-agent")
 }
 finally {
@@ -350,8 +457,11 @@ $hadLinuxBuildUpdateKey = Test-Path Env:DMC_UPDATE_PUBLIC_KEY
 $previousLinuxBuildUpdateKey = $env:DMC_UPDATE_PUBLIC_KEY
 $hadLinuxBuildLicenseKey = Test-Path Env:DMC_BUILD_LICENSE_PUBLIC_KEY
 $previousLinuxBuildLicenseKey = $env:DMC_BUILD_LICENSE_PUBLIC_KEY
+$hadLinuxBuildContractVersion = Test-Path Env:DMC_BUILD_CONTRACT_VERSION
+$previousLinuxBuildContractVersion = $env:DMC_BUILD_CONTRACT_VERSION
 $env:DMC_UPDATE_PUBLIC_KEY = $UpdatePublicKey
 $env:DMC_BUILD_LICENSE_PUBLIC_KEY = $LicensePublicKey
+$env:DMC_BUILD_CONTRACT_VERSION = $ContractVersion
 try {
     Invoke-Checked $BashExe @("apps/dmc-server/packaging/linux/build-deb.sh", $Version, "amd64")
     Invoke-Checked $BashExe @("apps/dmc-server/packaging/linux/build-deb.sh", $Version, "arm64")
@@ -368,6 +478,12 @@ finally {
     }
     else {
         Remove-Item Env:DMC_BUILD_LICENSE_PUBLIC_KEY -ErrorAction SilentlyContinue
+    }
+    if ($hadLinuxBuildContractVersion) {
+        $env:DMC_BUILD_CONTRACT_VERSION = $previousLinuxBuildContractVersion
+    }
+    else {
+        Remove-Item Env:DMC_BUILD_CONTRACT_VERSION -ErrorAction SilentlyContinue
     }
 }
 
@@ -399,6 +515,7 @@ Invoke-Checked $DotNetExe @(
     "-arch", "x64",
     "-d", "ProductVersion=$Version",
     "-d", "ServerPayload=$serverPayload",
+    "-d", "EulaRtfPath=$EulaRtfPath",
     "-out", $serverMsi
 )
 
