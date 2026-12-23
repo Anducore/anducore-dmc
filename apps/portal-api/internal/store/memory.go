@@ -27,6 +27,7 @@ type Memory struct {
 	billingEvents        map[string]BillingWebhookEvent
 	promoKeys            map[string]PromoKey
 	promoRedemptions     map[string]PromoRedemption
+	supportNotes         map[string]SupportNote
 }
 
 func NewMemory() *Memory {
@@ -45,6 +46,7 @@ func NewMemory() *Memory {
 		billingEvents:        map[string]BillingWebhookEvent{},
 		promoKeys:            map[string]PromoKey{},
 		promoRedemptions:     map[string]PromoRedemption{},
+		supportNotes:         map[string]SupportNote{},
 	}
 }
 

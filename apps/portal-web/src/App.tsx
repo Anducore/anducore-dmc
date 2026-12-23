@@ -6,6 +6,7 @@ import { api, ApiError } from "./lib/api";
 import { PortalLangProvider, usePortalLang } from "./lib/i18n";
 import { canonicalHashForRoute, parsePortalRoute } from "./lib/routes";
 import { EmailConfirmationPage, PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/AccountSecurityPages";
+import AccountDataPage from "./pages/AccountDataPage";
 import ActivationCodesPage from "./pages/ActivationCodesPage";
 import AdminPage from "./pages/AdminPage";
 import { LoginPage, MFASetupPage, MFAVerifyPage, SignupPage } from "./pages/AuthPages";
@@ -248,6 +249,7 @@ export default function App() {
       {route.page === "installations" ? <InstallationsPage /> : null}
       {route.page === "downloads" ? <DownloadsPage /> : null}
       {route.page === "billing" ? <BillingPage /> : null}
+      {route.page === "account" ? <AccountDataPage account={session.account} onDeleted={() => { setSession(null); setAuthState("anonymous"); setNotice(t("Conta encerrada. Obrigado por usar o Anducore DMC.")); navigate("#/entrar"); }} /> : null}
     </AccountLayout>
   );
 }

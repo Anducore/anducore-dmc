@@ -1145,6 +1145,220 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /admin/accounts/{accountID}/notes:
+    get:
+      tags: [admin-internal]
+      summary: Lista as notas de suporte associadas a uma conta
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: accountID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notas da conta, mais recentes primeiro
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminSupportNote'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [admin-internal]
+      summary: Registra uma nota de suporte na conta
+      description: Ação restrita ao papel interno operator. Notas são o histórico manual de atendimento — não são notificações ao cliente.
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: accountID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note:
+                  type: string
+                  maxLength: 4000
+                installation_id:
+                  type: string
+      responses:
+        '201':
+          description: Nota registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [note]
+                properties:
+                  note:
+                    $ref: '#/components/schemas/AdminSupportNote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/metrics:
+    get:
+      tags: [admin-internal]
+      summary: Métricas comerciais agregadas do portal
+      description: Contadores agregados de contas, instalações, assinaturas, pedidos, concessões promocionais e exclusões pendentes, além de estimativa de MRR em centavos de USD calculada a partir das assinaturas ativas/em trial (anuais divididas por 12).
+      security:
+        - internalSessionCookie: []
+      responses:
+        '200':
+          description: Métricas agregadas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMetricsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/abuse-signals:
+    get:
+      tags: [admin-internal]
+      summary: Sinais heurísticos de abuso por conta
+      description: 'Triagem operacional para olho humano, não regra de bloqueio. Sinais possíveis: past_due, promo_redemption_burst (3+ resgates em 30d), denied_operation_burst (10+ operações negadas em 30d), multiple_revoked_installations (2+) e unusual_installation_count (>20).'
+      security:
+        - internalSessionCookie: []
+      responses:
+        '200':
+          description: Contas sinalizadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts_flagged, accounts_scanned, items]
+                properties:
+                  accounts_flagged:
+                    type: integer
+                    format: int64
+                  accounts_scanned:
+                    type: integer
+                    format: int64
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminAbuseSignalItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/webhooks:
+    get:
+      tags: [admin-internal]
+      summary: Lista eventos de webhook Paddle armazenados
+      description: O parâmetro de consulta `unprocessed=1` filtra somente eventos pendentes ou falhos — a fila de reprocessamento operacional.
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: unprocessed
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ['0', '1', 'true', 'false']
+      responses:
+        '200':
+          description: Eventos armazenados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminWebhookEvent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/webhooks/{eventID}/reprocess:
+    post:
+      tags: [admin-internal]
+      summary: Reprocessa um evento de webhook Paddle armazenado
+      description: Ação restrita ao papel interno operator. Exige novo TOTP como step-up authentication e motivo obrigatório. O processador é idempotente (dedup por event_id e reconciliação), portanto o reprocessamento é seguro; falhas são registradas no próprio evento.
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: eventID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, totp_code]
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Evento reprocessado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, event]
+                properties:
+                  ok:
+                    type: boolean
+                  event:
+                    $ref: '#/components/schemas/AdminWebhookEvent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Payload armazenado não é um envelope Paddle válido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Reprocessamento falhou; erro registrado no evento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /accounts/me:
     get:
       tags: [accounts]
@@ -1201,6 +1415,72 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /accounts/me/export:
+    get:
+      tags: [accounts]
+      summary: Exporta os dados da conta em arquivo ZIP de JSONs
+      description: Gera um ZIP com manifest.json e um JSON por coleção (account, installations, billing_orders, billing_subscriptions, promo_redemptions, activation_codes, audit_events). Dados fiscais e de pagamento não são armazenados pelo portal — ficam no provedor Paddle.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Arquivo ZIP com a exportação
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /accounts/me/deletion:
+    post:
+      tags: [accounts]
+      summary: Solicita o encerramento da conta com anonimização e retenção de 1 ano
+      description: Operação irreversível. Exige a confirmação textual do e-mail da conta e código TOTP válido. Todas as assinaturas ativas são canceladas no provedor (effective_from=next_billing_period), as sessões são revogadas, a conta é anonimizada imediatamente (e-mail tombstone, credenciais removidas) e os registros fiscais/operacionais são mantidos por 1 ano antes do purge definitivo pelo job de manutenção.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmation, totp_code]
+              properties:
+                confirmation:
+                  type: string
+                  description: E-mail exato da conta, como confirmação irreversível.
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Encerramento solicitado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, deletion_requested_at, retention_until]
+                properties:
+                  ok:
+                    type: boolean
+                  deletion_requested_at:
+                    type: integer
+                    format: int64
+                  retention_until:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /activation-codes:
     post:
       tags: [licensing]
@@ -1734,6 +2014,191 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /billing/subscriptions/{subscriptionID}/change:
+    post:
+      tags: [billing]
+      summary: Altera produto, ciclo ou quantidade de uma assinatura
+      description: Exige sessão com MFA verificado, e-mail confirmado e novo código TOTP. Upgrades e aumentos de quantidade são cobrados imediatamente no Paddle com `prorated_immediately`; downgrades e reduções são agendados localmente e aplicados pelo job de manutenção antes do fim do período já pago (o Paddle não agenda mudanças de itens). Campos omitidos mantêm o valor atual. Alterações a menos de 30 minutos da próxima cobrança são recusadas (409).
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: subscriptionID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totp_code]
+              properties:
+                product_code:
+                  type: string
+                  enum: [device, pack10, pack50, pack100, unlimited]
+                billing_cycle:
+                  type: string
+                  enum: [monthly, annual]
+                quantity:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Alteração aplicada ou agendada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, applied, subscription]
+                properties:
+                  ok:
+                    type: boolean
+                  applied:
+                    type: string
+                    enum: [immediately, scheduled]
+                  subscription:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: Provedor de pagamento recusou a alteração
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /billing/subscriptions/{subscriptionID}/change/cancel:
+    post:
+      tags: [billing]
+      summary: Cancela uma mudança de assinatura agendada para o fim do ciclo
+      description: Remove os campos pending_* locais da assinatura. Exige sessão com MFA verificado e novo código TOTP.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: subscriptionID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [totp_code]
+              properties:
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Mudança agendada cancelada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, subscription]
+                properties:
+                  ok:
+                    type: boolean
+                  subscription:
+                    $ref: '#/components/schemas/BillingSubscription'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /billing/payments:
+    get:
+      tags: [billing]
+      summary: Lista o histórico de cobranças concluídas da conta no provedor
+      description: Consulta as transações Paddle de todos os customer IDs vinculados às assinaturas da conta e devolve apenas as cobranças concluídas (status completed/billed/paid), já em ordem do provedor.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Histórico de pagamentos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payments]
+                properties:
+                  payments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingPayment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          description: Falha ao consultar o provedor de pagamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /billing/payments/{transactionID}/invoice:
+    get:
+      tags: [billing]
+      summary: Retorna a URL PDF da fatura fiscal de uma cobrança concluída
+      description: A fatura fiscal é emitida pelo provedor Paddle; o portal valida que a transação pertence ao cliente autenticado e devolve a URL de download. Cobranças ainda não concluídas retornam 409.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: transactionID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: URL da fatura
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoice_url]
+                properties:
+                  invoice_url:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: Falha ao consultar o provedor de pagamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /billing/webhooks/paddle:
     post:
       tags: [billing]
@@ -2168,6 +2633,133 @@ components:
         metadata:
           description: Objeto JSON de metadados; pode ser string somente se um registro legado contiver JSON inválido.
         ip:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+    AdminSupportNote:
+      type: object
+      required: [id, account_id, note, internal_user_id, created_at]
+      properties:
+        id:
+          type: string
+        account_id:
+          type: string
+        installation_id:
+          type: string
+        internal_user_id:
+          type: string
+        author_email:
+          type: string
+          format: email
+        note:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+    AdminMetricsResponse:
+      type: object
+      required: [accounts_total, accounts_verified, accounts_new_30d, installations_total, installations_active, subscriptions_active, subscriptions_past_due, subscriptions_canceling, capacity_commercial, orders_completed_30d, revenue_completed_30d_cents, promo_grants_active, deletions_pending, mrr_cents_estimate, currency]
+      properties:
+        accounts_total:
+          type: integer
+          format: int64
+        accounts_verified:
+          type: integer
+          format: int64
+        accounts_new_30d:
+          type: integer
+          format: int64
+        installations_total:
+          type: integer
+          format: int64
+        installations_active:
+          type: integer
+          format: int64
+        subscriptions_active:
+          type: integer
+          format: int64
+          description: Assinaturas com status active ou trialing.
+        subscriptions_past_due:
+          type: integer
+          format: int64
+        subscriptions_canceling:
+          type: integer
+          format: int64
+          description: Assinaturas com cancelamento agendado para o fim do ciclo.
+        capacity_commercial:
+          type: integer
+          format: int64
+        orders_completed_30d:
+          type: integer
+          format: int64
+        revenue_completed_30d_cents:
+          type: integer
+          format: int64
+        promo_grants_active:
+          type: integer
+          format: int64
+        deletions_pending:
+          type: integer
+          format: int64
+        mrr_cents_estimate:
+          type: integer
+          format: int64
+          description: Estimativa interna de receita recorrente mensal a partir do catálogo; receita fiscal real permanece no Paddle.
+        currency:
+          type: string
+          enum: [USD]
+    AdminAbuseSignalItem:
+      type: object
+      required: [account_id, installations_active, installations_revoked, orders_30d, past_due_subs, promo_redemptions_30d, audit_denied_30d, signals]
+      properties:
+        account_id:
+          type: string
+        email:
+          type: string
+          format: email
+        installations_active:
+          type: integer
+          format: int64
+        installations_revoked:
+          type: integer
+          format: int64
+        orders_30d:
+          type: integer
+          format: int64
+        past_due_subs:
+          type: integer
+          format: int64
+        promo_redemptions_30d:
+          type: integer
+          format: int64
+        audit_denied_30d:
+          type: integer
+          format: int64
+        signals:
+          type: array
+          items:
+            type: string
+            enum: [past_due, promo_redemption_burst, denied_operation_burst, multiple_revoked_installations, unusual_installation_count]
+    AdminWebhookEvent:
+      type: object
+      required: [event_id, event_type, processed, created_at]
+      properties:
+        event_id:
+          type: string
+        event_type:
+          type: string
+        notification_id:
+          type: string
+        occurred_at:
+          type: integer
+          format: int64
+        processed:
+          type: boolean
+        processed_at:
+          type: integer
+          format: int64
+        processing_error:
           type: string
         created_at:
           type: integer
@@ -2716,10 +3308,55 @@ components:
           format: int64
         contributes_capacity:
           type: boolean
+        pending_change:
+          type: object
+          description: Mudança agendada para o fim do período (downgrade/redução). Aplicada pelo job de manutenção antes da próxima cobrança.
+          properties:
+            product_code:
+              type: string
+            billing_cycle:
+              type: string
+              enum: [monthly, annual]
+            quantity:
+              type: integer
+              format: int64
+            effective_at:
+              type: integer
+              format: int64
         created_at:
           type: integer
           format: int64
         updated_at:
+          type: integer
+          format: int64
+    BillingPayment:
+      type: object
+      required: [id, status, total_cents, currency, created_at]
+      description: Transação concluída consultada ao vivo no provedor Paddle — o portal não armazena histórico de pagamentos.
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [completed, billed, paid]
+        total_cents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        subscription_id:
+          type: string
+        product_code:
+          type: string
+        billing_cycle:
+          type: string
+          enum: [monthly, annual]
+        invoice_number:
+          type: string
+        billed_at:
+          type: integer
+          format: int64
+        created_at:
           type: integer
           format: int64
     BillingOrder:

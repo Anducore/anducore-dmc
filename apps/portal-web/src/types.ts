@@ -144,6 +144,13 @@ export interface BillingInstallationCapacity {
   unlimited?: boolean;
 }
 
+export interface BillingPendingChange {
+  product_code: string;
+  billing_cycle: string;
+  quantity: number;
+  effective_at?: number;
+}
+
 export interface BillingSubscription {
   id: string;
   installation_id: string;
@@ -158,11 +165,41 @@ export interface BillingSubscription {
   provider_subscription_id?: string;
   cancel_at_period_end: boolean;
   contributes_capacity: boolean;
+  pending_change?: BillingPendingChange;
   current_period_start?: number;
   current_period_end?: number;
   canceled_at?: number;
   created_at: number;
   updated_at: number;
+}
+
+export interface BillingPayment {
+  id: string;
+  status: string;
+  total_cents: number;
+  currency: string;
+  subscription_id?: string;
+  product_code?: string;
+  billing_cycle?: string;
+  invoice_number?: string;
+  billed_at?: number;
+  created_at: number;
+}
+
+export interface BillingPaymentsResponse {
+  payments: BillingPayment[];
+}
+
+export interface BillingSubscriptionChangeResponse {
+  ok: boolean;
+  applied: "immediately" | "scheduled";
+  subscription: BillingSubscription;
+}
+
+export interface AccountDeletionResponse {
+  ok: boolean;
+  deletion_requested_at: number;
+  retention_until: number;
 }
 
 export interface BillingOrder {
@@ -370,4 +407,69 @@ export interface AdminPromoKeyCreated extends AdminPromoKey {
 export interface AdminPromoKeyCreateResponse {
   keys: AdminPromoKeyCreated[];
   codes: string[];
+}
+
+export interface AdminMetricsResponse {
+  accounts_total: number;
+  accounts_verified: number;
+  accounts_new_30d: number;
+  installations_total: number;
+  installations_active: number;
+  subscriptions_active: number;
+  subscriptions_past_due: number;
+  subscriptions_canceling: number;
+  capacity_commercial: number;
+  orders_completed_30d: number;
+  revenue_completed_30d_cents: number;
+  promo_grants_active: number;
+  deletions_pending: number;
+  mrr_cents_estimate: number;
+  currency: string;
+}
+
+export interface AdminAbuseSignalItem {
+  account_id: string;
+  email?: string;
+  installations_active: number;
+  installations_revoked: number;
+  orders_30d: number;
+  past_due_subs: number;
+  promo_redemptions_30d: number;
+  audit_denied_30d: number;
+  signals: string[];
+}
+
+export interface AdminAbuseSignalsResponse {
+  accounts_flagged: number;
+  accounts_scanned: number;
+  items: AdminAbuseSignalItem[];
+}
+
+export interface AdminSupportNote {
+  id: string;
+  account_id: string;
+  installation_id?: string;
+  internal_user_id: string;
+  author_email?: string;
+  note: string;
+  created_at: number;
+}
+
+export interface AdminSupportNotesResponse {
+  notes: AdminSupportNote[];
+}
+
+export interface AdminWebhookEvent {
+  event_id: string;
+  event_type: string;
+  notification_id?: string;
+  occurred_at?: number;
+  processed: boolean;
+  processed_at?: number;
+  processing_error?: string;
+  created_at: number;
+}
+
+export interface AdminWebhookEventsResponse {
+  events: AdminWebhookEvent[];
 }

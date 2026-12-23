@@ -36,7 +36,7 @@ O `apps/portal-api/` já possui:
 - contrato em `contracts/openapi/portal-api-v1.yaml`;
 - artefatos mínimos de implantação Linux/Docker em `infra/portal/docker/`.
 
-A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial, área do cliente e painel administrativo interno. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração, downloads autenticados de artefatos publicados e a página **Assinaturas** para compra/cancelamento de capacidade adicional. Ela possui seleção de aparência claro/escuro/sistema. O painel interno `#/admin` usa autenticação separada e oferece pesquisa/detalhe de contas e instalações, billing/licenças/auditoria relacionados e revogação operacional por usuário `operator` com step-up TOTP. Upgrade/downgrade de assinatura com proration, alteração de método de pagamento pela área do cliente, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte, gestão completa de usuários internos pela interface, notas de suporte e ações corretivas comerciais continuam fora deste marco.
+A interface web do portal (`apps/portal-web/`) foi reestruturada como vitrine comercial, área do cliente e painel administrativo interno. O site público possui homepage, segurança/LGPD, evolução do produto, suporte, sobre nós, central de ajuda e planos/preços em tema ciano/branco. A área autenticada mantém cadastro, login/logout, configuração/verificação de MFA TOTP, confirmação de e-mail, solicitação/confirmação de recuperação de senha, visão geral da conta, emissão e listagem de códigos de ativação, listagem de instalações/licenças, ações confirmadas de revogação/migração, downloads autenticados de artefatos publicados e a página **Assinaturas** para compra/cancelamento de capacidade adicional. Ela possui seleção de aparência claro/escuro/sistema. O painel interno `#/admin` usa autenticação separada e oferece pesquisa/detalhe de contas e instalações, billing/licenças/auditoria relacionados, revogação operacional por usuário `operator` com step-up TOTP, métricas comerciais agregadas, triagem de sinais de abuso, notas de suporte, fila e reprocessamento de webhooks, backup manual e chaves promocionais. Alteração de método de pagamento pela área do cliente, upload/administração de artefatos pela interface, abertura de chamados, alteração de e-mail, recuperação de MFA por suporte e gestão completa de usuários internos pela interface continuam fora deste marco.
 
 Estrutura de rotas implementada:
 
@@ -1405,7 +1405,11 @@ Conta e sessão:
 - `POST /auth/mfa/setup/verify` — confirma e habilita TOTP;
 - `POST /auth/mfa/verify` — marca sessão existente como verificada por MFA;
 - `POST /auth/email-verifications` — reenvia a confirmação da conta autenticada, invalidando tokens anteriores;
-- `GET /accounts/me` — dados da conta autenticada.
+- `GET /accounts/me` — dados da conta autenticada;
+- `PUT /accounts/me/language` — atualiza o idioma preferido da conta (pt-BR/en), que orienta interface e e-mails;
+- `GET /accounts/me/export` — baixa ZIP de JSONs com os dados da conta (perfil, instalações, pedidos, assinaturas, concessões, códigos e auditoria);
+- `POST /accounts/me/deletion` — encerramento irreversível da conta: exige o e-mail da conta como confirmação e novo TOTP; cancela renovações no provedor, revoga sessões e anonimiza imediatamente, com retenção de 1 ano dos registros fiscais/operacionais até o purge pelo job de manutenção;
+- `POST /support/requests` — formulário público/autenticado de Bug Report / Feature Request entregue por e-mail ao suporte, com honeypot e rate limit.
 
 Administração interna, com cookie `portal_internal_session` independente:
 
@@ -1419,7 +1423,14 @@ Administração interna, com cookie `portal_internal_session` independente:
 - `GET /admin/accounts/{accountID}` — detalha conta, instalações, assinaturas, pedidos e auditoria relacionada;
 - `GET /admin/installations?query=` — pesquisa até 25 instalações por nome, fingerprint, URL, IDs ou dados da conta proprietária;
 - `GET /admin/installations/{installationID}` — detalha instalação, conta proprietária, licenças, billing e auditoria relacionada;
-- `POST /admin/installations/{installationID}/revoke` — revoga instalação/licenças ativas somente para `operator`, exigindo confirmação `REVOGAR`, motivo e novo TOTP de step-up.
+- `POST /admin/installations/{installationID}/revoke` — revoga instalação/licenças ativas somente para `operator`, exigindo confirmação `REVOGAR`, motivo e novo TOTP de step-up;
+- `GET /admin/metrics` — métricas comerciais agregadas (contas, instalações, assinaturas, pedidos, receita 30d, concessões, exclusões pendentes e MRR estimado pelo catálogo);
+- `GET /admin/abuse-signals` — triagem heurística de abuso por conta (past_due, rajadas de resgates/negações, múltiplas revogações, volume incomum de instalações);
+- `GET/POST /admin/accounts/{accountID}/notes` — notas de suporte internas por conta (criação somente para `operator`);
+- `GET /admin/webhooks?unprocessed=1` — fila de eventos Paddle pendentes ou falhos;
+- `POST /admin/webhooks/{eventID}/reprocess` — reprocessamento idempotente de evento armazenado, somente `operator`, com motivo e novo TOTP de step-up;
+- `GET/POST /admin/backup/status|run` — acompanhamento e disparo manual auditado do backup completo (step-up TOTP, arquivo-gatilho no volume `backup-status`);
+- `GET/POST /admin/promo-keys`, `POST /admin/promo-keys/{keyID}/revoke` — geração/listagem/revogação de chaves promocionais (criação e revogação com step-up TOTP).
 
 Licenciamento autenticado:
 
@@ -1434,7 +1445,13 @@ Billing autenticado:
 - `GET /billing/catalog` — catálogo interno de produtos, preços e disponibilidade do checkout;
 - `GET /billing/overview` — capacidade gratuita/paga por instalação, assinaturas e pedidos recentes;
 - `POST /billing/checkouts` — cria pedido e transação Paddle para uma instalação ativa da conta, exigindo e-mail confirmado;
-- `POST /billing/subscriptions/{subscriptionID}/cancel` — agenda o cancelamento da renovação para o fim do ciclo após novo TOTP.
+- `POST /billing/subscriptions/{subscriptionID}/cancel` — agenda o cancelamento da renovação para o fim do ciclo após novo TOTP;
+- `POST /billing/subscriptions/{subscriptionID}/change` — altera produto/ciclo/quantidade com novo TOTP: upgrades/aumentos cobrados imediatamente com `prorated_immediately`; downgrades/reduções agendados localmente e aplicados pelo job de manutenção antes do fim do período pago;
+- `POST /billing/subscriptions/{subscriptionID}/change/cancel` — desfaz a mudança agendada com novo TOTP;
+- `GET /billing/payments` — histórico de cobranças concluídas consultado ao vivo no Paddle;
+- `GET /billing/payments/{transactionID}/invoice` — URL PDF da fatura fiscal emitida pelo provedor;
+- `POST /promo-keys/redeem` — resgate de chave promocional vinculada a uma instalação ativa da conta;
+- `GET /promo-grants` — concessões promocionais ativas/expiradas/revogadas da conta.
 
 Downloads autenticados:
 

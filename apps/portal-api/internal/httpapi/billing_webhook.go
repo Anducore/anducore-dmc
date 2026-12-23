@@ -140,7 +140,7 @@ func (s *Server) handlePaddleWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.processPaddleWebhook(r, envelope); err != nil {
+	if err := s.processPaddleWebhook(r.Context(), requestIP(r), envelope); err != nil {
 		s.logger.Error("processar webhook Paddle", "event_id", envelope.EventID, "event_type", envelope.EventType, "error", err)
 		writeError(w, http.StatusInternalServerError, "webhook_processing_failed", "não foi possível processar o evento")
 		return
@@ -153,11 +153,11 @@ func (s *Server) handlePaddleWebhook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-func (s *Server) notifyBillingSubscriptionEvent(r *http.Request, accountID string, installation store.Installation, subscription store.BillingSubscription, eventType string) {
+func (s *Server) notifyBillingSubscriptionEvent(ctx context.Context, ip string, accountID string, installation store.Installation, subscription store.BillingSubscription, eventType string) {
 	if accountID == "" || s.emailSender == nil {
 		return
 	}
-	account, err := s.store.GetAccountByID(r.Context(), accountID)
+	account, err := s.store.GetAccountByID(ctx, accountID)
 	if err != nil {
 		s.logger.Error("consultar conta para notificação de billing", "account_id", accountID, "error", err)
 		return
@@ -173,33 +173,33 @@ func (s *Server) notifyBillingSubscriptionEvent(r *http.Request, accountID strin
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	sendCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if err := s.emailSender.Send(ctx, account.Email, subject, body); err != nil {
+	if err := s.emailSender.Send(sendCtx, account.Email, subject, body); err != nil {
 		s.logger.Error("enviar notificação de billing", "event_type", eventType, "subscription_id", subscription.ID, "error", err)
 	}
 }
 
-func (s *Server) processPaddleWebhook(r *http.Request, envelope paddleWebhookEnvelope) error {
+func (s *Server) processPaddleWebhook(ctx context.Context, ip string, envelope paddleWebhookEnvelope) error {
 	switch envelope.EventType {
 	case "transaction.paid", "transaction.completed", "transaction.payment_failed", "transaction.past_due", "transaction.canceled":
 		var data paddleTransactionEvent
 		if err := json.Unmarshal(envelope.Data, &data); err != nil {
 			return err
 		}
-		return s.processPaddleTransactionEvent(r, envelope.EventType, data)
+		return s.processPaddleTransactionEvent(ctx, ip, envelope.EventType, data)
 	case "subscription.created", "subscription.activated", "subscription.updated", "subscription.resumed", "subscription.past_due", "subscription.paused", "subscription.trialing", "subscription.canceled":
 		var data paddleSubscriptionEvent
 		if err := json.Unmarshal(envelope.Data, &data); err != nil {
 			return err
 		}
-		return s.processPaddleSubscriptionEvent(r, envelope, data)
+		return s.processPaddleSubscriptionEvent(ctx, ip, envelope, data)
 	default:
 		return nil
 	}
 }
 
-func (s *Server) processPaddleTransactionEvent(r *http.Request, eventType string, data paddleTransactionEvent) error {
+func (s *Server) processPaddleTransactionEvent(ctx context.Context, ip string, eventType string, data paddleTransactionEvent) error {
 	if data.Origin == "subscription_recurring" || data.Origin == "subscription_charge" || data.Origin == "subscription_payment_method_change" {
 		return nil
 	}
@@ -207,9 +207,9 @@ func (s *Server) processPaddleTransactionEvent(r *http.Request, eventType string
 	var order store.BillingOrder
 	var err error
 	if orderID != "" {
-		order, err = s.store.GetBillingOrderByID(r.Context(), orderID)
+		order, err = s.store.GetBillingOrderByID(ctx, orderID)
 	} else if data.ID != "" {
-		order, err = s.store.GetBillingOrderByTransactionID(r.Context(), data.ID)
+		order, err = s.store.GetBillingOrderByTransactionID(ctx, data.ID)
 	} else {
 		return nil
 	}
@@ -261,10 +261,10 @@ func (s *Server) processPaddleTransactionEvent(r *http.Request, eventType string
 		}
 	}
 	order.UpdatedAt = time.Now().UnixMilli()
-	if err := s.store.SaveBillingOrder(r.Context(), order); err != nil {
+	if err := s.store.SaveBillingOrder(ctx, order); err != nil {
 		return err
 	}
-	s.audit(r.Context(), nullString(order.AccountID), "billing.transaction_"+strings.TrimPrefix(eventType, "transaction."), "billing_order", order.ID, map[string]any{"provider_transaction_id": data.ID, "provider_status": data.Status}, requestIP(r))
+	s.audit(ctx, nullString(order.AccountID), "billing.transaction_"+strings.TrimPrefix(eventType, "transaction."), "billing_order", order.ID, map[string]any{"provider_transaction_id": data.ID, "provider_status": data.Status}, ip)
 	return nil
 }
 
@@ -299,11 +299,11 @@ func subscriptionQuantity(data paddleSubscriptionEvent, priceID string) int64 {
 	return 1
 }
 
-func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddleWebhookEnvelope, data paddleSubscriptionEvent) error {
+func (s *Server) processPaddleSubscriptionEvent(ctx context.Context, ip string, envelope paddleWebhookEnvelope, data paddleSubscriptionEvent) error {
 	if data.ID == "" {
 		return nil
 	}
-	existing, existingErr := s.store.GetBillingSubscriptionByProviderID(r.Context(), data.ID)
+	existing, existingErr := s.store.GetBillingSubscriptionByProviderID(ctx, data.ID)
 	if existingErr != nil && !errors.Is(existingErr, store.ErrNotFound) {
 		return existingErr
 	}
@@ -328,7 +328,7 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 	hasOrder := false
 	if orderID != "" {
 		var err error
-		order, err = s.store.GetBillingOrderByID(r.Context(), orderID)
+		order, err = s.store.GetBillingOrderByID(ctx, orderID)
 		if err == nil {
 			hasOrder = true
 		} else if !errors.Is(err, store.ErrNotFound) {
@@ -337,7 +337,7 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 	}
 	if !hasOrder && data.TransactionID != "" {
 		var err error
-		order, err = s.store.GetBillingOrderByTransactionID(r.Context(), data.TransactionID)
+		order, err = s.store.GetBillingOrderByTransactionID(ctx, data.TransactionID)
 		if err == nil {
 			hasOrder = true
 			orderID = order.ID
@@ -380,7 +380,7 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 	if !ok || !billing.ValidBillingCycle(billingCycle) || accountID == "" || installationID == "" {
 		return nil
 	}
-	installation, err := s.store.GetInstallationByID(r.Context(), installationID)
+	installation, err := s.store.GetInstallationByID(ctx, installationID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil
@@ -444,7 +444,25 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 	} else if data.Status == "canceled" {
 		subscription.CanceledAt = sql.NullInt64{Int64: occurredAt, Valid: true}
 	}
-	if err := s.store.UpsertBillingSubscription(r.Context(), subscription); err != nil {
+	// Rastreamento de inadimplência para a cadência de lembretes (falha, +3d,
+	// +7d): a entrada em past_due marca o início do ciclo; a saída limpa.
+	if data.Status == "past_due" {
+		if previousStatus != "past_due" {
+			subscription.PastDueSince = sql.NullInt64{Int64: occurredAt, Valid: true}
+		} else {
+			subscription.PastDueSince = existing.PastDueSince
+			subscription.LastDunningReminderAt = existing.LastDunningReminderAt
+		}
+	}
+	// Mudanças agendadas localmente (downgrade no fim do ciclo) sobrevivem a
+	// eventos de webhook não relacionados; o job de manutenção aplica e limpa.
+	if existingErr == nil {
+		subscription.PendingProductCode = existing.PendingProductCode
+		subscription.PendingBillingCycle = existing.PendingBillingCycle
+		subscription.PendingQuantity = existing.PendingQuantity
+		subscription.PendingEffectiveAt = existing.PendingEffectiveAt
+	}
+	if err := s.store.UpsertBillingSubscription(ctx, subscription); err != nil {
 		return err
 	}
 	if hasOrder && data.TransactionID != "" {
@@ -460,22 +478,22 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 				order.Status = "completed"
 			}
 			order.UpdatedAt = now
-			if err := s.store.SaveBillingOrder(r.Context(), order); err != nil {
+			if err := s.store.SaveBillingOrder(ctx, order); err != nil {
 				return err
 			}
 		}
 	}
-	s.audit(r.Context(), nullString(accountID), "billing.subscription_"+strings.TrimPrefix(envelope.EventType, "subscription."), "billing_subscription", subscription.ID, map[string]any{"provider_subscription_id": data.ID, "status": data.Status, "capacity": subscription.Capacity}, requestIP(r))
+	s.audit(ctx, nullString(accountID), "billing.subscription_"+strings.TrimPrefix(envelope.EventType, "subscription."), "billing_subscription", subscription.ID, map[string]any{"provider_subscription_id": data.ID, "status": data.Status, "capacity": subscription.Capacity}, ip)
 	activationLikeStatus := data.Status == "active" || data.Status == "trialing"
 	alreadyActivationLike := previousStatus == "active" || previousStatus == "trialing"
 	firstActivation := (envelope.EventType == "subscription.created" || envelope.EventType == "subscription.activated" || envelope.EventType == "subscription.trialing") && activationLikeStatus && !alreadyActivationLike
 	if firstActivation {
-		s.notifyBillingSubscriptionEvent(r, accountID, installation, subscription, envelope.EventType)
+		s.notifyBillingSubscriptionEvent(ctx, ip, accountID, installation, subscription, envelope.EventType)
 	} else if envelope.EventType == "subscription.past_due" || envelope.EventType == "subscription.canceled" {
-		s.notifyBillingSubscriptionEvent(r, accountID, installation, subscription, envelope.EventType)
+		s.notifyBillingSubscriptionEvent(ctx, ip, accountID, installation, subscription, envelope.EventType)
 	}
 	if firstActivation && product.Code == billing.ProductUnlimited {
-		s.cancelInstallationSubscriptionsForUnlimited(r, accountID, installation, subscription)
+		s.cancelInstallationSubscriptionsForUnlimited(ctx, ip, accountID, installation, subscription)
 	}
 	return nil
 }
@@ -485,16 +503,16 @@ func (s *Server) processPaddleSubscriptionEvent(r *http.Request, envelope paddle
 // uma assinatura ilimitada é ativada, evitando cobranças recorrentes de pacotes
 // que passam a ser redundantes. Falhas individuais são registradas sem abortar
 // o processamento do webhook; o cliente pode repetir o cancelamento manualmente.
-func (s *Server) cancelInstallationSubscriptionsForUnlimited(r *http.Request, accountID string, installation store.Installation, unlimitedSubscription store.BillingSubscription) {
+func (s *Server) cancelInstallationSubscriptionsForUnlimited(ctx context.Context, ip string, accountID string, installation store.Installation, unlimitedSubscription store.BillingSubscription) {
 	if !s.paymentProviderConfigured() {
 		return
 	}
-	subscriptions, err := s.store.ListInstallationBillingSubscriptions(r.Context(), installation.ID)
+	subscriptions, err := s.store.ListInstallationBillingSubscriptions(ctx, installation.ID)
 	if err != nil {
 		s.logger.Error("listar assinaturas para cancelamento por ilimitado", "installation_id", installation.ID, "error", err)
 		return
 	}
-	account, accountErr := s.store.GetAccountByID(r.Context(), accountID)
+	account, accountErr := s.store.GetAccountByID(ctx, accountID)
 	now := time.Now().UnixMilli()
 	for _, other := range subscriptions {
 		if other.ID == unlimitedSubscription.ID || other.CancelAtPeriodEnd == 1 || other.Status == "canceled" {
@@ -503,16 +521,16 @@ func (s *Server) cancelInstallationSubscriptionsForUnlimited(r *http.Request, ac
 		if other.Status != "active" && other.Status != "trialing" && other.Status != "past_due" {
 			continue
 		}
-		if err := s.payments.CancelSubscription(r.Context(), other.ProviderSubscriptionID); err != nil {
+		if err := s.payments.CancelSubscription(ctx, other.ProviderSubscriptionID); err != nil {
 			s.logger.Error("cancelar assinatura substituída por ilimitado no provedor", "subscription_id", other.ID, "provider_subscription_id", other.ProviderSubscriptionID, "error", err)
 			continue
 		}
 		other.CancelAtPeriodEnd = 1
 		other.UpdatedAt = now
-		if err := s.store.UpsertBillingSubscription(r.Context(), other); err != nil {
+		if err := s.store.UpsertBillingSubscription(ctx, other); err != nil {
 			s.logger.Error("registrar cancelamento local de assinatura substituída", "subscription_id", other.ID, "error", err)
 		}
-		s.audit(r.Context(), nullString(accountID), "billing.subscription_auto_canceled_unlimited", "billing_subscription", other.ID, map[string]any{"provider_subscription_id": other.ProviderSubscriptionID, "unlimited_subscription_id": unlimitedSubscription.ID}, requestIP(r))
+		s.audit(ctx, nullString(accountID), "billing.subscription_auto_canceled_unlimited", "billing_subscription", other.ID, map[string]any{"provider_subscription_id": other.ProviderSubscriptionID, "unlimited_subscription_id": unlimitedSubscription.ID}, ip)
 		if accountErr == nil && s.emailSender != nil {
 			product, _ := billing.FindProduct(other.ProductCode)
 			productName := product.Name
@@ -521,8 +539,8 @@ func (s *Server) cancelInstallationSubscriptionsForUnlimited(r *http.Request, ac
 			}
 			portalURL := strings.TrimRight(s.cfg.PublicURL, "/") + "/#/conta/assinaturas"
 			subject, body := mailSubscriptionReplacedByUnlimited(account, productName, mailCycleLabel(other.BillingCycle, accountLanguage(account)), installation.Name, portalURL)
-			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-			if err := s.emailSender.Send(ctx, account.Email, subject, body); err != nil {
+			sendCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			if err := s.emailSender.Send(sendCtx, account.Email, subject, body); err != nil {
 				s.logger.Error("enviar notificação de substituição por ilimitado", "subscription_id", other.ID, "error", err)
 			}
 			cancel()

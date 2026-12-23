@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -26,6 +27,15 @@ import (
 type fakePaymentProvider struct {
 	checkoutRequest billing.CheckoutRequest
 	canceled        []string
+	updates         []updateCall
+	updateErr       error
+	transactions    []billing.PaymentTransaction
+	invoiceURL      string
+}
+
+type updateCall struct {
+	subscriptionID string
+	request        billing.SubscriptionUpdateRequest
 }
 
 func (f *fakePaymentProvider) Configured() bool { return true }
@@ -38,6 +48,34 @@ func (f *fakePaymentProvider) CreateCheckout(_ context.Context, request billing.
 func (f *fakePaymentProvider) CancelSubscription(_ context.Context, providerSubscriptionID string) error {
 	f.canceled = append(f.canceled, providerSubscriptionID)
 	return nil
+}
+
+func (f *fakePaymentProvider) UpdateSubscription(_ context.Context, providerSubscriptionID string, request billing.SubscriptionUpdateRequest) error {
+	if f.updateErr != nil {
+		return f.updateErr
+	}
+	f.updates = append(f.updates, updateCall{subscriptionID: providerSubscriptionID, request: request})
+	return nil
+}
+
+func (f *fakePaymentProvider) ListTransactions(_ context.Context, _ string, _ int) ([]billing.PaymentTransaction, error) {
+	return f.transactions, nil
+}
+
+func (f *fakePaymentProvider) GetTransaction(_ context.Context, transactionID string) (billing.PaymentTransaction, error) {
+	for _, transaction := range f.transactions {
+		if transaction.ID == transactionID {
+			return transaction, nil
+		}
+	}
+	return billing.PaymentTransaction{}, errors.New("transação não encontrada")
+}
+
+func (f *fakePaymentProvider) GetTransactionInvoice(_ context.Context, _ string) (string, error) {
+	if f.invoiceURL == "" {
+		return "", errors.New("fatura indisponível")
+	}
+	return f.invoiceURL, nil
 }
 
 func newBillingTestServer(t *testing.T) (*Server, ed25519.PublicKey, *captureEmailSender) {

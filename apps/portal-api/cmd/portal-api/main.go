@@ -96,6 +96,9 @@ func runServer(ctx context.Context, configPath string) int {
 		return 1
 	}
 	api := httpapi.NewServer(cfg, logger, portalStore, signingKey, publicKey, version, emailSender)
+	// Manutenção comercial: aplica downgrades agendados ao fim do ciclo,
+	// lembretes de inadimplência (+3d/+7d) e purge de contas após retenção.
+	go api.RunMaintenanceLoop(ctx, 15*time.Minute)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
 		Handler:           api.Handler(),

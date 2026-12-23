@@ -13,17 +13,20 @@ var ErrCodeExhausted = errors.New("código de ativação expirado, revogado ou e
 var ErrFreeLicenseAssigned = errors.New("franquia gratuita já atribuída")
 
 type Account struct {
-	ID                string
-	Email             string
-	DisplayName       string
-	PasswordHash      string
-	TotpSecret        sql.NullString
-	TotpEnabled       int64
-	IsActive          int64
-	EmailVerifiedAt   sql.NullInt64
-	PreferredLanguage string
-	CreatedAt         int64
-	UpdatedAt         int64
+	ID                  string
+	Email               string
+	DisplayName         string
+	PasswordHash        string
+	TotpSecret          sql.NullString
+	TotpEnabled         int64
+	IsActive            int64
+	EmailVerifiedAt     sql.NullInt64
+	PreferredLanguage   string
+	DeletionRequestedAt sql.NullInt64
+	AnonymizedAt        sql.NullInt64
+	RetentionUntil      sql.NullInt64
+	CreatedAt           int64
+	UpdatedAt           int64
 }
 
 type InternalUser struct {
@@ -202,8 +205,26 @@ type BillingSubscription struct {
 	CancelAtPeriodEnd      int64
 	CanceledAt             sql.NullInt64
 	LastEventAt            int64
+	PendingProductCode     sql.NullString
+	PendingBillingCycle    sql.NullString
+	PendingQuantity        sql.NullInt64
+	PendingEffectiveAt     sql.NullInt64
+	PastDueSince           sql.NullInt64
+	LastDunningReminderAt  sql.NullInt64
 	CreatedAt              int64
 	UpdatedAt              int64
+}
+
+// SupportNote é uma nota interna de suporte registrada no painel
+// administrativo, vinculada à conta do cliente e opcionalmente a uma
+// instalação específica. Nunca exposta na API do cliente.
+type SupportNote struct {
+	ID             string
+	AccountID      string
+	InstallationID sql.NullString
+	InternalUserID string
+	Note           string
+	CreatedAt      int64
 }
 
 type BillingWebhookEvent struct {
@@ -336,8 +357,69 @@ type Store interface {
 	CreateBillingWebhookEvent(ctx context.Context, event BillingWebhookEvent) error
 	GetBillingWebhookEvent(ctx context.Context, eventID string) (BillingWebhookEvent, error)
 	MarkBillingWebhookEventProcessed(ctx context.Context, eventID string, processingError string, processedAt int64) error
+	// ListBillingWebhookEvents devolve eventos de webhook recentes; quando
+	// unprocessedOnly, apenas os sem processed_at (falhas e pendentes).
+	ListBillingWebhookEvents(ctx context.Context, unprocessedOnly bool, limit int64) ([]BillingWebhookEvent, error)
+
+	// ListBillingSubscriptionsForMaintenance devolve assinaturas que exigem
+	// ação do job de manutenção: mudança agendada vencida (pending_effective_at
+	// <= now) ou estado past_due elegível a lembrete de inadimplência.
+	ListBillingSubscriptionsForMaintenance(ctx context.Context, now int64) ([]BillingSubscription, error)
+	// ListActiveBillingSubscriptions devolve assinaturas nos estados
+	// informados — usada por métricas agregadas e pelo job de retenção.
+	ListBillingSubscriptionsByStatus(ctx context.Context, statuses []string, limit int64) ([]BillingSubscription, error)
+
+	// MarkAccountDeletionRequested anonimiza os dados pessoais da conta e
+	// agenda a retenção fiscal. A operação é atômica com a revogação das
+	// sessões da conta.
+	MarkAccountDeletionRequested(ctx context.Context, accountID, tombstoneEmail string, requestedAt, retentionUntil int64) error
+	// ListAccountsPastRetention devolve contas anonimizadas cujo prazo de
+	// retenção legal expirou — candidatas a remoção definitiva em cascata.
+	ListAccountsPastRetention(ctx context.Context, now int64, limit int64) ([]Account, error)
+	DeleteAccount(ctx context.Context, accountID string) error
+	DeleteSessionsByAccount(ctx context.Context, accountID string) error
+
+	CreateSupportNote(ctx context.Context, note SupportNote) error
+	ListSupportNotes(ctx context.Context, accountID string, limit int64) ([]SupportNote, error)
+
+	// AdminCommercialMetrics agrega métricas comerciais do portal em uma
+	// única passada para o painel interno.
+	AdminCommercialMetrics(ctx context.Context, now int64) (CommercialMetrics, error)
+	// AdminAbuseSignals devolve contadores por conta usados para sinalizar
+	// padrões anômalos (instalações, ativações, inadimplência, resgates).
+	AdminAbuseSignals(ctx context.Context, now int64) ([]AbuseSignalRow, error)
 
 	CreateAuditEvent(ctx context.Context, event AuditEvent) error
 	ListAuditEvents(ctx context.Context, filter AuditEventFilter) ([]AuditEvent, error)
 	Close() error
+}
+
+// CommercialMetrics agrega os contadores exibidos no painel interno.
+type CommercialMetrics struct {
+	AccountsTotal            int64
+	AccountsVerified         int64
+	AccountsNew30d           int64
+	InstallationsTotal       int64
+	InstallationsActive      int64
+	SubscriptionsActive      int64
+	SubscriptionsPastDue     int64
+	SubscriptionsCanceling   int64
+	CapacityCommercial       int64
+	OrdersCompleted30d       int64
+	RevenueCompleted30dCents int64
+	PromoGrantsActive        int64
+	DeletionsPending         int64
+}
+
+// AbuseSignalRow contém contadores agregados de uma conta para triagem de
+// sinais de abuso operacional no painel interno.
+type AbuseSignalRow struct {
+	AccountID            string
+	Email                string
+	InstallationsActive  int64
+	InstallationsRevoked int64
+	Orders30d            int64
+	PastDueSubs          int64
+	PromoRedemptions30d  int64
+	AuditDenied30d       int64
 }

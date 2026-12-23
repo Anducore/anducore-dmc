@@ -2,6 +2,16 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-23 — Portal: Etapa 2 de operação comercial completa
+
+- **Mudança de assinatura com regra comercial do mantenedor**: upgrades e aumentos de quantidade cobrados imediatamente no Paddle com `prorated_immediately`; downgrades e reduções agendados localmente (`pending_*`) e aplicados por um novo job de manutenção ~2h antes do fim do período pago com `do_not_bill` — necessário porque o Paddle não agenda mudanças de itens. Janela de 30 minutos antes da próxima cobrança protegida.
+- **Histórico de pagamentos e faturas sem espelho local**: `GET /billing/payments` consulta transações concluídas ao vivo no Paddle e `GET /billing/payments/{txn}/invoice` devolve a URL PDF da fatura fiscal emitida pelo provedor — coerente com a política de não armazenar dados fiscais no portal.
+- **Inadimplência notificada em cadência**: `past_due_since` orienta lembretes bilíngues na falha inicial, +3 dias e +7 dias com aviso final, enviados pelo job periódico e auditados.
+- **Ciclo de vida da conta**: exportação de dados em ZIP de JSONs e encerramento com confirmação por e-mail + TOTP — renovações canceladas no provedor, sessões revogadas, conta anonimizada imediatamente e registros fiscais/operacionais retidos por 1 ano até o purge.
+- **Painel interno comercial**: métricas agregadas com MRR estimado, triagem heurística de abuso, notas de suporte por conta e fila de webhooks com reprocessamento idempotente sob step-up TOTP.
+- **Interface completa**: formulário de alteração com prévia de cobrança, badge de mudança agendada, painel de pagamentos, página `#/conta/dados` (bilíngue) e quatro painéis comerciais no `#/admin`. Revisão do dashboard Paddle sandbox confirmada: produtos, 10 price IDs, webhook com 13 eventos, chave de API com escopos suficientes e token client-side íntegros.
+- **Validação**: 10 testes novos cobrindo proration, agendamento/aplicação de downgrade, cadência de dunning, exportação, anonimização, purge por retenção, métricas, sinais, notas e reprocessamento; suite `go test ./...` verde, `tsc` + `vite build` limpos.
+
 ## 2026-12-22 — 0.7.8: seleção segura de monitores no desktop remoto Windows
 
 - O desktop remoto Windows passou a suportar seleção explícita do monitor primário, de um monitor individual ou de todos os monitores antes do início da sessão, com indicação da região ativa no console e bloqueio de troca durante a sessão para impedir mistura de espaços de coordenadas.

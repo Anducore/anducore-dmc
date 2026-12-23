@@ -15,6 +15,7 @@ const pageTitles: Record<AccountPage, { title: string; subtitle: string }> = {
   installations: { title: "Instalações", subtitle: "Servidores self-hosted vinculados à conta comercial." },
   downloads: { title: "Downloads", subtitle: "Instaladores, agentes, versões e verificação de integridade." },
   billing: { title: "Assinaturas", subtitle: "Capacidade contratada, compras, renovação e cancelamento." },
+  account: { title: "Conta", subtitle: "Exportação de dados pessoais e encerramento da conta comercial." },
 };
 
 function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
@@ -95,6 +96,7 @@ export default function AccountLayout({ session, page, onLogout, children }: { s
     { id: "installations" as const, label: t("Instalações") },
     { id: "downloads" as const, label: t("Downloads") },
     { id: "billing" as const, label: t("Assinaturas") },
+    { id: "account" as const, label: t("Conta") },
   ];
   const current = pageTitles[page];
 

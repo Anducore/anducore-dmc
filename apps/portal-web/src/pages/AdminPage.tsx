@@ -10,12 +10,18 @@ import type {
   AdminAccountSearchResponse,
   AdminAccountSummary,
   AdminAuditEvent,
+  AdminAbuseSignalsResponse,
   AdminBackupStatusResponse,
   AdminInstallationDetailResponse,
+  AdminMetricsResponse,
   AdminPromoKeyCreateResponse,
   AdminPromoKeyListResponse,
   AdminInstallationInfo,
   AdminInstallationSearchResponse,
+  AdminSupportNote,
+  AdminSupportNotesResponse,
+  AdminWebhookEvent,
+  AdminWebhookEventsResponse,
   InstallationActionResponse,
   InternalAdminSessionResponse,
 } from "../types";
@@ -190,7 +196,7 @@ function BillingSummary({ subscriptions, orders }: { subscriptions: AdminAccount
   );
 }
 
-function AccountDetail({ detail, onOpenInstallation }: { detail: AdminAccountDetailResponse; onOpenInstallation: (id: string) => void }) {
+function AccountDetail({ detail, canOperate, onOpenInstallation }: { detail: AdminAccountDetailResponse; canOperate: boolean; onOpenInstallation: (id: string) => void }) {
   const account = detail.account;
   return (
     <div className="space-y-5">
@@ -224,6 +230,8 @@ function AccountDetail({ detail, onOpenInstallation }: { detail: AdminAccountDet
       <Panel title="Billing" description="Assinaturas e pedidos conhecidos pelo portal.">
         <BillingSummary subscriptions={detail.subscriptions} orders={detail.orders} />
       </Panel>
+
+      <SupportNotesPanel accountID={detail.account.id} installations={detail.installations} canOperate={canOperate} />
 
       <Panel title="Auditoria comercial" description="Eventos mais recentes relacionados à conta e às instalações dela.">
         <AuditEventList events={detail.audit_events} />
@@ -749,6 +757,288 @@ function PromoKeysPanel({ canOperate }: { canOperate: boolean }) {
   );
 }
 
+function MetricsPanel() {
+  const [metrics, setMetrics] = useState<AdminMetricsResponse | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setMetrics(await api<AdminMetricsResponse>("/admin/metrics"));
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível carregar as métricas comerciais."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const items = metrics ? [
+    { label: "Contas", value: metrics.accounts_total, detail: `${metrics.accounts_verified} verificadas · ${metrics.accounts_new_30d} em 30d` },
+    { label: "Instalações", value: metrics.installations_active, detail: `${metrics.installations_total} no total` },
+    { label: "Assinaturas ativas", value: metrics.subscriptions_active, detail: `${metrics.subscriptions_past_due} past_due · ${metrics.subscriptions_canceling} cancelando` },
+    { label: "MRR estimado", value: formatUsdCents(metrics.mrr_cents_estimate), detail: `${metrics.currency} · estimativa pelo catálogo interno` },
+    { label: "Receita em 30d", value: formatUsdCents(metrics.revenue_completed_30d_cents), detail: `${metrics.orders_completed_30d} pedidos concluídos` },
+    { label: "Outros", value: metrics.deletions_pending, detail: `exclusões na fila de retenção · ${metrics.promo_grants_active} concessões ativas · capacidade ${metrics.capacity_commercial}` },
+  ] : [];
+
+  return (
+    <Panel title="Métricas comerciais" description="Agregados do portal — receita fiscal real permanece no Paddle." actions={<Button size="sm" variant="secondary" onClick={() => void load()}>Atualizar</Button>}>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {metrics ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => (
+            <div key={item.label} className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5">
+              <div className="text-xs uppercase tracking-wide text-slate-500">{item.label}</div>
+              <div className="mt-1 text-xl font-semibold text-slate-100">{item.value}</div>
+              <div className="mt-1 text-xs leading-4 text-slate-500">{item.detail}</div>
+            </div>
+          ))}
+        </div>
+      ) : !error ? <LoadingBlock message="Carregando métricas..." /> : null}
+    </Panel>
+  );
+}
+
+const abuseSignalLabels: Record<string, string> = {
+  past_due: "inadimplência",
+  promo_redemption_burst: "rajada de resgates promocionais",
+  denied_operation_burst: "rajada de operações negadas",
+  multiple_revoked_installations: "múltiplas instalações revogadas",
+  unusual_installation_count: "volume incomum de instalações",
+};
+
+function AbuseSignalsPanel({ onOpenAccount }: { onOpenAccount: (id: string) => void }) {
+  const [data, setData] = useState<AdminAbuseSignalsResponse | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api<AdminAbuseSignalsResponse>("/admin/abuse-signals"));
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível carregar os sinais de abuso."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <Panel title="Sinais de abuso" description="Triagem heurística para revisão humana — não bloqueia nada automaticamente." actions={<Button size="sm" variant="secondary" onClick={() => void load()}>Atualizar</Button>}>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {data ? (
+        data.items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-700 px-4 py-7 text-center text-sm text-slate-400">Nenhum sinal ativo — {data.accounts_scanned} conta(s) analisadas.</div>
+        ) : (
+          <div className="space-y-2">
+            <div className="text-xs text-slate-500">{data.accounts_flagged} de {data.accounts_scanned} conta(s) sinalizadas.</div>
+            {data.items.map((item) => (
+              <button key={item.account_id} className="w-full rounded-xl border border-slate-800 bg-slate-950/55 p-4 text-left transition hover:border-amber-500/40" type="button" onClick={() => onOpenAccount(item.account_id)}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-cyan-200">{item.email ?? item.account_id}</span>
+                  {item.signals.map((signal) => <Badge key={signal} tone="warning">{abuseSignalLabels[signal] ?? signal}</Badge>)}
+                </div>
+                <div className="mt-2 text-xs text-slate-500">
+                  {item.installations_active} ativa(s) · {item.installations_revoked} revogada(s) · {item.past_due_subs} past_due · {item.promo_redemptions_30d} resgates/30d · {item.audit_denied_30d} negadas/30d
+                </div>
+              </button>
+            ))}
+          </div>
+        )
+      ) : !error ? <LoadingBlock message="Analisando sinais..." /> : null}
+    </Panel>
+  );
+}
+
+function WebhooksPanel({ canOperate }: { canOperate: boolean }) {
+  const [events, setEvents] = useState<AdminWebhookEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reprocessID, setReprocessID] = useState("");
+  const [reason, setReason] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [processing, setProcessing] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api<AdminWebhookEventsResponse>("/admin/webhooks?unprocessed=1");
+      setEvents(response.events);
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível carregar a fila de webhooks."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleReprocess(event: FormEvent) {
+    event.preventDefault();
+    setProcessing(true);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/admin/webhooks/${reprocessID}/reprocess`, { method: "POST", body: { reason: reason.trim(), totp_code: totpCode.trim() } });
+      setNotice(`Evento ${reprocessID} reprocessado com sucesso.`);
+      setReprocessID("");
+      setReason("");
+      setTotpCode("");
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause, "O reprocessamento falhou."));
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  return (
+    <Panel title="Fila de webhooks" description="Eventos Paddle pendentes ou com falha de processamento. O reprocessamento é idempotente." actions={<Button size="sm" variant="secondary" loading={loading} onClick={() => void load()}>Atualizar</Button>}>
+      {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
+      {notice ? <div className="mb-4"><Alert variant="success">{notice}</Alert></div> : null}
+      {reprocessID ? (
+        <form className="mb-4 space-y-3 rounded-xl border border-cyan-500/25 bg-cyan-500/6 p-4" onSubmit={handleReprocess}>
+          <div className="text-sm font-semibold text-cyan-100">Reprocessar {reprocessID}</div>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <TextField label="Motivo (obrigatório)" required minLength={3} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <TextField label="Código MFA" inputMode="numeric" autoComplete="one-time-code" required value={totpCode} onChange={(event) => setTotpCode(event.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit" loading={processing}>Confirmar reprocessamento</Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setReprocessID("")}>Voltar</Button>
+          </div>
+        </form>
+      ) : null}
+      {!loading && events.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-700 px-4 py-7 text-center text-sm text-slate-400">Fila vazia — nenhum evento pendente ou falho.</div>
+      ) : null}
+      {events.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-left text-sm">
+            <thead className="text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="pb-3 pr-4">Evento</th>
+                <th className="pb-3 pr-4">Tipo</th>
+                <th className="pb-3 pr-4">Estado</th>
+                <th className="pb-3">Ação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {events.map((event) => (
+                <tr key={event.event_id}>
+                  <td className="py-3 pr-4">
+                    <div className="font-mono text-xs text-slate-300">{event.event_id}</div>
+                    <div className="mt-1 text-xs text-slate-500">{event.occurred_at ? formatUnixMillis(event.occurred_at) : formatUnixMillis(event.created_at)}</div>
+                  </td>
+                  <td className="py-3 pr-4 text-slate-300">{event.event_type}</td>
+                  <td className="py-3 pr-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={event.processing_error ? "danger" : "warning"}>{event.processing_error ? "falhou" : "pendente"}</Badge>
+                      {event.processing_error ? <span className="text-xs text-red-200">{event.processing_error}</span> : null}
+                    </div>
+                  </td>
+                  <td className="py-3">
+                    {canOperate ? (
+                      <button type="button" className="text-sm font-medium text-cyan-300 hover:text-cyan-200" onClick={() => { setReprocessID(event.event_id); setReason(""); setTotpCode(""); }}>Reprocessar</button>
+                    ) : <span className="text-slate-600">—</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+function SupportNotesPanel({ accountID, installations, canOperate }: { accountID: string; installations: AdminInstallationInfo[]; canOperate: boolean }) {
+  const [notes, setNotes] = useState<AdminSupportNote[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [installationID, setInstallationID] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api<AdminSupportNotesResponse>(`/admin/accounts/${accountID}/notes`);
+      setNotes(response.notes);
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível carregar as notas de suporte."));
+    } finally {
+      setLoading(false);
+    }
+  }, [accountID]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleCreate(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/admin/accounts/${accountID}/notes`, {
+        method: "POST",
+        body: { note: note.trim(), installation_id: installationID || undefined },
+      });
+      setNote("");
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível registrar a nota."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const installationNames = new Map(installations.map((installation) => [installation.id, installation.name]));
+
+  return (
+    <Panel title="Notas de suporte" description="Histórico interno de atendimento — visível apenas à equipe, nunca ao cliente." actions={<Button size="sm" variant="secondary" loading={loading} onClick={() => void load()}>Atualizar</Button>}>
+      {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
+      {canOperate ? (
+        <form className="mb-4 space-y-3" onSubmit={handleCreate}>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
+            <TextField label="Nova nota" required maxLength={4000} value={note} onChange={(event) => setNote(event.target.value)} placeholder="resumo do atendimento, combinação, contexto..." />
+            <SelectField label="Instalação (opcional)" value={installationID} onChange={(event) => setInstallationID(event.target.value)}>
+              <option value="">nenhuma</option>
+              {installations.map((installation) => <option key={installation.id} value={installation.id}>{installation.name}</option>)}
+            </SelectField>
+          </div>
+          <Button size="sm" type="submit" loading={saving} disabled={note.trim() === ""}>Registrar nota</Button>
+        </form>
+      ) : null}
+      {!loading && notes.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-700 px-4 py-7 text-center text-sm text-slate-400">Nenhuma nota registrada para esta conta.</div>
+      ) : null}
+      {notes.length > 0 ? (
+        <div className="space-y-3">
+          {notes.map((item) => (
+            <article key={item.id} className="rounded-xl border border-slate-800 bg-slate-950/55 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="text-cyan-200">{item.author_email ?? item.internal_user_id}</span>
+                <span>·</span>
+                <span>{formatUnixMillis(item.created_at)}</span>
+                {item.installation_id ? <><span>·</span><span className="text-slate-400">{installationNames.get(item.installation_id) ?? item.installation_id}</span></> : null}
+              </div>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-200">{item.note}</p>
+            </article>
+          ))}
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
 function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionResponse; onLogout: () => void }) {
   const [query, setQuery] = useState("");
   const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
@@ -880,14 +1170,19 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
           {error ? <div className="mb-5"><Alert variant="error">{error}</Alert></div> : null}
           {detailLoading ? <Card className="p-5"><LoadingBlock message="Carregando detalhes operacionais..." /></Card> : null}
           {!detailLoading && selected === null ? (
-            <Card className="p-10 text-center">
-              <h2 className="text-xl font-semibold text-slate-100">Selecione uma conta ou instalação</h2>
-              <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-400">
-                A pesquisa inicial lista os registros mais recentes. Os detalhes incluem licenças, assinaturas, eventos e auditoria comercial. A revogação é restrita a operadores e exige novo código MFA, confirmação textual e motivo obrigatório.
-              </p>
-            </Card>
+            <div className="space-y-5">
+              <Card className="p-10 text-center">
+                <h2 className="text-xl font-semibold text-slate-100">Selecione uma conta ou instalação</h2>
+                <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-400">
+                  A pesquisa inicial lista os registros mais recentes. Os detalhes incluem licenças, assinaturas, eventos e auditoria comercial. A revogação é restrita a operadores e exige novo código MFA, confirmação textual e motivo obrigatório.
+                </p>
+              </Card>
+              <MetricsPanel />
+              <AbuseSignalsPanel onOpenAccount={(id) => void openDetail({ kind: "account", id })} />
+              <WebhooksPanel canOperate={session.internal_user.can_revoke} />
+            </div>
           ) : null}
-          {!detailLoading && accountDetail ? <AccountDetail detail={accountDetail} onOpenInstallation={(id) => void openDetail({ kind: "installation", id })} /> : null}
+          {!detailLoading && accountDetail ? <AccountDetail detail={accountDetail} canOperate={session.internal_user.can_revoke} onOpenInstallation={(id) => void openDetail({ kind: "installation", id })} /> : null}
           {!detailLoading && installationDetail ? <InstallationDetail detail={installationDetail} canRevoke={session.internal_user.can_revoke} onOpenAccount={(id) => void openDetail({ kind: "account", id })} onReload={reloadSelected} /> : null}
         </div>
       </main>

@@ -1,5 +1,5 @@
 export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "about" | "help" | "pricing" | "contract";
-export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing";
+export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing" | "account";
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
 export type PortalRoute =
@@ -55,6 +55,8 @@ export function parsePortalRoute(hash: string): PortalRoute {
       return { kind: "account", page: "downloads" };
     case "#/conta/assinaturas":
       return { kind: "account", page: "billing" };
+    case "#/conta/dados":
+      return { kind: "account", page: "account" };
     case "#/conta":
     case "#/visao-geral":
       return { kind: "account", page: "overview" };
@@ -73,6 +75,8 @@ export function accountPageHash(page: AccountPage): string {
       return "#/conta/downloads";
     case "billing":
       return "#/conta/assinaturas";
+    case "account":
+      return "#/conta/dados";
     default:
       return "#/conta";
   }

@@ -55,16 +55,16 @@ func (p *Postgres) ListBillingOrders(ctx context.Context, accountID string, limi
 	return orders, rows.Err()
 }
 
-const billingSubscriptionColumns = `id, account_id, installation_id, order_id, provider, provider_subscription_id, provider_customer_id, product_code, billing_cycle, quantity, unit_capacity, capacity, status, current_period_start, current_period_end, cancel_at_period_end, canceled_at, last_event_at, created_at, updated_at`
+const billingSubscriptionColumns = `id, account_id, installation_id, order_id, provider, provider_subscription_id, provider_customer_id, product_code, billing_cycle, quantity, unit_capacity, capacity, status, current_period_start, current_period_end, cancel_at_period_end, canceled_at, last_event_at, pending_product_code, pending_billing_cycle, pending_quantity, pending_effective_at, past_due_since, last_dunning_reminder_at, created_at, updated_at`
 
 func scanBillingSubscription(row interface{ Scan(...any) error }) (BillingSubscription, error) {
 	var subscription BillingSubscription
-	err := row.Scan(&subscription.ID, &subscription.AccountID, &subscription.InstallationID, &subscription.OrderID, &subscription.Provider, &subscription.ProviderSubscriptionID, &subscription.ProviderCustomerID, &subscription.ProductCode, &subscription.BillingCycle, &subscription.Quantity, &subscription.UnitCapacity, &subscription.Capacity, &subscription.Status, &subscription.CurrentPeriodStart, &subscription.CurrentPeriodEnd, &subscription.CancelAtPeriodEnd, &subscription.CanceledAt, &subscription.LastEventAt, &subscription.CreatedAt, &subscription.UpdatedAt)
+	err := row.Scan(&subscription.ID, &subscription.AccountID, &subscription.InstallationID, &subscription.OrderID, &subscription.Provider, &subscription.ProviderSubscriptionID, &subscription.ProviderCustomerID, &subscription.ProductCode, &subscription.BillingCycle, &subscription.Quantity, &subscription.UnitCapacity, &subscription.Capacity, &subscription.Status, &subscription.CurrentPeriodStart, &subscription.CurrentPeriodEnd, &subscription.CancelAtPeriodEnd, &subscription.CanceledAt, &subscription.LastEventAt, &subscription.PendingProductCode, &subscription.PendingBillingCycle, &subscription.PendingQuantity, &subscription.PendingEffectiveAt, &subscription.PastDueSince, &subscription.LastDunningReminderAt, &subscription.CreatedAt, &subscription.UpdatedAt)
 	return subscription, translateErr(err)
 }
 
 func (p *Postgres) UpsertBillingSubscription(ctx context.Context, subscription BillingSubscription) error {
-	_, err := p.db.ExecContext(ctx, `INSERT INTO billing_subscriptions (`+billingSubscriptionColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+	_, err := p.db.ExecContext(ctx, `INSERT INTO billing_subscriptions (`+billingSubscriptionColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
 	ON CONFLICT(provider_subscription_id) DO UPDATE SET
 		account_id=excluded.account_id,
 		installation_id=excluded.installation_id,
@@ -82,8 +82,14 @@ func (p *Postgres) UpsertBillingSubscription(ctx context.Context, subscription B
 		cancel_at_period_end=excluded.cancel_at_period_end,
 		canceled_at=excluded.canceled_at,
 		last_event_at=excluded.last_event_at,
+		pending_product_code=excluded.pending_product_code,
+		pending_billing_cycle=excluded.pending_billing_cycle,
+		pending_quantity=excluded.pending_quantity,
+		pending_effective_at=excluded.pending_effective_at,
+		past_due_since=excluded.past_due_since,
+		last_dunning_reminder_at=excluded.last_dunning_reminder_at,
 		updated_at=excluded.updated_at
-	WHERE billing_subscriptions.last_event_at <= excluded.last_event_at`, subscription.ID, subscription.AccountID, subscription.InstallationID, subscription.OrderID, subscription.Provider, subscription.ProviderSubscriptionID, subscription.ProviderCustomerID, subscription.ProductCode, subscription.BillingCycle, subscription.Quantity, subscription.UnitCapacity, subscription.Capacity, subscription.Status, subscription.CurrentPeriodStart, subscription.CurrentPeriodEnd, subscription.CancelAtPeriodEnd, subscription.CanceledAt, subscription.LastEventAt, subscription.CreatedAt, subscription.UpdatedAt)
+	WHERE billing_subscriptions.last_event_at <= excluded.last_event_at`, subscription.ID, subscription.AccountID, subscription.InstallationID, subscription.OrderID, subscription.Provider, subscription.ProviderSubscriptionID, subscription.ProviderCustomerID, subscription.ProductCode, subscription.BillingCycle, subscription.Quantity, subscription.UnitCapacity, subscription.Capacity, subscription.Status, subscription.CurrentPeriodStart, subscription.CurrentPeriodEnd, subscription.CancelAtPeriodEnd, subscription.CanceledAt, subscription.LastEventAt, subscription.PendingProductCode, subscription.PendingBillingCycle, subscription.PendingQuantity, subscription.PendingEffectiveAt, subscription.PastDueSince, subscription.LastDunningReminderAt, subscription.CreatedAt, subscription.UpdatedAt)
 	return translateErr(err)
 }
 

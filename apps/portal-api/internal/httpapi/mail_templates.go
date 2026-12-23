@@ -100,6 +100,56 @@ func mailSubscriptionReplacedByUnlimited(account store.Account, productName, cyc
 		"Olá, " + account.DisplayName + ".\n\nComo a assinatura Ilimitado foi ativada para a instalação \"" + installationName + "\", a assinatura " + productName + " (" + cycleLabel + ") da mesma instalação foi agendada para cancelamento ao fim do período já pago, conforme o aviso apresentado antes da compra. Não haverá novas cobranças dessa assinatura após o período vigente.\n\nA capacidade da instalação passa a ser ilimitada e não depende mais dos pacotes anteriores. Você pode acompanhar o estado em: " + portalURL
 }
 
+// mailSubscriptionChanged notifica a alteração da assinatura: applied=true
+// para upgrade cobrado imediatamente com proration; applied=false para
+// downgrade/redução agendada para o fim do ciclo já pago.
+func mailSubscriptionChanged(account store.Account, productName, cycleLabel, installationName, portalURL string, applied bool) (string, string) {
+	if accountLanguage(account) == "en" {
+		if applied {
+			return "Subscription changed — Anducore DMC",
+				"Hello, " + account.DisplayName + ".\n\nThe subscription for installation \"" + installationName + "\" was changed to " + productName + " (" + cycleLabel + "). The prorated amount was charged immediately per the commercial policy, and the new capacity enters the next license tokens.\n\nYou can follow the subscription at: " + portalURL
+		}
+		return "Subscription change scheduled — Anducore DMC",
+			"Hello, " + account.DisplayName + ".\n\nThe subscription for installation \"" + installationName + "\" will be changed to " + productName + " (" + cycleLabel + ") at the end of the already paid period. Until then, the current configuration and capacity remain unchanged, and no partial refund is issued.\n\nYou can review or undo the scheduled change at: " + portalURL
+	}
+	if applied {
+		return "Assinatura alterada — Anducore DMC",
+			"Olá, " + account.DisplayName + ".\n\nA assinatura da instalação \"" + installationName + "\" foi alterada para " + productName + " (" + cycleLabel + "). O valor proporcional foi cobrado imediatamente conforme a política comercial, e a nova capacidade entra nos próximos tokens de licença.\n\nVocê pode acompanhar a assinatura em: " + portalURL
+	}
+	return "Alteração de assinatura agendada — Anducore DMC",
+		"Olá, " + account.DisplayName + ".\n\nA assinatura da instalação \"" + installationName + "\" será alterada para " + productName + " (" + cycleLabel + ") ao fim do período já pago. Até lá, a configuração e a capacidade atuais permanecem inalteradas, e não há reembolso proporcional.\n\nVocê pode revisar ou desfazer a mudança agendada em: " + portalURL
+}
+
+// mailDunningReminder envia os lembretes da cadência de inadimplência:
+// stage 1 = +3 dias, stage 2 = +7 dias (fim da tolerância).
+func mailDunningReminder(account store.Account, productName, cycleLabel, installationName, portalURL string, stage int) (string, string) {
+	if accountLanguage(account) == "en" {
+		if stage == 2 {
+			return "Final notice: subscription suspended — Anducore DMC",
+				"Hello, " + account.DisplayName + ".\n\nThis is the final reminder about the failed payment for subscription " + productName + " (" + cycleLabel + ") on installation \"" + installationName + "\".\n\nThe seven-day grace period has ended. The paid capacity may stop being included in the next license tokens until the charge is regularized. Update the payment method via the link sent by Paddle or open: " + portalURL + "\n\nYour server's data and devices are not deleted by this suspension."
+		}
+		return "Payment reminder — Anducore DMC",
+			"Hello, " + account.DisplayName + ".\n\nWe still could not charge the renewal of subscription " + productName + " (" + cycleLabel + ") on installation \"" + installationName + "\". Paddle keeps retrying automatically.\n\nUpdate the payment method via the link sent by Paddle or open: " + portalURL + "\n\nThe contracted capacity remains counted during the grace period of up to seven days."
+	}
+	if stage == 2 {
+		return "Aviso final: assinatura em suspensão — Anducore DMC",
+			"Olá, " + account.DisplayName + ".\n\nEste é o último aviso sobre a falha de pagamento da assinatura " + productName + " (" + cycleLabel + ") da instalação \"" + installationName + "\".\n\nA tolerância de sete dias terminou. A capacidade paga poderá deixar de entrar nos próximos tokens de licença até a regularização da cobrança. Atualize o método de pagamento pelo link enviado pelo Paddle ou acesse: " + portalURL + "\n\nOs dados e dispositivos do servidor não são apagados por essa suspensão."
+	}
+	return "Lembrete de pagamento — Anducore DMC",
+		"Olá, " + account.DisplayName + ".\n\nAinda não foi possível cobrar a renovação da assinatura " + productName + " (" + cycleLabel + ") da instalação \"" + installationName + "\". O Paddle continua retentando automaticamente.\n\nAtualize o método de pagamento pelo link enviado pelo Paddle ou acesse: " + portalURL + "\n\nA capacidade contratada permanece considerada durante a tolerância de até sete dias."
+}
+
+// mailAccountDeletionRequested confirma o pedido de encerramento: dados
+// pessoais anonimizados imediatamente, dados fiscais retidos por um ano.
+func mailAccountDeletionRequested(account store.Account, retentionDate string) (string, string) {
+	if accountLanguage(account) == "en" {
+		return "Account closure confirmed — Anducore DMC",
+			"Hello, " + account.DisplayName + ".\n\nThe closure of your Anducore DMC commercial account has been confirmed. Your personal data was anonymized immediately and all sessions were revoked.\n\nActive subscriptions were scheduled for cancellation at the end of the paid period — there will be no further charges. Fiscal and billing records legally required are retained until " + retentionDate + " and then permanently deleted.\n\nThis action is irreversible. If you did not request it, contact support@anducore.com immediately."
+	}
+	return "Encerramento de conta confirmado — Anducore DMC",
+		"Olá, " + account.DisplayName + ".\n\nO encerramento da sua conta comercial Anducore DMC foi confirmado. Seus dados pessoais foram anonimizados imediatamente e todas as sessões foram revogadas.\n\nAs assinaturas ativas foram agendadas para cancelamento ao fim do período pago — não haverá novas cobranças. Os registros fiscais e de cobrança legalmente exigidos ficam retidos até " + retentionDate + " e depois são removidos definitivamente.\n\nEsta ação é irreversível. Se você não a solicitou, contate support@anducore.com imediatamente."
+}
+
 func mailInstallationAction(account store.Account, installation store.Installation, action, reason string) (string, string) {
 	if accountLanguage(account) == "en" {
 		actionEN := action

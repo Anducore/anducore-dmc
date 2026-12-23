@@ -132,11 +132,11 @@ func (p *Postgres) CountAccounts(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const accountColumns = `id, email, display_name, password_hash, totp_secret, totp_enabled, is_active, email_verified_at, preferred_language, created_at, updated_at`
+const accountColumns = `id, email, display_name, password_hash, totp_secret, totp_enabled, is_active, email_verified_at, preferred_language, deletion_requested_at, anonymized_at, retention_until, created_at, updated_at`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var account Account
-	err := row.Scan(&account.ID, &account.Email, &account.DisplayName, &account.PasswordHash, &account.TotpSecret, &account.TotpEnabled, &account.IsActive, &account.EmailVerifiedAt, &account.PreferredLanguage, &account.CreatedAt, &account.UpdatedAt)
+	err := row.Scan(&account.ID, &account.Email, &account.DisplayName, &account.PasswordHash, &account.TotpSecret, &account.TotpEnabled, &account.IsActive, &account.EmailVerifiedAt, &account.PreferredLanguage, &account.DeletionRequestedAt, &account.AnonymizedAt, &account.RetentionUntil, &account.CreatedAt, &account.UpdatedAt)
 	return account, translateErr(err)
 }
 
@@ -144,7 +144,7 @@ func (p *Postgres) CreateAccount(ctx context.Context, account Account) error {
 	if account.PreferredLanguage == "" {
 		account.PreferredLanguage = "pt-BR"
 	}
-	_, err := p.db.ExecContext(ctx, `INSERT INTO accounts (`+accountColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, account.ID, account.Email, account.DisplayName, account.PasswordHash, account.TotpSecret, account.TotpEnabled, account.IsActive, account.EmailVerifiedAt, account.PreferredLanguage, account.CreatedAt, account.UpdatedAt)
+	_, err := p.db.ExecContext(ctx, `INSERT INTO accounts (id, email, display_name, password_hash, totp_secret, totp_enabled, is_active, email_verified_at, preferred_language, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, account.ID, account.Email, account.DisplayName, account.PasswordHash, account.TotpSecret, account.TotpEnabled, account.IsActive, account.EmailVerifiedAt, account.PreferredLanguage, account.CreatedAt, account.UpdatedAt)
 	return translateErr(err)
 }
 

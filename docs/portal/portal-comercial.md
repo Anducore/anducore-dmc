@@ -132,6 +132,17 @@ Escopo:
 - Geração interna de chaves promocionais de licenciamento e resgate pelo cliente em sua conta comercial.
 - Disparo manual auditado de backup completo do portal pelo painel administrativo interno, além dos backups agendados.
 
+**Estado de implementação (2026-12-23):** a operação comercial recorrente está implementada no escopo aprovado pelo mantenedor, com duas exceções deliberadas de escopo — **papéis multiusuário na conta comercial** não teremos por ora e **dados fiscais/endereço de cobrança não são armazenados pelo portal** (privacidade: ficam no Paddle, que também cuida de créditos/ajustes, retentativa inteligente e emissão fiscal). Entregues nesta etapa:
+
+- **Alteração de assinatura** (`POST /api/v1/billing/subscriptions/{id}/change`, step-up TOTP): upgrades e aumentos de quantidade aplicados imediatamente no Paddle com `prorated_immediately`; downgrades e reduções são agendados localmente (campos `pending_*`) e aplicados pelo job de manutenção ~2h antes do fim do período pago com `do_not_bill` — o Paddle não agenda mudanças de itens. Cancelamento da mudança agendada por `POST .../change/cancel`. Alterações a menos de 30 minutos da próxima cobrança são recusadas.
+- **Histórico e faturas**: `GET /api/v1/billing/payments` lista cobranças concluídas consultadas ao vivo no Paddle (sem espelho local); `GET /api/v1/billing/payments/{txn}/invoice` devolve a URL PDF da fatura fiscal emitida pelo provedor.
+- **Inadimplência**: a retentativa nativa do Paddle segue ativa; o portal acompanha `past_due_since` e o job periódico envia lembretes bilíngues em cadência 1ª falha → +3d → +7d, com e-mail de aviso final e auditoria.
+- **Exportação e encerramento da conta**: `GET /api/v1/accounts/me/export` gera ZIP de JSONs (conta, instalações, pedidos, assinaturas, concessões, códigos, auditoria); `POST /api/v1/accounts/me/deletion` exige e-mail de confirmação + TOTP, cancela renovações no provedor, revoga sessões e anonimiza imediatamente (e-mail tombstone) com retenção de dados fiscais/operacionais por 1 ano até o purge.
+- **Painel interno ampliado**: `GET /admin/metrics` (agregados + MRR estimado), `GET /admin/abuse-signals` (triagem heurística), `GET/POST /admin/accounts/{id}/notes` (notas de suporte), `GET /admin/webhooks` + `POST /admin/webhooks/{id}/reprocess` (fila e reprocessamento idempotente com step-up).
+- Antecipados na trilha R1 anterior: i18n consolidada, chaves promocionais e backup manual (seções 5.4 e 13.4).
+
+Itens de Etapa 2 que permanecem fora do escopo atual: usuários/papéis na conta comercial, múltiplas moedas, métodos de pagamento regionais e automações antifraude além da triagem — reaparecem na Etapa 3 quando aplicável.
+
 ### Etapa 3 — Expansão comercial
 
 Objetivo: atender mercados maiores e operações avançadas.
@@ -323,7 +334,7 @@ A primeira implementação de billing do portal segue este modelo:
 - o portal envia e-mails essenciais de assinatura ativada, falha de pagamento/tolerância, cancelamento solicitado e encerramento; recibos/faturas fiscais continuam sendo emitidos pelo Paddle;
 - sem credenciais, segredo de webhook, token client-side ou os oito price IDs configurados, o catálogo permanece consultável, mas o checkout retorna indisponibilidade explícita em vez de simular cobrança.
 
-Limitações conscientes desta implementação inicial: upgrade/downgrade de uma assinatura existente com proration, alteração de método de pagamento pela área do cliente, histórico completo de cobranças/faturas, processamento automático de reembolsos/chargebacks, reprocessamento operacional de webhooks pela interface interna e fila persistente de e-mails continuam na Etapa 2 comercial. Revogar uma instalação não cancela automaticamente suas assinaturas; o titular deve cancelar a renovação em **Assinaturas** quando não quiser continuar a cobrança. Migrações que preservam a identidade criptográfica da instalação mantêm o vínculo porque reutilizam o mesmo registro, mas uma migração para identidade/instalação nova ainda não transfere assinaturas automaticamente — nesse caso excepcional, a capacidade deve ser cancelada/recontratada ou tratada pelo suporte até que a transferência assistida seja implementada. Essas limitações não impedem a compra inicial, renovação automática pelo Paddle, cancelamento ao fim do ciclo nem o fluxo de tolerância definido para a primeira versão.
+Limitações conscientes que permanecem após a Etapa 2 comercial: alteração de método de pagamento pela área do cliente, processamento automático de reembolsos/chargebacks e fila persistente de e-mails seguem pendentes — upgrade/downgrade com proration, histórico de cobranças/faturas e reprocessamento operacional de webhooks já foram implementados. Revogar uma instalação não cancela automaticamente suas assinaturas; o titular deve cancelar a renovação em **Assinaturas** quando não quiser continuar a cobrança. Migrações que preservam a identidade criptográfica da instalação mantêm o vínculo porque reutilizam o mesmo registro, mas uma migração para identidade/instalação nova ainda não transfere assinaturas automaticamente — nesse caso excepcional, a capacidade deve ser cancelada/recontratada ou tratada pelo suporte até que a transferência assistida seja implementada. Essas limitações não impedem a compra inicial, renovação automática pelo Paddle, cancelamento ao fim do ciclo nem o fluxo de tolerância definido para a primeira versão.
 
 ## 7. Instalações self-hosted
 
@@ -613,14 +624,11 @@ A revogação é feita no nível da instalação porque os tokens de licença s�
 
 ### 13.3 Evoluções ainda fora do painel mínimo
 
-Funcionalidades administrativas mais amplas permanecem planejadas para a Etapa 2 do portal:
+Funcionalidades administrativas mais amplas foram entregues na Etapa 2 — métricas comerciais agregadas, sinais heurísticos de abuso, notas de suporte por conta e fila/reprocessamento de webhooks com step-up — e permanecem planejadas para etapas seguintes:
 
-- identificar sinais operacionais de abuso, como ativações repetidas, migrações frequentes, excesso de instalações, divergências de capacidade ou padrões anômalos de renovação;
 - reenviar e-mails ou instruções;
-- reprocessar webhook;
-- registrar notas de suporte;
 - aplicar ajustes comerciais com trilha de auditoria;
-- métricas comerciais agregadas, relatórios gerenciais, pesquisa avançada/paginada e regras automáticas antifraude;
+- relatórios gerenciais, pesquisa avançada/paginada e regras automáticas antifraude além da triagem de sinais;
 - administração completa de usuários internos pela interface, recuperação/reset de MFA, rotação de senha, desativação self-service controlada e gestão de sessões;
 - restrição adicional por rede/VPN ou lista de origem.
 

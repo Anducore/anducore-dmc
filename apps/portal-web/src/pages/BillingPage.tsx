@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { billingCycleLabel, billingOrderStatusLabel, billingSubscriptionStatusLabel, formatUnixMillis, formatUsdCents } from "../lib/format";
 import { usePortalLang } from "../lib/i18n";
-import type { BillingCatalogResponse, BillingCheckoutResponse, BillingOverviewResponse, BillingProduct, BillingSubscription, PromoGrantsResponse, PromoRedeemResponse } from "../types";
+import type { BillingCatalogResponse, BillingCheckoutResponse, BillingOverviewResponse, BillingPayment, BillingPaymentsResponse, BillingProduct, BillingSubscription, BillingSubscriptionChangeResponse, PromoGrantsResponse, PromoRedeemResponse } from "../types";
 import { Alert, Badge, Button, LoadingBlock, Panel, SelectField, TextField } from "../components/ui";
 
 function subscriptionTone(subscription: BillingSubscription) {
@@ -74,6 +74,224 @@ function CancelSubscriptionForm({ subscription, onCancel, onCompleted }: { subsc
         <Button size="sm" variant="secondary" type="button" onClick={onCancel}>{t("Voltar")}</Button>
       </div>
     </form>
+  );
+}
+
+// Mudança de assinatura: upgrades/aumentos de quantidade são cobrados na hora
+// com proration pelo Paddle; downgrades/reduções vigoram ao fim do período já
+// pago (o Paddle não agenda mudanças de itens — o portal aplica perto do fim).
+function ChangeSubscriptionForm({ subscription, products, onCancel, onCompleted }: { subscription: BillingSubscription; products: BillingProduct[]; onCancel: () => void; onCompleted: () => Promise<void> }) {
+  const { t } = usePortalLang();
+  const [productCode, setProductCode] = useState(subscription.product_code);
+  const [billingCycle, setBillingCycle] = useState(subscription.billing_cycle);
+  const [quantity, setQuantity] = useState(subscription.quantity);
+  const [totpCode, setTotpCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<"immediately" | "scheduled" | "">("");
+
+  const currentProduct = products.find((product) => product.code === subscription.product_code);
+  const nextProduct = products.find((product) => product.code === productCode);
+  const currentAmount = priceFor(currentProduct, subscription.billing_cycle, subscription.quantity);
+  const nextAmount = priceFor(nextProduct, billingCycle, quantity);
+  const identical = productCode === subscription.product_code && billingCycle === subscription.billing_cycle && quantity === subscription.quantity;
+  const immediate = nextAmount > currentAmount;
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const response = await api<BillingSubscriptionChangeResponse>(`/billing/subscriptions/${subscription.id}/change`, {
+        method: "POST",
+        body: { product_code: productCode, billing_cycle: billingCycle, quantity, totp_code: totpCode.trim() },
+      });
+      setResult(response.applied);
+      await onCompleted();
+    } catch (cause) {
+      setError(errorMessage(cause, t("Não foi possível alterar a assinatura.")));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (result) {
+    return (
+      <div className="mt-4 space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-4">
+        <Alert variant="success">
+          {result === "immediately"
+            ? t("Alteração aplicada e cobrada imediatamente com valor proporcional. O e-mail de confirmação já foi enviado.")
+            : t("Alteração agendada para o fim do período já pago. O e-mail de confirmação já foi enviado.")}
+        </Alert>
+        <Button size="sm" variant="secondary" type="button" onClick={onCancel}>{t("Fechar")}</Button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="mt-4 space-y-3 rounded-xl border border-cyan-500/25 bg-cyan-500/6 p-4" onSubmit={handleSubmit}>
+      <div className="text-sm font-semibold text-cyan-100">{t("Alterar assinatura")}</div>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <SelectField label={t("Produto")} value={productCode} onChange={(event) => setProductCode(event.target.value)}>
+          {products.map((product) => <option key={product.code} value={product.code}>{product.unlimited ? product.name : `${product.name} (+${product.unit_capacity})`}</option>)}
+        </SelectField>
+        <SelectField label={t("Cobrança")} value={billingCycle} onChange={(event) => setBillingCycle(event.target.value)}>
+          <option value="monthly">{t("Mensal")}</option>
+          <option value="annual">{t("Anual")}</option>
+        </SelectField>
+        <TextField label={t("Quantidade")} type="number" min={1} max={nextProduct?.max_quantity ?? 1} required disabled={nextProduct?.unlimited} value={nextProduct?.unlimited ? 1 : quantity} onChange={(event) => setQuantity(Number(event.target.value))} hint={nextProduct && !nextProduct.unlimited ? t("Máximo {max}", { max: nextProduct.max_quantity }) : undefined} />
+      </div>
+      {!identical ? (
+        <div className="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2.5 text-sm leading-6 text-slate-300">
+          <span className="text-slate-400">{t("Novo valor recorrente:")}</span> <span className="font-semibold text-cyan-200">{formatUsdCents(nextAmount)}</span>
+          {" · "}
+          {immediate
+            ? t("upgrade — cobrado agora com valor proporcional ao restante do período")
+            : t("redução — vigora ao fim do período já pago, sem cobrança agora")}
+        </div>
+      ) : null}
+      <div className="max-w-xs">
+        <TextField label={t("Código MFA")} inputMode="numeric" autoComplete="one-time-code" required value={totpCode} onChange={(event) => setTotpCode(event.target.value)} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" loading={loading} disabled={identical} type="submit">{t("Confirmar alteração")}</Button>
+        <Button size="sm" variant="secondary" type="button" onClick={onCancel}>{t("Voltar")}</Button>
+      </div>
+    </form>
+  );
+}
+
+function CancelScheduledChangeForm({ subscription, onCancel, onCompleted }: { subscription: BillingSubscription; onCancel: () => void; onCompleted: () => Promise<void> }) {
+  const { t } = usePortalLang();
+  const [totpCode, setTotpCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      await api(`/billing/subscriptions/${subscription.id}/change/cancel`, {
+        method: "POST",
+        body: { totp_code: totpCode.trim() },
+      });
+      onCancel();
+      await onCompleted();
+    } catch (cause) {
+      setError(errorMessage(cause, t("Não foi possível cancelar a mudança agendada.")));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form className="mt-3 space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/8 p-4" onSubmit={handleSubmit}>
+      <div className="text-sm font-semibold text-amber-100">{t("Cancelar mudança agendada")}</div>
+      <p className="text-sm leading-6 text-amber-100/85">{t("A assinatura continuará na configuração atual na próxima renovação.")}</p>
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      <div className="max-w-xs">
+        <TextField label={t("Código MFA")} inputMode="numeric" autoComplete="one-time-code" required value={totpCode} onChange={(event) => setTotpCode(event.target.value)} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="danger" loading={loading} type="submit">{t("Confirmar cancelamento")}</Button>
+        <Button size="sm" variant="secondary" type="button" onClick={onCancel}>{t("Voltar")}</Button>
+      </div>
+    </form>
+  );
+}
+
+function paymentTone(status: string) {
+  if (status === "completed" || status === "billed" || status === "paid") {
+    return "success" as const;
+  }
+  return "neutral" as const;
+}
+
+function PaymentsPanel({ checkoutAvailable, productNames }: { checkoutAvailable: boolean; productNames: Map<string, string> }) {
+  const { t } = usePortalLang();
+  const [payments, setPayments] = useState<BillingPayment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [invoiceError, setInvoiceError] = useState("");
+  const [invoiceLoadingID, setInvoiceLoadingID] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api<BillingPaymentsResponse>("/billing/payments");
+      setPayments(response.payments);
+    } catch (cause) {
+      setError(errorMessage(cause, t("Não foi possível carregar o histórico de pagamentos.")));
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (checkoutAvailable) {
+      void load();
+    } else {
+      setLoading(false);
+    }
+  }, [checkoutAvailable, load]);
+
+  async function openInvoice(transactionID: string) {
+    setInvoiceError("");
+    setInvoiceLoadingID(transactionID);
+    try {
+      const response = await api<{ invoice_url: string }>(`/billing/payments/${transactionID}/invoice`);
+      window.open(response.invoice_url, "_blank", "noopener");
+    } catch (cause) {
+      setInvoiceError(errorMessage(cause, t("Não foi possível obter a fatura.")));
+    } finally {
+      setInvoiceLoadingID("");
+    }
+  }
+
+  return (
+    <Panel title={t("Histórico de pagamentos")} description={t("Cobranças concluídas consultadas diretamente no Paddle, com fatura fiscal em PDF emitida pelo provedor.")} actions={<Button size="sm" variant="secondary" loading={loading} onClick={() => void load()}>{t("Atualizar")}</Button>}>
+      {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
+      {invoiceError ? <div className="mb-4"><Alert variant="error">{invoiceError}</Alert></div> : null}
+      {!checkoutAvailable ? (
+        <div className="rounded-xl border border-dashed border-slate-700 px-4 py-8 text-center text-sm text-slate-400">{t("O histórico fica disponível quando a integração de pagamento estiver configurada.")}</div>
+      ) : !loading && payments.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-700 px-4 py-8 text-center text-sm text-slate-400">{t("Nenhuma cobrança concluída ainda.")}</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[44rem] text-left text-sm">
+            <thead className="text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="pb-3 pr-4">{t("Data")}</th>
+                <th className="pb-3 pr-4">{t("Descrição")}</th>
+                <th className="pb-3 pr-4">{t("Valor")}</th>
+                <th className="pb-3 pr-4">{t("Estado")}</th>
+                <th className="pb-3">{t("Fatura")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {payments.map((payment) => (
+                <tr key={payment.id}>
+                  <td className="py-3 pr-4 text-slate-300">{formatUnixMillis(payment.billed_at ?? payment.created_at)}</td>
+                  <td className="py-3 pr-4">
+                    <div className="text-slate-200">{payment.product_code ? `${productNames.get(payment.product_code) ?? payment.product_code} · ${t(billingCycleLabel(payment.billing_cycle ?? "monthly"))}` : "—"}</div>
+                    <div className="mt-0.5 font-mono text-xs text-slate-500">{payment.invoice_number ?? payment.id}</div>
+                  </td>
+                  <td className="py-3 pr-4 text-slate-300">{formatUsdCents(payment.total_cents)}</td>
+                  <td className="py-3 pr-4"><Badge tone={paymentTone(payment.status)}>{payment.status}</Badge></td>
+                  <td className="py-3">
+                    <Button size="sm" variant="secondary" loading={invoiceLoadingID === payment.id} onClick={() => void openInvoice(payment.id)}>PDF</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -218,6 +436,8 @@ export default function BillingPage() {
   const [purchaseError, setPurchaseError] = useState("");
   const [checkoutURL, setCheckoutURL] = useState("");
   const [cancelingID, setCancelingID] = useState("");
+  const [changingID, setChangingID] = useState("");
+  const [cancelingChangeID, setCancelingChangeID] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -407,11 +627,27 @@ export default function BillingPage() {
                     </div>
                   </div>
                 </div>
+                {subscription.pending_change ? (
+                  <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/8 px-4 py-3 text-sm leading-6 text-amber-100/90">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold">{t("Mudança agendada:")}</span> {productNames.get(subscription.pending_change.product_code) ?? subscription.pending_change.product_code} · {t(billingCycleLabel(subscription.pending_change.billing_cycle))} · {t("quantidade")} {subscription.pending_change.quantity}
+                        {subscription.pending_change.effective_at ? <> · {t("vigora aproximadamente em")} {formatUnixMillis(subscription.pending_change.effective_at)}</> : null}
+                      </div>
+                      <Button size="sm" variant="secondary" type="button" onClick={() => setCancelingChangeID(subscription.id)}>{t("Desfazer mudança")}</Button>
+                    </div>
+                  </div>
+                ) : null}
+                {cancelingChangeID === subscription.id ? <CancelScheduledChangeForm subscription={subscription} onCancel={() => setCancelingChangeID("")} onCompleted={load} /> : null}
                 {(subscription.status === "active" || subscription.status === "trialing" || subscription.status === "past_due") && !subscription.cancel_at_period_end ? (
-                  <div className="mt-4 border-t border-slate-800 pt-4">
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-800 pt-4">
+                    {subscription.status !== "past_due" && catalog?.checkout_available && !subscription.pending_change ? (
+                      <Button size="sm" variant="secondary" type="button" onClick={() => setChangingID(subscription.id)}>{t("Alterar assinatura")}</Button>
+                    ) : null}
                     <Button size="sm" variant="secondary" type="button" onClick={() => setCancelingID(subscription.id)}>{t("Cancelar renovação")}</Button>
                   </div>
                 ) : null}
+                {changingID === subscription.id ? <ChangeSubscriptionForm subscription={subscription} products={products} onCancel={() => setChangingID("")} onCompleted={async () => { setChangingID(""); await load(); }} /> : null}
                 {cancelingID === subscription.id ? <CancelSubscriptionForm subscription={subscription} onCancel={() => setCancelingID("")} onCompleted={load} /> : null}
               </article>
             ))}
@@ -420,6 +656,8 @@ export default function BillingPage() {
       </Panel>
 
       <PromoGrantsPanel installations={overview?.installations ?? []} />
+
+      <PaymentsPanel checkoutAvailable={catalog?.checkout_available ?? false} productNames={productNames} />
 
       <Panel title={t("Pedidos recentes")} description={t("Checkouts criados e estado dos pagamentos iniciais conhecidos pelo portal.")}>
         {!overview || overview.orders.length === 0 ? (

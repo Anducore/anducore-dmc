@@ -196,6 +196,9 @@ func billingSubscriptionResponse(subscription store.BillingSubscription, now int
 	if subscription.CanceledAt.Valid {
 		item["canceled_at"] = subscription.CanceledAt.Int64
 	}
+	if pending := subscriptionPendingChangeResponse(subscription); pending != nil {
+		item["pending_change"] = pending
+	}
 	return item
 }
 
