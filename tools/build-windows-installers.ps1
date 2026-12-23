@@ -238,7 +238,10 @@ if ($ContractVersion -ne "") {
         throw "Documento contratual não encontrado: $eulaDocPath"
     }
     $ContractUrl = "https://portal.anducore.com/#/$($eulaIndex.route)/v/$ContractVersion"
-    $eulaOutDir = Join-Path $RepoRoot "dist\packaging\eula"
+    # O RTF não pode ficar em dist\packaging: esse diretório é recriado do
+    # zero mais adiante no build (Remove-Item -Recurse), o que apagaria o
+    # documento renderizado antes da compilação do MSI do servidor.
+    $eulaOutDir = Join-Path $RepoRoot "dist\eula"
     New-Item -ItemType Directory -Force -Path $eulaOutDir | Out-Null
     $EulaRtfPath = Join-Path $eulaOutDir "eula-$ContractVersion.pt-BR.rtf"
     New-EulaRtf -DocumentPath $eulaDocPath -OutputPath $EulaRtfPath -ContractUrl $ContractUrl
