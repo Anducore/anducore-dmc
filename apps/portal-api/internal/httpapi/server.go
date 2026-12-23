@@ -22,16 +22,17 @@ import (
 )
 
 type Server struct {
-	cfg            config.Config
-	logger         *slog.Logger
-	store          store.Store
-	signingKey     ed25519.PrivateKey
-	publicKey      ed25519.PublicKey
-	version        string
-	emailSender    email.Sender
-	artifacts      *artifacts.Manager
-	payments       billing.PaymentProvider
-	supportLimiter *supportRateLimiter
+	cfg                config.Config
+	logger             *slog.Logger
+	store              store.Store
+	signingKey         ed25519.PrivateKey
+	publicKey          ed25519.PublicKey
+	version            string
+	emailSender        email.Sender
+	artifacts          *artifacts.Manager
+	payments           billing.PaymentProvider
+	supportLimiter     *slidingRateLimiter
+	promoRedeemLimiter *slidingRateLimiter
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signingKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, senders ...email.Sender) *Server {
@@ -53,7 +54,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signin
 			payments = billing.NewPaddleClient(cfg.PaddleBaseURL(), apiKey, cfg.PaddlePriceIDs())
 		}
 	}
-	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments, supportLimiter: newSupportRateLimiter()}
+	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments, supportLimiter: newSlidingRateLimiter(supportMaxPerIPPerHour, supportMaxGlobalPerHour), promoRedeemLimiter: newSlidingRateLimiter(promoRedeemMaxPerAccountPerHour, promoRedeemMaxGlobalPerHour)}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -105,11 +106,17 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/installations", s.handleAdminSearchInstallations)
 					r.Get("/installations/{installationID}", s.handleAdminGetInstallation)
 					r.Post("/installations/{installationID}/revoke", s.handleAdminRevokeInstallation)
+					r.Get("/backup/status", s.handleAdminBackupStatus)
+					r.Post("/backup/run", s.handleAdminBackupRun)
+					r.Post("/promo-keys", s.handleAdminCreatePromoKeys)
+					r.Get("/promo-keys", s.handleAdminListPromoKeys)
+					r.Post("/promo-keys/{keyID}/revoke", s.handleAdminRevokePromoKey)
 				})
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(s.requireSession(true))
 				r.Get("/accounts/me", s.handleAccountMe)
+				r.Put("/accounts/me/language", s.handleUpdateAccountLanguage)
 				r.Post("/activation-codes", s.handleCreateActivationCode)
 				r.Get("/activation-codes", s.handleListActivationCodes)
 				r.Get("/installations", s.handleListInstallations)
@@ -121,6 +128,8 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/downloads/{artifactID}/file", s.handleDownloadArtifactFile)
 				r.Post("/installations/{installationID}/revoke", s.handleRevokeInstallation)
 				r.Post("/installations/{installationID}/migrate", s.handleMigrateInstallation)
+				r.Post("/promo-keys/redeem", s.handleRedeemPromoKey)
+				r.Get("/promo-grants", s.handleListPromoGrants)
 			})
 		})
 	})

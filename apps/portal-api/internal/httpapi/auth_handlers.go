@@ -159,17 +159,22 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 }
 
 type accountResponse struct {
-	ID              string `json:"id"`
-	Email           string `json:"email"`
-	DisplayName     string `json:"display_name"`
-	TOTPEnabled     bool   `json:"totp_enabled"`
-	EmailVerified   bool   `json:"email_verified"`
-	EmailVerifiedAt int64  `json:"email_verified_at,omitempty"`
-	CreatedAt       int64  `json:"created_at"`
+	ID                string `json:"id"`
+	Email             string `json:"email"`
+	DisplayName       string `json:"display_name"`
+	TOTPEnabled       bool   `json:"totp_enabled"`
+	EmailVerified     bool   `json:"email_verified"`
+	EmailVerifiedAt   int64  `json:"email_verified_at,omitempty"`
+	PreferredLanguage string `json:"preferred_language"`
+	CreatedAt         int64  `json:"created_at"`
 }
 
 func newAccountResponse(account store.Account) accountResponse {
-	response := accountResponse{ID: account.ID, Email: account.Email, DisplayName: account.DisplayName, TOTPEnabled: account.TotpEnabled == 1, EmailVerified: account.EmailVerifiedAt.Valid, CreatedAt: account.CreatedAt}
+	language := account.PreferredLanguage
+	if language == "" {
+		language = "pt-BR"
+	}
+	response := accountResponse{ID: account.ID, Email: account.Email, DisplayName: account.DisplayName, TOTPEnabled: account.TotpEnabled == 1, EmailVerified: account.EmailVerifiedAt.Valid, PreferredLanguage: language, CreatedAt: account.CreatedAt}
 	if account.EmailVerifiedAt.Valid {
 		response.EmailVerifiedAt = account.EmailVerifiedAt.Int64
 	}
@@ -179,6 +184,34 @@ func newAccountResponse(account store.Account) accountResponse {
 func (s *Server) handleAccountMe(w http.ResponseWriter, r *http.Request) {
 	current, _ := currentAuth(r)
 	writeJSON(w, http.StatusOK, map[string]any{"account": newAccountResponse(current.Account)})
+}
+
+type updateAccountLanguageRequest struct {
+	PreferredLanguage string `json:"preferred_language"`
+}
+
+func (s *Server) handleUpdateAccountLanguage(w http.ResponseWriter, r *http.Request) {
+	current, _ := currentAuth(r)
+	var request updateAccountLanguageRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	language := strings.TrimSpace(request.PreferredLanguage)
+	if language != "pt-BR" && language != "en" {
+		writeError(w, http.StatusBadRequest, "invalid_language", "idioma deve ser pt-BR ou en")
+		return
+	}
+	if err := s.store.SetAccountLanguage(r.Context(), current.Account.ID, language, time.Now().UnixMilli()); err != nil {
+		s.logger.Error("atualizar idioma da conta", "account_id", current.Account.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
+	}
+	if language != current.Account.PreferredLanguage {
+		s.audit(r.Context(), sql.NullString{String: current.Account.ID, Valid: true}, "account.language_updated", "account", current.Account.ID, map[string]any{"language": language}, requestIP(r))
+	}
+	updated := current.Account
+	updated.PreferredLanguage = language
+	writeJSON(w, http.StatusOK, map[string]any{"account": newAccountResponse(updated)})
 }
 
 type mfaVerifyRequest struct {

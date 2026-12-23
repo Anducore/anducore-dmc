@@ -184,8 +184,8 @@ func (s *Server) sendInstallationActionNotification(r *http.Request, account sto
 	if strings.TrimSpace(reason) == "" {
 		reason = "não informado"
 	}
-	body := "Olá, " + account.DisplayName + ".\n\nA instalação \"" + installation.Name + "\" (" + installation.ID + ") foi " + action + " no portal Anducore DMC.\n\nMotivo informado: " + reason + "\n\nSe você não reconhece esta operação, acesse o portal, altere sua senha e revise a conta imediatamente."
-	if err := s.emailSender.Send(r.Context(), account.Email, "Alteração em instalação — Anducore DMC", body); err != nil {
+	subject, body := mailInstallationAction(account, installation, action, reason)
+	if err := s.emailSender.Send(r.Context(), account.Email, subject, body); err != nil {
 		s.logger.Error("enviar notificação de alteração de instalação", "installation_id", installation.ID, "error", err)
 	}
 }

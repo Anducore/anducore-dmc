@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckoutEventNames, initializePaddle, type Paddle } from "@paddle/paddle-js";
 import { api, errorMessage } from "../lib/api";
+import { usePortalLang } from "../lib/i18n";
 import { Button } from "../components/ui";
 import type { BillingCheckoutConfigResponse } from "../types";
 
@@ -8,13 +9,17 @@ type CheckoutStatus = "loading" | "ready" | "completed" | "error";
 
 let paddlePromise: Promise<Paddle | undefined> | null = null;
 let paddleToken = "";
+let paddleLocale = "";
 let paddleEventHandler: ((completed: boolean) => void) | null = null;
 const openedTransactions = new Set<string>();
 
-function paddleInstance(config: BillingCheckoutConfigResponse, onEvent: (completed: boolean) => void) {
+function paddleInstance(config: BillingCheckoutConfigResponse, locale: string, onEvent: (completed: boolean) => void) {
   paddleEventHandler = onEvent;
-  if (!paddlePromise || paddleToken !== config.paddle_client_token) {
+  // O Paddle.js é cacheado por token+locale: uma mudança de idioma entre
+  // checkouts precisa reinicializar a instância.
+  if (!paddlePromise || paddleToken !== config.paddle_client_token || paddleLocale !== locale) {
     paddleToken = config.paddle_client_token;
+    paddleLocale = locale;
     paddlePromise = initializePaddle({
       token: config.paddle_client_token,
       environment: config.provider_environment === "sandbox" ? "sandbox" : "production",
@@ -22,7 +27,7 @@ function paddleInstance(config: BillingCheckoutConfigResponse, onEvent: (complet
         settings: {
           displayMode: "overlay",
           theme: "light",
-          locale: "pt-BR",
+          locale,
           allowLogout: false,
         },
       },
@@ -47,9 +52,12 @@ function CheckoutNotice({ status, children }: { status: CheckoutStatus; children
   return <div className={`rounded-lg border px-4 py-3 text-sm leading-6 ${classes}`}>{children}</div>;
 }
 
+const LOADING_MESSAGE = "Preparando o pagamento seguro no Paddle...";
+
 export default function CheckoutPage() {
+  const { t, lang } = usePortalLang();
   const [status, setStatus] = useState<CheckoutStatus>("loading");
-  const [message, setMessage] = useState("Preparando o pagamento seguro no Paddle...");
+  const [message, setMessage] = useState(t(LOADING_MESSAGE));
   const [paddle, setPaddle] = useState<Paddle | null>(null);
   const transactionID = new URLSearchParams(window.location.search).get("_ptxn") ?? "";
 
@@ -58,20 +66,20 @@ export default function CheckoutPage() {
     async function openCheckout() {
       if (!transactionID) {
         setStatus("error");
-        setMessage("Este link de pagamento está incompleto ou expirou. Crie um novo checkout na área de assinaturas.");
+        setMessage(t("Este link de pagamento está incompleto ou expirou. Crie um novo checkout na área de assinaturas."));
         return;
       }
       try {
         const config = await api<BillingCheckoutConfigResponse>("/billing/checkout-config");
         if (!config.checkout_available || !config.paddle_client_token) {
-          throw new Error(config.checkout_unavailable_reason || "A integração de pagamento não está disponível neste ambiente.");
+          throw new Error(config.checkout_unavailable_reason || t("A integração de pagamento não está disponível neste ambiente."));
         }
-        const instance = await paddleInstance(config, () => {
+        const instance = await paddleInstance(config, lang === "en" ? "en-US" : "pt-BR", () => {
           setStatus("completed");
-          setMessage("Pagamento concluído. O portal confirmará a assinatura pelo webhook do Paddle e aplicará a capacidade na próxima renovação de licença.");
+          setMessage(t("Pagamento concluído. O portal confirmará a assinatura pelo webhook do Paddle e aplicará a capacidade na próxima renovação de licença."));
         });
         if (!instance) {
-          throw new Error("Não foi possível carregar o Paddle.js.");
+          throw new Error(t("Não foi possível carregar o Paddle.js."));
         }
         if (cancelled) {
           return;
@@ -82,11 +90,11 @@ export default function CheckoutPage() {
           instance.Checkout.open({ transactionId: transactionID });
         }
         setStatus((current) => current === "completed" ? current : "ready");
-        setMessage((current) => current === "Preparando o pagamento seguro no Paddle..." ? "O checkout seguro do Paddle foi aberto. Se a janela não estiver visível, use o botão abaixo para reabri-la." : current);
+        setMessage((current) => current === t(LOADING_MESSAGE) ? t("O checkout seguro do Paddle foi aberto. Se a janela não estiver visível, use o botão abaixo para reabri-la.") : current);
       } catch (cause) {
         if (!cancelled) {
           setStatus("error");
-          setMessage(errorMessage(cause, "Não foi possível abrir o checkout do Paddle."));
+          setMessage(errorMessage(cause, t("Não foi possível abrir o checkout do Paddle.")));
         }
       }
     }
@@ -94,6 +102,8 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true;
     };
+    // O checkout abre uma vez por transação; troca de idioma exige novo link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transactionID]);
 
   function reopenCheckout() {
@@ -113,18 +123,18 @@ export default function CheckoutPage() {
             <path d="M4 10h16M8 15h3" />
           </svg>
         </div>
-        <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-950">Pagamento seguro</h1>
+        <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-950">{t("Pagamento seguro")}</h1>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-600">
-          O pagamento é processado pelo Paddle, provedor responsável pela cobrança, impostos e renovação recorrente. O portal Anducore não recebe nem armazena dados do cartão.
+          {t("O pagamento é processado pelo Paddle, provedor responsável pela cobrança, impostos e renovação recorrente. O portal Anducore não recebe nem armazena dados do cartão.")}
         </p>
         <div className="mt-6">
           <CheckoutNotice status={status}>{message}</CheckoutNotice>
         </div>
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-          {status === "ready" ? <Button type="button" onClick={reopenCheckout}>Reabrir pagamento</Button> : null}
-          {status === "completed" ? <Button type="button" onClick={() => window.location.assign("/#/conta/assinaturas")}>Ver assinaturas</Button> : null}
-          {status === "error" ? <Button type="button" variant="secondary" onClick={() => window.location.assign("/#/conta/assinaturas")}>Voltar às assinaturas</Button> : null}
-          {status !== "error" && status !== "completed" ? <Button type="button" variant="secondary" onClick={() => window.location.assign("/#/conta/assinaturas")}>Voltar depois</Button> : null}
+          {status === "ready" ? <Button type="button" onClick={reopenCheckout}>{t("Reabrir pagamento")}</Button> : null}
+          {status === "completed" ? <Button type="button" onClick={() => window.location.assign("/#/conta/assinaturas")}>{t("Ver assinaturas")}</Button> : null}
+          {status === "error" ? <Button type="button" variant="secondary" onClick={() => window.location.assign("/#/conta/assinaturas")}>{t("Voltar às assinaturas")}</Button> : null}
+          {status !== "error" && status !== "completed" ? <Button type="button" variant="secondary" onClick={() => window.location.assign("/#/conta/assinaturas")}>{t("Voltar depois")}</Button> : null}
         </div>
       </section>
     </main>

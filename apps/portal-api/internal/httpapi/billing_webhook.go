@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -168,20 +167,10 @@ func (s *Server) notifyBillingSubscriptionEvent(r *http.Request, accountID strin
 	if productName == "" {
 		productName = subscription.ProductCode
 	}
-	cycleLabel := billing.BillingCycleLabel(subscription.BillingCycle)
+	cycleLabel := mailCycleLabel(subscription.BillingCycle, accountLanguage(account))
 	portalURL := strings.TrimRight(s.cfg.PublicURL, "/") + "/#/conta/assinaturas"
-	var subject, body string
-	switch eventType {
-	case "subscription.created", "subscription.activated", "subscription.trialing":
-		subject = "Assinatura ativada — Anducore DMC"
-		body = "Olá, " + account.DisplayName + ".\n\nA assinatura " + productName + " (" + cycleLabel + ") foi ativada para a instalação \"" + installation.Name + "\". Ela adiciona " + strconv.FormatInt(subscription.Capacity, 10) + " dispositivos à capacidade comercial enquanto estiver ativa.\n\nO servidor self-hosted refletirá a nova capacidade na próxima renovação de licença. Você pode acompanhar o estado em: " + portalURL + "\n\nO recibo fiscal da cobrança é emitido pelo Paddle separadamente."
-	case "subscription.past_due":
-		subject = "Falha no pagamento da assinatura — Anducore DMC"
-		body = "Olá, " + account.DisplayName + ".\n\nNão foi possível cobrar a renovação da assinatura " + productName + " (" + cycleLabel + ") da instalação \"" + installation.Name + "\".\n\nA capacidade contratada permanece considerada durante a tolerância inicial de até sete dias, conforme a política comercial, enquanto o Paddle realiza as retentativas. Atualize o método de pagamento pelo link enviado pelo Paddle ou acompanhe a assinatura em: " + portalURL + "\n\nApós o fim da tolerância sem regularização, a capacidade paga poderá deixar de entrar nos próximos tokens de licença. Os dados e dispositivos do servidor não são apagados por essa redução."
-	case "subscription.canceled":
-		subject = "Assinatura encerrada — Anducore DMC"
-		body = "Olá, " + account.DisplayName + ".\n\nA assinatura " + productName + " (" + cycleLabel + ") da instalação \"" + installation.Name + "\" foi encerrada. A capacidade paga correspondente deixará de ser incluída nos próximos tokens de licença renovados pelo servidor.\n\nVocê pode contratar novamente quando necessário em: " + portalURL
-	default:
+	subject, body, ok := mailBillingSubscriptionEvent(account, eventType, productName, cycleLabel, installation.Name, portalURL, subscription.Capacity)
+	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -531,9 +520,9 @@ func (s *Server) cancelInstallationSubscriptionsForUnlimited(r *http.Request, ac
 				productName = other.ProductCode
 			}
 			portalURL := strings.TrimRight(s.cfg.PublicURL, "/") + "/#/conta/assinaturas"
-			body := "Olá, " + account.DisplayName + ".\n\nComo a assinatura Ilimitado foi ativada para a instalação \"" + installation.Name + "\", a assinatura " + productName + " (" + billing.BillingCycleLabel(other.BillingCycle) + ") da mesma instalação foi agendada para cancelamento ao fim do período já pago, conforme o aviso apresentado antes da compra. Não haverá novas cobranças dessa assinatura após o período vigente.\n\nA capacidade da instalação passa a ser ilimitada e não depende mais dos pacotes anteriores. Você pode acompanhar o estado em: " + portalURL
+			subject, body := mailSubscriptionReplacedByUnlimited(account, productName, mailCycleLabel(other.BillingCycle, accountLanguage(account)), installation.Name, portalURL)
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-			if err := s.emailSender.Send(ctx, account.Email, "Assinatura substituída pelo plano Ilimitado — Anducore DMC", body); err != nil {
+			if err := s.emailSender.Send(ctx, account.Email, subject, body); err != nil {
 				s.logger.Error("enviar notificação de substituição por ilimitado", "subscription_id", other.ID, "error", err)
 			}
 			cancel()

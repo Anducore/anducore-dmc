@@ -31,41 +31,37 @@ const (
 	supportMaxGlobalPerHour = 60
 )
 
-type supportRequestBody struct {
-	Type         string `json:"type"`
-	Summary      string `json:"summary"`
-	Message      string `json:"message"`
-	ContactEmail string `json:"contact_email"`
-	Locale       string `json:"locale"`
-	Website      string `json:"website"`
+// slidingRateLimiter é um limitador por janela deslizante de uma hora em
+// memória, com teto por chave (IP/conta) e teto global — usado pelo
+// formulário de suporte e pelo resgate de chaves promocionais.
+type slidingRateLimiter struct {
+	perKeyLimit int
+	globalLimit int
+	mu          sync.Mutex
+	requests    map[string][]int64
+	global      []int64
 }
 
-type supportRateLimiter struct {
-	mu       sync.Mutex
-	requests map[string][]int64
-	global   []int64
+func newSlidingRateLimiter(perKeyLimit, globalLimit int) *slidingRateLimiter {
+	return &slidingRateLimiter{perKeyLimit: perKeyLimit, globalLimit: globalLimit, requests: make(map[string][]int64)}
 }
 
-func newSupportRateLimiter() *supportRateLimiter {
-	return &supportRateLimiter{requests: make(map[string][]int64)}
-}
-
-func (l *supportRateLimiter) allow(ip string, now int64) bool {
+func (l *slidingRateLimiter) allow(key string, now int64) bool {
 	cutoff := now - time.Hour.Milliseconds()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.requests[ip] = trimOlder(l.requests[ip], cutoff)
+	l.requests[key] = trimOlder(l.requests[key], cutoff)
 	l.global = trimOlder(l.global, cutoff)
-	if len(l.requests[ip]) >= supportMaxPerIPPerHour || len(l.global) >= supportMaxGlobalPerHour {
+	if len(l.requests[key]) >= l.perKeyLimit || len(l.global) >= l.globalLimit {
 		return false
 	}
-	l.requests[ip] = append(l.requests[ip], now)
+	l.requests[key] = append(l.requests[key], now)
 	l.global = append(l.global, now)
-	// Limpeza oportunista para não acumular IPs antigos.
+	// Limpeza oportunista para não acumular chaves antigas.
 	if len(l.requests) > 512 {
-		for key, stamps := range l.requests {
+		for name, stamps := range l.requests {
 			if len(stamps) == 0 {
-				delete(l.requests, key)
+				delete(l.requests, name)
 			}
 		}
 	}
@@ -80,6 +76,15 @@ func trimOlder(stamps []int64, cutoff int64) []int64 {
 		}
 	}
 	return kept
+}
+
+type supportRequestBody struct {
+	Type         string `json:"type"`
+	Summary      string `json:"summary"`
+	Message      string `json:"message"`
+	ContactEmail string `json:"contact_email"`
+	Locale       string `json:"locale"`
+	Website      string `json:"website"`
 }
 
 func supportRequestTypeLabel(requestType string) string {

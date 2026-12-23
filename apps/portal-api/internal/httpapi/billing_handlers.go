@@ -59,6 +59,19 @@ func (s *Server) installationCapacity(r *http.Request, installation store.Instal
 			}
 		}
 	}
+	// Concessões promocionais resgatadas entram na mesma capacidade comercial
+	// enquanto vigentes — composição explícita no token de licença, sem que o
+	// servidor self-hosted precise interpretar regras promocionais.
+	grants, err := s.store.ListInstallationPromoGrants(r.Context(), installation.ID, nowMillis)
+	if err != nil {
+		return 0, 0, 0, false, err
+	}
+	for _, grant := range grants {
+		commercialCapacity += grant.Capacity
+		if grant.ProductCode == billing.ProductUnlimited {
+			unlimited = true
+		}
+	}
 	totalCapacity := freeCapacity + commercialCapacity
 	if unlimited && totalCapacity > billing.UnlimitedUnitCapacity {
 		// Com assinatura ilimitada elegível, o total é fixado exatamente na
@@ -400,8 +413,8 @@ func (s *Server) handleCancelBillingSubscription(w http.ResponseWriter, r *http.
 		s.logger.Error("registrar cancelamento local da assinatura", "subscription_id", subscription.ID, "error", err)
 	}
 	s.audit(r.Context(), nullString(current.Account.ID), "billing.subscription_cancel_requested", "billing_subscription", subscription.ID, map[string]any{"provider_subscription_id": subscription.ProviderSubscriptionID}, requestIP(r))
-	body := "Olá, " + current.Account.DisplayName + ".\n\nO cancelamento da renovação da assinatura " + subscription.ID + " foi solicitado. A capacidade contratada permanecerá disponível até o fim do período já pago.\n\nSe você não reconhece esta operação, acesse o portal e revise sua conta imediatamente."
-	if err := s.emailSender.Send(r.Context(), current.Account.Email, "Cancelamento de assinatura — Anducore DMC", body); err != nil {
+	subject, body := mailSubscriptionCancelRequested(current.Account, subscription.ID)
+	if err := s.emailSender.Send(r.Context(), current.Account.Email, subject, body); err != nil {
 		s.logger.Error("enviar notificação de cancelamento de assinatura", "subscription_id", subscription.ID, "error", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

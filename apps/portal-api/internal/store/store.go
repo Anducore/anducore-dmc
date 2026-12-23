@@ -13,16 +13,17 @@ var ErrCodeExhausted = errors.New("código de ativação expirado, revogado ou e
 var ErrFreeLicenseAssigned = errors.New("franquia gratuita já atribuída")
 
 type Account struct {
-	ID              string
-	Email           string
-	DisplayName     string
-	PasswordHash    string
-	TotpSecret      sql.NullString
-	TotpEnabled     int64
-	IsActive        int64
-	EmailVerifiedAt sql.NullInt64
-	CreatedAt       int64
-	UpdatedAt       int64
+	ID                string
+	Email             string
+	DisplayName       string
+	PasswordHash      string
+	TotpSecret        sql.NullString
+	TotpEnabled       int64
+	IsActive          int64
+	EmailVerifiedAt   sql.NullInt64
+	PreferredLanguage string
+	CreatedAt         int64
+	UpdatedAt         int64
 }
 
 type InternalUser struct {
@@ -84,6 +85,50 @@ type ActivationCode struct {
 	RevokedAt sql.NullInt64
 	CreatedBy sql.NullString
 	CreatedAt int64
+}
+
+// PromoKey é uma chave promocional gerada pela administração interna e
+// resgatada na conta comercial — concede capacidade temporária a uma
+// instalação escolhida sem criar assinatura nem cobrança (spec §5.4 /
+// licenciamento §8.5).
+type PromoKey struct {
+	ID           string
+	CodeHash     string
+	Label        sql.NullString
+	ProductCode  string
+	UnitQuantity int64
+	GrantDays    int64
+	RedeemBy     int64
+	MaxUses      int64
+	UseCount     int64
+	RevokedAt    sql.NullInt64
+	Reason       sql.NullString
+	CreatedBy    sql.NullString
+	CreatedAt    int64
+}
+
+// PromoRedemption é a concessão efetivada por um resgate: contribui
+// capacidade à instalação enquanto não expirar nem for revogada.
+type PromoRedemption struct {
+	ID             string
+	KeyID          string
+	AccountID      string
+	InstallationID string
+	ProductCode    string
+	Capacity       int64
+	RedeemedAt     int64
+	ExpiresAt      int64
+	RevokedAt      sql.NullInt64
+}
+
+type RedeemPromoKeyParams struct {
+	CodeHash       string
+	AccountID      string
+	InstallationID string
+	Now            int64
+	RedemptionID   string
+	ExpiresAt      int64
+	Capacity       int64
 }
 
 type Installation struct {
@@ -211,6 +256,7 @@ type Store interface {
 	GetAccountByID(ctx context.Context, id string) (Account, error)
 	SetTOTPSecret(ctx context.Context, accountID, secret string, updatedAt int64) error
 	EnableTOTP(ctx context.Context, accountID string, updatedAt int64) error
+	SetAccountLanguage(ctx context.Context, accountID, language string, updatedAt int64) error
 	SearchAccounts(ctx context.Context, query string, limit int64) ([]Account, error)
 
 	CountInternalUsers(ctx context.Context) (int64, error)
@@ -243,6 +289,19 @@ type Store interface {
 	ListActivationCodes(ctx context.Context, accountID string, limit int64) ([]ActivationCode, error)
 	GetActivationCodeByHash(ctx context.Context, codeHash string) (ActivationCode, error)
 	ConsumeActivationCode(ctx context.Context, codeHash string, now int64) (ActivationCode, error)
+
+	CreatePromoKey(ctx context.Context, key PromoKey) error
+	GetPromoKeyByHash(ctx context.Context, codeHash string) (PromoKey, error)
+	GetPromoKeyByID(ctx context.Context, id string) (PromoKey, error)
+	ListPromoKeys(ctx context.Context, limit int64) ([]PromoKey, error)
+	RevokePromoKey(ctx context.Context, id string, now int64) error
+	// RedeemPromoKey consome atomicamente a chave e grava a concessão — falha
+	// com ErrCodeExhausted (expirada/revogada/esgotada) ou ErrNotFound.
+	RedeemPromoKey(ctx context.Context, params RedeemPromoKeyParams) (PromoKey, PromoRedemption, error)
+	ListAccountPromoRedemptions(ctx context.Context, accountID string, limit int64) ([]PromoRedemption, error)
+	// ListInstallationPromoGrants devolve somente concessões que contribuem
+	// capacidade neste instante (não expiradas e não revogadas).
+	ListInstallationPromoGrants(ctx context.Context, installationID string, now int64) ([]PromoRedemption, error)
 	ActivateFreeInstallation(ctx context.Context, params ActivateFreeInstallationParams) (ActivationCode, error)
 	ReactivateInstallation(ctx context.Context, params ReactivateInstallationParams) (ActivationCode, error)
 

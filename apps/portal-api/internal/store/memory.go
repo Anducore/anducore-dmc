@@ -25,6 +25,8 @@ type Memory struct {
 	billingOrders        map[string]BillingOrder
 	billingSubscriptions map[string]BillingSubscription
 	billingEvents        map[string]BillingWebhookEvent
+	promoKeys            map[string]PromoKey
+	promoRedemptions     map[string]PromoRedemption
 }
 
 func NewMemory() *Memory {
@@ -41,6 +43,8 @@ func NewMemory() *Memory {
 		billingOrders:        map[string]BillingOrder{},
 		billingSubscriptions: map[string]BillingSubscription{},
 		billingEvents:        map[string]BillingWebhookEvent{},
+		promoKeys:            map[string]PromoKey{},
+		promoRedemptions:     map[string]PromoRedemption{},
 	}
 }
 
@@ -93,6 +97,19 @@ func (m *Memory) SetTOTPSecret(_ context.Context, accountID, secret string, upda
 		return ErrNotFound
 	}
 	account.TotpSecret = stringNull(secret)
+	account.UpdatedAt = updatedAt
+	m.accounts[accountID] = account
+	return nil
+}
+
+func (m *Memory) SetAccountLanguage(_ context.Context, accountID, language string, updatedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	account, ok := m.accounts[accountID]
+	if !ok {
+		return ErrNotFound
+	}
+	account.PreferredLanguage = language
 	account.UpdatedAt = updatedAt
 	m.accounts[accountID] = account
 	return nil
@@ -318,6 +335,141 @@ func (m *Memory) ReactivateInstallation(_ context.Context, params ReactivateInst
 	m.installations[updated.ID] = updated
 	m.licenses[params.License.ID] = params.License
 	return code, nil
+}
+
+func (m *Memory) CreatePromoKey(_ context.Context, key PromoKey) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.promoKeys[key.ID]; exists {
+		return ErrConflict
+	}
+	for _, existing := range m.promoKeys {
+		if existing.CodeHash == key.CodeHash {
+			return ErrConflict
+		}
+	}
+	m.promoKeys[key.ID] = key
+	return nil
+}
+
+func (m *Memory) GetPromoKeyByHash(_ context.Context, codeHash string) (PromoKey, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, key := range m.promoKeys {
+		if key.CodeHash == codeHash {
+			return key, nil
+		}
+	}
+	return PromoKey{}, ErrNotFound
+}
+
+func (m *Memory) GetPromoKeyByID(_ context.Context, id string) (PromoKey, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.promoKeys[id]
+	if !ok {
+		return PromoKey{}, ErrNotFound
+	}
+	return key, nil
+}
+
+func (m *Memory) ListPromoKeys(_ context.Context, limit int64) ([]PromoKey, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keys := make([]PromoKey, 0, len(m.promoKeys))
+	for _, key := range m.promoKeys {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i].CreatedAt > keys[j].CreatedAt })
+	if limit > 0 && int64(len(keys)) > limit {
+		keys = keys[:limit]
+	}
+	return keys, nil
+}
+
+func (m *Memory) RevokePromoKey(_ context.Context, id string, now int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.promoKeys[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if key.RevokedAt.Valid || key.UseCount >= key.MaxUses {
+		return ErrConflict
+	}
+	key.RevokedAt = sql.NullInt64{Int64: now, Valid: true}
+	m.promoKeys[id] = key
+	return nil
+}
+
+func (m *Memory) RedeemPromoKey(_ context.Context, params RedeemPromoKeyParams) (PromoKey, PromoRedemption, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var key PromoKey
+	found := false
+	for _, candidate := range m.promoKeys {
+		if candidate.CodeHash == params.CodeHash {
+			key = candidate
+			found = true
+			break
+		}
+	}
+	if !found {
+		return PromoKey{}, PromoRedemption{}, ErrNotFound
+	}
+	if key.RevokedAt.Valid || key.RedeemBy <= params.Now || key.UseCount >= key.MaxUses {
+		return PromoKey{}, PromoRedemption{}, ErrCodeExhausted
+	}
+	installation, ok := m.installations[params.InstallationID]
+	if !ok || installation.AccountID != params.AccountID || installation.Status != "active" || installation.RevokedAt.Valid {
+		return PromoKey{}, PromoRedemption{}, ErrConflict
+	}
+	if _, exists := m.promoRedemptions[params.RedemptionID]; exists {
+		return PromoKey{}, PromoRedemption{}, ErrConflict
+	}
+	redemption := PromoRedemption{
+		ID:             params.RedemptionID,
+		KeyID:          key.ID,
+		AccountID:      params.AccountID,
+		InstallationID: params.InstallationID,
+		ProductCode:    key.ProductCode,
+		Capacity:       params.Capacity,
+		RedeemedAt:     params.Now,
+		ExpiresAt:      params.ExpiresAt,
+	}
+	key.UseCount++
+	m.promoKeys[key.ID] = key
+	m.promoRedemptions[redemption.ID] = redemption
+	return key, redemption, nil
+}
+
+func (m *Memory) ListAccountPromoRedemptions(_ context.Context, accountID string, limit int64) ([]PromoRedemption, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items := make([]PromoRedemption, 0)
+	for _, redemption := range m.promoRedemptions {
+		if redemption.AccountID == accountID {
+			items = append(items, redemption)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].RedeemedAt > items[j].RedeemedAt })
+	if limit > 0 && int64(len(items)) > limit {
+		items = items[:limit]
+	}
+	return items, nil
+}
+
+func (m *Memory) ListInstallationPromoGrants(_ context.Context, installationID string, now int64) ([]PromoRedemption, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items := make([]PromoRedemption, 0)
+	for _, redemption := range m.promoRedemptions {
+		if redemption.InstallationID == installationID && !redemption.RevokedAt.Valid && redemption.ExpiresAt > now {
+			items = append(items, redemption)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].RedeemedAt > items[j].RedeemedAt })
+	return items, nil
 }
 
 func (m *Memory) HasActiveFreeInstallation(_ context.Context, accountID string) (bool, error) {

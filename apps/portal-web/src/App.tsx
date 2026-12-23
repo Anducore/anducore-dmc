@@ -3,7 +3,7 @@ import AccountLayout, { AccountThemeRoot } from "./components/AccountLayout";
 import { MarketingLayout } from "./components/marketing";
 import { Button, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
-import { PortalLangProvider } from "./lib/i18n";
+import { PortalLangProvider, usePortalLang } from "./lib/i18n";
 import { canonicalHashForRoute, parsePortalRoute } from "./lib/routes";
 import { EmailConfirmationPage, PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/AccountSecurityPages";
 import ActivationCodesPage from "./pages/ActivationCodesPage";
@@ -33,20 +33,21 @@ function authStateForSession(session: PortalSessionResponse): AuthState {
 }
 
 function LoadingScreen({ startupError, onRetry }: { startupError: string; onRetry: () => void }) {
+  const { t } = usePortalLang();
   return (
     <AccountThemeRoot>
       <main className="flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md p-8 text-center">
           {startupError ? (
             <>
-              <div className="text-lg font-semibold text-red-100">Não foi possível inicializar o portal</div>
+              <div className="text-lg font-semibold text-red-100">{t("Não foi possível inicializar o portal")}</div>
               <p className="mt-2 text-sm leading-6 text-slate-400">{startupError}</p>
-              <Button className="mt-6" variant="secondary" onClick={onRetry}>Tentar novamente</Button>
+              <Button className="mt-6" variant="secondary" onClick={onRetry}>{t("Tentar novamente")}</Button>
             </>
           ) : (
             <>
-              <div className="text-lg font-medium text-slate-100">Carregando portal...</div>
-              <div className="mt-2 text-sm text-slate-400">Verificando sessão e disponibilidade do serviço.</div>
+              <div className="text-lg font-medium text-slate-100">{t("Carregando portal...")}</div>
+              <div className="mt-2 text-sm text-slate-400">{t("Verificando sessão e disponibilidade do serviço.")}</div>
             </>
           )}
         </Card>
@@ -56,6 +57,7 @@ function LoadingScreen({ startupError, onRetry }: { startupError: string; onRetr
 }
 
 export default function App() {
+  const { setLang, t } = usePortalLang();
   const [hash, setHash] = useState(() => window.location.hash || "#/");
   const route = parsePortalRoute(hash);
   const [session, setSession] = useState<PortalSessionResponse | null>(null);
@@ -63,6 +65,18 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [startupError, setStartupError] = useState("");
+
+  // A preferência persistida da conta comercial é a fonte autoritativa do
+  // idioma para usuários autenticados — sessões novas e outros dispositivos
+  // herdam a escolha salva no perfil. O efeito só reage a trocas de sessão:
+  // uma escolha manual no seletor não é revertida (o PUT atualiza o backend
+  // e o próximo carregamento de sessão traz o valor já persistido).
+  useEffect(() => {
+    const preferred = session?.account.preferred_language;
+    if (preferred === "pt-BR" || preferred === "en") {
+      setLang(preferred);
+    }
+  }, [session, setLang]);
 
   useEffect(() => {
     function handleHashChange() {
@@ -139,7 +153,7 @@ export default function App() {
 
   function handleRegistered(email: string) {
     setRegisteredEmail(email);
-    setNotice("Conta criada. Confirme o e-mail recebido e entre para configurar o MFA obrigatório.");
+    setNotice(t("Conta criada. Confirme o e-mail recebido e entre para configurar o MFA obrigatório."));
     navigate("#/entrar");
   }
 
@@ -148,7 +162,7 @@ export default function App() {
     setSession(null);
     setAuthState("anonymous");
     setRegisteredEmail("");
-    setNotice("Sessão encerrada.");
+    setNotice(t("Sessão encerrada."));
     navigate("#/entrar");
   }
 
@@ -163,7 +177,7 @@ export default function App() {
       return <PasswordResetRequestPage onShowLogin={() => showLogin()} />;
     }
     if (route.view === "reset-password") {
-      return <PasswordResetConfirmPage initialToken={route.token} onCompleted={() => showLogin("Senha redefinida com sucesso. Entre com a nova senha.")} onShowLogin={() => showLogin()} />;
+      return <PasswordResetConfirmPage initialToken={route.token} onCompleted={() => showLogin(t("Senha redefinida com sucesso. Entre com a nova senha."))} onShowLogin={() => showLogin()} />;
     }
     if (route.view === "confirm-email") {
       return <EmailConfirmationPage initialToken={route.token} onShowLogin={() => showLogin()} />;

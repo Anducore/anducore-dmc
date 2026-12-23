@@ -1,13 +1,18 @@
-const dateTimeFormatter = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
-  timeStyle: "short",
-});
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 
+// O provider i18n mantém document.documentElement.lang sincronizado com o
+// idioma da interface; datas seguem o mesmo idioma sem acoplar format.ts ao React.
 export function formatUnixMillis(value?: number) {
   if (!value) {
     return "—";
   }
-  return dateTimeFormatter.format(new Date(value));
+  const lang = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en-US" : "pt-BR";
+  let formatter = dateTimeFormatters.get(lang);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" });
+    dateTimeFormatters.set(lang, formatter);
+  }
+  return formatter.format(new Date(value));
 }
 
 export function shortFingerprint(value: string) {
@@ -72,7 +77,8 @@ export function licensePlanLabel(plan: string) {
 }
 
 export function formatUsdCents(value: number) {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" }).format(value / 100);
+  const lang = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en-US" : "pt-BR";
+  return new Intl.NumberFormat(lang, { style: "currency", currency: "USD" }).format(value / 100);
 }
 
 export function billingCycleLabel(cycle: string) {

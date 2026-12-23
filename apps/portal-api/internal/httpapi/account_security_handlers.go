@@ -58,8 +58,8 @@ func (s *Server) sendEmailVerification(r *http.Request, account store.Account) {
 		return
 	}
 	link := s.portalLink("confirmar-email", token)
-	body := "Olá, " + account.DisplayName + ".\n\nConfirme o e-mail da sua conta Anducore DMC abrindo este link:\n\n" + link + "\n\nO link expira em 24 horas. Se você não criou esta conta, ignore este e-mail."
-	if err := s.emailSender.Send(r.Context(), account.Email, "Confirme seu e-mail — Anducore DMC", body); err != nil {
+	subject, body := mailEmailVerification(account, link)
+	if err := s.emailSender.Send(r.Context(), account.Email, subject, body); err != nil {
 		s.logger.Error("enviar confirmação de e-mail", "account_id", account.ID, "error", err)
 	}
 }
@@ -71,8 +71,8 @@ func (s *Server) sendPasswordReset(r *http.Request, account store.Account) {
 		return
 	}
 	link := s.portalLink("recuperar-senha", token)
-	body := "Olá, " + account.DisplayName + ".\n\nRecebemos uma solicitação de recuperação de senha da sua conta Anducore DMC. Abra este link para definir uma nova senha:\n\n" + link + "\n\nO link expira em 30 minutos e só pode ser usado uma vez. Se você não solicitou a recuperação, ignore este e-mail."
-	if err := s.emailSender.Send(r.Context(), account.Email, "Recuperação de senha — Anducore DMC", body); err != nil {
+	subject, body := mailPasswordReset(account, link)
+	if err := s.emailSender.Send(r.Context(), account.Email, subject, body); err != nil {
 		s.logger.Error("enviar recuperação de senha", "account_id", account.ID, "error", err)
 	}
 }

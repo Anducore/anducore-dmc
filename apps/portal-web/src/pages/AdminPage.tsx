@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AccountThemeRoot } from "../components/AccountLayout";
 import { BrandLockup } from "../components/Brand";
-import { Alert, Badge, Button, Card, LoadingBlock, Panel, TextField } from "../components/ui";
+import { Alert, Badge, Button, Card, LoadingBlock, Panel, SelectField, TextField } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
 import { formatUnixMillis, formatUsdCents, installationStatusLabel, licensePlanLabel, licenseStatusLabel, billingCycleLabel, billingOrderStatusLabel, billingSubscriptionStatusLabel, shortFingerprint } from "../lib/format";
 import { MFASetupPage, MFAVerifyPage, AuthShell } from "./AuthPages";
@@ -10,7 +10,10 @@ import type {
   AdminAccountSearchResponse,
   AdminAccountSummary,
   AdminAuditEvent,
+  AdminBackupStatusResponse,
   AdminInstallationDetailResponse,
+  AdminPromoKeyCreateResponse,
+  AdminPromoKeyListResponse,
   AdminInstallationInfo,
   AdminInstallationSearchResponse,
   InstallationActionResponse,
@@ -368,6 +371,384 @@ function InstallationDetail({ detail, canRevoke, onOpenAccount, onReload }: { de
   );
 }
 
+function formatBackupSize(bytes: number) {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${bytes} B`;
+}
+
+function BackupPanel({ canOperate }: { canOperate: boolean }) {
+  const [status, setStatus] = useState<AdminBackupStatusResponse | null>(null);
+  const [error, setError] = useState("");
+  const [running, setRunning] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [showRunForm, setShowRunForm] = useState(false);
+  const [reason, setReason] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+
+  const reload = useCallback(async () => {
+    try {
+      setStatus(await api<AdminBackupStatusResponse>("/admin/backup/status"));
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível consultar o estado do backup."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  // Enquanto houver execução manual pendente, acompanha até o serviço consumir
+  // o gatilho e publicar o novo last-backup.json.
+  useEffect(() => {
+    if (!status?.manual_pending) {
+      return undefined;
+    }
+    const interval = window.setInterval(() => void reload(), 10000);
+    return () => window.clearInterval(interval);
+  }, [status?.manual_pending, reload]);
+
+  async function runBackup(event: FormEvent) {
+    event.preventDefault();
+    setRunning(true);
+    setError("");
+    setNotice("");
+    try {
+      await api("/admin/backup/run", { method: "POST", body: { reason, totp_code: totpCode } });
+      setNotice("Backup manual solicitado — a execução completa inicia em instantes e segue a política diária (incluindo cópia externa).");
+      setShowRunForm(false);
+      setReason("");
+      setTotpCode("");
+      await reload();
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível solicitar o backup manual."));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  if (status && !status.configured) {
+    return (
+      <Panel title="Backup do portal" description="Rotina automatizada horária/diária cifrada e cópia externa do PostgreSQL.">
+        <Alert variant="info">A execução manual não está configurada neste ambiente (PORTAL_BACKUP_STATUS_DIR ausente).</Alert>
+      </Panel>
+    );
+  }
+
+  const last = status?.last_backup;
+  return (
+    <Panel
+      title="Backup do portal"
+      description="Rotina automatizada horária/diária cifrada com cópia externa. A execução manual gera um backup completo imediato seguindo a política diária."
+      actions={status?.manual_pending ? <Badge tone="warning">execução pendente</Badge> : undefined}
+    >
+      {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
+      {notice ? <div className="mb-4"><Alert variant="success">{notice}</Alert></div> : null}
+      {last ? (
+        <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs uppercase tracking-[0.14em] text-slate-500">Último backup</dt>
+            <dd className="mt-1 text-slate-200">{last.timestamp === "-" ? "—" : last.timestamp.replace("T", " ").replace("Z", " UTC")}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-[0.14em] text-slate-500">Resultado</dt>
+            <dd className="mt-1"><Badge tone={last.result === "success" ? "success" : "danger"}>{last.result === "success" ? "sucesso" : "falha"}</Badge></dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-[0.14em] text-slate-500">Arquivo</dt>
+            <dd className="mt-1 break-all font-mono text-xs text-slate-300">{last.file === "-" ? "—" : `${last.file} (${formatBackupSize(last.bytes)})`}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-[0.14em] text-slate-500">Origem</dt>
+            <dd className="mt-1 text-slate-200">
+              {last.trigger === "manual" ? `manual${last.requested_by ? ` — ${last.requested_by}` : ""}` : "agendada"}
+              {last.daily_copy === 1 ? " · cópia externa" : ""}
+            </dd>
+          </div>
+          {last.error && last.error !== "-" ? (
+            <div className="sm:col-span-2">
+              <dt className="text-xs uppercase tracking-[0.14em] text-slate-500">Erro registrado</dt>
+              <dd className="mt-1 break-all text-xs text-red-200">{last.error}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : (
+        <p className="text-sm text-slate-500">Nenhuma execução registrada ainda.</p>
+      )}
+      {showRunForm ? (
+        <form className="mt-4 space-y-3 rounded-xl border border-cyan-500/25 bg-cyan-500/6 p-4" onSubmit={runBackup}>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <TextField label="Motivo (obrigatório)" required minLength={3} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <TextField label="Código MFA" inputMode="numeric" autoComplete="one-time-code" required value={totpCode} onChange={(event) => setTotpCode(event.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit" loading={running}>Confirmar execução</Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setShowRunForm(false)}>Cancelar</Button>
+          </div>
+        </form>
+      ) : (
+        <div className="mt-4 flex items-center gap-3">
+          <Button size="sm" disabled={status?.manual_pending || !canOperate} title={canOperate ? undefined : "Exige papel operator"} onClick={() => setShowRunForm(true)}>
+            Executar backup completo agora
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void reload()}>Atualizar estado</Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+const promoProductOptions = [
+  { code: "device", label: "Licença individual (1 dispositivo)" },
+  { code: "pack10", label: "Pacote 10 (10 dispositivos)" },
+  { code: "pack50", label: "Pacote 50 (50 dispositivos)" },
+  { code: "pack100", label: "Pacote 100 (100 dispositivos)" },
+  { code: "unlimited", label: "Ilimitado" },
+];
+
+const promoProductNames = new Map(promoProductOptions.map((option) => [option.code, option.label]));
+
+function promoKeyTone(status: string) {
+  if (status === "active") {
+    return "success" as const;
+  }
+  if (status === "redeemed") {
+    return "info" as const;
+  }
+  if (status === "revoked") {
+    return "danger" as const;
+  }
+  return "neutral" as const;
+}
+
+function promoKeyStatusLabel(status: string) {
+  switch (status) {
+    case "active": return "Ativa";
+    case "redeemed": return "Resgatada";
+    case "revoked": return "Revogada";
+    default: return "Expirada";
+  }
+}
+
+function PromoKeysPanel({ canOperate }: { canOperate: boolean }) {
+  const [keys, setKeys] = useState<AdminPromoKeyListResponse["keys"]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState<AdminPromoKeyCreateResponse | null>(null);
+  const [copyMessage, setCopyMessage] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [productCode, setProductCode] = useState("pack10");
+  const [unitQuantity, setUnitQuantity] = useState("1");
+  const [grantDays, setGrantDays] = useState("90");
+  const [redeemInDays, setRedeemInDays] = useState("30");
+  const [count, setCount] = useState("1");
+  const [label, setLabel] = useState("");
+  const [reason, setReason] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
+  const [revokeReason, setRevokeReason] = useState("");
+  const [revokeTotp, setRevokeTotp] = useState("");
+  const [revoking, setRevoking] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await api<AdminPromoKeyListResponse>("/admin/promo-keys");
+      setKeys(response.keys);
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível carregar as chaves promocionais."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleCreate(event: FormEvent) {
+    event.preventDefault();
+    setCreating(true);
+    setError("");
+    setCreated(null);
+    setCopyMessage("");
+    try {
+      const response = await api<AdminPromoKeyCreateResponse>("/admin/promo-keys", {
+        method: "POST",
+        body: {
+          product_code: productCode,
+          unit_quantity: Number(unitQuantity),
+          grant_days: Number(grantDays),
+          redeem_in_days: Number(redeemInDays),
+          count: Number(count),
+          label,
+          reason,
+          totp_code: totpCode,
+        },
+      });
+      setCreated(response);
+      setTotpCode("");
+      setLabel("");
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível criar as chaves promocionais."));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleRevoke(event: FormEvent) {
+    event.preventDefault();
+    if (!revokeTarget) {
+      return;
+    }
+    setRevoking(true);
+    setError("");
+    try {
+      await api(`/admin/promo-keys/${revokeTarget}/revoke`, {
+        method: "POST",
+        body: { reason: revokeReason, totp_code: revokeTotp },
+      });
+      setRevokeTarget(null);
+      setRevokeReason("");
+      setRevokeTotp("");
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível revogar a chave."));
+    } finally {
+      setRevoking(false);
+    }
+  }
+
+  async function copyCodes() {
+    if (!created) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(created.codes.join("\n"));
+      setCopyMessage("Chaves copiadas — não são exibidas novamente.");
+    } catch {
+      setCopyMessage("Não foi possível copiar automaticamente; selecione e copie o texto.");
+    }
+  }
+
+  return (
+    <Panel
+      title="Concessões promocionais"
+      description="Chaves de capacidade temporária resgatadas pelo cliente na conta comercial. Criação e revogação exigem papel operator, motivo e step-up MFA."
+      actions={<Button size="sm" variant="secondary" loading={loading} onClick={() => void load()}>Atualizar</Button>}
+    >
+      {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
+
+      {created ? (
+        <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-4">
+          <div className="text-sm font-semibold text-emerald-100">Lote gerado — {created.codes.length} chave(s)</div>
+          <p className="mt-1 text-xs leading-5 text-emerald-100/80">
+            Este é o único momento em que as chaves são exibidas; o portal registra somente o hash. Entregue-as pelo canal seguro combinado com o cliente.
+          </p>
+          <pre className="mt-3 max-h-40 overflow-y-auto rounded-lg bg-slate-950 p-3 font-mono text-xs leading-6 text-cyan-100">{created.codes.join("\n")}</pre>
+          <div className="mt-3 flex items-center gap-3">
+            <Button size="sm" variant="secondary" onClick={() => void copyCodes()}>Copiar chaves</Button>
+            {copyMessage ? <span className="text-xs text-slate-400">{copyMessage}</span> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {!showForm ? (
+        <Button size="sm" disabled={!canOperate} onClick={() => setShowForm(true)} title={canOperate ? undefined : "Exige papel operator"}>
+          Gerar chaves promocionais
+        </Button>
+      ) : (
+        <form className="mb-4 space-y-3 rounded-xl border border-cyan-500/25 bg-cyan-500/6 p-4" onSubmit={handleCreate}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField label="Tipo de capacidade" value={productCode} onChange={(event) => setProductCode(event.target.value)}>
+              {promoProductOptions.map((option) => (
+                <option key={option.code} value={option.code}>{option.label}</option>
+              ))}
+            </SelectField>
+            {productCode !== "unlimited" ? (
+              <TextField label="Unidades por resgate" type="number" min="1" required value={unitQuantity} onChange={(event) => setUnitQuantity(event.target.value)} />
+            ) : null}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextField label="Validade após resgate (dias)" type="number" min="1" max="1825" required value={grantDays} onChange={(event) => setGrantDays(event.target.value)} />
+            <TextField label="Prazo para resgate (dias)" type="number" min="1" max="365" required value={redeemInDays} onChange={(event) => setRedeemInDays(event.target.value)} />
+            <TextField label="Chaves no lote" type="number" min="1" max="100" required value={count} onChange={(event) => setCount(event.target.value)} />
+          </div>
+          <TextField label="Rótulo interno (opcional)" maxLength={120} value={label} onChange={(event) => setLabel(event.target.value)} placeholder="campanha, ticket, cliente..." />
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <TextField label="Motivo (obrigatório)" required minLength={3} maxLength={300} value={reason} onChange={(event) => setReason(event.target.value)} />
+            <TextField label="Código MFA" inputMode="numeric" autoComplete="one-time-code" required value={totpCode} onChange={(event) => setTotpCode(event.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit" loading={creating}>Gerar lote</Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setShowForm(false)}>Cancelar</Button>
+          </div>
+        </form>
+      )}
+
+      {revokeTarget ? (
+        <form className="mb-4 space-y-3 rounded-xl border border-red-500/30 bg-red-500/8 p-4" onSubmit={handleRevoke}>
+          <div className="text-sm font-semibold text-red-100">Revogar chave {revokeTarget}</div>
+          <p className="text-xs leading-5 text-red-100/80">A revogação só é válida antes do resgate — concessões já resgatadas seguem até a expiração.</p>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <TextField label="Motivo (obrigatório)" required minLength={3} maxLength={300} value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} />
+            <TextField label="Código MFA" inputMode="numeric" autoComplete="one-time-code" required value={revokeTotp} onChange={(event) => setRevokeTotp(event.target.value)} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="danger" type="submit" loading={revoking}>Confirmar revogação</Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setRevokeTarget(null)}>Voltar</Button>
+          </div>
+        </form>
+      ) : null}
+
+      {!loading && keys.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-dashed border-slate-700 px-4 py-8 text-center text-sm text-slate-400">Nenhuma chave promocional emitida.</div>
+      ) : null}
+      {keys.length > 0 ? (
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[46rem] text-left text-sm">
+            <thead className="text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="pb-3 pr-4">Tipo</th>
+                <th className="pb-3 pr-4">Qtd.</th>
+                <th className="pb-3 pr-4">Resgatar até</th>
+                <th className="pb-3 pr-4">Validade</th>
+                <th className="pb-3 pr-4">Rótulo</th>
+                <th className="pb-3 pr-4">Estado</th>
+                <th className="pb-3">Ação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {keys.map((key) => (
+                <tr key={key.id}>
+                  <td className="py-3 pr-4 text-slate-200">{promoProductNames.get(key.product_code) ?? key.product_code}</td>
+                  <td className="py-3 pr-4 text-slate-300">{key.product_code === "unlimited" ? "—" : `×${key.unit_quantity}`}</td>
+                  <td className="py-3 pr-4 text-slate-300">{formatUnixMillis(key.redeem_by)}</td>
+                  <td className="py-3 pr-4 text-slate-300">{key.grant_days}d</td>
+                  <td className="py-3 pr-4 text-slate-400">{key.label || "—"}</td>
+                  <td className="py-3 pr-4"><Badge tone={promoKeyTone(key.status)}>{promoKeyStatusLabel(key.status)}</Badge></td>
+                  <td className="py-3">
+                    {key.status === "active" && canOperate ? (
+                      <button type="button" className="text-sm font-medium text-red-300 hover:text-red-200" onClick={() => { setRevokeTarget(key.id); setRevokeReason(""); setRevokeTotp(""); }}>Revogar</button>
+                    ) : <span className="text-slate-600">—</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
 function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionResponse; onLogout: () => void }) {
   const [query, setQuery] = useState("");
   const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
@@ -491,6 +872,8 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
               </section>
             </div>
           </Panel>
+          <PromoKeysPanel canOperate={session.internal_user.can_revoke} />
+          <BackupPanel canOperate={session.internal_user.can_revoke} />
         </div>
 
         <div className="min-w-0">

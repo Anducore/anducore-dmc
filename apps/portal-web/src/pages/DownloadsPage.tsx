@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Badge, Button, Card, LoadingBlock, Panel } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
+import { usePortalLang } from "../lib/i18n";
 import type { DownloadArtifact, DownloadArtifactListResponse } from "../types";
 
 function formatBytes(value: number) {
@@ -25,7 +26,8 @@ function formatDate(value?: string) {
   if (Number.isNaN(date.getTime())) {
     return "—";
   }
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(date);
+  const lang = document.documentElement.lang === "en" ? "en-US" : "pt-BR";
+  return new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
 function compareVersionsDescending(left: string, right: string) {
@@ -86,6 +88,7 @@ function osLabel(os: string) {
 }
 
 function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifact: DownloadArtifact; copied: string; onCopyHash: (artifact: DownloadArtifact) => void; onCopyCommand: (artifact: DownloadArtifact) => void }) {
+  const { t } = usePortalLang();
   const primary = artifact.product === "server";
   return (
     <Card className="flex h-full flex-col p-5">
@@ -103,19 +106,19 @@ function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifac
 
       <dl className="mt-5 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/45 p-4 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Arquivo</dt>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{t("Arquivo")}</dt>
           <dd className="mt-1 break-all font-medium text-slate-200">{artifact.file_name}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tamanho</dt>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{t("Tamanho")}</dt>
           <dd className="mt-1 text-slate-200">{formatBytes(artifact.size_bytes)}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Publicado em</dt>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{t("Publicado em")}</dt>
           <dd className="mt-1 text-slate-200">{formatDate(artifact.released_at)}</dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Tipo</dt>
+          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{t("Tipo")}</dt>
           <dd className="mt-1 text-slate-200">{artifact.content_type}</dd>
         </div>
       </dl>
@@ -124,7 +127,7 @@ function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifac
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold uppercase tracking-[0.14em] text-cyan-300">SHA-256</div>
           <button className="text-xs font-semibold text-cyan-300 transition hover:text-cyan-200" type="button" onClick={() => onCopyHash(artifact)}>
-            {copied === `hash:${artifact.id}` ? "Copiado" : "Copiar hash"}
+            {copied === `hash:${artifact.id}` ? t("Copiado") : t("Copiar hash")}
           </button>
         </div>
         <code className="mt-2 block break-all font-mono text-xs leading-5 text-cyan-100">{artifact.sha256}</code>
@@ -133,16 +136,16 @@ function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifac
       <div className="mt-auto pt-5">
         <div className="flex flex-wrap gap-2">
           <a className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-300 focus:outline-none focus:ring-4 focus:ring-cyan-300/20" href={artifactDownloadURL(artifact)}>
-            Baixar instalador
+            {t("Baixar instalador")}
           </a>
           <Button variant="secondary" type="button" onClick={() => onCopyCommand(artifact)}>
-            {copied === `command:${artifact.id}` ? "Comando copiado" : "Copiar verificação"}
+            {copied === `command:${artifact.id}` ? t("Comando copiado") : t("Copiar verificação")}
           </Button>
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-500">
           {artifact.os === "linux"
-            ? "Após baixar, compare o hash antes de instalar o pacote DEB com dpkg/apt. Copie o arquivo para um disco local do sistema Linux de destino."
-            : "Após baixar, compare o hash antes de executar o instalador. Em compartilhamentos ou unidades mapeadas, copie o MSI para um disco local antes da instalação."}
+            ? t("Após baixar, compare o hash antes de instalar o pacote DEB com dpkg/apt. Copie o arquivo para um disco local do sistema Linux de destino.")
+            : t("Após baixar, compare o hash antes de executar o instalador. Em compartilhamentos ou unidades mapeadas, copie o MSI para um disco local antes da instalação.")}
         </p>
       </div>
     </Card>
@@ -150,6 +153,7 @@ function ArtifactCard({ artifact, copied, onCopyHash, onCopyCommand }: { artifac
 }
 
 export default function DownloadsPage() {
+  const { t } = usePortalLang();
   const [artifacts, setArtifacts] = useState<DownloadArtifact[]>([]);
   const [generatedAt, setGeneratedAt] = useState("");
   const [loading, setLoading] = useState(true);
@@ -171,10 +175,11 @@ export default function DownloadsPage() {
       setArtifacts(sorted);
       setGeneratedAt(response.generated_at ?? "");
     } catch (cause) {
-      setError(errorMessage(cause, "Não foi possível carregar o catálogo de downloads."));
+      setError(errorMessage(cause, t("Não foi possível carregar o catálogo de downloads.")));
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -187,7 +192,7 @@ export default function DownloadsPage() {
       setCopied(key);
       window.setTimeout(() => setCopied((current) => current === key ? "" : current), 2200);
     } catch {
-      setError("Não foi possível copiar para a área de transferência.");
+      setError(t("Não foi possível copiar para a área de transferência."));
     }
   }
 
@@ -199,23 +204,23 @@ export default function DownloadsPage() {
     const command = artifact.os === "linux"
       ? `sha256sum './${artifact.file_name}'`
       : `(Get-FileHash '.\\${artifact.file_name}' -Algorithm SHA256).Hash.ToLowerInvariant()`;
-    void copyValue(`command:${artifact.id}`, `${command}\n# esperado: ${artifact.sha256}`);
+    void copyValue(`command:${artifact.id}`, `${command}\n# ${t("esperado:")} ${artifact.sha256}`);
   }
 
   return (
     <div className="space-y-6">
       <Alert variant="info">
-        <div className="font-semibold">Distribuição autenticada do produto</div>
-        <div className="mt-1">Os artefatos listados aqui são publicados pelo canal operacional da Anducore e exigem sessão com MFA. Verifique o SHA-256 antes da instalação e use a central de ajuda para o procedimento de implantação.</div>
+        <div className="font-semibold">{t("Distribuição autenticada do produto")}</div>
+        <div className="mt-1">{t("Os artefatos listados aqui são publicados pelo canal operacional da Anducore e exigem sessão com MFA. Verifique o SHA-256 antes da instalação e use a central de ajuda para o procedimento de implantação.")}</div>
       </Alert>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {loading ? <LoadingBlock message="Carregando catálogo de downloads..." /> : null}
+      {loading ? <LoadingBlock message={t("Carregando catálogo de downloads...")} /> : null}
 
       {!loading && !error && artifacts.length === 0 ? (
         <Alert variant="warning">
-          <div className="font-semibold">Nenhum artefato publicado</div>
-          <div className="mt-1">O catálogo está íntegro, mas ainda não há instaladores disponibilizados para esta implantação do portal. A publicação operacional precisa ser executada antes do download.</div>
+          <div className="font-semibold">{t("Nenhum artefato publicado")}</div>
+          <div className="mt-1">{t("O catálogo está íntegro, mas ainda não há instaladores disponibilizados para esta implantação do portal. A publicação operacional precisa ser executada antes do download.")}</div>
         </Alert>
       ) : null}
 
@@ -223,9 +228,9 @@ export default function DownloadsPage() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm text-slate-400">
-              {artifacts.length} artefato(s) publicado(s){generatedAt ? ` · catálogo gerado em ${formatDate(generatedAt)}` : ""}
+              {t("{count} artefato(s) publicado(s)", { count: artifacts.length })}{generatedAt ? ` · ${t("catálogo gerado em {date}", { date: formatDate(generatedAt) })}` : ""}
             </div>
-            <Button variant="secondary" size="sm" type="button" onClick={() => void load()}>Atualizar catálogo</Button>
+            <Button variant="secondary" size="sm" type="button" onClick={() => void load()}>{t("Atualizar catálogo")}</Button>
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             {artifacts.map((artifact) => (
@@ -235,32 +240,32 @@ export default function DownloadsPage() {
         </>
       ) : null}
 
-      <Panel title="Verificação e instalação segura" description="Procedimento recomendado antes de executar qualquer artefato baixado.">
+      <Panel title={t("Verificação e instalação segura")} description={t("Procedimento recomendado antes de executar qualquer artefato baixado.")}>
         <div className="grid gap-4 md:grid-cols-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-cyan-300">1. Verifique a integridade</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">No Windows, execute <code className="font-mono text-cyan-200">Get-FileHash</code>; no Linux, execute <code className="font-mono text-cyan-200">sha256sum</code>. Compare o resultado com o SHA-256 exibido no cartão do artefato.</p>
+            <div className="font-semibold text-cyan-300">{t("1. Verifique a integridade")}</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{t("No Windows, execute {cmd1}; no Linux, execute {cmd2}. Compare o resultado com o SHA-256 exibido no cartão do artefato.", { cmd1: "Get-FileHash", cmd2: "sha256sum" })}</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-cyan-300">2. Instale localmente</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Copie o MSI ou DEB para um disco local do servidor ou estação antes de executar. Não instale diretamente de unidade mapeada, compartilhamento de rede ou diretório temporário compartilhado.</p>
+            <div className="font-semibold text-cyan-300">{t("2. Instale localmente")}</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{t("Copie o MSI ou DEB para um disco local do servidor ou estação antes de executar. Não instale diretamente de unidade mapeada, compartilhamento de rede ou diretório temporário compartilhado.")}</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-cyan-300">3. Ative a instalação</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Após instalar o servidor, gere um código em <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/conta/codigos">Códigos de ativação</a> e use-o na página Licenciamento do console DMC. Consulte a <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/ajuda">central de ajuda</a>.</p>
+            <div className="font-semibold text-cyan-300">{t("3. Ative a instalação")}</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{t("Após instalar o servidor, gere um código em")} <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/conta/codigos">{t("Códigos de ativação")}</a> {t("e use-o na página Licenciamento do console DMC. Consulte a")} <a className="font-semibold text-cyan-300 hover:text-cyan-200" href="#/ajuda">{t("central de ajuda")}</a>.</p>
           </div>
         </div>
       </Panel>
 
-      <Panel title="Compatibilidade e canais" description="Orientações iniciais para escolha dos artefatos.">
+      <Panel title={t("Compatibilidade e canais")} description={t("Orientações iniciais para escolha dos artefatos.")}>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-slate-100">Servidor antes dos agentes</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">Instale ou atualize primeiro o servidor DMC. O pacote do servidor já carrega os artefatos de atualização compatíveis dos agentes Windows e Linux para a mesma versão.</p>
+            <div className="font-semibold text-slate-100">{t("Servidor antes dos agentes")}</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{t("Instale ou atualize primeiro o servidor DMC. O pacote do servidor já carrega os artefatos de atualização compatíveis dos agentes Windows e Linux para a mesma versão.")}</p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
-            <div className="font-semibold text-slate-100">Canais adicionais em evolução</div>
-            <p className="mt-2 text-sm leading-6 text-slate-400">A estrutura já admite canal, sistema operacional, arquitetura e múltiplas versões. O catálogo pode listar MSIs Windows e pacotes DEB Linux conforme cada versão for publicada; histórico ampliado e canais beta/stable separados continuam em evolução.</p>
+            <div className="font-semibold text-slate-100">{t("Canais adicionais em evolução")}</div>
+            <p className="mt-2 text-sm leading-6 text-slate-400">{t("A estrutura já admite canal, sistema operacional, arquitetura e múltiplas versões. O catálogo pode listar MSIs Windows e pacotes DEB Linux conforme cada versão for publicada; histórico ampliado e canais beta/stable separados continuam em evolução.")}</p>
           </div>
         </div>
       </Panel>

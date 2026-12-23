@@ -184,6 +184,326 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /promo-keys/redeem:
+    post:
+      tags: [promotional]
+      summary: Resgata uma chave promocional na conta comercial
+      description: "Resgate autenticado de chave promocional emitida pela administração interna. O cliente escolhe a instalação elegível ativa da própria conta; a capacidade concedida compõe o próximo token de licença emitido/renovado — o servidor self-hosted não conhece a chave. Uso único por padrão, com rate limiting por conta e por IP (429) e respostas indistinguíveis para chave inexistente vs. expirada/revogada/esgotada (401)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, installation_id]
+              properties:
+                code:
+                  type: string
+                  maxLength: 200
+                installation_id:
+                  type: string
+                  maxLength: 80
+      responses:
+        '200':
+          description: Concessão resgatada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [redeemed] }
+                  benefit: { type: string }
+                  capacity: { type: integer, format: int64 }
+                  unlimited: { type: boolean }
+                  installation_id: { type: string }
+                  grant:
+                    $ref: '#/components/schemas/PromoGrant'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Chave inválida, expirada, revogada ou já resgatada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Instalação não encontrada na conta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Instalação selecionada não está ativa na conta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Limite de tentativas de resgate atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /promo-grants:
+    get:
+      tags: [promotional]
+      summary: Lista as concessões promocionais resgatadas pela conta
+      description: "Devolve benefício, instalação escolhida, capacidade, datas de resgate e expiração e estado (ativa, expirada, revogada) de cada concessão da conta autenticada."
+      responses:
+        '200':
+          description: Concessões da conta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grants]
+                properties:
+                  grants:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PromoGrant'
+                        - type: object
+                          properties:
+                            benefit: { type: string }
+                            unlimited: { type: boolean }
+                            installation_name: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/backup/status:
+    get:
+      tags: [admin]
+      summary: Estado da rotina de backup do portal (uso interno)
+      description: "Lê o arquivo de status publicado pelo serviço portal-backup: timestamp, resultado, arquivo, tamanho, cópia externa, origem (agendada/manual) e solicitante. `manual_pending` indica execução manual já enfileirada. Requer sessão interna com MFA."
+      responses:
+        '200':
+          description: Estado do backup
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configured, manual_pending]
+                properties:
+                  configured: { type: boolean }
+                  manual_pending: { type: boolean }
+                  last_backup:
+                    type: object
+                    nullable: true
+                    properties:
+                      timestamp: { type: string }
+                      result: { type: string, enum: [success, failure] }
+                      file: { type: string }
+                      bytes: { type: integer, format: int64 }
+                      daily_copy: { type: integer }
+                      trigger: { type: string, enum: [scheduled, manual] }
+                      requested_by: { type: string }
+                      error: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/backup/run:
+    post:
+      tags: [admin]
+      summary: Solicita execução manual de backup completo (uso interno)
+      description: "Grava o gatilho consumido pelo serviço portal-backup, que executa um pg_dump completo cifrado seguindo a política diária (incluindo cópia externa configurada). Idempotente por gatilho: pedido duplicado com execução pendente retorna 409. Exige papel `operator`, motivo e step-up TOTP, como nas demais operações irreversíveis do painel. Auditado como `admin.backup.manual_requested` (recusas como `admin.backup.manual_run_denied`)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, totp_code]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 300, description: Motivo auditado da execução manual }
+                totp_code: { type: string, description: Código TOTP atual do operador (step-up) }
+      responses:
+        '202':
+          description: Execução enfileirada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [queued] }
+                  message: { type: string }
+        '400':
+          description: Motivo ausente ou fora dos limites (invalid_reason)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Sessão ausente ou step-up TOTP inválido (invalid_totp)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Papel operator obrigatório (permission_denied)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Já existe execução manual pendente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Execução manual não configurada neste ambiente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /admin/promo-keys:
+    post:
+      tags: [admin]
+      summary: Gera lote de chaves promocionais (uso interno)
+      description: "Cria chaves de concessão promocional com tipo de capacidade (device/pack10/pack50/pack100/unlimited), quantidade de unidades por resgate (ilimitado é sempre unitário), validade após resgate, prazo para resgate e tamanho do lote configuráveis. Exige papel operator, motivo e step-up por código TOTP. O texto das chaves é devolvido somente nesta resposta — o portal persiste apenas o hash. Auditado como `admin.promo_keys.created`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_code, grant_days, redeem_in_days, reason, totp_code]
+              properties:
+                product_code:
+                  type: string
+                  enum: [device, pack10, pack50, pack100, unlimited]
+                unit_quantity:
+                  type: integer
+                  format: int64
+                  description: Unidades do tipo concedidas por resgate; ignorado em `unlimited`.
+                grant_days:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  maximum: 1825
+                  description: Validade da capacidade após o resgate, em dias.
+                redeem_in_days:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  maximum: 365
+                  description: Prazo limite para resgate, em dias.
+                count:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  maximum: 100
+                  default: 1
+                label:
+                  type: string
+                  maxLength: 120
+                  description: Rótulo interno (campanha, ticket, cliente).
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+                totp_code:
+                  type: string
+      responses:
+        '201':
+          description: Lote gerado; `codes` contém o texto das chaves (única exibição)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminPromoKey'
+                  codes:
+                    type: array
+                    items: { type: string }
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Código MFA de step-up inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Papel operator obrigatório
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [admin]
+      summary: Lista as chaves promocionais emitidas (uso interno)
+      description: "Lista metadados e estado das chaves (ativa, resgatada, expirada, revogada) — nunca o texto, que não é persistido. Auditado como `admin.promo_keys.listed`."
+      responses:
+        '200':
+          description: Chaves emitidas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminPromoKey'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/promo-keys/{keyID}/revoke:
+    post:
+      tags: [admin]
+      summary: Revoga uma chave promocional antes do resgate (uso interno)
+      description: "Revoga chave ainda não resgatada/esgotada, com motivo e step-up TOTP. Concessões já resgatadas seguem até a expiração natural. Auditado como `admin.promo_keys.revoked`."
+      parameters:
+        - name: keyID
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, totp_code]
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 300
+                totp_code:
+                  type: string
+      responses:
+        '200':
+          description: Chave revogada
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Código MFA de step-up inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Papel operator obrigatório
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Chave não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Chave já revogada ou resgatada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /accounts/signup:
     post:
       tags: [accounts]
@@ -846,6 +1166,41 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /accounts/me/language:
+    put:
+      tags: [accounts]
+      summary: Atualiza o idioma preferido da conta comercial
+      description: A preferência define o idioma da interface da área do cliente e dos e-mails transacionais enviados à conta. Valores aceitos são pt-BR (idioma juridicamente prevalente e padrão) e en.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [preferred_language]
+              properties:
+                preferred_language:
+                  type: string
+                  enum: [pt-BR, en]
+      responses:
+        '200':
+          description: Conta atualizada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account]
+                properties:
+                  account:
+                    $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /activation-codes:
     post:
       tags: [licensing]
@@ -1502,6 +1857,48 @@ components:
           type: boolean
         sessions_invalidated:
           type: boolean
+    PromoGrant:
+      type: object
+      required: [id, key_id, installation_id, product_code, capacity, redeemed_at, expires_at, status]
+      properties:
+        id: { type: string }
+        key_id: { type: string }
+        installation_id: { type: string }
+        product_code:
+          type: string
+          enum: [device, pack10, pack50, pack100, unlimited]
+        capacity:
+          type: integer
+          format: int64
+          description: Dispositivos concedidos; concessão ilimitada usa a capacidade sentinela do catálogo.
+        redeemed_at: { type: integer, format: int64 }
+        expires_at: { type: integer, format: int64 }
+        revoked_at: { type: integer, format: int64 }
+        status:
+          type: string
+          enum: [active, expired, revoked]
+    AdminPromoKey:
+      type: object
+      required: [id, product_code, unit_quantity, grant_days, redeem_by, max_uses, use_count, status, created_at]
+      description: Metadados da chave promocional; o texto da chave jamais é devolvido após a criação.
+      properties:
+        id: { type: string }
+        product_code:
+          type: string
+          enum: [device, pack10, pack50, pack100, unlimited]
+        unit_quantity: { type: integer, format: int64 }
+        grant_days: { type: integer, format: int64 }
+        redeem_by: { type: integer, format: int64 }
+        max_uses: { type: integer, format: int64 }
+        use_count: { type: integer, format: int64 }
+        status:
+          type: string
+          enum: [active, redeemed, expired, revoked]
+        label: { type: string }
+        reason: { type: string }
+        revoked_at: { type: integer, format: int64 }
+        created_by: { type: string }
+        created_at: { type: integer, format: int64 }
     InstallationActionRequest:
       type: object
       required: [confirmation, totp_code]
@@ -1547,7 +1944,7 @@ components:
               format: int64
     Account:
       type: object
-      required: [id, email, display_name, totp_enabled, email_verified, created_at]
+      required: [id, email, display_name, totp_enabled, email_verified, preferred_language, created_at]
       properties:
         id:
           type: string
@@ -1563,6 +1960,9 @@ components:
         email_verified_at:
           type: integer
           format: int64
+        preferred_language:
+          type: string
+          enum: [pt-BR, en]
         created_at:
           type: integer
           format: int64

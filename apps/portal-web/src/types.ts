@@ -5,6 +5,7 @@ export interface Account {
   totp_enabled: boolean;
   email_verified: boolean;
   email_verified_at?: number;
+  preferred_language: string;
   created_at: number;
 }
 
@@ -193,6 +194,34 @@ export interface BillingCheckoutResponse {
   checkout_url: string;
 }
 
+export interface PromoGrant {
+  id: string;
+  key_id: string;
+  installation_id: string;
+  product_code: string;
+  capacity: number;
+  redeemed_at: number;
+  expires_at: number;
+  revoked_at?: number;
+  status: "active" | "expired" | "revoked";
+  benefit: string;
+  unlimited: boolean;
+  installation_name: string;
+}
+
+export interface PromoGrantsResponse {
+  grants: PromoGrant[];
+}
+
+export interface PromoRedeemResponse {
+  status: string;
+  grant: PromoGrant;
+  benefit: string;
+  capacity: number;
+  unlimited: boolean;
+  installation_id: string;
+}
+
 export interface BillingCheckoutConfigResponse {
   provider: string;
   provider_environment: string;
@@ -295,4 +324,50 @@ export interface AdminInstallationDetailResponse {
   subscriptions: BillingSubscription[];
   orders: BillingOrder[];
   audit_events: AdminAuditEvent[];
+}
+
+export interface AdminBackupStatusFile {
+  timestamp: string;
+  result: string;
+  file: string;
+  bytes: number;
+  daily_copy: number;
+  trigger: string;
+  requested_by: string;
+  error: string;
+}
+
+export interface AdminBackupStatusResponse {
+  configured: boolean;
+  last_backup: AdminBackupStatusFile | null;
+  manual_pending: boolean;
+}
+
+export interface AdminPromoKey {
+  id: string;
+  product_code: string;
+  unit_quantity: number;
+  grant_days: number;
+  redeem_by: number;
+  max_uses: number;
+  use_count: number;
+  status: "active" | "redeemed" | "expired" | "revoked";
+  label?: string;
+  reason?: string;
+  revoked_at?: number;
+  created_by?: string;
+  created_at: number;
+}
+
+export interface AdminPromoKeyListResponse {
+  keys: AdminPromoKey[];
+}
+
+export interface AdminPromoKeyCreated extends AdminPromoKey {
+  code: string;
+}
+
+export interface AdminPromoKeyCreateResponse {
+  keys: AdminPromoKeyCreated[];
+  codes: string[];
 }

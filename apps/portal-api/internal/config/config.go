@@ -37,6 +37,7 @@ type Config struct {
 	SMTPPasswordFile                   string `json:"smtp_password_file"`
 	SMTPTLSMode                        string `json:"smtp_tls_mode"`
 	ArtifactsDir                       string `json:"artifacts_dir"`
+	BackupStatusDir                    string `json:"backup_status_dir"`
 	PaddleEnvironment                  string `json:"paddle_environment"`
 	PaddleAPIBaseURL                   string `json:"paddle_api_base_url"`
 	PaddleClientToken                  string `json:"paddle_client_token"`
@@ -122,6 +123,7 @@ func Load(path string) (Config, ed25519.PrivateKey, ed25519.PublicKey, error) {
 	setString(&cfg.SMTPPasswordFile, "PORTAL_SMTP_PASSWORD_FILE")
 	setString(&cfg.SMTPTLSMode, "PORTAL_SMTP_TLS_MODE")
 	setString(&cfg.ArtifactsDir, "PORTAL_ARTIFACTS_DIR")
+	setString(&cfg.BackupStatusDir, "PORTAL_BACKUP_STATUS_DIR")
 	setString(&cfg.PaddleEnvironment, "PORTAL_PADDLE_ENVIRONMENT")
 	setString(&cfg.PaddleAPIBaseURL, "PORTAL_PADDLE_API_BASE_URL")
 	setString(&cfg.PaddleClientToken, "PORTAL_PADDLE_CLIENT_TOKEN")
