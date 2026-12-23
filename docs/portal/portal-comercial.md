@@ -61,6 +61,8 @@ Inicialmente poderá existir um único responsável pela conta comercial.
 
 ### 2.2 Fases posteriores
 
+> **Suspenso por decisão do mantenedor (2026-12-23):** papéis multiusuário na conta comercial não são necessários no momento — o portal existe exclusivamente para gerenciar licenças, e a operação atual é de responsável único por conta. O desenho abaixo permanece como referência arquitetural e será retomado somente quando a fila de desenvolvimento estiver concluída; **não é uma pendência acompanhada** nas verificações de itens pendentes.
+
 A conta comercial poderá suportar equipe com papéis como:
 
 | Papel | Capacidades |
@@ -113,7 +115,7 @@ Objetivo: tornar o portal adequado para operação comercial recorrente.
 
 Escopo:
 
-- Usuários e papéis na conta comercial.
+- Usuários e papéis na conta comercial — **suspenso por decisão do mantenedor (2026-12-23)**; ver nota na seção 2.2, não é pendência acompanhada.
 - Alteração de quantidade/pacotes.
 - Upgrade e downgrade.
 - Cobrança proporcional/proration.
@@ -141,7 +143,7 @@ Escopo:
 - **Painel interno ampliado**: `GET /admin/metrics` (agregados + MRR estimado), `GET /admin/abuse-signals` (triagem heurística), `GET/POST /admin/accounts/{id}/notes` (notas de suporte), `GET /admin/webhooks` + `POST /admin/webhooks/{id}/reprocess` (fila e reprocessamento idempotente com step-up).
 - Antecipados na trilha R1 anterior: i18n consolidada, chaves promocionais e backup manual (seções 5.4 e 13.4).
 
-Itens de Etapa 2 que permanecem fora do escopo atual: usuários/papéis na conta comercial, múltiplas moedas, métodos de pagamento regionais e automações antifraude além da triagem — reaparecem na Etapa 3 quando aplicável.
+Itens de Etapa 2 que permanecem fora do escopo atual: múltiplas moedas, métodos de pagamento regionais e automações antifraude além da triagem — reaparecem na Etapa 3 quando aplicável. Usuários/papéis na conta comercial estão **suspensos por decisão do mantenedor** (seção 2.2): não são pendência e só retornam à fila após a conclusão do restante do roadmap.
 
 ### Etapa 3 — Expansão comercial
 
