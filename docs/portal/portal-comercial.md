@@ -143,18 +143,23 @@ Escopo:
 - **Painel interno ampliado**: `GET /admin/metrics` (agregados + MRR estimado), `GET /admin/abuse-signals` (triagem heurística), `GET/POST /admin/accounts/{id}/notes` (notas de suporte), `GET /admin/webhooks` + `POST /admin/webhooks/{id}/reprocess` (fila e reprocessamento idempotente com step-up).
 - Antecipados na trilha R1 anterior: i18n consolidada, chaves promocionais e backup manual (seções 5.4 e 13.4).
 
-Itens de Etapa 2 que permanecem fora do escopo atual: múltiplas moedas, métodos de pagamento regionais e automações antifraude além da triagem — reaparecem na Etapa 3 quando aplicável. Usuários/papéis na conta comercial estão **suspensos por decisão do mantenedor** (seção 2.2): não são pendência e só retornam à fila após a conclusão do restante do roadmap.
+Itens de Etapa 2 que permanecem fora do escopo atual: métodos de pagamento regionais e automações antifraude além da triagem — reaparecem na Etapa 3 quando aplicável. Múltiplas moedas já foram resolvidas por configuração do provedor (ver Etapa 3 abaixo). Usuários/papéis na conta comercial estão **suspensos por decisão do mantenedor** (seção 2.2): não são pendência e só retornam à fila após a conclusão do restante do roadmap.
 
 ### Etapa 3 — Expansão comercial
 
 Objetivo: atender mercados maiores e operações avançadas.
 
+**Estado de implementação (2026-12-23):**
+
+- **Múltiplas moedas: concluído no lado do provedor, sem código no portal.** As 33 moedas suportadas pelo Paddle foram habilitadas como conversões ativas no dashboard (sandbox, 2026-12-23) — o checkout detecta a moeda local do comprador e converte o preço-base USD automaticamente, com consolidação do saldo em USD. Overrides de preço por país (ex.: valor redondo em BRL) são configuração opcional futura nos price entities, sem impacto de código. A mesma configuração deve ser replicada no ambiente live na migração para produção.
+- **Dados fiscais/notas fiscais: decisão fechada com gatilho de revisão.** O portal não armazena dados fiscais (privacidade); o Paddle, como Merchant of Record, coleta endereço/identificadores fiscais e emite a fatura. O mantenedor opera hoje como pessoa física (apenas CPF) e só constituirá CNPJ quando o produto estiver maduro para comercialização a empresas — até lá, NF-e brasileira não é emitida e clientes recebem a fatura/recibo do Paddle. Revisar na porta de 1.0.0 ("revisão jurídica e contábil", seção 17.2): se houver demanda B2B brasileira por NF-e, avaliar emissão manual via contador ou integração com serviço de notas (FocusNFE, NFE.io, eNotas) — único cenário que reintroduziria dados fiscais próprios no portal.
+
 Escopo:
 
-- Múltiplas moedas.
+- ~~Múltiplas moedas~~ — concluído por configuração do Paddle (ver nota acima).
 - Métodos de pagamento regionais.
-- Impostos automáticos por jurisdição.
-- Notas fiscais conforme requisitos locais.
+- Impostos automáticos por jurisdição — parcialmente coberto pelo Paddle (Merchant of Record); revisão contábil na porta 1.0.0.
+- Notas fiscais conforme requisitos locais — decisão fechada com gatilho de revisão (ver nota acima): sem NF-e enquanto a operação for pessoa física.
 - Cupons e descontos promocionais.
 - Programas para revendas/parceiros.
 - Contas corporativas com múltiplas instalações.
@@ -801,7 +806,7 @@ Esses requisitos são bloqueadores para beta externo porque falha de chave, back
 3. VPS Oracle Cloud ARM64 controlada pela Anducore como hospedagem inicial do portal e do serviço de licenciamento; servidor físico doméstico permanece apenas como laboratório/desenvolvimento legado.
 4. Ativação de servidor por código curto estilo device authorization.
 5. Uma franquia gratuita de cinco dispositivos por conta comercial, atribuída a uma única instalação por vez.
-6. Catálogo interno em USD, com localização de cobrança conforme capacidade do Paddle.
+6. Catálogo interno em USD, com localização de cobrança conforme capacidade do Paddle — **implementada por configuração do provedor**: as 33 moedas do Paddle estão habilitadas como conversões ativas (sandbox, 2026-12-23) e o checkout localiza moeda/imposto automaticamente, consolidando o saldo em USD.
 7. Upgrades imediatos com proration quando suportado; downgrades/cancelamentos no próximo ciclo.
 8. Chave privada de licenciamento protegida em KMS/HSM, nunca em repositório ou máquina de desenvolvedor.
 9. AWS/cloud gerenciada ou arquitetura equivalente de maior disponibilidade como destino futuro quando o projeto atingir maturidade, escala ou requisitos comerciais que justifiquem.
