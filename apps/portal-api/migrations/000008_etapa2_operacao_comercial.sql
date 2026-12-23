@@ -14,7 +14,7 @@ ALTER TABLE billing_subscriptions
     ADD COLUMN last_dunning_reminder_at BIGINT;
 
 -- accounts: encerramento de conta com retenção legal de um ano. A anonimização
--- dos dados pessoais acontece no pedido; dados fiscais mínimos (pedidos,
+-- dos dados pessoais acontece no pedido — dados fiscais mínimos (pedidos,
 -- assinaturas, eventos de auditoria) são retidos até retention_until e depois
 -- removidos por cascade no purge agendado.
 ALTER TABLE accounts

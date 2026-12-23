@@ -91,8 +91,19 @@ func splitSQL(input string) []string {
 	var statements []string
 	var current strings.Builder
 	var quote rune
-	for _, r := range input {
+	var inLineComment bool
+	runes := []rune(input)
+	for i, r := range runes {
+		if inLineComment {
+			if r == '\n' {
+				inLineComment = false
+			}
+			continue
+		}
 		switch {
+		case quote == 0 && r == '-' && i+1 < len(runes) && runes[i+1] == '-':
+			inLineComment = true
+			continue
 		case quote == 0 && (r == '\'' || r == '"'):
 			quote = r
 		case quote == r:
