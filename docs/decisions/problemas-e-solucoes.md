@@ -4,6 +4,24 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-23 — Verificação formal do prompt UAC em secure desktop: stream segue o desktop e cliques respondem o prompt (fecha a lacuna dos R0.1/R0.2)
+
+**Contexto.** As entradas R0.1 (KB5080542) e R0.2 (paridade H.264) deixaram a mesma ressalva pendente: nenhuma estação disponível tinha `PromptOnSecureDesktop=1`, então o prompt UAC real nunca havia sido exercido — só SAS e tela de logon. A estação OMEN (Windows 11 Home 26H2 build 26300, mesma build pós-hardening) foi habilitada com a configuração padrão de fábrica — `PromptOnSecureDesktop=1`, `EnableLUA=1`, `ConsentPromptBehaviorAdmin=5` — e recebeu o agente 0.8.0 de produção (MSI) ligado a um servidor DMC de desenvolvimento em `127.0.0.1:8080`. Diferente dos ensaios anteriores, desta vez **não houve sonda**: a validação foi ponta a ponta pelo produto — console do admin no navegador, sessão H.264 (`windows_mf_h264_helper`), controle habilitado, elevação disparada de dentro da própria sessão do usuário (`Start-Process -Verb RunAs` em integridade média).
+
+**Resultados medidos.**
+
+| Superfície | Ação do operador | Resultado |
+|---|---|---|
+| Desktop seguro — frames | elevação disparada, `consent.exe` ativo | prompt UAC visível e animado no stream H.264 (fundo azul do Winlogon + diálogo "Controle de Conta de Usuário"), ~15 fps sustentados via fallback GDI — DXGI inerte no seguro, como previsto |
+| Prompt UAC — recusa | clique em "Não" pelo visualizador | `consent.exe` encerrado, `Start-Process` retornou `0x80131509` (cancelado pelo usuário), retorno ao desktop `default` sem tela preta nem perda do stream |
+| Prompt UAC — aprovação | clique em "Sim" pelo visualizador | `ELEVATED:ok`, `cmd.exe` elevado ("Administrador: ...") abriu no desktop remoto visível |
+| Prompt UAC — acelerador de teclado | `Alt+N` enviado pelo visualizador | **sem efeito** — o prompt só respondeu ao clique de mouse; teclado no caminho de injeção do desktop remoto segue não confirmado nesta build (o canal de terminal remoto digita normalmente, mas é um caminho distinto — ConPTY, não injeção no desktop) |
+| Encerramento | "Encerrar visualização" | sessão e helper encerrados limpos |
+
+**Conclusão.** A lacuna dos R0.1/R0.2 está fechada: no cenário de uso real (operador remoto em estação com UAC padrão de fábrica), o stream H.264 acompanha o desktop seguro e o input de mouse alcança e processa o prompt UAC nos dois sentidos (aprovar e recusar). Combinado com a prova anterior do campo PIN, a cadeia de autenticação/elevação está coberta na build 26300. **Ressalva aberta:** injeção de teclado no desktop remoto (chords `Alt+letra`, e por extensão campos de senha tipo prompt UAC de credenciais de usuário comum) não foi confirmada nesta build — só mouse está provado de ponta a ponta; verificar se o visualizador/agente já repassam eventos de tecla antes de depender deles em fluxos de credencial.
+
+**Notas de ambiente.** (1) A estação já tinha agente de um laboratório antigo: o MSI preserva `dmc-agent.json` existente e **ignora** as propriedades de enrollment — repontar config manual + reiniciar o serviço bastou. (2) Aprovação exige licença mesmo em servidor `development`: a ativação foi feita contra um portal de licenças fake local (mesmo modelo do `licensing_test.go` — issuer Ed25519 dedicado apontado em `license_portal_url`/`license_public_key`). (3) Selo "PDR/DNL" no canto do stream durante o desktop seguro corrobora a indicação de sessão renderizada nos frames.
+
 ## 2026-12-23 — Paridade H.264 com desktop seguro/UAC/tela de logon no helper Rust (R0.2 da 0.8.x)
 
 **Contexto.** O pipeline jpeg-tiles (helper Go) acompanha o desktop de input desde a 0.6.6 — `OpenInputDesktop`/`SetThreadDesktop` por frame, com realocação dos objetos GDI a cada troca —, mas o pipeline preferencial WebRTC/H.264 (helper Rust/Media Foundation) não tinha o porte: capturava apenas o desktop `default` e, durante UAC, tela SAS ou logon, produzia tela preta ou congelava sem perda de controle documentada. O R0.1 (entrada acima) já havia provado que o KB5080542 não exige novo mecanismo — o problema restante era exclusivamente de arquitetura do helper.
