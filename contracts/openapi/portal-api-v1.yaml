@@ -12,6 +12,7 @@ tags:
   - name: licensing
   - name: downloads
   - name: billing
+  - name: contracts
   - name: admin-internal
 paths:
   /health:
@@ -59,6 +60,65 @@ paths:
                     type: string
                   audience:
                     type: string
+  /contracts/{contract}:
+    get:
+      tags: [contracts]
+      summary: Índice público de um contrato versionado (EULA e termos aplicáveis)
+      description: "Lista a versão contratual vigente e o histórico imutável de versões anteriores. Cada versão expõe um `url` imutável no portal-web (por exemplo `https://portal.anducore.com/#/contrato/v/beta-1`), que é o endereço referenciado por instaladores e avisos de atualização. A fonte de verdade é `contracts/legal/` no repositório, embutida no binário; versões publicadas nunca são alteradas."
+      security: []
+      parameters:
+        - name: contract
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [eula]
+          description: Identificador do contrato; atualmente apenas `eula`.
+      responses:
+        '200':
+          description: Índice contratual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractIndexResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /contracts/{contract}/versions/{version}:
+    get:
+      tags: [contracts]
+      summary: Documento contratual completo de uma versão específica
+      description: "Serve uma versão contratual completa e imutável no idioma solicitado (`lang`, opcional; por padrão o primeiro idioma registrado, que é o juridicamente prevalente). O documento é estruturado em `preamble` e `sections` com blocos do tipo `paragraph`, `list` e `note`. `status` segue o ciclo `draft` (minuta em revisão jurídica, não vigente), `current` (vigente) e `superseded` (substituída, mantida para histórico e artefatos antigos)."
+      security: []
+      parameters:
+        - name: contract
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [eula]
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 40
+          description: Identificador da versão contratual, por exemplo `beta-1`.
+        - name: lang
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 16
+          description: Idioma do documento, por exemplo `pt-BR`.
+      responses:
+        '200':
+          description: Documento contratual
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractVersionResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /accounts/signup:
     post:
       tags: [accounts]
@@ -1810,6 +1870,115 @@ components:
           oneOf:
             - $ref: '#/components/schemas/ServerUpdateArtifact'
             - type: 'null'
+    ContractVersionEntry:
+      type: object
+      required: [version, status, effective_date, languages, supersedes, url]
+      properties:
+        version:
+          type: string
+        status:
+          type: string
+          enum: [draft, current, superseded]
+          description: Ciclo de vida da versão contratual; `draft` é minuta em revisão jurídica e nunca é vigente.
+        effective_date:
+          type: string
+          description: Data ISO 8601 de início de vigência; vazia enquanto a versão não está vigente.
+        languages:
+          type: array
+          items:
+            type: string
+        supersedes:
+          type: string
+          description: Versão substituída por esta, ou vazio.
+        url:
+          type: string
+          description: URL imutável da versão no portal-web.
+    ContractIndexResponse:
+      type: object
+      required: [contract, current_version, index_url, versions]
+      properties:
+        contract:
+          type: string
+        current_version:
+          type: string
+          description: Versão vigente; vazia quando nenhuma versão está promovida a vigente.
+        index_url:
+          type: string
+          description: URL pública da página do contrato (versão vigente).
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContractVersionEntry'
+    ContractBlock:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [paragraph, list, note]
+        text:
+          type: string
+        ordered:
+          type: boolean
+        items:
+          type: array
+          items:
+            type: string
+    ContractSection:
+      type: object
+      required: [number, title, blocks]
+      properties:
+        number:
+          type: string
+        title:
+          type: string
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContractBlock'
+    ContractDocument:
+      type: object
+      required: [contract, version, status, effective_date, language, prevailing_language, supersedes, title, preamble, sections]
+      properties:
+        contract:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+          enum: [draft, current, superseded]
+        effective_date:
+          type: string
+        language:
+          type: string
+        prevailing_language:
+          type: string
+          description: Idioma juridicamente prevalente quando houver traduções.
+        supersedes:
+          type: string
+        title:
+          type: string
+        notice:
+          type: string
+        preamble:
+          type: array
+          items:
+            type: string
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContractSection'
+    ContractVersionResponse:
+      type: object
+      required: [document, current_version, url]
+      properties:
+        document:
+          $ref: '#/components/schemas/ContractDocument'
+        current_version:
+          type: string
+        url:
+          type: string
+          description: URL imutável desta versão no portal-web.
     InstallationLicenseSummary:
       type: object
       required: [license_id, plan, device_limit, license_version, status, issued_at, expires_at]

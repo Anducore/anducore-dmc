@@ -951,3 +951,172 @@ body {
 }
 
 }
+
+/* Página contratual (#/contrato e #/contrato/v/{versão}) */
+.contract-layout {
+  display: grid;
+  gap: 2.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 1024px) {
+  .contract-layout {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+}
+
+.contract-doc {
+  max-width: 52rem;
+}
+
+.contract-doc h2 {
+  margin-top: 2.25rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #020617;
+}
+
+.contract-doc p {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.75rem;
+  color: #334155;
+}
+
+.contract-list,
+.contract-list-ordered {
+  margin-top: 0.75rem;
+  padding-left: 1.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.75rem;
+  color: #334155;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.contract-list {
+  list-style: disc;
+}
+
+.contract-list-ordered {
+  list-style: decimal;
+}
+
+.contract-note {
+  border-left: 3px solid #22d3ee;
+  background: #ecfeff;
+  padding: 0.75rem 1rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.contract-banner {
+  border: 1px solid #a5f3fc;
+  background: #ecfeff;
+  color: #155e75;
+  border-radius: 0.75rem;
+  padding: 0.875rem 1.125rem;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.contract-banner-warning {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.contract-banner a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.contract-history {
+  align-self: start;
+  position: sticky;
+  top: 6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  background: #fff;
+}
+
+.contract-history h2 {
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #0f172a;
+}
+
+.contract-history-lead {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.4rem;
+  color: #64748b;
+}
+
+.contract-history ul {
+  margin-top: 0.75rem;
+}
+
+.contract-history li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.875rem;
+}
+
+.contract-history li:last-child {
+  border-bottom: none;
+}
+
+.contract-history a {
+  color: #0e7490;
+  font-weight: 600;
+}
+
+.contract-history a:hover {
+  text-decoration: underline;
+}
+
+.contract-history-active {
+  color: #0891b2;
+  font-weight: 700;
+}
+
+.contract-status {
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.contract-status-current {
+  background: #cffafe;
+  color: #155e75;
+}
+
+.contract-status-draft {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.contract-status-superseded {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.contract-history-date {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}

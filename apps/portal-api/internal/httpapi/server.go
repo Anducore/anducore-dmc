@@ -71,6 +71,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/server-updates/artifacts/{artifactID}/download", s.handleDownloadServerUpdateArtifact)
 		r.Post("/billing/webhooks/paddle", s.handlePaddleWebhook)
 		r.Get("/billing/checkout-config", s.handleBillingCheckoutConfig)
+		r.Get("/contracts/{contract}", s.handleContractIndex)
+		r.Get("/contracts/{contract}/versions/{version}", s.handleContractVersion)
 
 		r.Group(func(r chi.Router) {
 			r.Use(csrfProtection)

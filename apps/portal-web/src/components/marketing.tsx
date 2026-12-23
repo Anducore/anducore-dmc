@@ -34,6 +34,7 @@ const navigation: Array<{ page: MarketingPageKey; label: string; href: string }>
   { page: "help", label: "Ajuda", href: "#/ajuda" },
   { page: "changelog", label: "Evolução", href: "#/evolucao" },
   { page: "support", label: "Suporte", href: "#/suporte" },
+  { page: "contract", label: "Contrato", href: "#/contrato" },
   { page: "about", label: "Sobre", href: "#/sobre" },
 ];
 
@@ -104,6 +105,7 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
           ]} />
           <FooterGroup title="Empresa" links={[
             ["Sobre nós", "#/sobre"],
+            ["Contrato (EULA)", "#/contrato"],
             ["Área do cliente", "#/conta"],
             ["Criar conta", "#/criar-conta"],
           ]} />

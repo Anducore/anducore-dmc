@@ -1,9 +1,9 @@
-export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "about" | "help" | "pricing";
+export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "about" | "help" | "pricing" | "contract";
 export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing";
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
 export type PortalRoute =
-  | { kind: "marketing"; page: MarketingPageKey }
+  | { kind: "marketing"; page: MarketingPageKey; version?: string }
   | { kind: "auth"; view: AuthRouteView; token: string }
   | { kind: "account"; page: AccountPage }
   | { kind: "admin" };
@@ -11,6 +11,10 @@ export type PortalRoute =
 export function parsePortalRoute(hash: string): PortalRoute {
   const [path, query = ""] = hash.split("?");
   const token = new URLSearchParams(query).get("token") ?? "";
+
+  if (path.startsWith("#/contrato/v/")) {
+    return { kind: "marketing", page: "contract", version: decodeURIComponent(path.slice("#/contrato/v/".length)) };
+  }
 
   switch (path) {
     case "#/admin":
@@ -23,6 +27,8 @@ export function parsePortalRoute(hash: string): PortalRoute {
       return { kind: "marketing", page: "support" };
     case "#/sobre":
       return { kind: "marketing", page: "about" };
+    case "#/contrato":
+      return { kind: "marketing", page: "contract" };
     case "#/ajuda":
       return { kind: "marketing", page: "help" };
     case "#/planos":
@@ -78,6 +84,7 @@ export function canonicalHashForRoute(route: PortalRoute): string {
       case "changelog": return "#/evolucao";
       case "support": return "#/suporte";
       case "about": return "#/sobre";
+      case "contract": return route.version ? `#/contrato/v/${encodeURIComponent(route.version)}` : "#/contrato";
       case "help": return "#/ajuda";
       case "pricing": return "#/planos";
       default: return "#/";

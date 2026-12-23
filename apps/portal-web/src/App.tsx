@@ -10,6 +10,7 @@ import AdminPage from "./pages/AdminPage";
 import { LoginPage, MFASetupPage, MFAVerifyPage, SignupPage } from "./pages/AuthPages";
 import BillingPage from "./pages/BillingPage";
 import CheckoutPage from "./pages/CheckoutPage";
+import { ContractPage } from "./pages/ContractPage";
 import DownloadsPage from "./pages/DownloadsPage";
 import InstallationsPage from "./pages/InstallationsPage";
 import OverviewPage from "./pages/OverviewPage";
@@ -192,7 +193,7 @@ export default function App() {
   if (route.kind === "marketing") {
     return (
       <MarketingLayout page={route.page} authenticated={authState === "authenticated"}>
-        <MarketingPageContent page={route.page} />
+        {route.page === "contract" ? <ContractPage version={route.version} /> : <MarketingPageContent page={route.page} />}
       </MarketingLayout>
     );
   }

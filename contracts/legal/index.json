@@ -1,0 +1,18 @@
+{
+  "contracts": {
+    "eula": {
+      "route": "contrato",
+      "current": "",
+      "versions": [
+        {
+          "version": "beta-1",
+          "status": "draft",
+          "effective_date": "",
+          "languages": ["pt-BR"],
+          "supersedes": "",
+          "note": "Minuta para revisão jurídica. Promover a status \"current\" e preencher effective_date somente após a validação externa da seção 17.2 de docs/portal/portal-comercial.md."
+        }
+      ]
+    }
+  }
+}

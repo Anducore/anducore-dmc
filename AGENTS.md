@@ -304,6 +304,7 @@ Mapa de responsabilidades:
 - `contracts/openapi/` — especificações OpenAPI das APIs HTTP.
 - `contracts/jsonschema/` — esquemas JSON compartilhados.
 - `contracts/versioning/` — regras e metadados de compatibilidade/versionamento de protocolos e APIs.
+- `contracts/legal/` — documentos contratuais versionados do portal comercial (EULA e termos aplicáveis): fonte de verdade em JSON estruturado embutido no portal-api via `go:embed`, servida por `/api/v1/contracts/*` e exibida em `#/contrato`; versões publicadas são imutáveis (ver `contracts/legal/README.md`).
 - `packaging/windows/` — autoria WiX/MSI dos instaladores Windows de servidor e agente.
 - `infra/portal/` — infraestrutura do portal: Ansible, Docker, backups e monitoramento para a VPS/ambiente operacional e laboratórios.
 - `infra/scripts/` — scripts operacionais de infraestrutura.

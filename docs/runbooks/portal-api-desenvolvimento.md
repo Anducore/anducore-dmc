@@ -1388,7 +1388,9 @@ Públicos ou de servidor self-hosted:
 - `POST /installations/activate` — ativação de instalação por código, chave pública e prova de posse; repetição pela mesma identidade é tratada como recuperação/reativação com rotação da credencial;
 - `POST /licenses/renew` — renovação por `Authorization: Bearer <installation_credential>`;
 - `GET /billing/checkout-config` — configuração pública mínima da página `/checkout`, incluindo somente o token client-side público;
-- `POST /billing/webhooks/paddle` — destino operacional das notificações Paddle, verificado por HMAC e idempotente.
+- `POST /billing/webhooks/paddle` — destino operacional das notificações Paddle, verificado por HMAC e idempotente;
+- `GET /contracts/{contract}` — índice público do contrato versionado (hoje apenas `eula`): versão vigente, histórico imutável e URL imutável de cada versão no portal-web (`#/contrato/v/{versão}`); a fonte de verdade é `contracts/legal/` embutida no binário;
+- `GET /contracts/{contract}/versions/{version}?lang=` — documento contratual completo e imutável da versão (`draft`/`current`/`superseded`), servido para a página `#/contrato` e para links referenciados por instaladores/avisos de atualização.
 
 Conta e sessão:
 

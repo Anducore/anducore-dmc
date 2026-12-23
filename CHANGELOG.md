@@ -4,6 +4,19 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Unreleased]
+
+### Adicionado
+
+- **Infraestrutura de publicação versionada do EULA beta (portal)**: novo diretório `contracts/legal/` como fonte de verdade dos documentos contratuais — `index.json` registra o ciclo `draft`/`current`/`superseded` e os idiomas de cada versão, e os documentos estruturados (preâmbulo + cláusulas numeradas com parágrafos, listas e notas) são embutidos no portal-api via `go:embed` pelo binding `contracts/legal/legal.go`. Versões publicadas são imutáveis: qualquer alteração contratual é uma versão nova com identificador próprio, condição para que instaladores e avisos de atualização apontem para a versão exata de cada artefato.
+- **Endpoints públicos de contratos no portal-api**: `GET /api/v1/contracts/{contract}` (índice com versão vigente, histórico e URLs imutáveis) e `GET /api/v1/contracts/{contract}/versions/{version}?lang=` (documento completo), documentados em `contracts/openapi/portal-api-v1.yaml`.
+- **Página pública `#/contrato` no portal-web**: exibe o texto integral da versão vigente com identificador contratual e data de vigência, histórico imutável com links `#/contrato/v/{versão}` e avisos de estado (minuta em revisão / versão substituída). Link adicionado à navegação e ao rodapé.
+- **Minuta do EULA beta `beta-1` em pt-BR** (`contracts/legal/eula-beta-1.pt-BR.json`): cobre objeto e versão contratual, definições, concessão e restrições, condições da fase beta, ativação/renovação/tolerância offline, planos e cobrança via merchant of record, privacidade/LGPD com separação de controladoria (portal trata conta/licenciamento; dados operacionais permanecem na instalação), responsabilidades do licenciado, propriedade intelectual, vigência contratual por artefato, garantias/limitação de responsabilidade, rescisão e disposições gerais. Marcada `status: draft` — a promoção a versão vigente exige a revisão jurídica externa prevista na seção 17.2 do documento do portal.
+
+### Pendente (trilha EULA)
+
+- Vinculação de `contract_version`/`contract_url` no manifesto de artefatos e nas respostas de atualização, aviso de nova versão contratual no console do servidor antes de atualizar, e EULA real no RTF do instalador MSI.
+
 ## [0.7.8] — 2026-12-22 — seleção segura de monitores no desktop remoto Windows
 
 ### Adicionado

@@ -1,0 +1,178 @@
+{
+  "contract": "eula",
+  "version": "beta-1",
+  "status": "draft",
+  "effective_date": "",
+  "language": "pt-BR",
+  "prevailing_language": "pt-BR",
+  "supersedes": "",
+  "title": "Contrato de Licença de Uso de Software — Anducore DMC — Versão Beta",
+  "notice": "MINUTA EM REVISÃO JURÍDICA — este documento ainda não é a versão contratual vigente e não pode ser exibido como texto vigente em instaladores ou avisos de atualização antes da validação externa exigida pela especificação do portal (docs/portal/portal-comercial.md, seção 17.2).",
+  "preamble": [
+    "Este Contrato de Licença de Uso de Software (\"EULA\") regula o uso do produto Anducore DMC (\"Software\"), software proprietário e fechado de gerenciamento centralizado de dispositivos, licenciado pela Anducore (\"Licenciante\") à pessoa física ou jurídica que o instala, ativa ou utiliza (\"Licenciado\").",
+    "O Software é distribuído no modelo self-hosted e single-tenant: cada instalação do servidor DMC é provisionada e operada pelo próprio Licenciado, em infraestrutura sob seu controle, e atende exclusivamente à organização titular da instalação.",
+    "Ao instalar, ativar ou utilizar o Software, o Licenciado declara ter lido, compreendido e aceitado integralmente este EULA, bem como os termos, políticas e condições comerciais publicados no portal do produto. Caso não concorde com qualquer disposição, o Licenciado não deve instalar, ativar ou utilizar o Software."
+  ],
+  "sections": [
+    {
+      "number": "1",
+      "title": "Objeto e versão contratual",
+      "blocks": [
+        { "type": "paragraph", "text": "Este EULA regula o licenciamento do Anducore DMC, composto pelo servidor DMC (incluindo interface administrativa web), pelos agentes instalados nos dispositivos administrados e pelos componentes auxiliares distribuídos junto a eles." },
+        { "type": "paragraph", "text": "Cada artefato distribuído pelo portal é vinculado a uma versão contratual identificada por código próprio (por exemplo, beta-1) e publicada em endereço imutável no portal. A versão contratual aplicável é aquela associada ao artefato no momento de sua instalação ou atualização. Versões contratuais anteriores permanecem publicadas em histórico imutável para consulta." },
+        { "type": "paragraph", "text": "Este EULA complementa os termos de uso do portal, a política de privacidade, a política de reembolso e o contrato de assinatura aplicáveis, publicados no portal do produto." }
+      ]
+    },
+    {
+      "number": "2",
+      "title": "Definições",
+      "blocks": [
+        { "type": "list", "ordered": false, "items": [
+          "\"Instalação\": uma instância única do servidor DMC ativada junto ao portal, identificada por identidade criptográfica própria e operada pelo Licenciado.",
+          "\"Dispositivo Administrado\": computador ou dispositivo no qual o agente do Software foi instalado e que foi aprovado como administrado na instalação do Licenciado.",
+          "\"Capacidade\": o número máximo de Dispositivos Administrados simultâneos permitido à Instalação, resultante da soma da Franquia Gratuita com a capacidade contratada por assinaturas pagas ativas.",
+          "\"Franquia Gratuita\": concessão de até cinco Dispositivos Administrados, atribuída a uma única Instalação ativa por conta comercial.",
+          "\"Conta Comercial\": a conta do Licenciado no portal do produto, por meio da qual são geridos códigos de ativação, instalações, licenças e assinaturas.",
+          "\"Portal\": o site e os serviços comerciais e de licenciamento operados pela Licenciante no domínio do produto.",
+          "\"Credencial de Instalação\": credencial técnica emitida pelo Portal que permite à Instalação renovar licenças e consultar atualizações, sem conceder acesso à Conta Comercial."
+        ] }
+      ]
+    },
+    {
+      "number": "3",
+      "title": "Concessão de licença e restrições",
+      "blocks": [
+        { "type": "paragraph", "text": "Sujeito aos termos deste EULA, a Licenciante concede ao Licenciado licença de uso do Software: não exclusiva, intransferível, não sublicenciável, revogável e limitada às Instalações ativadas na Conta Comercial do Licenciado e à Capacidade efetivamente contratada." },
+        { "type": "paragraph", "text": "O Licenciado não pode, exceto quando expressamente autorizado por lei ou por escrito pela Licenciante:" },
+        { "type": "list", "ordered": false, "items": [
+          "copiar, modificar, adaptar ou criar obras derivadas do Software;",
+          "realizar engenharia reversa, descompilar ou tentar extrair o código-fonte, ressalvadas as hipóteses legais irrenunciáveis;",
+          "remover, ocultar ou alterar avisos de propriedade, marcas ou identificadores de versão;",
+          "contornar, desativar ou fraudar os mecanismos de licenciamento, ativação, renovação, assinatura de artefatos ou contagem de dispositivos;",
+          "sublicenciar, revender, alugar ou explorar comercialmente o Software ou seu acesso em benefício de terceiros, inclusive como serviço hospedado, sem contrato específico com a Licenciante;",
+          "utilizar o Software para violar direitos de terceiros, a legislação vigente ou as políticas de segurança e privacidade aplicáveis."
+        ] },
+        { "type": "paragraph", "text": "O Licenciado reconhece que a proteção contra bypass de licenciamento é implementada em camadas e que nenhuma proteção é absoluta em software executado em infraestrutura do próprio licenciado, sem que isso autorize qualquer contorno dos mecanismos previstos." }
+      ]
+    },
+    {
+      "number": "4",
+      "title": "Condições específicas da fase Beta",
+      "blocks": [
+        { "type": "paragraph", "text": "O Software encontra-se em fase de validação (Beta). O Licenciado reconhece e aceita que:" },
+        { "type": "list", "ordered": false, "items": [
+          "o Software é fornecido no estado em que se encontra, podendo conter defeitos, limitações e comportamentos sujeitos a alteração entre versões;",
+          "funcionalidades, interfaces, formatos de dados, políticas e requisitos podem ser modificados, adicionados ou removidos a qualquer versão, ainda que a Licenciante procure preservar compatibilidade;",
+          "não há garantia de disponibilidade contínua do Portal, dos serviços de licenciamento ou dos canais de suporte, e não se aplica acordo de nível de serviço;",
+          "a operação do Software exige ativação e renovação periódica de licença junto ao Portal; interrupções prolongadas do serviço de licenciamento podem afetar a concessão de novas capacidades após o término da tolerância offline prevista;",
+          "a Licenciante recomenda que a fase Beta seja utilizada preferencialmente em ambientes de avaliação, homologação ou operação assistida por plano de contingência próprio do Licenciado."
+        ] },
+        { "type": "paragraph", "text": "O Licenciado é convidado a reportar defeitos e sugestões pelos canais de suporte do Portal. Relatos, sugestões e feedback fornecidos pelo Licenciado podem ser utilizados pela Licenciante para aprimorar o Software, sem qualquer obrigação de remuneração ou atribuição." }
+      ]
+    },
+    {
+      "number": "5",
+      "title": "Conta comercial, ativação e renovação de licença",
+      "blocks": [
+        { "type": "list", "ordered": true, "items": [
+          "Toda Instalação exige ativação online por código gerado na Conta Comercial do Licenciado, vinculando a identidade criptográfica da Instalação à conta.",
+          "A licença da Instalação é renovada periodicamente junto ao Portal, de forma automática, por meio da Credencial de Instalação. Após a última renovação bem-sucedida, a Instalação tolera até 30 dias sem comunicação antes de restringir funcionalidades dependentes de licença ativa.",
+          "A Franquia Gratuita é de cinco Dispositivos Administrados por Conta Comercial, atribuível a uma única Instalação ativa por vez. Capacidade adicional é contratada por assinaturas pagas.",
+          "A contagem de Dispositivos Administrados segue as regras de capacidade publicadas no Portal: dispositivos pendentes de aprovação não consomem licença; dispositivos aprovados consomem capacidade estando online ou offline.",
+          "A migração de uma Instalação para outro servidor exige confirmação na Conta Comercial e revoga a instalação anterior. A revogação de uma Instalação encerra sua licença e sua Credencial de Instalação.",
+          "Códigos de ativação são de uso controlado e intransferíveis entre contas. O uso indevido, a tentativa de ativação fraudulenta ou a violação deste EULA pode resultar em revogação da Instalação e/ou suspensão da Conta Comercial."
+        ] }
+      ]
+    },
+    {
+      "number": "6",
+      "title": "Planos, cobrança e cancelamento",
+      "blocks": [
+        { "type": "paragraph", "text": "A capacidade adicional é comercializada por assinaturas mensais ou anuais exibidas no Portal. O processamento de pagamentos é realizado pelo processador indicado no Portal (atualmente Paddle), que atua como merchant of record, sendo aplicáveis seus próprios termos, política de reembolso, impostos e meios de pagamento." },
+        { "type": "list", "ordered": false, "items": [
+          "Assinaturas renovam-se automaticamente ao fim de cada ciclo, salvo cancelamento prévio pela Conta Comercial.",
+          "O cancelamento produz efeito ao final do ciclo já pago, sem reembolso proporcional, salvo disposição em contrário da política de reembolso aplicável.",
+          "Em caso de falha de pagamento, a capacidade comercial vencida é removida após tolerância de sete dias, sem prejuízo da Franquia Gratuita ativa.",
+          "Alterações de plano seguem as regras vigentes publicadas no Portal, incluindo proration quando suportado pelo processador."
+        ] },
+        { "type": "paragraph", "text": "A capacidade contratada reflete-se nos tokens de licença emitidos à Instalação. Divergências de cobrança devem ser reportadas pelos canais de suporte do Portal ou diretamente ao processador, conforme a natureza da divergência." }
+      ]
+    },
+    {
+      "number": "7",
+      "title": "Privacidade e proteção de dados",
+      "blocks": [
+        { "type": "paragraph", "text": "O Software é auto-hospedado pelo Licenciado. Na operação normal, dados operacionais — imagens de tela, conteúdo de arquivos, comandos executados, saídas de terminal, senhas e credenciais administradas — permanecem na infraestrutura do Licenciado e não são transmitidos ao Portal. O Portal trata os dados da Conta Comercial, das Instalações registradas, das licenças emitidas e das transações de cobrança, conforme a política de privacidade e a página de segurança publicados no Portal." },
+        { "type": "paragraph", "text": "Para os dados da Conta Comercial e do licenciamento, a Licenciante atua como controladora na acepção da Lei Geral de Proteção de Dados (Lei nº 13.709/2018), limitando o tratamento ao necessário para execução do contrato, segurança do serviço, prevenção a fraude e cumprimento de obrigações legais. Para os dados operacionais tratados dentro da Instalação, o Licenciado é o controlador e define finalidades, acessos, retenção e medidas de proteção." },
+        { "type": "paragraph", "text": "O Licenciado é responsável por informar usuários finais dos dispositivos administrados sobre o uso do Software, assegurar base legal para monitoramento, controle remoto, coleta de inventário, execução de comandos e transferência de arquivos, e configurar os mecanismos de consentimento e indicação local oferecidos pelo Software conforme a legislação e a expectativa razoável de privacidade aplicáveis." }
+      ]
+    },
+    {
+      "number": "8",
+      "title": "Responsabilidades do Licenciado",
+      "blocks": [
+        { "type": "paragraph", "text": "O Licenciado é responsável por:" },
+        { "type": "list", "ordered": false, "items": [
+          "manter a confidencialidade das credenciais da Conta Comercial, dos códigos de ativação, da Credencial de Instalação e das senhas administrativas do Software;",
+          "habilitar e gerir os mecanismos de autenticação reforçada oferecidos (incluindo MFA) para administradores e para a Conta Comercial;",
+          "definir e operar as políticas internas de acesso, consentimento local, indicação de sessão remota, auditoria e retenção de dados da Instalação;",
+          "empregar o Software somente em dispositivos e redes que esteja autorizado a administrar;",
+          "manter backups próprios da Instalação e dos dados sob sua guarda, por meio dos recursos de exportação oferecidos ou de procedimentos próprios;",
+          "não utilizar o Software para vigilância, monitoramento ou controle que viole a legislação, contratos internos ou direitos de terceiros."
+        ] }
+      ]
+    },
+    {
+      "number": "9",
+      "title": "Propriedade intelectual",
+      "blocks": [
+        { "type": "paragraph", "text": "O Software, sua documentação, marcas, nomes comerciais, logotipos e demais elementos associados são de titularidade exclusiva da Licenciante e protegidos pela legislação de propriedade intelectual. Este EULA concede licença de uso e não transfere qualquer titularidade." },
+        { "type": "paragraph", "text": "O uso das marcas Anducore e Anducore DMC pelo Licenciado limita-se às referências factuais necessárias à operação e documentação interna do Software. Qualquer uso publicitário ou comercial das marcas exige autorização prévia e escrita da Licenciante." }
+      ]
+    },
+    {
+      "number": "10",
+      "title": "Atualizações e vigência contratual por artefato",
+      "blocks": [
+        { "type": "paragraph", "text": "A Licenciante pode disponibilizar atualizações do Software. Cada artefato de atualização é vinculado à versão contratual vigente no momento de sua publicação, e o Portal informa essa versão no catálogo e nas respostas de consulta de atualização." },
+        { "type": "paragraph", "text": "Quando uma atualização estiver vinculada a uma versão contratual distinta daquela aceita na instalação ou atualização anterior, o Software ou o instalador apresentará aviso identificando a nova versão contratual e seu endereço imutável, e a continuidade da instalação ou atualização constitui aceite da nova versão contratual." },
+        { "type": "paragraph", "text": "A instalação de versões do Software pode exigir migrações internas de dados. A Licenciante recomenda a realização de backup da Instalação antes de qualquer atualização." }
+      ]
+    },
+    {
+      "number": "11",
+      "title": "Garantias e limitação de responsabilidade",
+      "blocks": [
+        { "type": "paragraph", "text": "Na máxima extensão permitida pela legislação aplicável, o Software da fase Beta é fornecido \"no estado em que se encontra\" e \"conforme disponível\", sem garantias expressas ou implícitas de adequação a finalidade específica, comercialidade, não violação, disponibilidade contínua ou ausência de erros." },
+        { "type": "paragraph", "text": "Na máxima extensão permitida por lei, a responsabilidade total da Licenciante por quaisquer reclamações relacionadas a este EULA limita-se ao valor efetivamente pago pelo Licenciado nos doze meses anteriores ao evento que originou a reclamação; tratando-se exclusivamente de uso sob Franquia Gratuita, a responsabilidade da Licenciante é nula. Em nenhuma hipótese a Licenciante responde por lucros cessantes, perda de dados, interrupção de negócio, danos indiretos, especiais, incidentais ou consequenciais." },
+        { "type": "paragraph", "text": "As limitações desta seção não excluem responsabilidades que não possam ser afastadas por lei, incluindo dolo ou culpa grave na medida em que a legislação aplicável as impeça de serem limitadas." }
+      ]
+    },
+    {
+      "number": "12",
+      "title": "Prazo, rescisão e efeitos",
+      "blocks": [
+        { "type": "list", "ordered": true, "items": [
+          "Este EULA vigora enquanto o Licenciado mantiver Instalação ativa ou utilizar o Software.",
+          "A Licenciante pode rescindir a licença e revogar Instalações em caso de violação deste EULA, fraude, abuso ou exigência legal, mediante comunicação pelos canais da Conta Comercial.",
+          "O Licenciado pode rescindir a qualquer tempo desinstalando o Software, revogando suas Instalações e encerrando sua Conta Comercial.",
+          "Com a rescisão ou expiração, as licenças e credenciais de instalação deixam de ser renovadas; a assinatura ativa permanece válida até o fim do ciclo pago. Dados mantidos na infraestrutura do Licenciado permanecem sob sua responsabilidade e custódia.",
+          "Permanecem válidas após a rescisão as cláusulas de propriedade intelectual, privacidade, limitação de responsabilidade e disposições gerais."
+        ] }
+      ]
+    },
+    {
+      "number": "13",
+      "title": "Disposições gerais",
+      "blocks": [
+        { "type": "list", "ordered": true, "items": [
+          "Este EULA é regido pelas leis da República Federativa do Brasil. O foro para resolução de controvérsias será definido na revisão jurídica final deste documento, que precederá sua publicação como versão vigente.",
+          "Em caso de tradução deste EULA, o texto em português brasileiro é o juridicamente prevalente, salvo orientação jurídica em contrário publicada junto à versão traduzida.",
+          "A tolerância da Licenciante quanto ao descumprimento de qualquer cláusula não configura renúncia ou novação.",
+          "Este EULA, juntamente com os termos, políticas e catálogo publicados no Portal referenciados por ele, constitui o acordo integral entre as partes quanto ao uso do Software, prevalecendo sobre comunicações anteriores em caso de conflito sobre o licenciamento do Software.",
+          "Comunicações relativas a este EULA podem ser dirigidas ao suporte pelo canal publicado no Portal (atualmente support@anducore.com)."
+        ] }
+      ]
+    }
+  ]
+}
