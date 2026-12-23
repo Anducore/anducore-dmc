@@ -760,7 +760,6 @@ export const englishTranslations: Record<string, string> = {
   "Não foi possível alterar a assinatura.": "The subscription could not be changed.",
   "Alteração aplicada e cobrada imediatamente com valor proporcional. O e-mail de confirmação já foi enviado.": "Change applied and charged immediately at a prorated amount. The confirmation email has been sent.",
   "Alteração agendada para o fim do período já pago. O e-mail de confirmação já foi enviado.": "Change scheduled for the end of the paid period. The confirmation email has been sent.",
-  "Fechar": "Close",
   "Anual": "Annual",
   "Novo valor recorrente:": "New recurring amount:",
   "upgrade — cobrado agora com valor proporcional ao restante do período": "upgrade — charged now at an amount proportional to the remaining period",
@@ -780,6 +779,5 @@ export const englishTranslations: Record<string, string> = {
   "Não foi possível obter a fatura.": "The invoice could not be retrieved.",
   "Data": "Date",
   "Descrição": "Description",
-  "Estado": "Status",
   "Fatura": "Invoice",
 };
