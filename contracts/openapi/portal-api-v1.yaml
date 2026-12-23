@@ -119,6 +119,71 @@ paths:
                 $ref: '#/components/schemas/ContractVersionResponse'
         '404':
           $ref: '#/components/responses/NotFound'
+  /support/requests:
+    post:
+      tags: [support]
+      summary: Envia solicitação de suporte (Bug Report / Feature Request)
+      description: "Formulário público/autenticado de suporte. O conteúdo é entregue por e-mail ao suporte da Anducore com assunto prefixado pelo tipo (`[Bug Report]` ou `[Feature Request]`); não há sistema de chamados nesta etapa. Campos de contato são opcionais — quando o remetente está autenticado, a conta é vinculada automaticamente. O campo `website` é honeypot antispam: preenchido, a API responde 202 sem gerar e-mail. Limite de envio por IP (429)."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, summary, message]
+              properties:
+                type:
+                  type: string
+                  enum: [bug, feature]
+                summary:
+                  type: string
+                  minLength: 5
+                  maxLength: 160
+                  description: Resumo curto usado no assunto do e-mail após o prefixo de tipo.
+                message:
+                  type: string
+                  minLength: 20
+                  maxLength: 16000
+                  description: Corpo estruturado em texto simples; o frontend pré-preenche o modelo de triagem do tipo escolhido.
+                contact_email:
+                  type: string
+                  maxLength: 254
+                  description: E-mail de contato opcional; ausente, o suporte responde pelo contexto autenticado quando houver.
+                locale:
+                  type: string
+                  maxLength: 16
+                  description: Idioma da interface do remetente (por exemplo `pt-br`, `en`).
+                website:
+                  type: string
+                  maxLength: 512
+                  description: Honeypot antispam; deve permanecer vazio.
+      responses:
+        '202':
+          description: Solicitação aceita para entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [received]
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Limite de solicitações de suporte por IP atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Falha ao entregar a solicitação ao canal de suporte; o usuário deve tentar novamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /accounts/signup:
     post:
       tags: [accounts]

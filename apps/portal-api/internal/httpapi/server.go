@@ -22,15 +22,16 @@ import (
 )
 
 type Server struct {
-	cfg         config.Config
-	logger      *slog.Logger
-	store       store.Store
-	signingKey  ed25519.PrivateKey
-	publicKey   ed25519.PublicKey
-	version     string
-	emailSender email.Sender
-	artifacts   *artifacts.Manager
-	payments    billing.PaymentProvider
+	cfg            config.Config
+	logger         *slog.Logger
+	store          store.Store
+	signingKey     ed25519.PrivateKey
+	publicKey      ed25519.PublicKey
+	version        string
+	emailSender    email.Sender
+	artifacts      *artifacts.Manager
+	payments       billing.PaymentProvider
+	supportLimiter *supportRateLimiter
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signingKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, senders ...email.Sender) *Server {
@@ -52,7 +53,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signin
 			payments = billing.NewPaddleClient(cfg.PaddleBaseURL(), apiKey, cfg.PaddlePriceIDs())
 		}
 	}
-	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments}
+	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments, supportLimiter: newSupportRateLimiter()}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -73,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/billing/checkout-config", s.handleBillingCheckoutConfig)
 		r.Get("/contracts/{contract}", s.handleContractIndex)
 		r.Get("/contracts/{contract}/versions/{version}", s.handleContractVersion)
+		r.Post("/support/requests", s.handleSupportRequest)
 
 		r.Group(func(r chi.Router) {
 			r.Use(csrfProtection)

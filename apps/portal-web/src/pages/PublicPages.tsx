@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
+import { useState } from "react";
 import { CTABand, FeatureCard, MarketingIcon, PageHero, ProductVisual, SectionHeading } from "../components/marketing";
+import { api, errorMessage } from "../lib/api";
 import { usePortalLang } from "../lib/i18n";
 
 function ContentPanel({ eyebrow, title, children, className = "" }: { eyebrow: string; title: string; children: ReactNode; className?: string }) {
@@ -366,6 +368,221 @@ function ChangelogPage() {
   );
 }
 
+const supportInputClass =
+  "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/15 disabled:cursor-not-allowed disabled:opacity-60";
+const supportLabelClass = "mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500";
+
+function supportTemplates(t: (message: string) => string): Record<"bug" | "feature", string> {
+  return {
+    bug: [
+      t("Comportamento esperado: "),
+      "",
+      t("Comportamento observado: "),
+      "",
+      t("Passos para reproduzir:"),
+      "1. ",
+      "2. ",
+      "3. ",
+      "",
+      t("Frequência/reprodutibilidade (sempre, intermitente, uma vez): "),
+      t("Data/hora aproximada e fuso horário: "),
+      t("Versão do servidor DMC: "),
+      t("Versão do agente: "),
+      t("Plataforma/arquitetura e sistema operacional do dispositivo afetado: "),
+      t("Navegador e versão (se envolver interface web ou desktop remoto): "),
+      t("Particularidades (proxy, VPN, firewall, Terminal Server, Wayland/X11, UAC, políticas corporativas): "),
+      t("Capturas de tela ou vídeo (descreva; enviaremos canal seguro se necessário): "),
+      t("Logs relevantes (remova senhas, tokens, chaves privadas e dados pessoais): "),
+    ].join("\n"),
+    feature: [
+      t("Problema ou necessidade que o recurso resolveria: "),
+      "",
+      t("Comportamento desejado: "),
+      "",
+      t("Quem se beneficia e em que fluxo de trabalho: "),
+      "",
+      t("Alternativas ou contornos utilizados atualmente: "),
+      "",
+      t("Impacto/urgência percebidos e exemplos de uso real: "),
+    ].join("\n"),
+  };
+}
+
+function SupportRequestForm() {
+  const { t, lang } = usePortalLang();
+  const [requestType, setRequestType] = useState<"" | "bug" | "feature">("");
+  const [summary, setSummary] = useState("");
+  const [message, setMessage] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+
+  const chooseType = (type: "bug" | "feature") => {
+    const templates = supportTemplates(t);
+    const otherType = type === "bug" ? "feature" : "bug";
+    if (message.trim() === "" || message === templates[otherType]) {
+      setMessage(templates[type]);
+    }
+    setRequestType(type);
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (requestType === "" || submitting) {
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      await api("/support/requests", {
+        method: "POST",
+        body: {
+          type: requestType,
+          summary: summary.trim(),
+          message: message.trim(),
+          contact_email: contactEmail.trim(),
+          locale: lang,
+          website: honeypot,
+        },
+      });
+      setSent(true);
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível enviar a solicitação agora. Tente novamente em instantes."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (sent) {
+    return (
+      <div className="marketing-support-panel">
+        <div>
+          <div className="marketing-eyebrow">{t("Solicitação enviada")}</div>
+          <h2 className="mt-3 text-2xl font-bold text-slate-950">{t("Recebemos o seu relatório.")}</h2>
+          <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+            {t("A solicitação foi entregue à equipe de suporte da Anducore. Se você informou um e-mail de contato, responderemos por ele; caso contrário, acompanhe as próximas versões e a página de evolução.")}
+          </p>
+          <button
+            type="button"
+            className="marketing-button marketing-button-secondary mt-5"
+            onClick={() => {
+              setSent(false);
+              setRequestType("");
+              setSummary("");
+              setMessage("");
+              setContactEmail("");
+            }}
+          >
+            {t("Enviar outra solicitação")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const typeButtonClass = (type: "bug" | "feature") =>
+    `flex-1 rounded-xl border px-4 py-3 text-left text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-cyan-500/20 ${
+      requestType === type
+        ? "border-cyan-500 bg-cyan-50 text-cyan-900 shadow-[0_10px_30px_rgb(8_145_178/0.15)]"
+        : "border-slate-200 bg-white text-slate-600 hover:border-cyan-300 hover:text-slate-900"
+    }`;
+
+  return (
+    <article className="rounded-3xl border border-cyan-100 bg-white/88 p-6 shadow-[0_20px_60px_rgb(8_145_178/0.08)] backdrop-blur sm:p-8">
+      <div className="marketing-eyebrow">{t("Formulário de suporte")}</div>
+      <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Bug Report ou Feature Request")}</h2>
+      <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+        {t("Escolha o tipo, resuma o assunto e descreva o contexto. O envio não exige conta nem dados de contato — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
+      </p>
+
+      <form className="mt-6 space-y-5" onSubmit={submit}>
+        <div>
+          <span className={supportLabelClass}>{t("Tipo da solicitação (obrigatório)")}</span>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button type="button" className={typeButtonClass("bug")} aria-pressed={requestType === "bug"} onClick={() => chooseType("bug")}>
+              [Bug Report]
+              <span className="mt-1 block text-xs font-normal leading-5">{t("Defeito, comportamento inesperado, falha ou problema operacional.")}</span>
+            </button>
+            <button type="button" className={typeButtonClass("feature")} aria-pressed={requestType === "feature"} onClick={() => chooseType("feature")}>
+              [Feature Request]
+              <span className="mt-1 block text-xs font-normal leading-5">{t("Sugestão de novo recurso, melhoria ou alteração de comportamento.")}</span>
+            </button>
+          </div>
+        </div>
+
+        <label className="block">
+          <span className={supportLabelClass}>{t("Resumo (obrigatório)")}</span>
+          <input
+            className={supportInputClass}
+            value={summary}
+            onChange={(event) => setSummary(event.target.value)}
+            maxLength={160}
+            required
+            placeholder={t("Ex.: Falha ao atualizar agente Windows para a versão mais recente")}
+          />
+        </label>
+
+        <label className="block">
+          <span className={supportLabelClass}>{t("E-mail de contato (opcional)")}</span>
+          <input
+            type="email"
+            className={supportInputClass}
+            value={contactEmail}
+            onChange={(event) => setContactEmail(event.target.value)}
+            maxLength={254}
+            placeholder="voce@empresa.com"
+          />
+          <span className="mt-1.5 block text-xs leading-5 text-slate-500">
+            {t("Não é necessário para enviar o relatório — preencha somente se acreditar que o contato direto pode ajudar na investigação.")}
+          </span>
+        </label>
+
+        <label className="block">
+          <span className={supportLabelClass}>
+            {requestType === "feature" ? t("Descrição do recurso (obrigatório)") : t("Descrição do problema (obrigatório)")}
+          </span>
+          <textarea
+            className={`${supportInputClass} min-h-72 resize-y font-mono text-[13px] leading-6`}
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            required
+            placeholder={requestType === "" ? t("Selecione o tipo da solicitação para preencher o modelo de triagem.") : undefined}
+          />
+          <span className="mt-1.5 block text-xs leading-5 text-slate-500">
+            {t("Não inclua senhas, códigos TOTP, chaves privadas, códigos de ativação ou logs com credenciais.")}
+          </span>
+        </label>
+
+        <input
+          type="text"
+          name="website"
+          value={honeypot}
+          onChange={(event) => setHoneypot(event.target.value)}
+          className="hidden"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+        />
+
+        {error !== "" ? (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-800">{error}</div>
+        ) : null}
+
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <p className="text-xs leading-5 text-slate-500">
+            {t("O conteúdo é enviado à equipe de suporte por e-mail, com metadados mínimos de entrega. Não anexe backups completos, bancos de dados ou dumps — o suporte orientará um canal separado após a triagem, se necessário.")}
+          </p>
+          <button type="submit" className="marketing-button marketing-button-primary shrink-0" disabled={submitting || requestType === ""}>
+            {submitting ? t("Enviando...") : t("Enviar solicitação")}
+          </button>
+        </div>
+      </form>
+    </article>
+  );
+}
+
 function SupportPage() {
   const { t } = usePortalLang();
   return (
@@ -373,7 +590,7 @@ function SupportPage() {
       <PageHero
         eyebrow={t("Suporte")}
         title={t("Suporte com contexto, sem expor credenciais.")}
-        description={t("A central de suporte está sendo preparada para vincular solicitações à conta, instalação, versão e licença. Enquanto o formulário definitivo não é publicado, esta página orienta o que observar, como diagnosticar e quais informações nunca devem ser enviadas.")}
+        description={t("Relate problemas ou sugira recursos pelo formulário abaixo — Bug Report e Feature Request chegam direto à equipe de suporte. A página também orienta o que observar, como diagnosticar e quais informações nunca devem ser enviadas.")}
       />
       <section className="marketing-section pt-0">
         <div className="marketing-container grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -424,16 +641,7 @@ function SupportPage() {
         </div>
 
         <div className="mt-10">
-          <div className="marketing-support-panel">
-            <div>
-              <div className="marketing-eyebrow">{t("Central em consolidação")}</div>
-              <h2 className="mt-3 text-2xl font-bold text-slate-950">{t("Abertura de chamados vinculada à instalação")}</h2>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
-                {t("O formulário autenticado será publicado nesta área com seleção de instalação, categoria, impacto, descrição e orientações de anexo. Essa estrutura evita que o cliente precise informar repetidamente versão, conta ou estado de licença.")}
-              </p>
-            </div>
-            <a className="marketing-button marketing-button-primary" href="#/entrar">{t("Entrar na conta")}</a>
-          </div>
+          <SupportRequestForm />
         </div>
       </section>
     </>
