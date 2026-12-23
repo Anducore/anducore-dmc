@@ -235,6 +235,20 @@ Contém:
 
 Use este arquivo quando precisar reconstruir o portal do zero em outra VPS, migrar de provedor, ensaiar disaster recovery ou verificar se os pré-requisitos de custódia estão em dia.
 
+### `docs/runbooks/beta-convite-testadores.md`
+
+Runbook operacional do fluxo de convite e acompanhamento do beta fechado.
+
+Contém:
+
+- pré-requisitos e checklist de abertura do beta;
+- modelo de capacidade sem venda (franquia gratuita + chaves promocionais);
+- procedimento de convite: emissão de chave promocional no painel interno e jornada completa do convidado (conta, código de ativação, download, EULA na instalação, ativação, resgate, agentes, feedback);
+- rotinas de acompanhamento no painel interno (métricas, abuso, webhooks, notas de suporte);
+- encerramento/suspensão de testadores e limitações conscientes da fase.
+
+Use este arquivo quando precisar convidar testadores externos, acompanhar a operação do beta ou encerrar participações.
+
 ### `docs/project/marcos-alcancados.md`
 
 Registro cronológico dos marcos efetivamente alcançados no projeto.
