@@ -1825,6 +1825,12 @@ components:
         released_at:
           type: string
           format: date-time
+        contract_version:
+          type: string
+          description: Versão contratual do EULA vinculada ao artefato em sua publicação; ausente em artefatos anteriores à vinculação contratual.
+        contract_url:
+          type: string
+          description: URL imutável da versão contratual correspondente no portal-web.
     ServerUpdateArtifact:
       type: object
       required: [schema, artifact_id, os_type, arch, version, file_name, size_bytes, sha256, signature, download_path]
@@ -1859,6 +1865,12 @@ components:
         download_path:
           type: string
           description: Caminho relativo da API para download machine-to-machine do artefato.
+        contract_version:
+          type: string
+          description: Versão contratual do EULA vinculada ao artefato de atualização; ausente em artefatos anteriores à vinculação contratual.
+        contract_url:
+          type: string
+          description: URL imutável da versão contratual correspondente; o servidor DMC deve exibi-la no aviso de atualização quando a versão diferir da aceita anteriormente.
     ServerUpdateLatestResponse:
       type: object
       required: [supported, update]

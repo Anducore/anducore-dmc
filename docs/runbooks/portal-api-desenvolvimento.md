@@ -1443,7 +1443,7 @@ Downloads autenticados:
 
 Atualização machine-to-machine do servidor DMC:
 
-- `GET /server-updates/latest?os=<os>&arch=<arch>` — informa a versão estável assinada mais recente do servidor para a plataforma, autenticada por `Authorization: Bearer <installation_credential>`;
+- `GET /server-updates/latest?os=<os>&arch=<arch>` — informa a versão estável assinada mais recente do servidor para a plataforma, autenticada por `Authorization: Bearer <installation_credential>`; a resposta inclui `contract_version`/`contract_url` quando o artefato está vinculado a uma versão contratual do EULA;
 - `GET /server-updates/artifacts/{artifactID}/download` — baixa o MSI de atualização do servidor com a mesma credencial machine-to-machine, sem exigir sessão interativa/MFA no navegador.
 
 Esses endpoints não aceitam cookie de conta comercial. A credencial é a mesma usada na renovação de licença, conhecida apenas pela instalação ativada e verificada por hash no portal.

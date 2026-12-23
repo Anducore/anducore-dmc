@@ -15,17 +15,19 @@ import (
 )
 
 type serverUpdateInfoResponse struct {
-	Schema       string `json:"schema"`
-	ArtifactID   string `json:"artifact_id"`
-	OSType       string `json:"os_type"`
-	Arch         string `json:"arch"`
-	Version      string `json:"version"`
-	FileName     string `json:"file_name"`
-	SizeBytes    int64  `json:"size_bytes"`
-	SHA256       string `json:"sha256"`
-	Signature    string `json:"signature"`
-	ReleasedAt   string `json:"released_at,omitempty"`
-	DownloadPath string `json:"download_path"`
+	Schema          string `json:"schema"`
+	ArtifactID      string `json:"artifact_id"`
+	OSType          string `json:"os_type"`
+	Arch            string `json:"arch"`
+	Version         string `json:"version"`
+	FileName        string `json:"file_name"`
+	SizeBytes       int64  `json:"size_bytes"`
+	SHA256          string `json:"sha256"`
+	Signature       string `json:"signature"`
+	ReleasedAt      string `json:"released_at,omitempty"`
+	DownloadPath    string `json:"download_path"`
+	ContractVersion string `json:"contract_version,omitempty"`
+	ContractURL     string `json:"contract_url,omitempty"`
 }
 
 func (s *Server) installationFromCredential(w http.ResponseWriter, r *http.Request) (store.Installation, bool) {
@@ -52,19 +54,21 @@ func (s *Server) installationFromCredential(w http.ResponseWriter, r *http.Reque
 	return installation, true
 }
 
-func serverUpdateResponse(artifact artifacts.Artifact) serverUpdateInfoResponse {
+func (s *Server) serverUpdateResponse(artifact artifacts.Artifact) serverUpdateInfoResponse {
 	return serverUpdateInfoResponse{
-		Schema:       updatemeta.ServerSchema,
-		ArtifactID:   artifact.ID,
-		OSType:       artifact.OS,
-		Arch:         artifact.Arch,
-		Version:      artifact.Version,
-		FileName:     artifact.FileName,
-		SizeBytes:    artifact.SizeBytes,
-		SHA256:       artifact.SHA256,
-		Signature:    artifact.UpdateSignature,
-		ReleasedAt:   artifact.ReleasedAt,
-		DownloadPath: "/api/v1/server-updates/artifacts/" + artifact.ID + "/download",
+		Schema:          updatemeta.ServerSchema,
+		ArtifactID:      artifact.ID,
+		OSType:          artifact.OS,
+		Arch:            artifact.Arch,
+		Version:         artifact.Version,
+		FileName:        artifact.FileName,
+		SizeBytes:       artifact.SizeBytes,
+		SHA256:          artifact.SHA256,
+		Signature:       artifact.UpdateSignature,
+		ReleasedAt:      artifact.ReleasedAt,
+		DownloadPath:    "/api/v1/server-updates/artifacts/" + artifact.ID + "/download",
+		ContractVersion: artifact.ContractVersion,
+		ContractURL:     s.eulaContractURL(artifact.ContractVersion),
 	}
 }
 
@@ -120,7 +124,7 @@ func (s *Server) handleLatestServerUpdate(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, map[string]any{"supported": true, "update": nil})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"supported": true, "update": serverUpdateResponse(artifact)})
+	writeJSON(w, http.StatusOK, map[string]any{"supported": true, "update": s.serverUpdateResponse(artifact)})
 }
 
 func (s *Server) handleDownloadServerUpdateArtifact(w http.ResponseWriter, r *http.Request) {

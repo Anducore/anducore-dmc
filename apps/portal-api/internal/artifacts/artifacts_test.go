@@ -51,6 +51,22 @@ func writeTestArtifactCatalog(t *testing.T, content []byte, mutate func(*Artifac
 	return dir
 }
 
+func TestManagerValidatesContractVersion(t *testing.T) {
+	content := []byte("conteudo do instalador")
+
+	dir := writeTestArtifactCatalog(t, content, func(a *Artifact) { a.ContractVersion = "beta-1" })
+	manager := NewManager(dir)
+	if _, err := manager.List(); err != nil {
+		t.Fatalf("contract_version registrada rejeitada: %v", err)
+	}
+
+	dir = writeTestArtifactCatalog(t, content, func(a *Artifact) { a.ContractVersion = "beta-999" })
+	manager = NewManager(dir)
+	if _, err := manager.List(); err == nil {
+		t.Fatal("contract_version não registrada deveria ser rejeitada")
+	}
+}
+
 func TestManagerLoadsValidManifest(t *testing.T) {
 	content := []byte("conteudo do instalador")
 	dir := writeTestArtifactCatalog(t, content, nil)

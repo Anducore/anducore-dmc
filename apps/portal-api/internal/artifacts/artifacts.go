@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/superard/anducore-dmc/contracts/legal"
 )
 
 var ErrNotFound = errors.New("artefato não encontrado")
@@ -39,6 +41,12 @@ type Artifact struct {
 	ReleasedAt  string `json:"released_at"`
 
 	UpdateSignature string `json:"update_signature,omitempty"`
+
+	// ContractVersion é o identificador da versão contratual do EULA vigente
+	// na publicação do artefato (ex.: "beta-1"), registrado em
+	// contracts/legal/index.json. Vazio em artefatos publicados antes da
+	// vinculação contratual.
+	ContractVersion string `json:"contract_version,omitempty"`
 }
 
 type Manifest struct {
@@ -159,6 +167,11 @@ func (m *Manager) validateArtifact(artifact *Artifact) error {
 		signature, err := base64.RawURLEncoding.DecodeString(artifact.UpdateSignature)
 		if err != nil || len(signature) != ed25519.SignatureSize {
 			return errors.New("update_signature inválida")
+		}
+	}
+	if artifact.ContractVersion != "" {
+		if _, err := legal.VersionEntryFor("eula", artifact.ContractVersion); err != nil {
+			return fmt.Errorf("contract_version %q não registrada em contracts/legal: %w", artifact.ContractVersion, err)
 		}
 	}
 	return nil

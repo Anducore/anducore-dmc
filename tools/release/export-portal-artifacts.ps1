@@ -4,7 +4,13 @@ param(
     [string]$Version = "",
 
     [Parameter(Position = 1)]
-    [string]$OutputRoot = ""
+    [string]$OutputRoot = "",
+
+    # Versão contratual do EULA vinculada aos artefatos exportados. Por padrão
+    # usa a versão vigente ("current") de contracts/legal/index.json; artefatos
+    # nunca devem ser vinculados a uma versão em minuta (draft).
+    [Parameter(Position = 2)]
+    [string]$ContractVersion = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,6 +53,27 @@ foreach ($artifactPath in @($serverMsi, $agentMsi, $agentDebAmd64, $agentDebArm6
     }
 }
 
+# Vinculação contratual: a versão do EULA associada ao artefato é sempre uma
+# versão registrada e vigente/substituída em contracts/legal/index.json —
+# minutas (draft) jamais aparecem em instaladores ou avisos de atualização.
+$legalIndexPath = Join-Path $RepoRoot "contracts/legal/index.json"
+$eulaIndex = (Get-Content $legalIndexPath -Raw | ConvertFrom-Json).contracts.eula
+if ($null -eq $eulaIndex) {
+    throw "Contrato 'eula' não encontrado em $legalIndexPath"
+}
+if ($ContractVersion -eq "") {
+    $ContractVersion = [string]$eulaIndex.current
+}
+if ($ContractVersion -ne "") {
+    $contractEntry = $eulaIndex.versions | Where-Object { $_.version -eq $ContractVersion } | Select-Object -First 1
+    if ($null -eq $contractEntry) {
+        throw "contract_version '$ContractVersion' não registrada em $legalIndexPath"
+    }
+    if ($contractEntry.status -eq "draft") {
+        throw "contract_version '$ContractVersion' ainda é minuta (draft) e não pode ser vinculada a artefatos"
+    }
+}
+
 $filesRoot = Join-Path $OutputRoot "files"
 New-Item -ItemType Directory -Force -Path $filesRoot | Out-Null
 Get-ChildItem $filesRoot -File -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -82,7 +109,7 @@ function New-PortalArtifact {
     Copy-Item $SourcePath $targetPath -Force
     $item = Get-Item $targetPath
 
-    [ordered]@{
+    $entry = [ordered]@{
         id           = $artifactId
         product      = $Product
         name         = $DisplayName
@@ -98,6 +125,10 @@ function New-PortalArtifact {
         sha256       = $sha256
         released_at  = $item.LastWriteTimeUtc.ToString("o")
     }
+    if ($ContractVersion -ne "") {
+        $entry["contract_version"] = $ContractVersion
+    }
+    return $entry
 }
 
 function Get-ValidatedServerUpdateSignature {

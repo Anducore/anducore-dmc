@@ -20,6 +20,19 @@ func (s *Server) contractPublicURL(route, version string) string {
 	return base + "/#/" + route + "/v/" + version
 }
 
+// eulaContractURL retorna a URL imutável da versão contratual do EULA no
+// portal-web, ou vazio para artefatos sem vinculação contratual.
+func (s *Server) eulaContractURL(contractVersion string) string {
+	if contractVersion == "" {
+		return ""
+	}
+	idx, err := legal.Index("eula")
+	if err != nil {
+		return ""
+	}
+	return s.contractPublicURL(idx.Route, contractVersion)
+}
+
 type contractVersionResponse struct {
 	Version       string   `json:"version"`
 	Status        string   `json:"status"`

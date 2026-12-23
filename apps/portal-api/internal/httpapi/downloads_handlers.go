@@ -10,36 +10,40 @@ import (
 )
 
 type downloadArtifactResponse struct {
-	ID          string `json:"id"`
-	Product     string `json:"product"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Version     string `json:"version"`
-	OS          string `json:"os"`
-	Arch        string `json:"arch"`
-	Channel     string `json:"channel"`
-	FileName    string `json:"file_name"`
-	ContentType string `json:"content_type"`
-	SizeBytes   int64  `json:"size_bytes"`
-	SHA256      string `json:"sha256"`
-	ReleasedAt  string `json:"released_at"`
+	ID              string `json:"id"`
+	Product         string `json:"product"`
+	Name            string `json:"name"`
+	Description     string `json:"description"`
+	Version         string `json:"version"`
+	OS              string `json:"os"`
+	Arch            string `json:"arch"`
+	Channel         string `json:"channel"`
+	FileName        string `json:"file_name"`
+	ContentType     string `json:"content_type"`
+	SizeBytes       int64  `json:"size_bytes"`
+	SHA256          string `json:"sha256"`
+	ReleasedAt      string `json:"released_at"`
+	ContractVersion string `json:"contract_version,omitempty"`
+	ContractURL     string `json:"contract_url,omitempty"`
 }
 
-func publicDownloadArtifact(artifact artifacts.Artifact) downloadArtifactResponse {
+func (s *Server) publicDownloadArtifact(artifact artifacts.Artifact) downloadArtifactResponse {
 	return downloadArtifactResponse{
-		ID:          artifact.ID,
-		Product:     artifact.Product,
-		Name:        artifact.Name,
-		Description: artifact.Description,
-		Version:     artifact.Version,
-		OS:          artifact.OS,
-		Arch:        artifact.Arch,
-		Channel:     artifact.Channel,
-		FileName:    artifact.FileName,
-		ContentType: artifact.ContentType,
-		SizeBytes:   artifact.SizeBytes,
-		SHA256:      artifact.SHA256,
-		ReleasedAt:  artifact.ReleasedAt,
+		ID:              artifact.ID,
+		Product:         artifact.Product,
+		Name:            artifact.Name,
+		Description:     artifact.Description,
+		Version:         artifact.Version,
+		OS:              artifact.OS,
+		Arch:            artifact.Arch,
+		Channel:         artifact.Channel,
+		FileName:        artifact.FileName,
+		ContentType:     artifact.ContentType,
+		SizeBytes:       artifact.SizeBytes,
+		SHA256:          artifact.SHA256,
+		ReleasedAt:      artifact.ReleasedAt,
+		ContractVersion: artifact.ContractVersion,
+		ContractURL:     s.eulaContractURL(artifact.ContractVersion),
 	}
 }
 
@@ -52,7 +56,7 @@ func (s *Server) handleListDownloadArtifacts(w http.ResponseWriter, r *http.Requ
 	}
 	response := make([]downloadArtifactResponse, 0, len(manifest.Artifacts))
 	for _, artifact := range manifest.Artifacts {
-		response = append(response, publicDownloadArtifact(artifact))
+		response = append(response, s.publicDownloadArtifact(artifact))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"generated_at": manifest.GeneratedAt,

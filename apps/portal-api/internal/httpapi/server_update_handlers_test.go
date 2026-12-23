@@ -70,6 +70,7 @@ func newServerUpdateTestHandler(t *testing.T) (http.Handler, string) {
 	artifactDir := t.TempDir()
 	older := writeServerUpdateArtifact(t, artifactDir, "server-windows-x64-0-1-28", "0.1.28", []byte("msi antigo"), true)
 	newer := writeServerUpdateArtifact(t, artifactDir, "server-windows-x64-0-1-29", "0.1.29", []byte("msi novo"), true)
+	newer.ContractVersion = "beta-1"
 	unsigned := writeServerUpdateArtifact(t, artifactDir, "server-windows-x64-0-1-30", "0.1.30", []byte("msi sem assinatura"), false)
 	linux := writeServerUpdateArtifactForPlatform(t, artifactDir, "server-linux-amd64-0-1-29", "0.1.29", []byte("deb novo"), true, "linux", "amd64")
 	manifest := artifacts.Manifest{SchemaVersion: 1, GeneratedAt: time.Now().UTC().Format(time.RFC3339Nano), Artifacts: []artifacts.Artifact{older, newer, unsigned, linux}}
@@ -137,6 +138,9 @@ func TestServerUpdateLatestUsesInstallationCredentialAndSelectsNewestSignedArtif
 	}
 	if update["signature"] == "" || update["download_path"] == "" || update["os_type"] != "windows" || update["arch"] != "x64" {
 		t.Fatalf("metadados incompletos: %#v", update)
+	}
+	if update["contract_version"] != "beta-1" || update["contract_url"] != "http://127.0.0.1:8090/#/contrato/v/beta-1" {
+		t.Fatalf("vinculação contratual ausente: %#v", update)
 	}
 }
 
