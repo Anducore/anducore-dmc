@@ -7,13 +7,13 @@ const storageKey = "anducore.portal.theme";
 const themeChangeEvent = "anducore.portal.theme-change";
 
 function readPreference(): ThemePreference {
-  const value = window.localStorage.getItem(storageKey);
+  const value = typeof window !== "undefined" ? window.localStorage.getItem(storageKey) : null;
   return value === "light" || value === "dark" || value === "system" ? value : "system";
 }
 
 export function useInterfaceTheme() {
   const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
-  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => (typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 
   useEffect(() => {
     const syncPreference = () => setPreferenceState(readPreference());

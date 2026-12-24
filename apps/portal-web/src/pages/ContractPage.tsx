@@ -87,12 +87,14 @@ function ContractBlockView({ block }: { block: ContractBlock }) {
   return <p>{block.text}</p>;
 }
 
-export function ContractPage({ version, langOverride }: { version?: string; langOverride?: string }) {
+export type ContractInitialData = { index: ContractIndexResponse; document: ContractDocument; currentVersion: string };
+
+export function ContractPage({ version, langOverride, initial }: { version?: string; langOverride?: string; initial?: ContractInitialData }) {
   const { lang, t } = usePortalLang();
   const requestedLang: PortalLanguage = langOverride === "en" || langOverride === "pt-BR" ? langOverride : lang;
-  const [index, setIndex] = useState<ContractIndexResponse | null>(null);
-  const [document, setDocument] = useState<ContractDocument | null>(null);
-  const [currentVersion, setCurrentVersion] = useState("");
+  const [index, setIndex] = useState<ContractIndexResponse | null>(initial?.index ?? null);
+  const [document, setDocument] = useState<ContractDocument | null>(initial?.document ?? null);
+  const [currentVersion, setCurrentVersion] = useState(initial?.currentVersion ?? "");
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
@@ -180,7 +182,7 @@ export function ContractPage({ version, langOverride }: { version?: string; lang
                 {document.status !== "draft" && superseded ? (
                   <div className="contract-banner" role="note">
                     {t("Esta versão foi substituída pela versão contratual {version}.", { version: currentVersion })}{" "}
-                    <a href="#/contrato">{t("Ver a versão vigente")}</a>.
+                    <a href="/contrato">{t("Ver a versão vigente")}</a>.
                   </div>
                 ) : null}
                 {document.notice ? (
@@ -214,7 +216,7 @@ export function ContractPage({ version, langOverride }: { version?: string; lang
                   <ul>
                     {index.versions.map((entry) => (
                       <li key={entry.version}>
-                        <a className={entry.version === document.version ? "contract-history-active" : ""} href={`#/contrato/v/${entry.version}`}>
+                        <a className={entry.version === document.version ? "contract-history-active" : ""} href={`/contrato/v/${entry.version}`}>
                           {entry.version}
                         </a>
                         <span className={`contract-status contract-status-${entry.status}`}>{contractStatusLabel(entry.status, uiLang)}</span>

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /conta
+Disallow: /admin
+Disallow: /checkout
+
+Sitemap: https://portal.anducore.com/sitemap.xml

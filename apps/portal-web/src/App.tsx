@@ -4,7 +4,7 @@ import { MarketingLayout } from "./components/marketing";
 import { Button, Card } from "./components/ui";
 import { api, ApiError } from "./lib/api";
 import { PortalLangProvider, usePortalLang } from "./lib/i18n";
-import { canonicalHashForRoute, parsePortalRoute } from "./lib/routes";
+import { canonicalHashForRoute, parsePathnameRoute, parsePortalRoute } from "./lib/routes";
 import { EmailConfirmationPage, PasswordResetConfirmPage, PasswordResetRequestPage } from "./pages/AccountSecurityPages";
 import AccountDataPage from "./pages/AccountDataPage";
 import ActivationCodesPage from "./pages/ActivationCodesPage";
@@ -57,10 +57,13 @@ function LoadingScreen({ startupError, onRetry }: { startupError: string; onRetr
   );
 }
 
-export default function App() {
+export default function App({ ssrPath, ssrContract }: { ssrPath?: string; ssrContract?: import("./pages/ContractPage").ContractInitialData }) {
   const { setLang, t } = usePortalLang();
-  const [hash, setHash] = useState(() => window.location.hash || "#/");
-  const route = parsePortalRoute(hash);
+  const isServer = typeof window === "undefined";
+  const [hash, setHash] = useState(() => (isServer ? "#/" : window.location.hash || "#/"));
+  const pathname = ssrPath ?? (isServer ? "/" : window.location.pathname);
+  const pathMode = pathname !== "/" && (hash === "#/" || hash === "#" || hash === "");
+  const route = pathMode ? parsePathnameRoute(pathname, isServer ? "" : window.location.search) : parsePortalRoute(hash);
   const [session, setSession] = useState<PortalSessionResponse | null>(null);
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [notice, setNotice] = useState("");
@@ -81,16 +84,22 @@ export default function App() {
 
   useEffect(() => {
     function handleHashChange() {
-      setHash(window.location.hash || "#/");
+      const next = window.location.hash || "#/";
+      // Navegação por hash a partir de uma URL de path real (ex.: /planos)
+      // normaliza o pathname de volta para "/" mantendo o hash como rota.
+      if (window.location.pathname !== "/") {
+        window.history.replaceState(null, "", "/" + next);
+      }
+      setHash(next);
     }
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
-  const checkoutPath = window.location.pathname === "/checkout" && (window.location.hash === "" || window.location.hash === "#");
+  const checkoutPath = pathname === "/checkout" && (hash === "" || hash === "#" || hash === "#/");
 
   useEffect(() => {
-    if (checkoutPath) {
+    if (checkoutPath || pathMode) {
       window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
@@ -101,7 +110,7 @@ export default function App() {
       return;
     }
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [hash, checkoutPath]);
+  }, [hash, checkoutPath, pathMode]);
 
   const initialize = useCallback(async () => {
     setStartupError("");
@@ -209,7 +218,7 @@ export default function App() {
   if (route.kind === "marketing") {
     return (
       <MarketingLayout page={route.page} authenticated={authState === "authenticated"}>
-        {route.page === "contract" ? <ContractPage version={route.version} langOverride={route.lang} /> : <MarketingPageContent page={route.page} guide={route.guide} />}
+        {route.page === "contract" ? <ContractPage version={route.version} langOverride={route.lang} initial={ssrContract} /> : <MarketingPageContent page={route.page} guide={route.guide} />}
       </MarketingLayout>
     );
   }

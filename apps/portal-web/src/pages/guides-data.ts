@@ -146,7 +146,7 @@ export const guides: Guide[] = [
       {
         kind: "cta",
         buttons: [
-          { href: "#/criar-conta", pt: "Criar conta", en: "Create account", primary: true },
+          { href: "/criar-conta", pt: "Criar conta", en: "Create account", primary: true },
         ],
       },
       {
@@ -376,8 +376,8 @@ export const guides: Guide[] = [
       {
         kind: "cta",
         buttons: [
-          { href: "#/guias/ativacao-licenciamento", pt: "Ir para ativação e licenciamento", en: "Go to activation and licensing", primary: true },
-          { href: "#/conta/downloads", pt: "Abrir downloads", en: "Open downloads" },
+          { href: "/guias/ativacao-licenciamento", pt: "Ir para ativação e licenciamento", en: "Go to activation and licensing", primary: true },
+          { href: "/conta/downloads", pt: "Abrir downloads", en: "Open downloads" },
         ],
       },
     ],
@@ -469,7 +469,7 @@ export const guides: Guide[] = [
       {
         kind: "cta",
         buttons: [
-          { href: "#/suporte/solicitacao", pt: "Solicitar chave de avaliação", en: "Request an evaluation key", primary: true },
+          { href: "/suporte/solicitacao", pt: "Solicitar chave de avaliação", en: "Request an evaluation key", primary: true },
         ],
       },
       {

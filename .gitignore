@@ -24,6 +24,7 @@ keys/
 # Artefatos gerais de build
 bin/
 dist/
+dist-ssr/
 build/
 tools/cache/
 .wix/

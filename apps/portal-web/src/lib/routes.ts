@@ -72,6 +72,15 @@ export function parsePortalRoute(hash: string): PortalRoute {
   }
 }
 
+// As rotas públicas usam os mesmos slugs com e sem hash (`/planos` ≡
+// `#/planos`). O parser de pathname converte o caminho real em um hash
+// equivalente e delega ao parser único, preservando compatibilidade com
+// links antigos e com os tokens enviados por e-mail em query string.
+export function parsePathnameRoute(pathname: string, search = ""): PortalRoute {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : "/";
+  return parsePortalRoute(`#${normalized}${search}`);
+}
+
 export function accountPageHash(page: AccountPage): string {
   switch (page) {
     case "codes":

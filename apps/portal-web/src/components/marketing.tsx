@@ -31,13 +31,13 @@ export function MarketingIcon({ name, className = "h-5 w-5" }: { name: Marketing
 }
 
 const navigation: Array<{ page: MarketingPageKey; label: string; href: string }> = [
-  { page: "security", label: "Segurança", href: "#/seguranca" },
-  { page: "pricing", label: "Planos", href: "#/planos" },
-  { page: "help", label: "Guias", href: "#/guias" },
-  { page: "changelog", label: "Evolução", href: "#/evolucao" },
-  { page: "support", label: "Suporte", href: "#/suporte" },
-  { page: "contract", label: "Contrato", href: "#/contrato" },
-  { page: "about", label: "Sobre", href: "#/sobre" },
+  { page: "security", label: "Segurança", href: "/seguranca" },
+  { page: "pricing", label: "Planos", href: "/planos" },
+  { page: "help", label: "Guias", href: "/guias" },
+  { page: "changelog", label: "Evolução", href: "/evolucao" },
+  { page: "support", label: "Suporte", href: "/suporte" },
+  { page: "contract", label: "Contrato", href: "/contrato" },
+  { page: "about", label: "Sobre", href: "/sobre" },
 ];
 
 export function LangToggle({ className = "" }: { className?: string }) {
@@ -72,7 +72,7 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
       <div className="marketing-ambient" aria-hidden="true" />
       <header className="marketing-header">
         <div className="marketing-container flex h-18 items-center justify-between gap-4">
-          <a href="#/" className="flex items-center gap-2.5 text-slate-950 transition hover:opacity-85" aria-label={t("Anducore DMC — página inicial")}>
+          <a href="/" className="flex items-center gap-2.5 text-slate-950 transition hover:opacity-85" aria-label={t("Anducore DMC — página inicial")}>
             <BrandLockup />
             <span className="marketing-beta-pill">Beta</span>
           </a>
@@ -84,8 +84,8 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
           </nav>
           <div className="hidden items-center gap-3 lg:flex">
             <LangToggle />
-            <a className="marketing-login-link" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
-            <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "#/conta/downloads" : "#/criar-conta"}>
+            <a className="marketing-login-link" href={authenticated ? "/conta" : "/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
+            <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "/conta/downloads" : "/criar-conta"}>
               {authenticated ? t("Downloads") : t("Começar")}
             </a>
           </div>
@@ -103,8 +103,8 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
                 return <a key={item.page} className={`marketing-nav-link ${active ? "marketing-nav-link-active" : ""}`} href={item.href} onClick={() => setMenuOpen(false)}>{t(item.label)}</a>;
               })}
               <div className="mt-3 flex items-center gap-3 border-t border-cyan-100 pt-4">
-                <a className="marketing-button marketing-button-secondary marketing-button-small" href={authenticated ? "#/conta" : "#/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
-                <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "#/conta/downloads" : "#/criar-conta"}>{authenticated ? t("Downloads") : t("Começar")}</a>
+                <a className="marketing-button marketing-button-secondary marketing-button-small" href={authenticated ? "/conta" : "/entrar"}>{authenticated ? t("Área do cliente") : t("Entrar")}</a>
+                <a className="marketing-button marketing-button-primary marketing-button-small" href={authenticated ? "/conta/downloads" : "/criar-conta"}>{authenticated ? t("Downloads") : t("Começar")}</a>
                 <LangToggle className="ml-auto" />
               </div>
             </nav>
@@ -127,21 +127,21 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
             <LangToggle className="mt-5" />
           </div>
           <FooterGroup title={t("Produto")} links={[
-            [t("Visão geral"), "#/"],
-            [t("Planos"), "#/planos"],
-            [t("Evolução"), "#/evolucao"],
-            [t("Downloads"), "#/conta/downloads"],
+            [t("Visão geral"), "/"],
+            [t("Planos"), "/planos"],
+            [t("Evolução"), "/evolucao"],
+            [t("Downloads"), "/conta/downloads"],
           ]} />
           <FooterGroup title={t("Recursos")} links={[
-            [t("Guias"), "#/guias"],
-            [t("Suporte"), "#/suporte"],
-            [t("Segurança e LGPD"), "#/seguranca"],
+            [t("Guias"), "/guias"],
+            [t("Suporte"), "/suporte"],
+            [t("Segurança e LGPD"), "/seguranca"],
           ]} />
           <FooterGroup title={t("Empresa")} links={[
-            [t("Sobre nós"), "#/sobre"],
-            [t("Contrato (EULA)"), "#/contrato"],
-            [t("Área do cliente"), "#/conta"],
-            [t("Criar conta"), "#/criar-conta"],
+            [t("Sobre nós"), "/sobre"],
+            [t("Contrato (EULA)"), "/contrato"],
+            [t("Área do cliente"), "/conta"],
+            [t("Criar conta"), "/criar-conta"],
           ]} />
         </div>
         <div className="border-t border-cyan-100/80 py-5">
@@ -226,8 +226,8 @@ export function CTABand({ title, description }: { title?: string; description?: 
           <p className="mt-4 text-base leading-7 text-cyan-50/85">{resolvedDescription}</p>
         </div>
         <div className="relative z-10 flex flex-wrap gap-3">
-          <a className="marketing-button marketing-button-light" href="#/criar-conta">{t("Criar conta gratuita")}</a>
-          <a className="marketing-button marketing-button-outline-light" href="#/guias">{t("Ver primeiros passos")}</a>
+          <a className="marketing-button marketing-button-light" href="/criar-conta">{t("Criar conta gratuita")}</a>
+          <a className="marketing-button marketing-button-outline-light" href="/guias">{t("Ver primeiros passos")}</a>
         </div>
       </div>
     </section>
@@ -252,9 +252,9 @@ export function ProductVisual() {
           </div>
           <div className="p-4">
             <div className="grid grid-cols-3 gap-3">
-              <div className="product-kpi"><span>Online</span><strong>128</strong></div>
+              <div className="product-kpi"><span>Online</span><strong>5</strong></div>
               <div className="product-kpi"><span>{t("Licença")}</span><strong>5/5</strong></div>
-              <div className="product-kpi"><span>{t("Alertas")}</span><strong>3</strong></div>
+              <div className="product-kpi"><span>{t("Alertas")}</span><strong>1</strong></div>
             </div>
             <div className="mt-4 rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm">
               <div className="mb-3 flex items-center justify-between">

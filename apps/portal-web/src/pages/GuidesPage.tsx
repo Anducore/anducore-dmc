@@ -90,7 +90,7 @@ export function GuidesPage({ guideSlug }: { guideSlug?: string }) {
                   return (
                     <li key={guide.slug}>
                       <a
-                        href={`#/guias/${guide.slug}`}
+                        href={`/guias/${guide.slug}`}
                         aria-current={active ? "page" : undefined}
                         className={`block px-5 py-3.5 transition ${
                           active ? "bg-cyan-50/80 text-cyan-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -144,15 +144,15 @@ export function GuidesPage({ guideSlug }: { guideSlug?: string }) {
                   {t("Enquanto isso, o início rápido cobre o caminho essencial e a página de suporte orienta o diagnóstico de problemas.")}
                 </p>
                 <div className="mt-5 flex flex-wrap gap-3">
-                  <a className="marketing-button marketing-button-secondary" href="#/guias/inicio-rapido">{t("Ver início rápido")}</a>
-                  <a className="marketing-button marketing-button-secondary" href="#/suporte">{t("Falar com o suporte")}</a>
+                  <a className="marketing-button marketing-button-secondary" href="/guias/inicio-rapido">{t("Ver início rápido")}</a>
+                  <a className="marketing-button marketing-button-secondary" href="/suporte">{t("Falar com o suporte")}</a>
                 </div>
               </div>
             )}
 
             <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
               <p className="text-xs leading-5 text-slate-500">{t("Não encontrou o que procurava? A equipe de suporte pode ajudar.")}</p>
-              <a className="marketing-button marketing-button-secondary" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+              <a className="marketing-button marketing-button-secondary" href="/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
             </div>
           </article>
         </div>

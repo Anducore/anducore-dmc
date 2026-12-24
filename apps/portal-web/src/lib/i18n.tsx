@@ -9,6 +9,10 @@ export type PortalLanguage = "pt-BR" | "en";
 const storageKey = "anducore-portal-lang";
 
 export function detectPortalLanguage(): PortalLanguage {
+  if (typeof window === "undefined") {
+    // SSR/prerender: a versão pública padrão é pt-BR.
+    return "pt-BR";
+  }
   try {
     const saved = window.localStorage.getItem(storageKey);
     if (saved === "pt-BR" || saved === "en") {

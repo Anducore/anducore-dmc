@@ -54,7 +54,7 @@ function HomePage() {
           <div className="marketing-beta-banner">
             <span className="marketing-beta-pill marketing-beta-banner-tag">Beta</span>
             <div>
-              <strong>{t("Produto em fase de testes.")}</strong> {t("O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase,")} <strong>{t("a compra de licenças não está disponível")}</strong> {t("— todos recebem")} <strong>{t("5 dispositivos gratuitos")}</strong> {t("por instalação, e quem precisar avaliar com mais dispositivos pode solicitar gratuitamente uma chave de ativação adicional pelo")} <a className="font-semibold underline decoration-cyan-600 underline-offset-2 hover:text-cyan-800" href="#/suporte/solicitacao">{t("formulário de suporte")}</a>{t(". As solicitações são analisadas individualmente e, quando aprovadas, concedem licença adicional válida por 1 ano. Os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.")}
+              <strong>{t("Produto em fase de testes.")}</strong> {t("O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase,")} <strong>{t("a compra de licenças não está disponível")}</strong> {t("— todos recebem")} <strong>{t("5 dispositivos gratuitos")}</strong> {t("por instalação, e quem precisar avaliar com mais dispositivos pode solicitar gratuitamente uma chave de ativação adicional pelo")} <a className="font-semibold underline decoration-cyan-600 underline-offset-2 hover:text-cyan-800" href="/suporte/solicitacao">{t("formulário de suporte")}</a>{t(". As solicitações são analisadas individualmente e, quando aprovadas, concedem licença adicional válida por 1 ano. Os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.")}
             </div>
           </div>
         </div>
@@ -74,8 +74,8 @@ function HomePage() {
               {t("O Anducore DMC centraliza administração, acesso remoto, monitoramento e licenciamento de dispositivos em um servidor operado por você — sem transformar seus dados em dependência de uma nuvem terceira.")}
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-4">
-              <a className="marketing-button marketing-button-primary marketing-button-large" href="#/criar-conta">{t("Começar gratuitamente")}</a>
-              <a className="marketing-button marketing-button-secondary marketing-button-large" href="#/planos">{t("Ver planos")}</a>
+              <a className="marketing-button marketing-button-primary marketing-button-large" href="/criar-conta">{t("Começar gratuitamente")}</a>
+              <a className="marketing-button marketing-button-secondary marketing-button-large" href="/planos">{t("Ver planos")}</a>
             </div>
             <div className="mt-10 grid grid-cols-1 max-w-2xl gap-3 sm:grid-cols-3">
               {[
@@ -121,7 +121,7 @@ function HomePage() {
           <div className="marketing-steps">
             {[
               ["01", t("Crie e proteja sua conta"), t("Confirme o e-mail, configure MFA e mantenha controle sobre sessões e credenciais.")],
-              ["02", t("Instale o servidor DMC"), t("Execute a instalação self-hosted no ambiente da organização e acesse o console administrativo.")],
+              ["02", t("Instale o servidor DMC"), t("O servidor roda nativamente em Windows (pacote MSI) ou Linux (pacote DEB) — instalação em minutos, sem depender de Docker. Uma instalação pequena, de até 50 dispositivos, pede apenas 2 vCPU, 4 GB de RAM e 80 GB de disco.")],
               ["03", t("Ative e administre"), t("Gere o código no portal, vincule a instalação e acompanhe licença, capacidade e renovações.")],
             ].map(([number, title, description]) => (
               <div key={number} className="marketing-step">
@@ -138,7 +138,7 @@ function HomePage() {
           <SectionHeading
             eyebrow={t("Capacidades atuais")}
             title={t("O que já pode ser validado em operação controlada")}
-            description={t("A versão atual não é o produto final, mas já demonstra a base operacional completa: instalação, enrollment, desktop remoto, administração, proteção comercial e distribuição autenticada.")}
+            description={t("Em evolução contínua sobre base operacional validada: instalação, enrollment, desktop remoto, administração, proteção comercial e distribuição autenticada já estão prontos para uso controlado — com novas capacidades entregues em ciclos públicos.")}
           />
           <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             <FeatureCard icon="monitor" title={t("Desktop remoto")} tone="white">{t("Visualize e controle a tela de estações Windows pelo navegador — vídeo H.264 fluido, controle opcional de mouse e teclado por sessão, seleção de monitores, UAC e Ctrl+Alt+Del — e visualize sessões Linux X11.")}</FeatureCard>
@@ -160,7 +160,7 @@ function HomePage() {
             <p className="mt-4 max-w-3xl text-base leading-8 text-slate-600">
               {t("O DMC evolui por etapas validadas: servidor, agentes, aprovação de dispositivos, terminal remoto, backup, licenciamento, portal comercial e downloads autenticados. A página de evolução registra publicamente o que muda em cada versão.")}
             </p>
-            <a className="mt-7 inline-flex items-center gap-2 font-semibold text-cyan-700 transition hover:text-cyan-800" href="#/evolucao">
+            <a className="mt-7 inline-flex items-center gap-2 font-semibold text-cyan-700 transition hover:text-cyan-800" href="/evolucao">
               {t("Acompanhar evolução")} <span aria-hidden="true">→</span>
             </a>
           </div>
@@ -628,8 +628,8 @@ function SupportPage() {
         description={t("Precisa falar com a equipe? Abra uma solicitação de suporte — Bug Report, Feature Request e, durante o beta, pedidos de chave de avaliação chegam direto a nós. Antes, vale consultar os guias de uso e o checklist de diagnóstico abaixo, que resolvem os problemas mais comuns sem chamado.")}
       >
         <div className="flex flex-wrap gap-3">
-          <a className="marketing-button marketing-button-primary" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
-          <a className="marketing-button marketing-button-secondary" href="#/guias">{t("Consultar os guias")}</a>
+          <a className="marketing-button marketing-button-primary" href="/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+          <a className="marketing-button marketing-button-secondary" href="/guias">{t("Consultar os guias")}</a>
         </div>
       </PageHero>
       <section className="marketing-section pt-0">
@@ -693,7 +693,7 @@ function SupportPage() {
                   {t("O formulário dedicado guia o Bug Report, o Feature Request e — somente durante o beta — a solicitação de chave de ativação adicional gratuita para avaliação. O envio não exige conta nem dados de contato (exceto o e-mail para entrega da chave beta) — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
                 </p>
               </div>
-              <a className="marketing-button marketing-button-primary shrink-0" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+              <a className="marketing-button marketing-button-primary shrink-0" href="/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
             </div>
           </div>
         </div>
@@ -712,8 +712,8 @@ function SupportRequestPage() {
         description={t("Bug Report, Feature Request ou chave de avaliação beta com modelo de triagem guiado. Se o problema for de uso, os guias de operação podem resolver imediatamente — e o checklist de diagnóstico ajuda a reunir as evidências certas.")}
       >
         <div className="flex flex-wrap gap-3">
-          <a className="marketing-button marketing-button-secondary" href="#/suporte">{t("Voltar ao suporte")}</a>
-          <a className="marketing-button marketing-button-secondary" href="#/guias">{t("Consultar os guias")}</a>
+          <a className="marketing-button marketing-button-secondary" href="/suporte">{t("Voltar ao suporte")}</a>
+          <a className="marketing-button marketing-button-secondary" href="/guias">{t("Consultar os guias")}</a>
         </div>
       </PageHero>
       <section className="marketing-section pt-0">
@@ -816,7 +816,7 @@ function PricingPage() {
       description: t("Franquia gratuita ativada online e vinculada a uma instalação designada da conta."),
       features: [t("Até 5 dispositivos aprovados simultaneamente"), t("Uma instalação ativa com franquia por vez"), t("Ativação e renovação online"), t("Portal do cliente e downloads autenticados"), t("Funcionalidades principais sem limitação artificial")],
       action: t("Começar gratuitamente"),
-      href: "#/criar-conta",
+      href: "/criar-conta",
     },
     {
       name: "Professional",
@@ -825,7 +825,7 @@ function PricingPage() {
       description: t("Licenças adicionais e pacotes por assinatura mensal ou anual, somados à franquia gratuita quando aplicável."),
       features: [t("Capacidade somada à franquia gratuita quando aplicável"), t("Licenças individuais e pacotes"), t("Gestão comercial pelo portal"), t("Pacote 10 por USD 9/mês, Pacote 50 por USD 40/mês e Pacote 100 por USD 75/mês"), t("Assinatura anual com 20% de desconto sobre doze meses")],
       action: t("Entrar para contratar"),
-      href: "#/conta/assinaturas",
+      href: "/conta/assinaturas",
       badge: t("Indisponível no Beta"),
       featured: true,
     },
@@ -836,7 +836,7 @@ function PricingPage() {
       description: t("Capacidade ilimitada de dispositivos em uma instalação, por assinatura mensal ou anual."),
       features: [t("Capacidade ilimitada na instalação contratada"), t("Substitui as demais assinaturas da mesma instalação, canceladas ao fim do período já pago"), t("Assinaturas de outras instalações não são afetadas"), t("Anual com 20% de desconto sobre doze meses"), t("Gestão comercial pelo portal")],
       action: t("Entrar para contratar"),
-      href: "#/conta/assinaturas",
+      href: "/conta/assinaturas",
       badge: t("Indisponível no Beta"),
     },
     {
@@ -846,7 +846,7 @@ function PricingPage() {
       description: t("Condições personalizadas para ambientes com exigências comerciais, de segurança ou capacidade específicas."),
       features: [t("Capacidade negociada"), t("Condições contratuais específicas"), t("Acompanhamento comercial"), t("Requisitos de implantação e segurança avaliados"), t("Disponibilização após o MVP comercial")],
       action: t("Conhecer o produto"),
-      href: "#/guias",
+      href: "/guias",
     },
   ];
   return (
