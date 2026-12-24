@@ -1221,6 +1221,10 @@ Deploy só do `caddy` (commit `1697636`): a seção "Capacidades atuais" da home
 
 - **Técnica de captura sem acesso a CDP**: o browser interno do Devin não expõe debugging port e a sessão é HttpOnly — as capturas foram feitas por screenshot do SO (PowerShell `CopyFromScreen`) com crop exato do viewport guiado por borda magenta de referência injetada via `eval` (`#cap-border`, removida depois). `foreignObject`/canvas não funciona (canvas tainted) e downloads via `<a download>` são bloqueados pelo shell.
 - **Op sec**: nenhuma imagem contém o IP público do lab; nomes visíveis são os devices reais do mantenedor (NEON, CUBE etc.) — validado antes de publicar.
+
+### 6.11.60 — Google Search Console
+
+Propriedade `https://portal.anducore.com/` (prefixo de URL) verificada por arquivo HTML `google0aefa5b9441be507.html` — servido por `docker cp` para `/srv/` no container caddy **e** commitado em `apps/portal-web/public/` (o Google exige que o arquivo permaneça; rebuilds futuros o incluem automaticamente). Sitemap `sitemap.xml` submetido — o status "Não foi possível buscar" na primeira hora é comportamento normal do GSC (re-tenta sozinho). Indexação manual solicitada para `/` (já indexada — Google havia rastreado por conta própria) e `/planos`. DNS permanece na Hostgator; se um dia quiser a propriedade de **domínio** (cobre todos os subdomínios), basta criar o TXT record no painel Hostgator.
 - Validação: todas as rotas retornam HTML pré-renderizado com título próprio (`/evolucao` contém "0.8.2", `/contrato` traz EULA beta-1 completo), `/entrar` recebe o shell, API health ok, monitor 15/15.
 
 ### 6.11.55 — Contagem agregada de dispositivos na renovação de licença
