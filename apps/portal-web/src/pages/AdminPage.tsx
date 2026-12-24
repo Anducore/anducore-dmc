@@ -1039,10 +1039,23 @@ function SupportNotesPanel({ accountID, installations, canOperate }: { accountID
   );
 }
 
+type AdminView = "overview" | "accounts" | "installations" | "promo" | "backup";
+
+const adminNavItems: { key: AdminView; label: string; description: string }[] = [
+  { key: "overview", label: "Visão geral", description: "Métricas, sinais de abuso e webhooks" },
+  { key: "accounts", label: "Contas", description: "Clientes e licenças" },
+  { key: "installations", label: "Instalações", description: "Servidores ativados" },
+  { key: "promo", label: "Chaves promocionais", description: "Lotes e resgates" },
+  { key: "backup", label: "Backup", description: "Rotinas e restauração" },
+];
+
 function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionResponse; onLogout: () => void }) {
-  const [query, setQuery] = useState("");
-  const [accounts, setAccounts] = useState<AdminAccountSummary[]>([]);
-  const [installations, setInstallations] = useState<AdminInstallationInfo[]>([]);
+  const [view, setView] = useState<AdminView>("overview");
+  const [accountQuery, setAccountQuery] = useState("");
+  const [installationQuery, setInstallationQuery] = useState("");
+  const [installationStatus, setInstallationStatus] = useState("all");
+  const [accounts, setAccounts] = useState<AdminAccountSummary[] | null>(null);
+  const [installations, setInstallations] = useState<AdminInstallationInfo[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<SelectedDetail | null>(null);
@@ -1050,27 +1063,47 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
   const [installationDetail, setInstallationDetail] = useState<AdminInstallationDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const search = useCallback(async (term = query) => {
+  const searchAccounts = useCallback(async (term = accountQuery) => {
     setSearching(true);
     setError("");
     try {
       const encoded = encodeURIComponent(term.trim());
-      const [accountResponse, installationResponse] = await Promise.all([
-        api<AdminAccountSearchResponse>(`/admin/accounts?query=${encoded}`),
-        api<AdminInstallationSearchResponse>(`/admin/installations?query=${encoded}`),
-      ]);
-      setAccounts(accountResponse.accounts);
-      setInstallations(installationResponse.installations);
+      const response = await api<AdminAccountSearchResponse>(`/admin/accounts?query=${encoded}`);
+      setAccounts(response.accounts);
     } catch (cause) {
-      setError(errorMessage(cause, "Não foi possível pesquisar no portal."));
+      setError(errorMessage(cause, "Não foi possível pesquisar contas."));
     } finally {
       setSearching(false);
     }
-  }, [query]);
+  }, [accountQuery]);
 
-  useEffect(() => {
-    void search("");
-  }, []);
+  const searchInstallations = useCallback(async (term = installationQuery) => {
+    setSearching(true);
+    setError("");
+    try {
+      const encoded = encodeURIComponent(term.trim());
+      const response = await api<AdminInstallationSearchResponse>(`/admin/installations?query=${encoded}`);
+      setInstallations(response.installations);
+    } catch (cause) {
+      setError(errorMessage(cause, "Não foi possível pesquisar instalações."));
+    } finally {
+      setSearching(false);
+    }
+  }, [installationQuery]);
+
+  function switchView(next: AdminView) {
+    setView(next);
+    setError("");
+    setSelected(null);
+    setAccountDetail(null);
+    setInstallationDetail(null);
+    if (next === "accounts" && accounts === null) {
+      void searchAccounts("");
+    }
+    if (next === "installations" && installations === null) {
+      void searchInstallations("");
+    }
+  }
 
   const openDetail = useCallback(async (next: SelectedDetail) => {
     setSelected(next);
@@ -1091,16 +1124,32 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
     }
   }, []);
 
-  async function reloadSelected() {
-    if (selected) {
-      await openDetail(selected);
-    }
-    await search();
+  function openAccount(id: string) {
+    setView("accounts");
+    void openDetail({ kind: "account", id });
   }
 
-  function handleSearchSubmit(event: FormEvent) {
-    event.preventDefault();
-    void search();
+  function openInstallation(id: string) {
+    setView("installations");
+    void openDetail({ kind: "installation", id });
+  }
+
+  function closeDetail() {
+    setSelected(null);
+    setAccountDetail(null);
+    setInstallationDetail(null);
+  }
+
+  async function reloadSelected() {
+    if (!selected) {
+      return;
+    }
+    await openDetail(selected);
+    if (selected.kind === "account") {
+      await searchAccounts();
+    } else {
+      await searchInstallations();
+    }
   }
 
   return (
@@ -1121,69 +1170,138 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1800px] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[25rem_minmax(0,1fr)] lg:px-8">
-        <div className="space-y-5">
-          <Panel title="Pesquisa operacional" description="Busque por e-mail, nome, ID de conta, instalação, fingerprint ou URL." flush>
-            <form className="border-b border-slate-800 p-4" onSubmit={handleSearchSubmit}>
-              <TextField label="Termo de pesquisa" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="cliente@example.com, ins_..., fingerprint..." />
-              <Button className="mt-3 w-full" size="sm" loading={searching} type="submit">Pesquisar</Button>
-            </form>
-            <div className="max-h-[calc(100vh-18rem)] space-y-4 overflow-y-auto p-4">
-              <section>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Contas</h3>
-                {accounts.length === 0 ? <div className="text-sm text-slate-500">Nenhuma conta encontrada.</div> : (
-                  <div className="space-y-2">
-                    {accounts.map((account) => (
-                      <button key={account.id} className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${selected?.kind === "account" && selected.id === account.id ? "border-cyan-400/60 bg-cyan-400/10" : "border-slate-800 bg-slate-950/55 hover:border-slate-600"}`} type="button" onClick={() => void openDetail({ kind: "account", id: account.id })}>
-                        <div className="truncate text-sm font-medium text-slate-100">{account.display_name}</div>
-                        <div className="truncate text-xs text-cyan-200">{account.email}</div>
-                        <div className="mt-1 text-xs text-slate-500">{account.active_installation_count ?? 0} ativas / {account.installation_count ?? 0} instalações</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-              <section>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Instalações</h3>
-                {installations.length === 0 ? <div className="text-sm text-slate-500">Nenhuma instalação encontrada.</div> : (
-                  <div className="space-y-2">
-                    {installations.map((installation) => (
-                      <button key={installation.id} className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${selected?.kind === "installation" && selected.id === installation.id ? "border-cyan-400/60 bg-cyan-400/10" : "border-slate-800 bg-slate-950/55 hover:border-slate-600"}`} type="button" onClick={() => void openDetail({ kind: "installation", id: installation.id })}>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-medium text-slate-100">{installation.name}</span>
-                          <Badge tone={installation.status === "active" ? "success" : "danger"}>{installationStatusLabel(installation.status)}</Badge>
-                        </div>
-                        <div className="mt-1 truncate text-xs text-cyan-200">{installation.account_email || installation.account_id}</div>
-                        <div className="mt-1 font-mono text-xs text-slate-500">{shortFingerprint(installation.fingerprint)}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-          </Panel>
-          <PromoKeysPanel canOperate={session.internal_user.can_revoke} />
-          <BackupPanel canOperate={session.internal_user.can_revoke} />
-        </div>
+      <main className="mx-auto grid max-w-[1800px] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:px-8">
+        <nav aria-label="Seções da administração" className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+          {adminNavItems.map((item) => (
+            <button key={item.key} type="button" onClick={() => switchView(item.key)} className={`min-w-44 rounded-xl border px-4 py-3 text-left transition lg:min-w-0 ${view === item.key ? "border-cyan-400/60 bg-cyan-400/10" : "border-slate-800 bg-slate-950/55 hover:border-slate-600"}`}>
+              <div className={`text-sm font-semibold ${view === item.key ? "text-cyan-100" : "text-slate-200"}`}>{item.label}</div>
+              <div className="mt-0.5 text-xs text-slate-500">{item.description}</div>
+            </button>
+          ))}
+        </nav>
 
         <div className="min-w-0">
           {error ? <div className="mb-5"><Alert variant="error">{error}</Alert></div> : null}
           {detailLoading ? <Card className="p-5"><LoadingBlock message="Carregando detalhes operacionais..." /></Card> : null}
-          {!detailLoading && selected === null ? (
+          {!detailLoading && (accountDetail || installationDetail) ? (
+            <button type="button" onClick={closeDetail} className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-cyan-300 transition hover:text-cyan-200">
+              ← Voltar para {selected?.kind === "account" ? "contas" : "instalações"}
+            </button>
+          ) : null}
+          {!detailLoading && accountDetail ? <AccountDetail detail={accountDetail} canOperate={session.internal_user.can_revoke} onOpenInstallation={openInstallation} /> : null}
+          {!detailLoading && installationDetail ? <InstallationDetail detail={installationDetail} canRevoke={session.internal_user.can_revoke} onOpenAccount={openAccount} onReload={reloadSelected} /> : null}
+          {!detailLoading && !accountDetail && !installationDetail && view === "overview" ? (
             <div className="space-y-5">
-              <Card className="p-10 text-center">
-                <h2 className="text-xl font-semibold text-slate-100">Selecione uma conta ou instalação</h2>
-                <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-slate-400">
-                  A pesquisa inicial lista os registros mais recentes. Os detalhes incluem licenças, assinaturas, eventos e auditoria comercial. A revogação é restrita a operadores e exige novo código MFA, confirmação textual e motivo obrigatório.
-                </p>
-              </Card>
               <MetricsPanel />
-              <AbuseSignalsPanel onOpenAccount={(id) => void openDetail({ kind: "account", id })} />
+              <AbuseSignalsPanel onOpenAccount={openAccount} />
               <WebhooksPanel canOperate={session.internal_user.can_revoke} />
             </div>
           ) : null}
-          {!detailLoading && accountDetail ? <AccountDetail detail={accountDetail} canOperate={session.internal_user.can_revoke} onOpenInstallation={(id) => void openDetail({ kind: "installation", id })} /> : null}
-          {!detailLoading && installationDetail ? <InstallationDetail detail={installationDetail} canRevoke={session.internal_user.can_revoke} onOpenAccount={(id) => void openDetail({ kind: "account", id })} onReload={reloadSelected} /> : null}
+          {!detailLoading && !accountDetail && !installationDetail && view === "accounts" ? (
+            <Panel title="Contas" description="Busca por e-mail, nome ou ID de conta. Clique em uma linha para abrir licenças, instalações, notas de suporte e auditoria." flush actions={<Button size="sm" variant="secondary" loading={searching} onClick={() => void searchAccounts()}>Atualizar</Button>}>
+              <form className="flex flex-col gap-3 border-b border-slate-800 p-4 sm:flex-row sm:items-end" onSubmit={(event) => { event.preventDefault(); void searchAccounts(); }}>
+                <div className="flex-1">
+                  <TextField label="Termo de pesquisa" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} placeholder="cliente@example.com, nome, acc_..." />
+                </div>
+                <Button size="sm" type="submit" loading={searching}>Pesquisar</Button>
+              </form>
+              {accounts === null ? <div className="p-5"><LoadingBlock message="Carregando contas..." /></div> : accounts.length === 0 ? (
+                <div className="p-5 text-sm text-slate-500">Nenhuma conta encontrada.</div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[46rem] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-800 text-xs uppercase tracking-[0.14em] text-slate-500">
+                          <th className="px-5 py-3 font-medium">Conta</th>
+                          <th className="px-4 py-3 font-medium">E-mail</th>
+                          <th className="px-4 py-3 font-medium">Instalações</th>
+                          <th className="px-4 py-3 font-medium">Criada em</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {accounts.map((account) => (
+                          <tr key={account.id} onClick={() => openAccount(account.id)} className={`cursor-pointer border-b border-slate-800/60 transition hover:bg-slate-800/30 ${selected?.kind === "account" && selected.id === account.id ? "bg-cyan-400/5" : ""}`}>
+                            <td className="px-5 py-3 font-medium text-slate-100">{account.display_name}</td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-cyan-200">{account.email}</span>
+                                {account.email_verified ? <Badge tone="success">verificada</Badge> : <Badge tone="warning">pendente</Badge>}
+                                {!account.is_active ? <Badge tone="danger">inativa</Badge> : null}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-slate-300">{account.active_installation_count ?? 0} ativa(s) de {account.installation_count ?? 0}</td>
+                            <td className="px-4 py-3 text-slate-400">{formatUnixMillis(account.created_at)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="px-5 py-3 text-xs text-slate-500">Exibindo até 25 resultados mais recentes — refine a pesquisa para localizar registros antigos.</div>
+                </>
+              )}
+            </Panel>
+          ) : null}
+          {!detailLoading && !accountDetail && !installationDetail && view === "installations" ? (
+            <Panel title="Instalações" description="Busca por nome, e-mail da conta, fingerprint ou URL pública. Clique em uma linha para abrir licença, capacidade e auditoria." flush actions={<Button size="sm" variant="secondary" loading={searching} onClick={() => void searchInstallations()}>Atualizar</Button>}>
+              <form className="grid gap-3 border-b border-slate-800 p-4 sm:grid-cols-[minmax(0,1fr)_11rem_auto] sm:items-end" onSubmit={(event) => { event.preventDefault(); void searchInstallations(); }}>
+                <TextField label="Termo de pesquisa" value={installationQuery} onChange={(event) => setInstallationQuery(event.target.value)} placeholder="nome, e-mail, fingerprint, URL..." />
+                <SelectField label="Status" value={installationStatus} onChange={(event) => setInstallationStatus(event.target.value)}>
+                  <option value="all">Todos</option>
+                  <option value="active">Ativas</option>
+                  <option value="suspended">Suspensas</option>
+                  <option value="revoked">Revogadas</option>
+                </SelectField>
+                <Button size="sm" type="submit" loading={searching}>Pesquisar</Button>
+              </form>
+              {(() => {
+                const filtered = (installations ?? []).filter((installation) => installationStatus === "all" || installation.status === installationStatus);
+                if (installations === null) {
+                  return <div className="p-5"><LoadingBlock message="Carregando instalações..." /></div>;
+                }
+                if (filtered.length === 0) {
+                  return <div className="p-5 text-sm text-slate-500">Nenhuma instalação encontrada.</div>;
+                }
+                return (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[52rem] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-800 text-xs uppercase tracking-[0.14em] text-slate-500">
+                            <th className="px-5 py-3 font-medium">Instalação</th>
+                            <th className="px-4 py-3 font-medium">Status</th>
+                            <th className="px-4 py-3 font-medium">Conta</th>
+                            <th className="px-4 py-3 font-medium">Fingerprint</th>
+                            <th className="px-4 py-3 font-medium">Último contato</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filtered.map((installation) => (
+                            <tr key={installation.id} onClick={() => openInstallation(installation.id)} className={`cursor-pointer border-b border-slate-800/60 transition hover:bg-slate-800/30 ${selected?.kind === "installation" && selected.id === installation.id ? "bg-cyan-400/5" : ""}`}>
+                              <td className="px-5 py-3">
+                                <div className="font-medium text-slate-100">{installation.name}</div>
+                                {installation.public_url ? <div className="truncate text-xs text-slate-500">{installation.public_url}</div> : null}
+                              </td>
+                              <td className="px-4 py-3"><Badge tone={installation.status === "active" ? "success" : "danger"}>{installationStatusLabel(installation.status)}</Badge></td>
+                              <td className="px-4 py-3">
+                                <div className="text-cyan-200">{installation.account_email || installation.account_id}</div>
+                                {installation.account_display_name ? <div className="text-xs text-slate-500">{installation.account_display_name}</div> : null}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-slate-400">{shortFingerprint(installation.fingerprint)}</td>
+                              <td className="px-4 py-3 text-slate-400">{formatUnixMillis(installation.last_seen_at)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="px-5 py-3 text-xs text-slate-500">Exibindo até 25 resultados mais recentes — refine a pesquisa para localizar registros antigos.</div>
+                  </>
+                );
+              })()}
+            </Panel>
+          ) : null}
+          {!detailLoading && !accountDetail && !installationDetail && view === "promo" ? <PromoKeysPanel canOperate={session.internal_user.can_revoke} /> : null}
+          {!detailLoading && !accountDetail && !installationDetail && view === "backup" ? <BackupPanel canOperate={session.internal_user.can_revoke} /> : null}
         </div>
       </main>
     </div>
