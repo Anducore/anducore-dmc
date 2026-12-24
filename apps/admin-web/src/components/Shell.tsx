@@ -9,6 +9,7 @@ export interface NavigationItem {
   href: string;
   active: boolean;
   icon: IconName;
+  external?: boolean;
 }
 
 export interface NavigationGroup {
@@ -62,6 +63,8 @@ function SidebarContent({ navigation, serverVersion, onNavigate }: {
                   <a
                     href={item.href}
                     aria-current={item.active ? "page" : undefined}
+                    target={item.external ? "_blank" : undefined}
+                    rel={item.external ? "noopener noreferrer" : undefined}
                     onClick={onNavigate}
                     className={`group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition focus:outline-none focus:ring-2 focus:ring-cyan-300/60 ${
                       item.active

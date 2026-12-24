@@ -14,6 +14,7 @@ export type IconName =
   | "files"
   | "groups"
   | "hard-drive"
+  | "help"
   | "key"
   | "license"
   | "lock"
@@ -90,6 +91,13 @@ const paths: Record<IconName, JSX.Element> = {
       <rect x="13" y="4" width="8" height="7" rx="1.5" />
       <rect x="3" y="13" width="8" height="7" rx="1.5" />
       <rect x="13" y="13" width="8" height="7" rx="1.5" />
+    </>
+  ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.3 9.2a2.7 2.7 0 0 1 5.4.5c0 1.9-2.7 2.3-2.7 4" />
+      <path d="M12 17.4h.01" />
     </>
   ),
   "hard-drive": (

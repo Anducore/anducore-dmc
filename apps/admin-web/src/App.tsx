@@ -278,6 +278,13 @@ export default function App() {
             { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings", icon: "settings" },
           ],
         },
+        {
+          id: "help",
+          label: t("Ajuda"),
+          items: [
+            { id: "support", label: t("Suporte"), href: "https://portal.anducore.com/#/suporte/solicitacao", active: false, icon: "help", external: true },
+          ],
+        },
       ]
     : [];
 

@@ -520,6 +520,8 @@ export const englishTranslations: Record<string, string> = {
   "Shell": "Shell",
   "Operações": "Operations",
   "Implantação": "Deployment",
+  "Ajuda": "Help",
+  "Suporte": "Support",
   "Backup e restauração": "Backup and restore",
   "Servidor online": "Server online",
   "Abrir menu": "Open menu",
