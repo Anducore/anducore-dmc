@@ -121,6 +121,9 @@ export function MarketingLayout({ page, authenticated, children }: { page: Marke
             <p className="mt-5 max-w-sm text-sm leading-7 text-slate-600">
               {t("Plataforma self-hosted para administrar dispositivos com controle operacional, segurança e licenciamento transparente.")}
             </p>
+            <p className="mt-4 text-sm text-slate-600">
+              {t("Contato")}: <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="mailto:support@anducore.com">support@anducore.com</a>
+            </p>
             <LangToggle className="mt-5" />
           </div>
           <FooterGroup title={t("Produto")} links={[

@@ -1,0 +1,4 @@
+Contact: mailto:support@anducore.com
+Contact: https://portal.anducore.com/#/suporte
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: pt-BR, en

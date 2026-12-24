@@ -218,7 +218,7 @@ function SecurityPage() {
                   {t("Mantém usuários administrativos, dispositivos, inventário, comandos, terminal, logs operacionais, auditoria, credenciais de agentes e backups. Esses dados operacionais não são hospedados pela Anducore no modelo self-hosted.")}
                 </MiniCard>
                 <MiniCard title={t("Telemetria de licenciamento")}>
-                  {t("A comunicação com o portal é restrita ao necessário para ativação, renovação, revogação, migração, segurança e prevenção a abuso. Ela não é um canal de coleta de conteúdo dos dispositivos administrados.")}
+                  {t("A comunicação com o portal é restrita ao necessário para ativação, renovação, revogação, migração, segurança e prevenção a abuso. Na renovação da licença, o servidor informa apenas a quantidade de dispositivos ativados na instalação — um número agregado, sem identificadores, nomes, endereços ou qualquer dado individual dos dispositivos — usado exclusivamente no controle das licenças distribuídas. Não é um canal de coleta de conteúdo dos dispositivos administrados.")}
                 </MiniCard>
               </div>
             </ContentPanel>
@@ -677,6 +677,9 @@ function SupportPage() {
                 t("Conteúdo de terminal, arquivos ou inventário com dados pessoais/empresariais sem necessidade e revisão."),
               ]} />
             </ContentPanel>
+            <MiniCard title={t("Contato direto")}>
+              {t("Prefere e-mail? Escreva para")} <a className="font-semibold text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="mailto:support@anducore.com">support@anducore.com</a> — {t("o formulário de solicitação também chega a esse endereço.")}
+            </MiniCard>
           </div>
         </div>
 
@@ -765,6 +768,21 @@ function AboutPage() {
               <p>
                 {t("O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, desktop remoto com visualização e controle em Windows (visualização em Linux X11), terminal e comandos remotos, transferência de arquivos, backup, atualização remota de agentes, licenciamento, portal comercial e downloads autenticados. Controle remoto em Linux, suporte a Wayland, plataformas adicionais (macOS, Android), automações avançadas e a abertura comercial completa continuam no roteiro.")}
               </p>
+            </ContentPanel>
+            <ContentPanel eyebrow={t("Quem está por trás")} title={t("Responsável identificado, sem anonimato")}>
+              <p>
+                {t("O Anducore DMC é desenvolvido e mantido por André Ricardo Duarte, de Monte Mor, SP — Brasil. Nesta fase beta, o produto é operado por pessoa física; a constituição societária (CNPJ) será providenciada junto com a abertura comercial.")}
+              </p>
+              <ul className="mt-4 space-y-2 text-sm">
+                <li className="flex gap-2">
+                  <span className="font-semibold text-slate-800">{t("Contato")}:</span>
+                  <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="mailto:support@anducore.com">support@anducore.com</a>
+                </li>
+                <li className="flex gap-2">
+                  <span className="font-semibold text-slate-800">LinkedIn:</span>
+                  <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="https://www.linkedin.com/in/andrericardoduarte/" target="_blank" rel="noopener noreferrer">linkedin.com/in/andrericardoduarte</a>
+                </li>
+              </ul>
             </ContentPanel>
           </div>
         </div>
