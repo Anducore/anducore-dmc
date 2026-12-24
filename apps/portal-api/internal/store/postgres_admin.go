@@ -18,7 +18,7 @@ func normalizedLimit(limit, fallback, maximum int64) int64 {
 func (p *Postgres) SearchAccounts(ctx context.Context, query string, activeSince int64, limit int64) ([]Account, error) {
 	query = strings.TrimSpace(query)
 	rows, err := p.db.QueryContext(ctx, `SELECT `+accountColumns+` FROM accounts WHERE ($1='' OR lower(email) LIKE '%'||lower($1)||'%' OR lower(display_name) LIKE '%'||lower($1)||'%' OR id=$1)
-		AND ($3=0 OR EXISTS (SELECT 1 FROM installations i WHERE i.account_id=accounts.id AND i.status='active' AND i.revoked_at IS NULL AND i.last_seen_at >= $3))
+		AND ($3::bigint=0 OR EXISTS (SELECT 1 FROM installations i WHERE i.account_id=accounts.id AND i.status='active' AND i.revoked_at IS NULL AND i.last_seen_at >= $3::bigint))
 		ORDER BY created_at DESC LIMIT $2`, query, normalizedLimit(limit, 25, 100), activeSince)
 	if err != nil {
 		return nil, err
