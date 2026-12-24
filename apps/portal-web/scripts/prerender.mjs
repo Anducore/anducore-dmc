@@ -121,7 +121,17 @@ for (const page of pages) {
     /<meta name="description" content="[^"]*" \/>/,
     `<meta name="description" content="${escapeHtml(page.description)}" />`,
   );
-  html = html.replace("</head>", `    <link rel="canonical" href="${canonical}" />\n  </head>`);
+  html = html.replace(
+    "</head>",
+    `    <link rel="canonical" href="${canonical}" />\n` +
+      `    <meta property="og:type" content="website" />\n` +
+      `    <meta property="og:site_name" content="Anducore DMC" />\n` +
+      `    <meta property="og:title" content="${escapeHtml(page.title)}" />\n` +
+      `    <meta property="og:description" content="${escapeHtml(page.description)}" />\n` +
+      `    <meta property="og:url" content="${canonical}" />\n` +
+      `    <meta property="og:image" content="${origin}/showcase/console-dispositivos.jpg" />\n` +
+      `  </head>`,
+  );
 
   const outFile = page.path === "/" ? join(distDir, "index.html") : join(distDir, page.path, "index.html");
   mkdirSync(dirname(outFile), { recursive: true });

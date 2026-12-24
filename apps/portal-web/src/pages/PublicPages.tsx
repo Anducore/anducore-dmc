@@ -149,6 +149,22 @@ function HomePage() {
             <FeatureCard icon="license" title={t("Licenciamento operacional")} tone="white">{t("Ativação online, franquia gratuita de cinco dispositivos, renovação periódica, tolerância controlada, revogação e migração assistida pelo portal.")}</FeatureCard>
             <FeatureCard icon="shield" title={t("Distribuição verificável")} tone="white">{t("Downloads autenticados no portal com metadados, SHA-256 e instruções de verificação antes da instalação.")}</FeatureCard>
           </div>
+          <div className="mt-12">
+            <p className="mb-6 text-center text-sm font-semibold uppercase tracking-wide text-slate-500">{t("Capturas reais do console em operação")}</p>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              {[
+                { src: "/showcase/console-dispositivos.jpg", alt: t("Console DMC: inventário de dispositivos com status, sistema operacional, versão do agente e último contato."), caption: t("Inventário de dispositivos") },
+                { src: "/showcase/console-monitor.jpg", alt: t("Console DMC: monitor de recursos de um dispositivo com métricas de CPU, memória, GPU, armazenamento, rede e serviços."), caption: t("Monitor de recursos por dispositivo") },
+                { src: "/showcase/console-desktop.jpg", alt: t("Console DMC: visualização remota ao vivo da área de trabalho de uma estação Windows, com aviso de consentimento exibido no dispositivo."), caption: t("Área de trabalho remota ao vivo") },
+                { src: "/showcase/console-terminal.jpg", alt: t("Console DMC: terminal remoto PowerShell executando comando no dispositivo pelo navegador."), caption: t("Terminal remoto pelo navegador") },
+              ].map((shot) => (
+                <figure key={shot.src} className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-sm">
+                  <img src={shot.src} alt={shot.alt} loading="lazy" className="w-full object-cover object-top" />
+                  <figcaption className="px-4 py-3 text-sm font-medium text-slate-300">{shot.caption}</figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
