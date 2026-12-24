@@ -1182,6 +1182,15 @@ A publicação dos seis artefatos 0.5.0 e a atualização do portal comercial na
 - validação machine-to-machine real: o servidor DMC de laboratório (Windows x64, 0.4.1) detectou a 0.5.0 no portal de produção com sua credencial real (`POST /server-update/check` manual pelo console), baixou o pacote assinado de 37,6 MiB, criou o backup criptografado de contingência, executou o instalador e reiniciou o serviço pelo mecanismo assistido — confirmado em `Servidor atualizado para 0.5.0` com a interface de volta online em cerca de um minuto. Esta atualização exerceu em uso real o caminho de upgrade MSI de servidor endurecido nesta release;
 - validação do canal de atualização de agentes em uso real: os dispositivos CUBE e LAPTOP-077 (Windows x64, agentes 0.4.x) autoatualizaram para **0.5.0 online** pelo canal remoto assim que o servidor atualizado os atendeu (atualização automática de agentes ativada no laboratório) — o mesmo caminho de upgrade MSI de agente cujas falhas motivaram a blindagem de empacotamento da 0.5.0, agora validado de ponta a ponta em produção de laboratório. INSPIRON (0.4.1) e INSIDER (0.2.27) permanecem offline e atualizarão na próxima conexão.
 
+### 6.11.53 — Área dedicada de guias (`#/guias/{slug}`) com os três primeiros guias completos
+
+A biblioteca de guias deixou de ser seção da página de ajuda e virou área dedicada em formato de documentação (commit `60039f1`, só `apps/portal-web`): painel esquerdo lista os nove guias planejados — com selo "Em elaboração" nos incompletos — e a direita renderiza o selecionado. `#/guias` abre direto o primeiro item (início rápido, promovido a "guia 0"). Guias completos: **início rápido, conta comercial, servidor local e ativação/licenciamento** — o caminho mínimo do convidado do beta até o servidor ativado.
+
+- conteúdo bilíngue como dados estruturados em `apps/portal-web/src/pages/guides-data.ts` (blocos `h2`/`p`/`list`/`commands`/`note`/`cta`, pt+en por bloco) — texto editorial longo fora do dicionário `translations-en.ts`, que continua cobrindo só o chrome da interface;
+- roteamento: `parsePortalRoute` aceita `#/guias/{slug}` (slug desconhecido cai no início rápido via `guideBySlug`); `canonicalHashForRoute` devolve o permalink do guia;
+- deploy enxuto: `docker compose build caddy` + `up -d caddy` — nenhuma mudança de backend; validado visualmente em PT e EN (sidebar, badges, conteúdo e placeholders);
+- próximos guias (4–8) já têm slug e escopo definidos nos dados — completá-los é editar `blocks` e virar `available: true`, sem mexer em layout.
+
 ### 6.11.52 — Melhorias pré-beta: chave de avaliação no suporte, banner beta no topo e EULA em inglês
 
 Deploy de frontend + backend (commits `efe4277` portal + `7e50b7f` admin-web — este último só afeta o servidor local, sem deploy no portal) empacotando quatro melhorias pedidas pelo mantenedor antes da abertura do beta:
