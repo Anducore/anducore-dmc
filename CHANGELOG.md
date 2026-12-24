@@ -4,6 +4,19 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.8.1] — 2026-12-23 — correção do input remoto H.264 em rajadas de eventos
+
+### Corrigido
+
+- **Parser de stdin do helper H.264 não perde mais mensagens concatenadas**: a thread de controle do helper Rust parseava o buffer inteiro com `serde_json::from_slice`, que exige um único valor JSON no slice. Quando o pipe do Windows coalescia várias mensagens de controle num mesmo `read()`, o erro de *trailing characters* caía no caminho de ressincronização que remove um byte por iteração — destruindo todas as mensagens anteriores à última do buffer. O parser agora usa o `StreamDeserializer` como fonte primária: cada `next()` consome exatamente um valor e `byte_offset` drena só o consumido; `Err` com `is_eof` aguarda mais dados (mensagem parcial) e erro não-EOF mantém o ressincronismo byte a byte para ruído real. Sintomas resolvidos: rajadas de teclas entregavam só a primeira; cliques `down`+`up` no mesmo read perdiam o `down` e não registravam clique (intermitência aparente, explicando cliques que "não pegavam" dentro de janelas); aceleradores modificados como `Alt+N` no prompt UAC não surtiam efeito porque as quatro transições chegavam coalescidas. `mousemove` parecia funcionar porque só a posição mais recente importa. O pipeline jpeg-tiles (helper Go com `json.Decoder` de stream) já era correto e não mudou. Rastreabilidade completa na entrada do parser de stdin em `docs/decisions/problemas-e-solucoes.md`.
+
+### Validação
+
+- `cargo test --release` do helper verde (5/5); `go test ./agents/shared/desktopcapture` verde.
+- Validação em campo no mesmo dia, com o binário corrigido instalado sobre o agente 0.8.0 da estação: rajada de seis eventos de tecla num tick digitou `fgh` íntegra no Notepad; clique `mousedown`+`mouseup` no mesmo tick abriu o menu Arquivo (UIA `Expanded`); `Escape` o fechou; coordenadas exatas (cursor em 69,83 contra alvo 70,84). A instrumentação temporária do relé de input no servidor foi revertida.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 de servidor/agente gerados com manifestos Ed25519 de atualização assinados (seis, entre `dmc.agent.update/v1` e `dmc.server.update/v1`). SHA-256: servidor MSI `9963829beba07fb36e8712685c4e29e17e3b4040a54bbc3939319e248651cee0`; agente MSI `b89d281baeaa0cb763c46dc2b4db89dd7712b7565dafced3c3b5aed1181e849c`; servidor DEB amd64 `9bb4b5ae4ea66a76c72044f4566a9ab8ebc538bc8ed3ac5cca6f0280bb85126b`; servidor DEB arm64 `ee8a7fb05c58565d51db32bb7bdefb24ffb5a65e56b6a756321bc98d606bdc63`; agente DEB amd64 `4094b2d1f5ec946a3ebf39bbdca467e7e09c641b39310e919fd60a895be5653f`; agente DEB arm64 `bcff90b93fc1d5e40f238c84848bfc4d98cfbd49f9ff051937170b3ebd11df9f`.
+- Publicação operacional no portal de produção concluída no mesmo dia: pacote `portal-artifacts-0.8.1.tar.gz` SHA-256 `3fd915c59418ac38701fe8a137a4a161046d39a581a2486111164fbbd20998bb`, catálogo ativado atomicamente com pré/pós-validação `verify_artifacts.py` (6/6 íntegros), leitura confirmada dentro do container e remoção dos seis artefatos 0.8.0 não referenciados após confirmação SHA-256 no backup. Consulta/download machine-to-machine com credencial temporária não exercitada nesta publicação — comportamento inalterado desde as validações anteriores.
+
 ## [0.8.0] — 2026-12-23 — EULA beta vigente, operação comercial completa do portal e endurecimento R0 do desktop remoto
 
 ### Adicionado
