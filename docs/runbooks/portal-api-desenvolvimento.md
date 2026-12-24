@@ -1182,6 +1182,14 @@ A publicação dos seis artefatos 0.5.0 e a atualização do portal comercial na
 - validação machine-to-machine real: o servidor DMC de laboratório (Windows x64, 0.4.1) detectou a 0.5.0 no portal de produção com sua credencial real (`POST /server-update/check` manual pelo console), baixou o pacote assinado de 37,6 MiB, criou o backup criptografado de contingência, executou o instalador e reiniciou o serviço pelo mecanismo assistido — confirmado em `Servidor atualizado para 0.5.0` com a interface de volta online em cerca de um minuto. Esta atualização exerceu em uso real o caminho de upgrade MSI de servidor endurecido nesta release;
 - validação do canal de atualização de agentes em uso real: os dispositivos CUBE e LAPTOP-077 (Windows x64, agentes 0.4.x) autoatualizaram para **0.5.0 online** pelo canal remoto assim que o servidor atualizado os atendeu (atualização automática de agentes ativada no laboratório) — o mesmo caminho de upgrade MSI de agente cujas falhas motivaram a blindagem de empacotamento da 0.5.0, agora validado de ponta a ponta em produção de laboratório. INSPIRON (0.4.1) e INSIDER (0.2.27) permanecem offline e atualizarão na próxima conexão.
 
+### 6.11.55 — Contagem agregada de dispositivos na renovação de licença
+
+Deploy de `portal-api` + `caddy` (commit `db3bc05`, migração **000009**): o portal passa a aceitar `device_count` opcional no corpo de `POST /api/v1/licenses/renew` — validado `0..10.000.000`, ausente em servidores antigos sem impacto. Persistido em `installations.reported_device_count`/`devices_reported_at` via `SetInstallationReportedDevices` e exposto em `adminInstallationResponse`.
+
+- **Escopo de coleta (decisão do mantenedor)**: apenas a **quantidade** de dispositivos gerenciados — o servidor reporta `CountManagedDevices` (status online/offline/disabled), sem nenhum identificador ou dado de dispositivo. Objetivo: controle das licenças distribuídas e métricas internas de uso. A nota pública no changelog do site deve acompanhar a versão do servidor que começar a reportar (texto já redigido na seção `[Não publicado]` do `CHANGELOG.md`).
+- **Painel `#/admin` → Instalações**: coluna Capacidade mostra `N em uso de M disp.` (ou "uso não reportado" até o primeiro reporte); primeira coluna exibe URL pública + ID — o `name` é constante `"Servidor DMC"` (hardcoded no payload de ativação do dmc-server). `public_url` é o endereço configurado no servidor da instalação e só aparece para operadores internos — nunca na área do cliente de outras contas.
+- **Servidor (dmc-server)**: o envio de `device_count` está no código e sai na próxima versão dos artefatos (junto ao link de suporte de `7e50b7f`). Até lá, instalações exibem "uso não reportado".
+
 ### 6.11.54 — Filtro de contas ativas no painel interno + limpeza de contas de teste
 
 Deploy de `portal-api` + `caddy` (commit `fbfa9cd`) com duas mudanças operacionais:
