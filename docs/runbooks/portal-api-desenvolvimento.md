@@ -435,21 +435,25 @@ Se `internal_users` ainda estiver vazio nesta implantação, configure também o
 
 ### 6.5 Configurar entrega real de e-mails
 
-O modo `smtp` permite entrega real de confirmação de e-mail e recuperação de senha com Titan, Gmail, Brevo, Outlook ou outro provedor SMTP compatível. No ambiente Oracle atual, a configuração validada usa a caixa `support@anducore.com` na Titan; para a operação pública final, continua recomendado um serviço transacional dedicado — por exemplo Postmark — com domínio autenticado, SPF/DKIM, monitoramento de entregabilidade e segredo gerenciado.
+O modo `smtp` permite entrega real de confirmação de e-mail e recuperação de senha com Brevo, Titan, Gmail, Outlook ou outro provedor SMTP compatível. **Na fase beta o provedor é o Brevo** (relay transacional dedicado, free tier de 300/dia), com domínio autenticado por CNAMEs DKIM e remetente `support@anducore.com` verificado no painel; para a operação pública final, continua recomendado um serviço transacional dedicado pago — por exemplo Postmark — com monitoramento de entregabilidade ampliado. A configuração Titan anterior fica documentada como alternativa válida.
 
-Exemplo validado com Titan:
+Exemplo validado com Brevo (produção, beta fechado):
 
 ```dotenv
 PORTAL_EMAIL_DELIVERY=smtp
 PORTAL_EMAIL_FROM=Anducore DMC <support@anducore.com>
-PORTAL_SMTP_HOST=smtp.titan.email
+PORTAL_SMTP_HOST=smtp-relay.brevo.com
 PORTAL_SMTP_PORT=587
-PORTAL_SMTP_USERNAME=support@anducore.com
+PORTAL_SMTP_USERNAME=ca7d75001@smtp-brevo.com   # login exibido em Settings → SMTP & API
 PORTAL_SMTP_TLS_MODE=starttls
-PORTAL_SMTP_PASSWORD_HOST_FILE=/opt/anducore-portal/secrets/smtp-password
+PORTAL_SMTP_PASSWORD_HOST_FILE=/opt/anducore-portal/secrets/smtp-password  # contém a SMTP key xsmtpsib-...
 ```
 
-O DNS do domínio precisa ter **um único** registro TXT SPF. Para Titan, a forma validada foi `v=spf1 include:spf.titan.email ~all`; remover registros SPF antigos de outros provedores em vez de criar um segundo TXT SPF. Se o provedor exigir senha de aplicativo ou liberação de acesso SMTP, use esse mecanismo em vez da senha principal da caixa. No Gmail, por exemplo, normalmente é obrigatório usar senha de aplicativo com verificação em duas etapas. `smtp_tls_mode=none` deve ser usado somente com relay local confiável, nunca para atravessar a Internet sem TLS.
+A autenticação do domínio no Brevo exige quatro registros no DNS de `anducore.com`: TXT `@` com `brevo-code:...` (verificação de propriedade), CNAME `brevo1._domainkey` e CNAME `brevo2._domainkey` apontando para os hosts `b1`/`b2.anducore-com.dkim.brevo.com` (assinatura DKIM) e TXT `_dmarc` com a política DMARC (`v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` ou equivalente próprio). O remetente usado em `PORTAL_EMAIL_FROM` precisa estar verificado em *Senders, domains, IPs* — `support@anducore.com` já está.
+
+Exemplo anterior validado com Titan: `PORTAL_SMTP_HOST=smtp.titan.email`, `PORTAL_SMTP_USERNAME=support@anducore.com` e senha da caixa no mesmo arquivo protegido.
+
+O DNS do domínio precisa ter **um único** registro TXT SPF `v=spf1`. O Brevo autentica o remetente por DKIM/Return-Path próprios e **não exige** `include:` no SPF do domínio — o registro único existente `v=spf1 include:spf.titan.email ~all` (caixa Titan, que segue recebendo `support@`) permanece válido e coerente; se um provedor futuro exigir autorização SPF, funda o `include:` no mesmo registro em vez de criar um segundo TXT. Se o provedor exigir senha de aplicativo ou liberação de acesso SMTP, use esse mecanismo em vez da senha principal da caixa. No Gmail, por exemplo, normalmente é obrigatório usar senha de aplicativo com verificação em duas etapas. `smtp_tls_mode=none` deve ser usado somente com relay local confiável, nunca para atravessar a Internet sem TLS.
 
 Não coloque a senha SMTP no `.env` nem a digite como argumento de comando, porque ela pode ficar em histórico, processos ou logs. Uma forma interativa de criar o arquivo protegido na VM é:
 
@@ -632,7 +636,7 @@ Desde 2026-12-13, o Compose inclui o serviço `portal-backup` (imagem `anducore/
 - **Criptografia age:** par de chaves gerado uma única vez. Somente a **chave pública** fica no servidor (`/opt/anducore-portal/secrets/backup-age-public-key`); como a criptografia é assimétrica, um invasor com acesso à VPS não consegue descriptografar backups novos nem antigos. A **chave privada** fica exclusivamente com o operador, fora da VPS (na estação do operador em `C:\Users\andre\.anducore\portal-backup-age-private-key` e idealmente também em cofre de senhas/cópia offline). **Sem a chave privada os backups são irrecuperáveis** — perder essa chave equivale a perder todos os backups. A chave atual usa o formato híbrido pós-quântico do age moderno (`AGE-SECRET-KEY-PQ`/`age1pq...`); restaurações exigem age versão 1.3 ou superior, e o container `portal-backup` já embute essa versão.
 - **Retenção local:** horários por `BACKUP_HOURLY_RETENTION_HOURS` (padrão 48 h) em `/opt/anducore-portal/backups/hourly/` e diários por `BACKUP_DAILY_RETENTION_DAYS` (padrão 31 dias, satisfazendo o mínimo de 30 dias do beta) em `daily/`. A reconciliação remove arquivos expirados a cada execução.
 - **Cópia externa:** o backup diário sai do servidor por até dois canais independentes, que podem coexistir. Na **fase beta**, o canal ativo é o **e-mail**: `BACKUP_EMAIL_COPY_TO` recebe o backup diário como anexo criptografado via SMTP (o conteúdo já sai cifrado com age, portanto a caixa de e-mail não expõe dados; a caixa Titan é externa à VPS, cumprindo a exigência de cópia externa). A retenção de 30 dias é garantida pela própria caixa — não apague essas mensagens e crie pasta/filtro dedicado. `BACKUP_EMAIL_COPY_MAX_BYTES` (padrão 15 MB) protege contra crescimento do banco: ao estourar o limite, o backup falha com alerta exigindo a migração para object storage — esse é o critério de encerramento deste canal provisório. Para **produção**, o canal definitivo é o rclone: o backup diário é copiado para `BACKUP_RCLONE_REMOTE` (formato `<remote>:<bucket>/<prefixo>`) com `--immutable` e retenção externa reconciliada com `--min-age`, usando configuração em arquivo protegido no host (`PORTAL_BACKUP_RCLONE_CONFIG_HOST_FILE`). Com ambos os canais vazios, os backups ficam apenas locais — **configuração não aceita para beta**; ver "Configurar a cópia externa" abaixo.
-- **Monitoramento de falhas:** cada execução grava `/backup-status/last-backup.json` com resultado, arquivo, tamanho e erro. O healthcheck do container fica não saudável se o último sucesso tiver mais de 26 horas (visível em `docker ps`). Toda falha dispara alerta operacional por e-mail SMTP (`BACKUP_ALERT_*`, reutilizando o Titan transacional) e/ou webhook (`BACKUP_ALERT_WEBHOOK_URL`).
+- **Monitoramento de falhas:** cada execução grava `/backup-status/last-backup.json` com resultado, arquivo, tamanho e erro. O healthcheck do container fica não saudável se o último sucesso tiver mais de 26 horas (visível em `docker ps`). Toda falha dispara alerta operacional por e-mail SMTP (`BACKUP_ALERT_*`, reutilizando o relay transacional Brevo) e/ou webhook (`BACKUP_ALERT_WEBHOOK_URL`).
 - **Serialização:** `flock` impede execuções concorrentes do agendador com execuções manuais de validação.
 
 Operação e validação:
