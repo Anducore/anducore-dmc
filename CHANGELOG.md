@@ -4,11 +4,11 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
-## [Não publicado] — mudanças acumuladas para a próxima versão
+## [0.8.2] — 2026-12-24 — link de suporte no console e contagem agregada de dispositivos no licenciamento
 
 ### Adicionado
 
-- **Contagem agregada de dispositivos na renovação de licença (servidor + portal)**: o servidor DMC passa a incluir `device_count` no corpo de `POST /api/v1/licenses/renew` — apenas a quantidade de dispositivos gerenciados (`CountManagedDevices`), sem nenhuma informação sobre os dispositivos. O portal persiste em `installations.reported_device_count`/`devices_reported_at` (migração 000009) e expõe no painel interno. Medida exclusivamente para controle das licenças distribuídas: o dado coletado é somente o número de dispositivos ativados na instalação — nenhum identificador, nome, endereço ou métrica individual de dispositivo é transmitido ou armazenado. Servidores antigos que não enviam o campo seguem funcionando normalmente (campo opcional, validado `0..10.000.000`). Transparência: esta nota deve acompanhar a nota pública da versão que a publicar.
+- **Contagem agregada de dispositivos na renovação de licença (servidor + portal)**: o servidor DMC passa a incluir `device_count` no corpo de `POST /api/v1/licenses/renew` — apenas a quantidade de dispositivos gerenciados (`CountManagedDevices`), sem nenhuma informação sobre os dispositivos. O portal persiste em `installations.reported_device_count`/`devices_reported_at` (migração 000009) e expõe no painel interno. **Medida exclusivamente para controle das licenças distribuídas**: o dado coletado é somente o número de dispositivos ativados na instalação — nenhum identificador, nome, endereço ou métrica individual de dispositivo é transmitido ou armazenado. Servidores antigos que não enviam o campo seguem funcionando normalmente (campo opcional, validado `0..10.000.000`).
 
 - **Link de suporte no console do servidor local** (admin-web, commit `7e50b7f`): grupo "Ajuda → Suporte" na barra lateral abre `portal.anducore.com/#/suporte/solicitacao` em nova aba.
 
