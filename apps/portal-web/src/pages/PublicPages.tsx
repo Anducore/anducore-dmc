@@ -757,7 +757,7 @@ function AboutPage() {
           <FeatureCard icon="shield" title={t("Princípio")} tone="white">{t("Segurança, privacidade e licenciamento fazem parte da arquitetura do produto — não são camadas comerciais adicionadas depois.")}</FeatureCard>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[1.08fr_0.92fr]">
+        <div className="mt-10 grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.08fr_0.92fr]">
           <ContentPanel eyebrow={t("O que acreditamos")} title={t("Ferramentas de administração devem respeitar quem opera o ambiente")}>
             <p>
               {t("Profissionais de TI precisam de visibilidade, controle e auditabilidade. Também precisam entender o que acontece quando uma instalação falha, quando uma licença é renovada ou quando um agente é atualizado. O DMC foi concebido para tornar essas operações explícitas, verificáveis e documentadas.")}
@@ -785,31 +785,43 @@ function AboutPage() {
                 {t("O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, desktop remoto com visualização e controle em Windows (visualização em Linux X11), terminal e comandos remotos, transferência de arquivos, backup, atualização remota de agentes, licenciamento, portal comercial e downloads autenticados. Controle remoto em Linux, suporte a Wayland, plataformas adicionais (macOS, Android), automações avançadas e a abertura comercial completa continuam no roteiro.")}
               </p>
             </ContentPanel>
-            <ContentPanel eyebrow={t("Quem está por trás")} title={t("Responsável identificado, sem anonimato")}>
-              <p>
-                {t("O Anducore DMC é desenvolvido e mantido por André Ricardo Duarte, de Monte Mor, SP — Brasil. Nesta fase beta, o produto é operado por pessoa física; a constituição societária (CNPJ) será providenciada junto com a abertura comercial.")}
-              </p>
-              <p className="mt-3">
-                {t("Profissional de TI com mais de 25 anos de experiência na administração de ambientes industriais — atualmente gerente de TI na GVS Filter Technology, com passagem por consultoria para a DeLaval e graduação em Ciência da Computação. O DMC nasce dessa vivência: uma ferramenta para quem opera TI de verdade.")}
-              </p>
-              <p className="mt-3">
-                {t("A motivação foi prática: ao longo da carreira, as ferramentas disponíveis sempre deixavam a desejar em algum ponto — recursos que faltavam, complexidade desnecessária ou fragilidades de confiança e transparência. O DMC foi concebido para resolver esses problemas de uma vez, mantendo o controle na mão de quem opera.")}
-              </p>
-              <p className="mt-3">
-                {t("Sobre continuidade: por ser self-hosted, a instalação e os dados operacionais ficam na infraestrutura do cliente — a dependência da Anducore se limita a licenciamento e atualizações.")}
-              </p>
-              <ul className="mt-4 space-y-2 text-sm">
-                <li className="flex gap-2">
-                  <span className="font-semibold text-slate-800">{t("Contato")}:</span>
-                  <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="mailto:support@anducore.com">support@anducore.com</a>
-                </li>
-                <li className="flex gap-2">
-                  <span className="font-semibold text-slate-800">LinkedIn:</span>
-                  <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="https://www.linkedin.com/in/andrericardoduarte/" target="_blank" rel="noopener noreferrer">linkedin.com/in/andrericardoduarte</a>
-                </li>
-              </ul>
-            </ContentPanel>
           </div>
+        </div>
+
+        <div className="mt-5">
+          <ContentPanel eyebrow={t("Quem está por trás")} title={t("Responsável identificado, sem anonimato")}>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_280px]">
+              <div>
+                <p>
+                  {t("O Anducore DMC é desenvolvido e mantido por André Ricardo Duarte, de Monte Mor, SP — Brasil. Nesta fase beta, o produto é operado por pessoa física; a constituição societária (CNPJ) será providenciada junto com a abertura comercial.")}
+                </p>
+                <p className="mt-3">
+                  {t("Profissional de TI com mais de 25 anos de experiência na administração de ambientes industriais — atualmente gerente de TI na GVS Filter Technology, com passagem por consultoria para a DeLaval e graduação em Ciência da Computação. O DMC nasce dessa vivência: uma ferramenta para quem opera TI de verdade.")}
+                </p>
+                <p className="mt-3">
+                  {t("A motivação foi prática: ao longo da carreira, as ferramentas disponíveis sempre deixavam a desejar em algum ponto — recursos que faltavam, complexidade desnecessária ou fragilidades de confiança e transparência. O DMC foi concebido para resolver esses problemas de uma vez, mantendo o controle na mão de quem opera.")}
+                </p>
+                <p className="mt-3">
+                  {t("Sobre continuidade: por ser self-hosted, a instalação e os dados operacionais ficam na infraestrutura do cliente — a dependência da Anducore se limita a licenciamento e atualizações.")}
+                </p>
+              </div>
+              <aside className="h-fit rounded-2xl border border-cyan-100 bg-cyan-50/55 p-5">
+                <div className="text-base font-bold text-slate-950">André Ricardo Duarte</div>
+                <div className="mt-1 text-sm text-slate-600">{t("Fundador e desenvolvedor")}</div>
+                <div className="mt-1 text-sm text-slate-600">Monte Mor, SP — Brasil</div>
+                <ul className="mt-4 space-y-2 border-t border-cyan-100 pt-4 text-sm">
+                  <li className="flex gap-2">
+                    <span className="font-semibold text-slate-800">{t("Contato")}:</span>
+                    <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="mailto:support@anducore.com">support@anducore.com</a>
+                  </li>
+                  <li className="flex gap-2">
+                    <span className="font-semibold text-slate-800">LinkedIn:</span>
+                    <a className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="https://www.linkedin.com/in/andrericardoduarte/" target="_blank" rel="noopener noreferrer">in/andrericardoduarte</a>
+                  </li>
+                </ul>
+              </aside>
+            </div>
+          </ContentPanel>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
