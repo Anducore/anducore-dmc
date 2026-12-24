@@ -391,11 +391,11 @@ func (p *Postgres) ReactivateInstallation(ctx context.Context, params Reactivate
 	return code, nil
 }
 
-const installationColumns = `id, account_id, name, public_url, server_version, public_key, fingerprint, credential_hash, activation_code_id, plan, device_limit, status, activated_at, last_seen_at, revoked_at, created_at, updated_at`
+const installationColumns = `id, account_id, name, public_url, server_version, public_key, fingerprint, credential_hash, activation_code_id, plan, device_limit, status, activated_at, last_seen_at, revoked_at, reported_device_count, devices_reported_at, created_at, updated_at`
 
 func scanInstallation(row interface{ Scan(...any) error }) (Installation, error) {
 	var installation Installation
-	err := row.Scan(&installation.ID, &installation.AccountID, &installation.Name, &installation.PublicURL, &installation.ServerVersion, &installation.PublicKey, &installation.Fingerprint, &installation.CredentialHash, &installation.ActivationCodeID, &installation.Plan, &installation.DeviceLimit, &installation.Status, &installation.ActivatedAt, &installation.LastSeenAt, &installation.RevokedAt, &installation.CreatedAt, &installation.UpdatedAt)
+	err := row.Scan(&installation.ID, &installation.AccountID, &installation.Name, &installation.PublicURL, &installation.ServerVersion, &installation.PublicKey, &installation.Fingerprint, &installation.CredentialHash, &installation.ActivationCodeID, &installation.Plan, &installation.DeviceLimit, &installation.Status, &installation.ActivatedAt, &installation.LastSeenAt, &installation.RevokedAt, &installation.ReportedDeviceCount, &installation.DevicesReportedAt, &installation.CreatedAt, &installation.UpdatedAt)
 	return installation, translateErr(err)
 }
 
@@ -427,7 +427,7 @@ func (p *Postgres) ListInstallations(ctx context.Context, accountID string, limi
 }
 
 func (p *Postgres) CreateInstallation(ctx context.Context, installation Installation) error {
-	_, err := p.db.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, installation.ID, installation.AccountID, installation.Name, installation.PublicURL, installation.ServerVersion, installation.PublicKey, installation.Fingerprint, installation.CredentialHash, installation.ActivationCodeID, installation.Plan, installation.DeviceLimit, installation.Status, installation.ActivatedAt, installation.LastSeenAt, installation.RevokedAt, installation.CreatedAt, installation.UpdatedAt)
+	_, err := p.db.ExecContext(ctx, `INSERT INTO installations (`+installationColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`, installation.ID, installation.AccountID, installation.Name, installation.PublicURL, installation.ServerVersion, installation.PublicKey, installation.Fingerprint, installation.CredentialHash, installation.ActivationCodeID, installation.Plan, installation.DeviceLimit, installation.Status, installation.ActivatedAt, installation.LastSeenAt, installation.RevokedAt, installation.ReportedDeviceCount, installation.DevicesReportedAt, installation.CreatedAt, installation.UpdatedAt)
 	return translateErr(err)
 }
 
@@ -437,6 +437,11 @@ func (p *Postgres) GetInstallationByCredentialHash(ctx context.Context, credenti
 
 func (p *Postgres) TouchInstallation(ctx context.Context, installationID string, serverVersion string, seenAt int64) error {
 	_, err := p.db.ExecContext(ctx, `UPDATE installations SET last_seen_at=$1, updated_at=$1, server_version=COALESCE(NULLIF($2,''), server_version) WHERE id=$3`, seenAt, serverVersion, installationID)
+	return err
+}
+
+func (p *Postgres) SetInstallationReportedDevices(ctx context.Context, installationID string, deviceCount int64, reportedAt int64) error {
+	_, err := p.db.ExecContext(ctx, `UPDATE installations SET reported_device_count=$1, devices_reported_at=$2, updated_at=$2 WHERE id=$3`, deviceCount, reportedAt, installationID)
 	return err
 }
 

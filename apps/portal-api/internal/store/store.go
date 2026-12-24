@@ -150,8 +150,13 @@ type Installation struct {
 	ActivatedAt      int64
 	LastSeenAt       int64
 	RevokedAt        sql.NullInt64
-	CreatedAt        int64
-	UpdatedAt        int64
+	// ReportedDeviceCount é a quantidade de dispositivos gerenciados que o
+	// servidor da instalação reportou na última renovação de licença — apenas
+	// o número agregado, sem qualquer dado dos dispositivos.
+	ReportedDeviceCount sql.NullInt64
+	DevicesReportedAt   sql.NullInt64
+	CreatedAt           int64
+	UpdatedAt           int64
 }
 
 type License struct {
@@ -337,6 +342,7 @@ type Store interface {
 	CreateInstallation(ctx context.Context, installation Installation) error
 	GetInstallationByCredentialHash(ctx context.Context, credentialHash string) (Installation, error)
 	TouchInstallation(ctx context.Context, installationID string, serverVersion string, seenAt int64) error
+	SetInstallationReportedDevices(ctx context.Context, installationID string, deviceCount int64, reportedAt int64) error
 
 	CreateLicense(ctx context.Context, license License) error
 	GetLatestLicense(ctx context.Context, installationID string) (License, error)

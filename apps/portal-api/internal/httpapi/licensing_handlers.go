@@ -509,6 +509,10 @@ func (s *Server) handleReactivateInstallation(w http.ResponseWriter, r *http.Req
 
 type renewLicenseRequest struct {
 	ServerVersion string `json:"server_version"`
+	// DeviceCount é a quantidade de dispositivos gerenciados na instalação,
+	// reportada pelo servidor apenas como número agregado para controle de
+	// licenciamento. Opcional — servidores antigos não enviam.
+	DeviceCount *int64 `json:"device_count"`
 }
 
 func (s *Server) handleRenewLicense(w http.ResponseWriter, r *http.Request) {
@@ -525,6 +529,10 @@ func (s *Server) handleRenewLicense(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(request.ServerVersion) > 40 {
 		writeError(w, http.StatusBadRequest, "invalid_request", "versão do servidor inválida")
+		return
+	}
+	if request.DeviceCount != nil && (*request.DeviceCount < 0 || *request.DeviceCount > 10000000) {
+		writeError(w, http.StatusBadRequest, "invalid_request", "contagem de dispositivos inválida")
 		return
 	}
 	installation, err := s.store.GetInstallationByCredentialHash(r.Context(), portalauth.HashToken(authorization))
@@ -564,6 +572,9 @@ func (s *Server) handleRenewLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.TouchInstallation(r.Context(), installation.ID, strings.TrimSpace(request.ServerVersion), now.UnixMilli())
+	if request.DeviceCount != nil {
+		_ = s.store.SetInstallationReportedDevices(r.Context(), installation.ID, *request.DeviceCount, now.UnixMilli())
+	}
 	s.audit(r.Context(), nullString(installation.AccountID), "license.renewed", "installation", installation.ID, map[string]any{"license_version": licenseRow.LicenseVersion}, requestIP(r))
 	writeJSON(w, http.StatusOK, licenseResponse(installation, licenseRow, token, ""))
 }

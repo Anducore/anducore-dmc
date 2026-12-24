@@ -308,6 +308,8 @@ export interface AdminInstallationInfo extends InstallationInfo {
   free_capacity: number;
   commercial_capacity: number;
   unlimited: boolean;
+  reported_device_count?: number;
+  devices_reported_at?: number;
   account_email?: string;
   account_display_name?: string;
 }

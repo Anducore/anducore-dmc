@@ -551,6 +551,20 @@ func (m *Memory) TouchInstallation(_ context.Context, installationID string, ser
 	return nil
 }
 
+func (m *Memory) SetInstallationReportedDevices(_ context.Context, installationID string, deviceCount int64, reportedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	installation, ok := m.installations[installationID]
+	if !ok {
+		return ErrNotFound
+	}
+	installation.ReportedDeviceCount = sql.NullInt64{Int64: deviceCount, Valid: true}
+	installation.DevicesReportedAt = sql.NullInt64{Int64: reportedAt, Valid: true}
+	installation.UpdatedAt = reportedAt
+	m.installations[installationID] = installation
+	return nil
+}
+
 func (m *Memory) CreateLicense(_ context.Context, license License) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -78,6 +78,12 @@ func (s *Server) adminInstallationResponse(r *http.Request, installation store.I
 	if installation.RevokedAt.Valid {
 		item["revoked_at"] = installation.RevokedAt.Int64
 	}
+	if installation.ReportedDeviceCount.Valid {
+		item["reported_device_count"] = installation.ReportedDeviceCount.Int64
+	}
+	if installation.DevicesReportedAt.Valid {
+		item["devices_reported_at"] = installation.DevicesReportedAt.Int64
+	}
 	licenseRow, err := s.store.GetLatestLicense(r.Context(), installation.ID)
 	if err == nil {
 		item["latest_license"] = adminLicenseResponse(licenseRow)

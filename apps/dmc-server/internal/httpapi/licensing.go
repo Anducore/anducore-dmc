@@ -421,8 +421,17 @@ func (s *Server) performLicenseRenewal(ctx context.Context, actorUserID sql.Null
 		return licenseStatusResponse{}, newLicenseError(http.StatusPreconditionFailed, "license_public_key_not_configured", "configure a chave pública de licenciamento do portal")
 	}
 
+	deviceCount, countErr := s.queries.CountManagedDevices(ctx)
+	if countErr != nil {
+		s.logger.Warn("contar dispositivos gerenciados para renovação de licença", "error", countErr)
+	}
+	payload := map[string]any{"server_version": s.version}
+	if countErr == nil {
+		payload["device_count"] = deviceCount
+	}
+
 	var portalResponse portalLicenseAPIResponse
-	status, portalMessage, err := s.postPortalJSON(ctx, "/api/v1/licenses/renew", map[string]any{"server_version": s.version}, credential, &portalResponse)
+	status, portalMessage, err := s.postPortalJSON(ctx, "/api/v1/licenses/renew", payload, credential, &portalResponse)
 	if err != nil {
 		message := "falha de comunicação com o portal de licenciamento"
 		if portalMessage != "" {

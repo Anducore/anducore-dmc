@@ -4,6 +4,18 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Não publicado] — mudanças acumuladas para a próxima versão
+
+### Adicionado
+
+- **Contagem agregada de dispositivos na renovação de licença (servidor + portal)**: o servidor DMC passa a incluir `device_count` no corpo de `POST /api/v1/licenses/renew` — apenas a quantidade de dispositivos gerenciados (`CountManagedDevices`), sem nenhuma informação sobre os dispositivos. O portal persiste em `installations.reported_device_count`/`devices_reported_at` (migração 000009) e expõe no painel interno. Medida exclusivamente para controle das licenças distribuídas: o dado coletado é somente o número de dispositivos ativados na instalação — nenhum identificador, nome, endereço ou métrica individual de dispositivo é transmitido ou armazenado. Servidores antigos que não enviam o campo seguem funcionando normalmente (campo opcional, validado `0..10.000.000`). Transparência: esta nota deve acompanhar a nota pública da versão que a publicar.
+
+- **Link de suporte no console do servidor local** (admin-web, commit `7e50b7f`): grupo "Ajuda → Suporte" na barra lateral abre `portal.anducore.com/#/suporte/solicitacao` em nova aba.
+
+### Portal (deploy contínuo, sem artefato versionado)
+
+- Painel interno `#/admin`: filtro "Somente ativas" em Contas (instalação ativa com contato ≤12 meses); tabela de Instalações ganha colunas de capacidade licenciada (gratuita + comercial), dispositivos em uso reportados, plano vigente e validade da licença; primeira coluna exibe URL pública + ID da instalação (o nome é fixo "Servidor DMC" por ora). Limpeza das contas de teste `@example.com` em produção.
+
 ## [0.8.1] — 2026-12-23 — correção do input remoto H.264 em rajadas de eventos
 
 ### Corrigido

@@ -123,7 +123,7 @@ func (p *Postgres) DeleteInternalSessionsForUser(ctx context.Context, userID str
 
 func (p *Postgres) SearchInstallations(ctx context.Context, query string, limit int64) ([]Installation, error) {
 	query = strings.TrimSpace(query)
-	rows, err := p.db.QueryContext(ctx, `SELECT i.id, i.account_id, i.name, i.public_url, i.server_version, i.public_key, i.fingerprint, i.credential_hash, i.activation_code_id, i.plan, i.device_limit, i.status, i.activated_at, i.last_seen_at, i.revoked_at, i.created_at, i.updated_at
+	rows, err := p.db.QueryContext(ctx, `SELECT i.id, i.account_id, i.name, i.public_url, i.server_version, i.public_key, i.fingerprint, i.credential_hash, i.activation_code_id, i.plan, i.device_limit, i.status, i.activated_at, i.last_seen_at, i.revoked_at, i.reported_device_count, i.devices_reported_at, i.created_at, i.updated_at
 		FROM installations i JOIN accounts a ON a.id=i.account_id
 		WHERE $1='' OR lower(i.name) LIKE '%'||lower($1)||'%' OR i.id=$1 OR i.fingerprint=$1 OR lower(COALESCE(i.public_url,'')) LIKE '%'||lower($1)||'%' OR lower(COALESCE(i.server_version,'')) LIKE '%'||lower($1)||'%' OR lower(a.email) LIKE '%'||lower($1)||'%' OR lower(a.display_name) LIKE '%'||lower($1)||'%'
 		ORDER BY i.activated_at DESC LIMIT $2`, query, normalizedLimit(limit, 25, 100))

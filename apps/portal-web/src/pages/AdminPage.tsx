@@ -1292,8 +1292,8 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
                           {filtered.map((installation) => (
                             <tr key={installation.id} onClick={() => openInstallation(installation.id)} className={`cursor-pointer border-b border-slate-800/60 transition hover:bg-slate-800/30 ${selected?.kind === "installation" && selected.id === installation.id ? "bg-cyan-400/5" : ""}`}>
                               <td className="px-5 py-3">
-                                <div className="font-medium text-slate-100">{installation.name}</div>
-                                {installation.public_url ? <div className="truncate text-xs text-slate-500">{installation.public_url}</div> : null}
+                                <div className="font-medium text-slate-100">{installation.public_url || "—"}</div>
+                                <div className="font-mono text-xs text-slate-500">{installation.id}</div>
                               </td>
                               <td className="px-4 py-3"><Badge tone={installation.status === "active" ? "success" : "danger"}>{installationStatusLabel(installation.status)}</Badge></td>
                               <td className="px-4 py-3">
@@ -1301,8 +1301,12 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
                                 {installation.account_display_name ? <div className="text-xs text-slate-500">{installation.account_display_name}</div> : null}
                               </td>
                               <td className="px-4 py-3">
-                                <div className="text-slate-300">{installation.unlimited ? "ilimitada" : `${installation.device_limit} disp.`}</div>
+                                <div className="text-slate-300">
+                                  {installation.reported_device_count !== undefined ? `${installation.reported_device_count} em uso de ` : ""}
+                                  {installation.unlimited ? "ilimitada" : `${installation.device_limit} disp.`}
+                                </div>
                                 {installation.commercial_capacity > 0 ? <div className="text-xs text-slate-500">{installation.free_capacity} grátis + {installation.commercial_capacity} comercial</div> : null}
+                                {installation.reported_device_count === undefined ? <div className="text-xs text-slate-500">uso não reportado</div> : null}
                               </td>
                               <td className="px-4 py-3">
                                 <div className="text-slate-300">{licensePlanLabel(installation.plan)}</div>

@@ -1774,6 +1774,11 @@ paths:
                 server_version:
                   type: string
                   maxLength: 40
+                device_count:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  description: "Quantidade de dispositivos gerenciados na instalação, reportada pelo servidor apenas como número agregado para controle de licenciamento. Opcional."
       responses:
         '200':
           description: Licença renovada
@@ -3113,6 +3118,14 @@ components:
         revoked_at:
           type: integer
           format: int64
+        reported_device_count:
+          type: integer
+          format: int64
+          description: Quantidade de dispositivos gerenciados reportada pela instalação na última renovação de licença. Ausente quando o servidor ainda não reportou.
+        devices_reported_at:
+          type: integer
+          format: int64
+          description: Timestamp epoch-ms do último reporte de contagem de dispositivos.
         created_at:
           type: integer
           format: int64
