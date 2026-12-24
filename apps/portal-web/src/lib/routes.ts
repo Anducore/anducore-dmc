@@ -1,4 +1,4 @@
-export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" | "contract";
+export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" | "contract" | "invite";
 export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing" | "account";
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
@@ -35,6 +35,8 @@ export function parsePortalRoute(hash: string): PortalRoute {
       return { kind: "marketing", page: "support" };
     case "#/sobre":
       return { kind: "marketing", page: "about" };
+    case "#/convite":
+      return { kind: "marketing", page: "invite" };
     case "#/contrato":
       return { kind: "marketing", page: "contract", lang: lang || undefined };
     case "#/guias":
@@ -107,6 +109,7 @@ export function canonicalHashForRoute(route: PortalRoute): string {
       case "support": return "#/suporte";
       case "supportRequest": return "#/suporte/solicitacao";
       case "about": return "#/sobre";
+      case "invite": return "#/convite";
       case "contract": {
         const langSuffix = route.lang ? `?lang=${encodeURIComponent(route.lang)}` : "";
         return route.version ? `#/contrato/v/${encodeURIComponent(route.version)}${langSuffix}` : `#/contrato${langSuffix}`;

@@ -66,6 +66,14 @@ const pages = [
     title: `Contrato (EULA) — ${brand}`,
     description: "Termos contratuais do Anducore DMC: versão vigente do EULA e histórico de versões publicadas.",
   },
+  // Página de convite do beta: pública por link direto, mas fora da navegação,
+  // do sitemap e do índice de buscadores (noindex).
+  {
+    path: "/convite",
+    title: `Convite — Beta fechado — ${brand}`,
+    description: "Você foi convidado para o beta fechado do Anducore DMC: franquia gratuita de 5 dispositivos, console completo e suporte direto com o desenvolvedor.",
+    noindex: true,
+  },
 ];
 
 for (const slug of guideSlugs) {
@@ -124,6 +132,7 @@ for (const page of pages) {
   html = html.replace(
     "</head>",
     `    <link rel="canonical" href="${canonical}" />\n` +
+      (page.noindex ? `    <meta name="robots" content="noindex, nofollow" />\n` : "") +
       `    <meta property="og:type" content="website" />\n` +
       `    <meta property="og:site_name" content="Anducore DMC" />\n` +
       `    <meta property="og:title" content="${escapeHtml(page.title)}" />\n` +
@@ -136,7 +145,9 @@ for (const page of pages) {
   const outFile = page.path === "/" ? join(distDir, "index.html") : join(distDir, page.path, "index.html");
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(outFile, html);
-  urls.push(page.path);
+  if (!page.noindex) {
+    urls.push(page.path);
+  }
   console.log(`[prerender] ${page.path}`);
 }
 

@@ -834,6 +834,84 @@ function AboutPage() {
   );
 }
 
+function InvitePage() {
+  const { t } = usePortalLang();
+  const journey = [
+    { step: t("Criar a conta"), text: t("Cadastre-se na área do cliente e confirme o e-mail pelo link recebido.") },
+    { step: t("Gerar o código de ativação"), text: t("Na área do cliente, abra Códigos de ativação e gere um novo código — é ele que vincula sua instalação à conta.") },
+    { step: t("Baixar o instalador do servidor"), text: t("Em Downloads, escolha o pacote da plataforma do seu servidor: MSI para Windows ou DEB para Linux.") },
+    { step: t("Instalar o servidor"), text: t("A instalação exibe o EULA beta-1 integral na tela de aceite — instalar aceitando significa aceitar a versão contratual vigente.") },
+    { step: t("Ativar"), text: t("Informe o código de ativação no servidor — a instalação recebe a franquia gratuita de 5 dispositivos.") },
+    { step: t("Instalar agentes"), text: t("Nos dispositivos gerenciados: MSI Windows com propriedades de enrollment ou DEB Linux com /etc/dmc/dmc-agent.json. O guia de início rápido detalha cada passo.") },
+    { step: t("Usar e reportar"), text: t("Explore o console e reporte o que encontrar: Bug Reports e Feature Requests chegam diretamente na minha caixa de entrada.") },
+  ];
+  return (
+    <>
+      <PageHero
+        eyebrow={t("Convite pessoal")}
+        title={t("Você foi convidado para o beta fechado do Anducore DMC.")}
+        description={t("Esta página é a versão web do convite que enviei por mensagem — o que é o produto, o que o beta inclui e como começar. Qualquer dúvida, fale comigo pelo canal em que você recebeu este link.")}
+      />
+      <section className="marketing-section pt-0">
+        <div className="marketing-container grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.08fr_0.92fr]">
+          <ContentPanel eyebrow={t("O que você vai testar")} title={t("Gerenciamento de dispositivos na sua infraestrutura")}>
+            <p>
+              {t("O Anducore DMC é uma plataforma self-hosted de gerenciamento de dispositivos: você instala o servidor na sua própria infraestrutura (Windows ou Linux), instala agentes leves nos dispositivos e opera tudo pelo navegador — inventário, monitor de recursos, desktop remoto com consentimento do usuário, terminal remoto, transferência de arquivos e atualização remota de agentes.")}
+            </p>
+            <p className="mt-3">
+              {t("Nada é hospedado na minha infraestrutura: a instalação e os dados operacionais ficam com você. O portal existe para conta, licenciamento e distribuição autenticada dos pacotes.")}
+            </p>
+            <p className="mt-3">
+              {t("Trate como um beta de verdade: o produto está em validação, parte do roteiro ainda está em construção e erros podem acontecer — recomendo uma instalação de teste ou laboratório. Cada problema reportado melhora diretamente a próxima versão, e o registro de evolução é público.")}
+            </p>
+          </ContentPanel>
+          <div className="grid grid-cols-1 content-start gap-5">
+            <ContentPanel eyebrow={t("O que o convite inclui")} title={t("Acesso completo durante o beta")}>
+              <CheckList items={[
+                t("Franquia gratuita de 5 dispositivos na sua instalação."),
+                t("Acesso completo ao console administrativo e à área do cliente."),
+                t("Suporte direto com o desenvolvedor durante todo o teste."),
+                t("Influência real no roteiro do produto — seus reports definem prioridades."),
+              ]} />
+            </ContentPanel>
+            <ContentPanel eyebrow={t("Onde pedir ajuda")} title={t("Três canais, um destino")}>
+              <CheckList items={[
+                t("Formulário de suporte no site (Suporte → Solicitação de suporte) — não exige conta e chega como e-mail na minha caixa."),
+                t("Atalho Suporte na barra lateral do console do servidor, que abre o mesmo formulário."),
+                t("A conversa em que você recebeu este link — responder por ela também funciona."),
+              ]} />
+            </ContentPanel>
+          </div>
+        </div>
+
+        <div className="mt-5">
+          <ContentPanel eyebrow={t("Como começar")} title={t("Da conta ao primeiro dispositivo em sete passos")}>
+            <ol className="mt-4 space-y-4">
+              {journey.map((item, index) => (
+                <li key={item.step} className="flex gap-4">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-cyan-700 text-xs font-bold text-white">{index + 1}</span>
+                  <div>
+                    <div className="font-semibold text-slate-900">{item.step}</div>
+                    <div className="mt-0.5 text-sm leading-6 text-slate-600">{item.text}</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <a className="marketing-button marketing-button-primary" href="/criar-conta">{t("Criar minha conta")}</a>
+              <a className="marketing-button marketing-button-secondary" href="/guias/inicio-rapido">{t("Ler o guia de início rápido")}</a>
+            </div>
+          </ContentPanel>
+        </div>
+      </section>
+      <CTABand
+        title={t("Obrigado por topar testar — vamos construir isso juntos.")}
+        description={t("André Ricardo Duarte — fundador e desenvolvedor do Anducore DMC")}
+      />
+    </>
+  );
+}
+
 function PricingPage() {
   const { t } = usePortalLang();
   const plans: Array<{ name: string; highlight: string; price: string; description: string; features: string[]; action: string; href: string; badge?: string; featured?: boolean }> = [
@@ -950,7 +1028,7 @@ function PricingPage() {
   );
 }
 
-export function MarketingPageContent({ page, guide }: { page: "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing"; guide?: string }) {
+export function MarketingPageContent({ page, guide }: { page: "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" | "invite"; guide?: string }) {
   const pages: Record<typeof page, () => ReactNode> = {
     home: () => <HomePage />,
     security: () => <SecurityPage />,
@@ -960,6 +1038,7 @@ export function MarketingPageContent({ page, guide }: { page: "home" | "security
     about: () => <AboutPage />,
     help: () => <GuidesPage guideSlug={guide} />,
     pricing: () => <PricingPage />,
+    invite: () => <InvitePage />,
   };
   return <>{pages[page]()}</>;
 }
