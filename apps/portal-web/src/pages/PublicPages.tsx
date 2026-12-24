@@ -773,6 +773,12 @@ function AboutPage() {
               <p>
                 {t("O Anducore DMC é desenvolvido e mantido por André Ricardo Duarte, de Monte Mor, SP — Brasil. Nesta fase beta, o produto é operado por pessoa física; a constituição societária (CNPJ) será providenciada junto com a abertura comercial.")}
               </p>
+              <p className="mt-3">
+                {t("Profissional de TI com mais de 25 anos de experiência na administração de ambientes industriais — atualmente gerente de TI na GVS Filter Technology, com passagem por consultoria para a DeLaval e graduação em Ciência da Computação. O DMC nasce dessa vivência: uma ferramenta para quem opera TI de verdade.")}
+              </p>
+              <p className="mt-3">
+                {t("Sobre continuidade: por ser self-hosted, a instalação e os dados operacionais ficam na infraestrutura do cliente — a dependência da Anducore se limita a licenciamento e atualizações.")}
+              </p>
               <ul className="mt-4 space-y-2 text-sm">
                 <li className="flex gap-2">
                   <span className="font-semibold text-slate-800">{t("Contato")}:</span>
