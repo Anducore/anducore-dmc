@@ -156,34 +156,34 @@ fn stream_loop() -> Result<(), String> {
                 Ok(n) => {
                     buffer.extend_from_slice(&chunk[..n]);
                     loop {
-                        match serde_json::from_slice::<serde_json::Value>(&buffer) {
-                            Ok(value) => {
-                                // Determinar quantos bytes a mensagem consumiu
-                                // reparseando com o desserializador de stream.
-                                let mut de = serde_json::Deserializer::from_slice(&buffer).into_iter::<serde_json::Value>();
-                                if let Some(Ok(_)) = de.next() {
-                                    let consumed = de.byte_offset();
-                                    if let Ok(message) = serde_json::from_value::<ControlMessage>(value) {
-                                        if let Some(event) = &message.input {
-                                            // SendInput exige a thread anexada
-                                            // ao desktop visível — o acompanhamento
-                                            // por evento cobre trocas que chegaram
-                                            // entre quadros (mesmo critério do
-                                            // input_windows.go do helper Go).
-                                            let _ = desktop::follow_input_desktop();
-                                            input::inject(event, &geometry_reader);
-                                        }
-                                        if control_tx.send(message).is_err() {
-                                            return;
-                                        }
+                        // Desserializador de stream: consome exatamente um
+                        // valor do buffer e reporta quantos bytes usou. Um
+                        // from_slice inteiro falharia com trailing data
+                        // quando o pipe coalesce várias mensagens num mesmo
+                        // read — e o resync byte-a-byte destruiria todas as
+                        // anteriores à última, perdendo cliques e teclas.
+                        let mut de = serde_json::Deserializer::from_slice(&buffer).into_iter::<serde_json::Value>();
+                        match de.next() {
+                            Some(Ok(value)) => {
+                                let consumed = de.byte_offset();
+                                if let Ok(message) = serde_json::from_value::<ControlMessage>(value) {
+                                    if let Some(event) = &message.input {
+                                        // SendInput exige a thread anexada
+                                        // ao desktop visível — o acompanhamento
+                                        // por evento cobre trocas que chegaram
+                                        // entre quadros (mesmo critério do
+                                        // input_windows.go do helper Go).
+                                        let _ = desktop::follow_input_desktop();
+                                        input::inject(event, &geometry_reader);
                                     }
-                                    buffer.drain(..consumed);
-                                } else {
-                                    break;
+                                    if control_tx.send(message).is_err() {
+                                        return;
+                                    }
                                 }
+                                buffer.drain(..consumed);
                             }
-                            Err(e) if e.is_eof() => break,
-                            Err(_) => {
+                            Some(Err(e)) if e.is_eof() => break,
+                            Some(Err(_)) => {
                                 // JSON irrecuperável: descarta um byte para
                                 // tentar ressincronizar, mesmo critério do
                                 // pipeline de tolerância a ruído.
@@ -191,6 +191,7 @@ fn stream_loop() -> Result<(), String> {
                                     buffer.remove(0);
                                 }
                             }
+                            None => break,
                         }
                     }
                 }
