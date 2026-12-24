@@ -1201,6 +1201,21 @@ Catálogo de produção ativado com os seis artefatos 0.8.2 (MSIs servidor/agent
 - o changelog público do site ganhou a entrada 0.8.2 com a explicação de escopo da coleta agregada (rebuild só do `caddy`);
 - **efeito esperado**: servidores que atualizarem para 0.8.2 passam a reportar `device_count` na renovação — as colunas de uso no `#/admin` se populam sozinhas; consoles mostram o link "Ajuda → Suporte".
 
+### 6.11.58 — Rotas por pathname + prerender estático das páginas públicas (SEO/deep links)
+
+Deploy só do `caddy` (commit `81b3762`): segunda rodada de feedback de revisores externos — o site era SPA puro por hash (`#/planos`), então `/planos` etc. caíam no fallback e compartilhar links sempre abria a home; o changelog não era indexável.
+
+- **Router**: `parsePathnameRoute` converte o pathname real no hash equivalente (`/planos` ≡ `#/planos`) e delega ao parser único — mesmos slugs nos dois modos. Pathname só vale quando o hash está vazio/`#/`; qualquer navegação por hash normaliza o pathname de volta para `/`. Links antigos `#/x` (inclusive tokens de e-mail `#/recuperar-senha?token=`) seguem válidos; `?token=` em path real também funciona (`/recuperar-senha?token=`).
+- **Prerender no build**: `vite build --ssr src/ssr-entry.tsx` gera bundle Node e `apps/portal-web/scripts/prerender.mjs` renderiza cada página pública via `renderToString` em `dist/<path>/index.html` — 19 URLs (home, sobre, planos, segurança, evolução, suporte + solicitação, guias + 9 guias, contrato). Título/meta description/canonical injetados por página; `sitemap.xml` gerado e `public/robots.txt` (disallow /conta, /admin, /checkout). `/contrato` é pré-renderizado com o EULA vigente buscado da API pública em build time (`ssrContract` → `ContractPage initial`); se a API falhar, a página fica dinâmica sem quebrar o build.
+- **SSR-safe**: guards `typeof window` em `detectPortalLanguage` (i18n), `App` (hash/pathname inicial) e `theme.ts`. `@paddle/paddle-js` já é guardado internamente.
+- **Fallback preservado**: `dist/app.html` guarda o shell SPA vazio; Caddy `try_files {path} {path}/index.html /app.html` — rotas não pré-renderizadas (auth/conta/admin) recebem o shell, não o HTML da home.
+- **Links internos** do site migrados de `#/x` para `/x` (codemod em marketing/PublicPages/guides/ContractPage) — navegação pública funciona até sem JS; área do cliente/admin continuam em hash.
+- **Lição — Caddyfile é bind-mounted**: `/opt/anducore-portal/Caddyfile` (montado em `/etc/caddy/Caddyfile`) é cópia operacional, NÃO sai da imagem — mudanças no `infra/portal/docker/Caddyfile` do repo exigem `sudo cp` manual para `/opt/anducore-portal/Caddyfile` + recreate do caddy. Um deploy que só rebuilda a imagem NÃO atualiza a config.
+- **Lição — dois diretórios**: fonte do repo vai em `/opt/anducore-dmc` (contexto de build via `PORTAL_REPO_ROOT`); `/opt/anducore-portal` contém SÓ o compose operacional + `.env` + artifacts/backups/secrets. Extrair o tar no diretório errado exige limpeza manual.
+- **Quick wins do mesmo feedback**: KPIs do hero coerentes (Online 5 / Licença 5/5 / Alertas 1), passo 02 do "Como funciona" detalha instalação self-hosted (MSI/DEB nativos, sem Docker, 2 vCPU/4 GB/80 GB para até 50 dispositivos), copy de capacidades reescrita em tom de evolução contínua.
+- **Pendente**: capturas reais do console na seção de capacidades (aguardando instância para screenshot); submeter `sitemap.xml` ao Google Search Console (ação manual do mantenedor).
+- Validação: todas as rotas retornam HTML pré-renderizado com título próprio (`/evolucao` contém "0.8.2", `/contrato` traz EULA beta-1 completo), `/entrar` recebe o shell, API health ok, monitor 15/15.
+
 ### 6.11.55 — Contagem agregada de dispositivos na renovação de licença
 
 Deploy de `portal-api` + `caddy` (commit `db3bc05`, migração **000009**): o portal passa a aceitar `device_count` opcional no corpo de `POST /api/v1/licenses/renew` — validado `0..10.000.000`, ausente em servidores antigos sem impacto. Persistido em `installations.reported_device_count`/`devices_reported_at` via `SetInstallationReportedDevices` e exposto em `adminInstallationResponse`.
