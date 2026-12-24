@@ -1276,12 +1276,14 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
                 return (
                   <>
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[52rem] text-left text-sm">
+                      <table className="w-full min-w-[64rem] text-left text-sm">
                         <thead>
                           <tr className="border-b border-slate-800 text-xs uppercase tracking-[0.14em] text-slate-500">
                             <th className="px-5 py-3 font-medium">Instalação</th>
                             <th className="px-4 py-3 font-medium">Status</th>
                             <th className="px-4 py-3 font-medium">Conta</th>
+                            <th className="px-4 py-3 font-medium" title="Capacidade licenciada — o portal não coleta a contagem real de dispositivos dos servidores">Capacidade</th>
+                            <th className="px-4 py-3 font-medium">Licença</th>
                             <th className="px-4 py-3 font-medium">Fingerprint</th>
                             <th className="px-4 py-3 font-medium">Último contato</th>
                           </tr>
@@ -1297,6 +1299,18 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
                               <td className="px-4 py-3">
                                 <div className="text-cyan-200">{installation.account_email || installation.account_id}</div>
                                 {installation.account_display_name ? <div className="text-xs text-slate-500">{installation.account_display_name}</div> : null}
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="text-slate-300">{installation.unlimited ? "ilimitada" : `${installation.device_limit} disp.`}</div>
+                                {installation.commercial_capacity > 0 ? <div className="text-xs text-slate-500">{installation.free_capacity} grátis + {installation.commercial_capacity} comercial</div> : null}
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="text-slate-300">{licensePlanLabel(installation.plan)}</div>
+                                {installation.latest_license ? (
+                                  <div className={`text-xs ${installation.latest_license.expires_at < Date.now() ? "text-red-400" : "text-slate-500"}`}>
+                                    {installation.latest_license.expires_at < Date.now() ? "expirada em " : "até "}{formatUnixMillis(installation.latest_license.expires_at)}
+                                  </div>
+                                ) : <div className="text-xs text-slate-500">—</div>}
                               </td>
                               <td className="px-4 py-3 font-mono text-slate-400">{shortFingerprint(installation.fingerprint)}</td>
                               <td className="px-4 py-3 text-slate-400">{formatUnixMillis(installation.last_seen_at)}</td>
