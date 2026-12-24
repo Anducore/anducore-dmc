@@ -777,6 +777,9 @@ function AboutPage() {
                 {t("Profissional de TI com mais de 25 anos de experiência na administração de ambientes industriais — atualmente gerente de TI na GVS Filter Technology, com passagem por consultoria para a DeLaval e graduação em Ciência da Computação. O DMC nasce dessa vivência: uma ferramenta para quem opera TI de verdade.")}
               </p>
               <p className="mt-3">
+                {t("A motivação foi prática: ao longo da carreira, as ferramentas disponíveis sempre deixavam a desejar em algum ponto — recursos que faltavam, complexidade desnecessária ou fragilidades de confiança e transparência. O DMC foi concebido para resolver esses problemas de uma vez, mantendo o controle na mão de quem opera.")}
+              </p>
+              <p className="mt-3">
                 {t("Sobre continuidade: por ser self-hosted, a instalação e os dados operacionais ficam na infraestrutura do cliente — a dependência da Anducore se limita a licenciamento e atualizações.")}
               </p>
               <ul className="mt-4 space-y-2 text-sm">
