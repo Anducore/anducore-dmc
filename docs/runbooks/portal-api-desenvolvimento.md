@@ -1222,6 +1222,16 @@ Deploy só do `caddy` (commit `1697636`): a seção "Capacidades atuais" da home
 - **Técnica de captura sem acesso a CDP**: o browser interno do Devin não expõe debugging port e a sessão é HttpOnly — as capturas foram feitas por screenshot do SO (PowerShell `CopyFromScreen`) com crop exato do viewport guiado por borda magenta de referência injetada via `eval` (`#cap-border`, removida depois). `foreignObject`/canvas não funciona (canvas tainted) e downloads via `<a download>` são bloqueados pelo shell.
 - **Op sec**: nenhuma imagem contém o IP público do lab; nomes visíveis são os devices reais do mantenedor (NEON, CUBE etc.) — validado antes de publicar.
 
+### 6.11.61 — Página `/convite` (convite do beta por link)
+
+Versão web do convite do beta fechado para compartilhamento por WhatsApp/outros mensageiros (commit `917fcbd`). Decisões:
+
+- **Fora da navegação** — não há link em nenhum menu; acesso só por URL direta `portal.anducore.com/convite`.
+- **Fora do índice de buscadores** — prerender injeta `<meta name="robots" content="noindex, nofollow">` (flag `noindex` no `pages[]` do `prerender.mjs`) e páginas `noindex` ficam de fora do `sitemap.xml`. Não consta no `robots.txt` para não anunciar a rota.
+- **Pré-renderizada** — funciona sem JS e carrega og tags próprias → o link abre com card de preview no WhatsApp/Telegram.
+- Conteúdo: mesmo do e-mail v3 (pitch, o que inclui, jornada em 7 passos, canais de ajuda), adaptado para a web — CTAs clicáveis (`/criar-conta`, guia início rápido) em vez dos caminhos por navegação do e-mail. PT+EN.
+- Para atualizar o texto: `InvitePage` em `apps/portal-web/src/pages/PublicPages.tsx`.
+
 ### 6.11.60 — Google Search Console
 
 Propriedade `https://portal.anducore.com/` (prefixo de URL) verificada por arquivo HTML `google0aefa5b9441be507.html` — servido por `docker cp` para `/srv/` no container caddy **e** commitado em `apps/portal-web/public/` (o Google exige que o arquivo permaneça; rebuilds futuros o incluem automaticamente). Sitemap `sitemap.xml` submetido — o status "Não foi possível buscar" na primeira hora é comportamento normal do GSC (re-tenta sozinho). Indexação manual solicitada para `/` (já indexada — Google havia rastreado por conta própria) e `/planos`. DNS permanece na Hostgator; se um dia quiser a propriedade de **domínio** (cobre todos os subdomínios), basta criar o TXT record no painel Hostgator.
