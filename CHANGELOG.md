@@ -16,6 +16,12 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 - Painel interno `#/admin`: filtro "Somente ativas" em Contas (instalação ativa com contato ≤12 meses); tabela de Instalações ganha colunas de capacidade licenciada (gratuita + comercial), dispositivos em uso reportados, plano vigente e validade da licença; primeira coluna exibe URL pública + ID da instalação (o nome é fixo "Servidor DMC" por ora). Limpeza das contas de teste `@example.com` em produção.
 
+### Validação
+
+- `go test` portal-api (`internal/store`, `internal/httpapi`) e dmc-server (`internal/httpapi`, licenciamento) verdes; builds `portal-web` e `admin-web` limpos. Um teste WebRTC do dmc-server (`TestDesktopStreamH264RTCSignalingAndRelay`) falhou uma vez na suíte completa e passou isolado — flake temporal conhecido, sem relação com a mudança.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 de servidor/agente gerados com manifestos Ed25519 de atualização assinados (seis, entre `dmc.agent.update/v1` e `dmc.server.update/v1`). SHA-256: servidor MSI `d532085bc62fdfb66e48ca1eacfccf15ddcfec070374b303162366240fce9c6d`; agente MSI `ae7dda6720e9201c0d884e2131d2b6430c59bc852f53c1f23f3215ff75f21286`; servidor DEB amd64 `f74494abb3c17bbdb09c227346f8cc6976fc2d607cd694dc5133b3d2e524a98d`; servidor DEB arm64 `5fac18a65fafe5132b574d3cb6918e99201a7b0b17c9ecba6fc0caacaca84b64`; agente DEB amd64 `4d1bed570b7467a2b87c55ed5366eb4b5772ab3946c6fceec401d0aad11d69cd`; agente DEB arm64 `56fdb5f85ed31c842029e8690cf8076db49ff1e8f813f465b7b088a2eca95c3f`.
+- Publicação operacional no portal de produção concluída no mesmo dia: pacote `portal-artifacts-0.8.2.tar.gz` SHA-256 `b5d1c72f18d8d80f9047393bd67fc829f073a09c11df5d69b10c1393558117e5`, catálogo ativado atomicamente com verificação SHA-256 dos seis artefatos dentro do container (6/6 íntegros) e remoção dos seis artefatos 0.8.1 não referenciados após confirmação dos hashes no backup `artifacts-backup-pre-0.8.2-20261224T145644Z`.
+
 ## [0.8.1] — 2026-12-23 — correção do input remoto H.264 em rajadas de eventos
 
 ### Corrigido

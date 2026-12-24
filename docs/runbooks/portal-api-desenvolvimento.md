@@ -1182,6 +1182,15 @@ A publicação dos seis artefatos 0.5.0 e a atualização do portal comercial na
 - validação machine-to-machine real: o servidor DMC de laboratório (Windows x64, 0.4.1) detectou a 0.5.0 no portal de produção com sua credencial real (`POST /server-update/check` manual pelo console), baixou o pacote assinado de 37,6 MiB, criou o backup criptografado de contingência, executou o instalador e reiniciou o serviço pelo mecanismo assistido — confirmado em `Servidor atualizado para 0.5.0` com a interface de volta online em cerca de um minuto. Esta atualização exerceu em uso real o caminho de upgrade MSI de servidor endurecido nesta release;
 - validação do canal de atualização de agentes em uso real: os dispositivos CUBE e LAPTOP-077 (Windows x64, agentes 0.4.x) autoatualizaram para **0.5.0 online** pelo canal remoto assim que o servidor atualizado os atendeu (atualização automática de agentes ativada no laboratório) — o mesmo caminho de upgrade MSI de agente cujas falhas motivaram a blindagem de empacotamento da 0.5.0, agora validado de ponta a ponta em produção de laboratório. INSPIRON (0.4.1) e INSIDER (0.2.27) permanecem offline e atualizarão na próxima conexão.
 
+### 6.11.56 — Publicação da versão 0.8.2 dos artefatos servidor/agente
+
+Catálogo de produção ativado com os seis artefatos 0.8.2 (MSIs servidor/agente Windows + DEBs amd64/arm64 de ambos), todos com manifestos Ed25519 assinados — commit da release `582f20d`, pacote `portal-artifacts-0.8.2.tar.gz` SHA-256 `b5d1c72f18d8d80f9047393bd67fc829f073a09c11df5d69b10c1393558117e5`.
+
+- procedimento idêntico à 0.8.1 (seção 6.11.50): extração em staging `/tmp/stage-082`, verificação SHA-256 dos 6 arquivos, backup `artifacts-backup-pre-0.8.2-20261224T145644Z`, cópia dos arquivos, troca atômica do `manifest.json` (rename) e validação dos 6 hashes lidos dentro do container `portal-api` — 6/6 íntegros;
+- removidos os seis artefatos 0.8.1 não referenciados após conferência dos hashes no backup — `files/` passa a conter só 0.8.2;
+- o changelog público do site ganhou a entrada 0.8.2 com a explicação de escopo da coleta agregada (rebuild só do `caddy`);
+- **efeito esperado**: servidores que atualizarem para 0.8.2 passam a reportar `device_count` na renovação — as colunas de uso no `#/admin` se populam sozinhas; consoles mostram o link "Ajuda → Suporte".
+
 ### 6.11.55 — Contagem agregada de dispositivos na renovação de licença
 
 Deploy de `portal-api` + `caddy` (commit `db3bc05`, migração **000009**): o portal passa a aceitar `device_count` opcional no corpo de `POST /api/v1/licenses/renew` — validado `0..10.000.000`, ausente em servidores antigos sem impacto. Persistido em `installations.reported_device_count`/`devices_reported_at` via `SetInstallationReportedDevices` e exposto em `adminInstallationResponse`.
