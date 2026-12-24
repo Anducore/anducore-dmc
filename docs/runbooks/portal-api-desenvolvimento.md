@@ -1213,7 +1213,14 @@ Deploy só do `caddy` (commit `81b3762`): segunda rodada de feedback de revisore
 - **Lição — Caddyfile é bind-mounted**: `/opt/anducore-portal/Caddyfile` (montado em `/etc/caddy/Caddyfile`) é cópia operacional, NÃO sai da imagem — mudanças no `infra/portal/docker/Caddyfile` do repo exigem `sudo cp` manual para `/opt/anducore-portal/Caddyfile` + recreate do caddy. Um deploy que só rebuilda a imagem NÃO atualiza a config.
 - **Lição — dois diretórios**: fonte do repo vai em `/opt/anducore-dmc` (contexto de build via `PORTAL_REPO_ROOT`); `/opt/anducore-portal` contém SÓ o compose operacional + `.env` + artifacts/backups/secrets. Extrair o tar no diretório errado exige limpeza manual.
 - **Quick wins do mesmo feedback**: KPIs do hero coerentes (Online 5 / Licença 5/5 / Alertas 1), passo 02 do "Como funciona" detalha instalação self-hosted (MSI/DEB nativos, sem Docker, 2 vCPU/4 GB/80 GB para até 50 dispositivos), copy de capacidades reescrita em tom de evolução contínua.
-- **Pendente**: capturas reais do console na seção de capacidades (aguardando instância para screenshot); submeter `sitemap.xml` ao Google Search Console (ação manual do mantenedor).
+- **Pendente**: submeter `sitemap.xml` ao Google Search Console (ação manual do mantenedor).
+
+### 6.11.59 — Capturas reais do console no site + og tags
+
+Deploy só do `caddy` (commit `1697636`): a seção "Capacidades atuais" da home ganhou grid 2×2 com **4 screenshots reais** do console do lab (`public/showcase/`, JPEG q82, ~60–205 KB): inventário de dispositivos, monitor de recursos, desktop remoto ao vivo (com a faixa de consentimento visível — prova do modelo) e terminal PowerShell remoto. `prerender.mjs` passou a injetar Open Graph completo (`og:title/description/url/image`).
+
+- **Técnica de captura sem acesso a CDP**: o browser interno do Devin não expõe debugging port e a sessão é HttpOnly — as capturas foram feitas por screenshot do SO (PowerShell `CopyFromScreen`) com crop exato do viewport guiado por borda magenta de referência injetada via `eval` (`#cap-border`, removida depois). `foreignObject`/canvas não funciona (canvas tainted) e downloads via `<a download>` são bloqueados pelo shell.
+- **Op sec**: nenhuma imagem contém o IP público do lab; nomes visíveis são os devices reais do mantenedor (NEON, CUBE etc.) — validado antes de publicar.
 - Validação: todas as rotas retornam HTML pré-renderizado com título próprio (`/evolucao` contém "0.8.2", `/contrato` traz EULA beta-1 completo), `/entrar` recebe o shell, API health ok, monitor 15/15.
 
 ### 6.11.55 — Contagem agregada de dispositivos na renovação de licença
