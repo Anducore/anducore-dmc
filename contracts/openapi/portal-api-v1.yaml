@@ -122,8 +122,8 @@ paths:
   /support/requests:
     post:
       tags: [support]
-      summary: Envia solicitação de suporte (Bug Report / Feature Request)
-      description: "Formulário público/autenticado de suporte. O conteúdo é entregue por e-mail ao suporte da Anducore com assunto prefixado pelo tipo (`[Bug Report]` ou `[Feature Request]`); não há sistema de chamados nesta etapa. Campos de contato são opcionais — quando o remetente está autenticado, a conta é vinculada automaticamente. O campo `website` é honeypot antispam: preenchido, a API responde 202 sem gerar e-mail. Limite de envio por IP (429)."
+      summary: Envia solicitação de suporte (Bug Report / Feature Request / chave beta)
+      description: "Formulário público/autenticado de suporte. O conteúdo é entregue por e-mail ao suporte da Anducore com assunto prefixado pelo tipo (`[Bug Report]`, `[Feature Request]` ou `[Beta Key Request]`); não há sistema de chamados nesta etapa. O tipo `beta-license` é temporário da fase beta — solicitação de chave de ativação adicional gratuita para avaliação — e exige `contact_email` para a entrega da chave. Campos de contato são opcionais nos demais tipos — quando o remetente está autenticado, a conta é vinculada automaticamente. O campo `website` é honeypot antispam: preenchido, a API responde 202 sem gerar e-mail. Limite de envio por IP (429)."
       security: []
       requestBody:
         required: true
@@ -135,7 +135,8 @@ paths:
               properties:
                 type:
                   type: string
-                  enum: [bug, feature]
+                  enum: [bug, feature, beta-license]
+                  description: "`beta-license` é temporário da fase beta: pedido de chave de avaliação; exige `contact_email`."
                 summary:
                   type: string
                   minLength: 5
@@ -149,7 +150,7 @@ paths:
                 contact_email:
                   type: string
                   maxLength: 254
-                  description: E-mail de contato opcional; ausente, o suporte responde pelo contexto autenticado quando houver.
+                  description: E-mail de contato — obrigatório quando `type=beta-license` (entrega da chave); opcional nos demais.
                 locale:
                   type: string
                   maxLength: 16

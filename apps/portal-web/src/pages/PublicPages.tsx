@@ -61,6 +61,17 @@ function HomePage() {
   const { t } = usePortalLang();
   return (
     <>
+      <section className="marketing-section pt-4 pb-0">
+        <div className="marketing-container">
+          <div className="marketing-beta-banner">
+            <span className="marketing-beta-pill marketing-beta-banner-tag">Beta</span>
+            <div>
+              <strong>{t("Produto em fase de testes.")}</strong> {t("O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase,")} <strong>{t("a compra de licenças não está disponível")}</strong> {t("— todos recebem")} <strong>{t("5 dispositivos gratuitos")}</strong> {t("por instalação, e quem precisar avaliar com mais dispositivos pode solicitar gratuitamente uma chave de ativação adicional pelo")} <a className="font-semibold underline decoration-cyan-600 underline-offset-2 hover:text-cyan-800" href="#/suporte/solicitacao">{t("formulário de suporte")}</a>{t(". As solicitações são analisadas individualmente e, quando aprovadas, concedem licença adicional válida por 1 ano. Os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.")}
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="marketing-hero">
         <div className="marketing-container grid grid-cols-1 items-center gap-14 py-10 lg:grid-cols-[1fr_0.94fr] lg:py-16">
           <div>
@@ -92,17 +103,6 @@ function HomePage() {
             </div>
           </div>
           <ProductVisual />
-        </div>
-      </section>
-
-      <section className="marketing-section pt-4 pb-0">
-        <div className="marketing-container">
-          <div className="marketing-beta-banner">
-            <span className="marketing-beta-pill marketing-beta-banner-tag">Beta</span>
-            <div>
-              <strong>{t("Produto em fase de testes.")}</strong> {t("O Anducore DMC está em versão Beta: recursos e comportamentos ainda estão sendo validados e podem evoluir. Durante esta fase,")} <strong>{t("somente a franquia gratuita de até 5 dispositivos")}</strong> {t("está disponível para quem quiser testar o produto — a compra de licenças pagas ainda não está liberada, e os preços anunciados nos planos são indicativos e podem ser ajustados antes do lançamento comercial.")}
-            </div>
-          </div>
         </div>
       </section>
 
@@ -150,9 +150,10 @@ function HomePage() {
           <SectionHeading
             eyebrow={t("Capacidades atuais")}
             title={t("O que já pode ser validado em operação controlada")}
-            description={t("A versão atual não é o produto final, mas já demonstra a base operacional completa: instalação, enrollment, administração inicial, proteção comercial e distribuição autenticada.")}
+            description={t("A versão atual não é o produto final, mas já demonstra a base operacional completa: instalação, enrollment, desktop remoto, administração, proteção comercial e distribuição autenticada.")}
           />
           <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <FeatureCard icon="monitor" title={t("Desktop remoto")} tone="white">{t("Visualize e controle a tela de estações Windows pelo navegador — vídeo H.264 fluido, controle opcional de mouse e teclado por sessão, seleção de monitores, UAC e Ctrl+Alt+Del — e visualize sessões Linux X11.")}</FeatureCard>
             <FeatureCard icon="devices" title={t("Enrollment com aprovação")} tone="white">{t("Agentes podem ser instalados com autorregistro, inclusive em massa, mas permanecem sem administração até aprovação manual no console.")}</FeatureCard>
             <FeatureCard icon="terminal" title={t("Terminal e comandos remotos")} tone="white">{t("Operação remota em Windows e Linux com terminal dedicado, ações contextuais e suporte a cenários reais de diagnóstico e manutenção.")}</FeatureCard>
             <FeatureCard icon="download" title={t("Atualização de agentes")} tone="white">{t("Pacotes Windows e Linux assinados com Ed25519, verificação de SHA-256/tamanho, atualização remota por plataforma/arquitetura e opção de atualização automática controlada.")}</FeatureCard>
@@ -271,6 +272,8 @@ function ChangelogPage() {
   // Notas de versão são conteúdo editorial por release e permanecem em pt-BR;
   // o chrome da página é traduzido e um aviso informa isso em inglês.
   const releases = [
+    ["0.8.1", "Cliques e teclas remotas que se perdiam em sequência rápida", "Correção do defeito que fazia parte das ações de mouse e teclado desaparecer no desktop remoto Windows quando enviadas em sequência rápida: rajadas de teclas entregavam só a primeira, e cliques podiam não registrar dentro de janelas — incluindo os botões dos prompts de permissão (UAC). A causa estava no tratamento interno das mensagens de controle do agente, que descartava todas menos a última quando chegavam agrupadas; agora cada mensagem é processada na ordem em que foi enviada. Esta correção está no agente: os dispositivos são atualizados automaticamente pelo servidor após a atualização deste."],
+    ["0.8.0", "EULA beta vigente, portal comercial completo e site em dois idiomas", "A operação comercial do portal está completa para a fase beta: o cliente passa a poder alterar sua assinatura com cobrança proporcional, consultar histórico de cobranças e faturas, exportar seus dados e encerrar a conta com confirmação reforçada. O portal ganha chaves promocionais resgatáveis na área do cliente, lembretes automáticos de pagamento em atraso e um painel interno ampliado para a operação Anducore — incluindo execução manual de backup sob demanda. O site público, a área do cliente e os e-mails transacionais ficam bilíngues (português e inglês). E o Contrato de Licença (EULA) da fase beta entra em vigor: cada artefato passa a ser vinculado a uma versão contratual, o instalador do servidor o exibe no aceite e novas versões contratuais disparam aviso na atualização."],
     ["0.7.8", "Desktop remoto Windows com seleção segura de monitores", "Em computadores Windows com mais de uma tela, o operador agora escolhe exatamente o que será visualizado e controlado: o monitor primário, um monitor específico identificado pela topologia do dispositivo ou todos os monitores em uma visão única. O console mostra identificação, resolução e escala de cada tela, enquanto servidor e agente validam a seleção antes da sessão. Cliques, arraste, rolagem e o cursor exibido passam a usar a mesma geometria da imagem entregue — incluindo monitores com posições negativas, resoluções diferentes e escalas de DPI distintas — e eventos fora da área autorizada são descartados pelo agente em vez de arriscar uma ação no monitor errado. O recurso exige agente Windows 0.7.8 ou superior; dispositivos mais antigos continuam no comportamento anterior, sem uma falsa promessa de seleção."],
     ["0.7.7", "Console mais organizado: usuários em área própria, ações rápidas e visão geral personalizável", "A administração de usuários locais sai de dentro das Configurações e ganha item próprio no menu lateral. A lista de dispositivos ganha um menu de ações rápidas por máquina: além de remover, agora é possível renomear o dispositivo no console, adicionar ou mover para grupos e capturar a tela com um clique — a imagem é baixada diretamente no computador do operador, sem abrir a página do dispositivo. A área de acesso rápido da visão geral passa a ser personalizável: cada usuário escolhe de zero a quatro atalhos exibidos, e a escolha fica salva em sua conta. Os avisos da tela de desktop remoto também foram refinados — a mensagem de início de sessão agora flutua sobre a área de vídeo e some sozinha, e o aviso de modo de compatibilidade virou uma notificação discreta no canto que desaparece automaticamente. A melhoria é do servidor e do console; os agentes não precisam ser atualizados."],
     ["0.7.6", "Mais tela remota na tela — página do dispositivo redesenhada para aproveitar o espaço", "A área de trabalho remota agora ocupa praticamente toda a janela do navegador sem precisar de tela cheia: o painel de captura estática que ocupava a faixa inferior foi eliminado e a captura de tela virou um simples botão na barra de controles — um clique captura a tela do dispositivo e baixa o arquivo de imagem diretamente no computador do operador. Cabeçalho, botões de recursos, abas e controles ficaram mais compactos, fazendo mais conteúdo caber na página ao mesmo tempo. A melhoria é exclusiva do console web e passa a valer assim que o servidor é atualizado."],
@@ -385,7 +388,13 @@ const supportInputClass =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/15 disabled:cursor-not-allowed disabled:opacity-60";
 const supportLabelClass = "mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500";
 
-function supportTemplates(t: (message: string) => string): Record<"bug" | "feature", string> {
+// beta-license: tipo temporário, disponível apenas durante a fase beta —
+// solicitação de chave de ativação adicional gratuita para avaliação acima da
+// franquia de 5 dispositivos. Remover (front + validação do backend) ao abrir
+// as vendas comerciais.
+type SupportRequestType = "" | "bug" | "feature" | "beta-license";
+
+function supportTemplates(t: (message: string) => string): Record<Exclude<SupportRequestType, "">, string> {
   return {
     bug: [
       t("Comportamento esperado: "),
@@ -418,12 +427,23 @@ function supportTemplates(t: (message: string) => string): Record<"bug" | "featu
       "",
       t("Impacto/urgência percebidos e exemplos de uso real: "),
     ].join("\n"),
+    "beta-license": [
+      t("Quantidade de dispositivos que pretende administrar na avaliação: "),
+      "",
+      t("Justificativa para avaliar acima da franquia gratuita de 5 dispositivos: "),
+      "",
+      t("Cenário de avaliação (suporte a clientes, laboratório, frota própria, homologação, outro): "),
+      t("Sistemas operacionais dos dispositivos que serão gerenciados: "),
+      t("A instalação do servidor já está ativada na sua conta? (sim/não): "),
+      "",
+      t("A solicitação é analisada individualmente. Se aprovada, uma chave de ativação válida por 1 ano é enviada ao e-mail de contato informado neste formulário."),
+    ].join("\n"),
   };
 }
 
 function SupportRequestForm() {
   const { t, lang } = usePortalLang();
-  const [requestType, setRequestType] = useState<"" | "bug" | "feature">("");
+  const [requestType, setRequestType] = useState<SupportRequestType>("");
   const [summary, setSummary] = useState("");
   const [message, setMessage] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -432,10 +452,10 @@ function SupportRequestForm() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
-  const chooseType = (type: "bug" | "feature") => {
+  const chooseType = (type: Exclude<SupportRequestType, "">) => {
     const templates = supportTemplates(t);
-    const otherType = type === "bug" ? "feature" : "bug";
-    if (message.trim() === "" || message === templates[otherType]) {
+    const untouchedOrTemplate = message.trim() === "" || Object.entries(templates).some(([key, text]) => key !== type && message === text);
+    if (untouchedOrTemplate) {
       setMessage(templates[type]);
     }
     setRequestType(type);
@@ -495,7 +515,7 @@ function SupportRequestForm() {
     );
   }
 
-  const typeButtonClass = (type: "bug" | "feature") =>
+  const typeButtonClass = (type: Exclude<SupportRequestType, "">) =>
     `flex-1 rounded-xl border px-4 py-3 text-left text-sm font-semibold transition focus:outline-none focus:ring-4 focus:ring-cyan-500/20 ${
       requestType === type
         ? "border-cyan-500 bg-cyan-50 text-cyan-900 shadow-[0_10px_30px_rgb(8_145_178/0.15)]"
@@ -505,7 +525,7 @@ function SupportRequestForm() {
   return (
     <article className="rounded-3xl border border-cyan-100 bg-white/88 p-6 shadow-[0_20px_60px_rgb(8_145_178/0.08)] backdrop-blur sm:p-8">
       <div className="marketing-eyebrow">{t("Formulário de suporte")}</div>
-      <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Bug Report ou Feature Request")}</h2>
+      <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Bug Report, Feature Request ou chave beta")}</h2>
       <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
         {t("Escolha o tipo, resuma o assunto e descreva o contexto. O envio não exige conta nem dados de contato — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
       </p>
@@ -521,6 +541,10 @@ function SupportRequestForm() {
             <button type="button" className={typeButtonClass("feature")} aria-pressed={requestType === "feature"} onClick={() => chooseType("feature")}>
               [Feature Request]
               <span className="mt-1 block text-xs font-normal leading-5">{t("Sugestão de novo recurso, melhoria ou alteração de comportamento.")}</span>
+            </button>
+            <button type="button" className={typeButtonClass("beta-license")} aria-pressed={requestType === "beta-license"} onClick={() => chooseType("beta-license")}>
+              [Beta Key Request]
+              <span className="mt-1 block text-xs font-normal leading-5">{t("Somente durante o beta: solicite gratuitamente uma chave de ativação para avaliar acima dos 5 dispositivos gratuitos.")}</span>
             </button>
           </div>
         </div>
@@ -538,23 +562,32 @@ function SupportRequestForm() {
         </label>
 
         <label className="block">
-          <span className={supportLabelClass}>{t("E-mail de contato (opcional)")}</span>
+          <span className={supportLabelClass}>
+            {requestType === "beta-license" ? t("E-mail de contato (obrigatório)") : t("E-mail de contato (opcional)")}
+          </span>
           <input
             type="email"
             className={supportInputClass}
             value={contactEmail}
             onChange={(event) => setContactEmail(event.target.value)}
             maxLength={254}
+            required={requestType === "beta-license"}
             placeholder="voce@empresa.com"
           />
           <span className="mt-1.5 block text-xs leading-5 text-slate-500">
-            {t("Não é necessário para enviar o relatório — preencha somente se acreditar que o contato direto pode ajudar na investigação.")}
+            {requestType === "beta-license"
+              ? t("Necessário para a entrega da chave de ativação caso a solicitação seja aprovada.")
+              : t("Não é necessário para enviar o relatório — preencha somente se acreditar que o contato direto pode ajudar na investigação.")}
           </span>
         </label>
 
         <label className="block">
           <span className={supportLabelClass}>
-            {requestType === "feature" ? t("Descrição do recurso (obrigatório)") : t("Descrição do problema (obrigatório)")}
+            {requestType === "feature"
+              ? t("Descrição do recurso (obrigatório)")
+              : requestType === "beta-license"
+                ? t("Justificativa e contexto (obrigatório)")
+                : t("Descrição do problema (obrigatório)")}
           </span>
           <textarea
             className={`${supportInputClass} min-h-72 resize-y font-mono text-[13px] leading-6`}
@@ -603,7 +636,7 @@ function SupportPage() {
       <PageHero
         eyebrow={t("Suporte")}
         title={t("Suporte com contexto, sem expor credenciais.")}
-        description={t("Precisa falar com a equipe? Abra uma solicitação de suporte — Bug Report e Feature Request chegam direto a nós. Antes, vale consultar os guias de uso e o checklist de diagnóstico abaixo, que resolvem os problemas mais comuns sem chamado.")}
+        description={t("Precisa falar com a equipe? Abra uma solicitação de suporte — Bug Report, Feature Request e, durante o beta, pedidos de chave de avaliação chegam direto a nós. Antes, vale consultar os guias de uso e o checklist de diagnóstico abaixo, que resolvem os problemas mais comuns sem chamado.")}
       >
         <div className="flex flex-wrap gap-3">
           <a className="marketing-button marketing-button-primary" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
@@ -665,7 +698,7 @@ function SupportPage() {
                 <div className="marketing-eyebrow">{t("Solicitação formal")}</div>
                 <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Checklist feito? Abra a solicitação.")}</h2>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
-                  {t("O formulário dedicado guia o Bug Report ou o Feature Request com um modelo de triagem. O envio não exige conta nem dados de contato — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
+                  {t("O formulário dedicado guia o Bug Report, o Feature Request e — somente durante o beta — a solicitação de chave de ativação adicional gratuita para avaliação. O envio não exige conta nem dados de contato (exceto o e-mail para entrega da chave beta) — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
                 </p>
               </div>
               <a className="marketing-button marketing-button-primary shrink-0" href="#/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
@@ -684,7 +717,7 @@ function SupportRequestPage() {
       <PageHero
         eyebrow={t("Suporte")}
         title={t("Abrir solicitação de suporte.")}
-        description={t("Bug Report ou Feature Request com modelo de triagem guiado. Se o problema for de uso, os guias de operação podem resolver imediatamente — e o checklist de diagnóstico ajuda a reunir as evidências certas.")}
+        description={t("Bug Report, Feature Request ou chave de avaliação beta com modelo de triagem guiado. Se o problema for de uso, os guias de operação podem resolver imediatamente — e o checklist de diagnóstico ajuda a reunir as evidências certas.")}
       >
         <div className="flex flex-wrap gap-3">
           <a className="marketing-button marketing-button-secondary" href="#/suporte">{t("Voltar ao suporte")}</a>
@@ -741,7 +774,7 @@ function AboutPage() {
             </ContentPanel>
             <ContentPanel eyebrow={t("Estágio atual")} title={t("Produto em construção validada")}>
               <p>
-                {t("O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, operações remotas iniciais, backup, atualização de agentes Windows, licenciamento, portal comercial e downloads autenticados. Desktop remoto, plataformas adicionais, automações avançadas e recursos comerciais completos continuam no roteiro.")}
+                {t("O Anducore DMC já possui servidor self-hosted, agentes Windows e Linux, desktop remoto com visualização e controle em Windows (visualização em Linux X11), terminal e comandos remotos, transferência de arquivos, backup, atualização remota de agentes, licenciamento, portal comercial e downloads autenticados. Controle remoto em Linux, suporte a Wayland, plataformas adicionais (macOS, Android), automações avançadas e a abertura comercial completa continuam no roteiro.")}
               </p>
             </ContentPanel>
           </div>
@@ -794,10 +827,10 @@ function HelpPage() {
             <ContentPanel eyebrow={t("Verificação")} title={t("Confira a integridade antes de instalar")}>
               <p>{t("Na área de downloads, copie o hash ou o comando de verificação do artefato. Compare o SHA-256 exibido pelo portal com o hash local no Windows ou Linux:")}</p>
               <CommandBlock lines={[
-                "Get-FileHash .\Anducore-DMC-Server-0.2.7-x64.msi -Algorithm SHA256",
-                "Get-FileHash .\Anducore-DMC-Agent-0.2.7-x64.msi -Algorithm SHA256",
-                "sha256sum ./dmc-server_0.2.7_amd64.deb",
-                "sha256sum ./dmc-agent_0.2.7_amd64.deb",
+                "Get-FileHash .\Anducore-DMC-Server-0.8.1-x64.msi -Algorithm SHA256",
+                "Get-FileHash .\Anducore-DMC-Agent-0.8.1-x64.msi -Algorithm SHA256",
+                "sha256sum ./dmc-server_0.8.1_amd64.deb",
+                "sha256sum ./dmc-agent_0.8.1_amd64.deb",
               ]} />
               <p className="mt-3">{t("Se o hash não corresponder exatamente, não execute o arquivo. Baixe novamente e verifique a origem.")}</p>
             </ContentPanel>
@@ -982,7 +1015,7 @@ function PricingPage() {
 
         <div className="mt-10">
           <div className="rounded-2xl border border-cyan-100 bg-white/80 p-5 text-sm leading-7 text-slate-600 shadow-sm">
-            <strong className="text-slate-950">{t("Contratação durante o Beta:")}</strong> {t("nesta fase, somente a franquia gratuita de até 5 dispositivos está disponível, gerenciada na área do cliente. A compra de licenças pagas ainda não está liberada — os planos pagos serão disponibilizados no lançamento comercial — e os preços anunciados são indicativos e podem ser ajustados até lá. Condições jurídicas e fiscais definitivas também continuam sujeitas à revisão antes da abertura comercial ampla.")}
+            <strong className="text-slate-950">{t("Contratação durante o Beta:")}</strong> {t("nesta fase, somente a franquia gratuita de até 5 dispositivos está disponível, gerenciada na área do cliente. A compra de licenças pagas ainda não está liberada — os planos pagos serão disponibilizados no lançamento comercial — e os preços anunciados são indicativos e podem ser ajustados até lá. Para avaliar acima dos 5 dispositivos gratuitos, solicite gratuitamente uma chave de ativação pelo formulário de suporte: as solicitações são analisadas individualmente e, quando aprovadas, concedem licença válida por 1 ano. Condições jurídicas e fiscais definitivas também continuam sujeitas à revisão antes da abertura comercial ampla.")}
           </div>
         </div>
       </section>

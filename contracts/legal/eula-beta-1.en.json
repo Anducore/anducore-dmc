@@ -1,0 +1,178 @@
+{
+  "contract": "eula",
+  "version": "beta-1",
+  "status": "current",
+  "effective_date": "2026-12-23",
+  "language": "en",
+  "prevailing_language": "pt-BR",
+  "supersedes": "",
+  "title": "End User License Agreement — Anducore DMC — Beta Version",
+  "notice": "PENDING LEGAL REVIEW — this is the current contractual version of the Anducore DMC Beta, published before completion of the external legal review. Changes may occur and will be published as a new contractual version, which will replace this one in new artifacts and updates; this version will remain available at an immutable address for reference. COURTESY TRANSLATION — this English text is provided for convenience only; the Brazilian Portuguese version is the legally prevailing text of this agreement.",
+  "preamble": [
+    "This End User License Agreement (\"EULA\") governs the use of the Anducore DMC product (\"Software\"), proprietary closed-source software for centralized device management, licensed by Anducore (\"Licensor\") to the natural or legal person who installs, activates or uses it (\"Licensee\").",
+    "The Software is distributed under a self-hosted, single-tenant model: each DMC server installation is provisioned and operated by the Licensee itself, on infrastructure under its control, and exclusively serves the organization that owns the installation.",
+    "By installing, activating or using the Software, the Licensee declares that it has read, understood and fully accepted this EULA, as well as the terms, policies and commercial conditions published on the product portal. If the Licensee does not agree with any provision, it must not install, activate or use the Software."
+  ],
+  "sections": [
+    {
+      "number": "1",
+      "title": "Purpose and contractual version",
+      "blocks": [
+        { "type": "paragraph", "text": "This EULA governs the licensing of Anducore DMC, composed of the DMC server (including the web administrative interface), the agents installed on managed devices, and the auxiliary components distributed with them." },
+        { "type": "paragraph", "text": "Each artifact distributed through the portal is bound to a contractual version identified by its own code (for example, beta-1) and published at an immutable address on the portal. The applicable contractual version is the one associated with the artifact at the time of its installation or update. Earlier contractual versions remain published in an immutable history for reference." },
+        { "type": "paragraph", "text": "This EULA supplements the portal terms of use, the privacy policy, the refund policy and the applicable subscription agreement, published on the product portal." }
+      ]
+    },
+    {
+      "number": "2",
+      "title": "Definitions",
+      "blocks": [
+        { "type": "list", "ordered": false, "items": [
+          "\"Installation\": a single instance of the DMC server activated with the portal, identified by its own cryptographic identity and operated by the Licensee.",
+          "\"Managed Device\": a computer or device on which the Software agent has been installed and which has been approved as managed in the Licensee's installation.",
+          "\"Capacity\": the maximum number of simultaneous Managed Devices allowed for the Installation, resulting from the sum of the Free Allowance with the capacity contracted through active paid subscriptions.",
+          "\"Free Allowance\": a grant of up to five Managed Devices, assigned to a single active Installation per commercial account.",
+          "\"Commercial Account\": the Licensee's account on the product portal, through which activation codes, installations, licenses and subscriptions are managed.",
+          "\"Portal\": the website and the commercial and licensing services operated by the Licensor on the product domain.",
+          "\"Installation Credential\": a technical credential issued by the Portal that allows the Installation to renew licenses and query updates, without granting access to the Commercial Account."
+        ] }
+      ]
+    },
+    {
+      "number": "3",
+      "title": "License grant and restrictions",
+      "blocks": [
+        { "type": "paragraph", "text": "Subject to the terms of this EULA, the Licensor grants the Licensee a license to use the Software that is non-exclusive, non-transferable, non-sublicensable, revocable and limited to the Installations activated under the Licensee's Commercial Account and to the Capacity actually contracted." },
+        { "type": "paragraph", "text": "The Licensee may not, except where expressly authorized by law or in writing by the Licensor:" },
+        { "type": "list", "ordered": false, "items": [
+          "copy, modify, adapt or create derivative works of the Software;",
+          "reverse engineer, decompile or attempt to extract the source code, except in cases where the law does not allow this restriction to be waived;",
+          "remove, conceal or alter proprietary notices, trademarks or version identifiers;",
+          "circumvent, disable or defraud the licensing, activation, renewal, artifact-signing or device-counting mechanisms;",
+          "sublicense, resell, rent or commercially exploit the Software or access to it for the benefit of third parties, including as a hosted service, without a specific agreement with the Licensor;",
+          "use the Software to violate third-party rights, applicable law or the applicable security and privacy policies."
+        ] },
+        { "type": "paragraph", "text": "The Licensee acknowledges that protection against licensing bypass is implemented in layers and that no protection is absolute in software executed on the licensee's own infrastructure, without this authorizing any circumvention of the provided mechanisms." }
+      ]
+    },
+    {
+      "number": "4",
+      "title": "Specific conditions of the Beta phase",
+      "blocks": [
+        { "type": "paragraph", "text": "The Software is in a validation phase (Beta). The Licensee acknowledges and accepts that:" },
+        { "type": "list", "ordered": false, "items": [
+          "the Software is provided as is, and may contain defects, limitations and behaviors subject to change between versions;",
+          "features, interfaces, data formats, policies and requirements may be modified, added or removed in any version, even though the Licensor seeks to preserve compatibility;",
+          "there is no guarantee of continuous availability of the Portal, the licensing services or the support channels, and no service level agreement applies;",
+          "operating the Software requires activation and periodic license renewal with the Portal; prolonged interruptions of the licensing service may affect the granting of new capacities after the end of the provided offline tolerance;",
+          "the Licensor recommends that the Beta phase be used preferably in evaluation, staging or assisted-operation environments under the Licensee's own contingency plan."
+        ] },
+        { "type": "paragraph", "text": "The Licensee is invited to report defects and suggestions through the Portal's support channels. Reports, suggestions and feedback provided by the Licensee may be used by the Licensor to improve the Software, without any obligation of compensation or attribution." }
+      ]
+    },
+    {
+      "number": "5",
+      "title": "Commercial account, activation and license renewal",
+      "blocks": [
+        { "type": "list", "ordered": true, "items": [
+          "Every Installation requires online activation through a code generated in the Licensee's Commercial Account, binding the Installation's cryptographic identity to the account.",
+          "The Installation's license is renewed periodically with the Portal, automatically, through the Installation Credential. After the last successful renewal, the Installation tolerates up to 30 days without communication before restricting features that depend on an active license.",
+          "The Free Allowance is five Managed Devices per Commercial Account, assignable to a single active Installation at a time. Additional capacity is contracted through paid subscriptions.",
+          "The counting of Managed Devices follows the capacity rules published on the Portal: devices pending approval do not consume a license; approved devices consume capacity whether online or offline.",
+          "Migrating an Installation to another server requires confirmation in the Commercial Account and revokes the previous installation. Revoking an Installation terminates its license and its Installation Credential.",
+          "Activation codes are for controlled use and are non-transferable between accounts. Misuse, attempted fraudulent activation or violation of this EULA may result in revocation of the Installation and/or suspension of the Commercial Account."
+        ] }
+      ]
+    },
+    {
+      "number": "6",
+      "title": "Plans, billing and cancellation",
+      "blocks": [
+        { "type": "paragraph", "text": "Additional capacity is commercialized through monthly or annual subscriptions displayed on the Portal. Payment processing is performed by the processor indicated on the Portal (currently Paddle), which acts as merchant of record, and its own terms, refund policy, taxes and payment methods apply." },
+        { "type": "list", "ordered": false, "items": [
+          "Subscriptions renew automatically at the end of each cycle, unless previously cancelled through the Commercial Account.",
+          "Cancellation takes effect at the end of the cycle already paid, without proportional refund, unless the applicable refund policy states otherwise.",
+          "In case of payment failure, the due commercial capacity is removed after a seven-day tolerance period, without prejudice to the active Free Allowance.",
+          "Plan changes follow the current rules published on the Portal, including proration where supported by the processor."
+        ] },
+        { "type": "paragraph", "text": "The contracted capacity is reflected in the license tokens issued to the Installation. Billing discrepancies must be reported through the Portal's support channels or directly to the processor, according to the nature of the discrepancy." }
+      ]
+    },
+    {
+      "number": "7",
+      "title": "Privacy and data protection",
+      "blocks": [
+        { "type": "paragraph", "text": "The Software is self-hosted by the Licensee. In normal operation, operational data — screen images, file contents, executed commands, terminal output, managed passwords and credentials — remains in the Licensee's infrastructure and is not transmitted to the Portal. The Portal processes the data of the Commercial Account, the registered Installations, the issued licenses and the billing transactions, in accordance with the privacy policy and the security page published on the Portal." },
+        { "type": "paragraph", "text": "For Commercial Account and licensing data, the Licensor acts as controller within the meaning of the Brazilian General Data Protection Law (Lei nº 13.709/2018), limiting processing to what is necessary for contract performance, service security, fraud prevention and compliance with legal obligations. For the operational data processed within the Installation, the Licensee is the controller and defines purposes, access, retention and protective measures." },
+        { "type": "paragraph", "text": "The Licensee is responsible for informing end users of the managed devices about the use of the Software, ensuring a legal basis for monitoring, remote control, inventory collection, command execution and file transfer, and configuring the consent and local-indication mechanisms offered by the Software in accordance with applicable law and reasonable expectations of privacy." }
+      ]
+    },
+    {
+      "number": "8",
+      "title": "Licensee responsibilities",
+      "blocks": [
+        { "type": "paragraph", "text": "The Licensee is responsible for:" },
+        { "type": "list", "ordered": false, "items": [
+          "maintaining the confidentiality of the Commercial Account credentials, the activation codes, the Installation Credential and the Software's administrative passwords;",
+          "enabling and managing the offered strong authentication mechanisms (including MFA) for administrators and for the Commercial Account;",
+          "defining and operating the internal policies on access, local consent, remote-session indication, auditing and data retention of the Installation;",
+          "employing the Software only on devices and networks it is authorized to administer;",
+          "keeping its own backups of the Installation and of the data under its custody, through the offered export features or its own procedures;",
+          "not using the Software for surveillance, monitoring or control that violates the law, internal agreements or third-party rights."
+        ] }
+      ]
+    },
+    {
+      "number": "9",
+      "title": "Intellectual property",
+      "blocks": [
+        { "type": "paragraph", "text": "The Software, its documentation, trademarks, trade names, logos and other associated elements are the exclusive property of the Licensor and are protected by intellectual property law. This EULA grants a license to use and does not transfer any ownership." },
+        { "type": "paragraph", "text": "The Licensee's use of the Anducore and Anducore DMC trademarks is limited to the factual references necessary for operating and internally documenting the Software. Any advertising or commercial use of the trademarks requires the Licensor's prior written authorization." }
+      ]
+    },
+    {
+      "number": "10",
+      "title": "Updates and contractual validity per artifact",
+      "blocks": [
+        { "type": "paragraph", "text": "The Licensor may make Software updates available. Each update artifact is bound to the contractual version in effect at the time of its publication, and the Portal informs that version in the catalog and in update query responses." },
+        { "type": "paragraph", "text": "When an update is bound to a contractual version different from the one accepted in the previous installation or update, the Software or the installer will present a notice identifying the new contractual version and its immutable address, and continuing the installation or update constitutes acceptance of the new contractual version." },
+        { "type": "paragraph", "text": "Installing versions of the Software may require internal data migrations. The Licensor recommends backing up the Installation before any update." }
+      ]
+    },
+    {
+      "number": "11",
+      "title": "Warranties and limitation of liability",
+      "blocks": [
+        { "type": "paragraph", "text": "To the maximum extent permitted by applicable law, the Beta-phase Software is provided \"as is\" and \"as available\", without express or implied warranties of fitness for a particular purpose, merchantability, non-infringement, continuous availability or freedom from errors." },
+        { "type": "paragraph", "text": "To the maximum extent permitted by law, the Licensor's total liability for any claims related to this EULA is limited to the amount actually paid by the Licensee in the twelve months preceding the event giving rise to the claim; where use is exclusively under the Free Allowance, the Licensor's liability is zero. In no event shall the Licensor be liable for lost profits, loss of data, business interruption, or indirect, special, incidental or consequential damages." },
+        { "type": "paragraph", "text": "The limitations in this section do not exclude liabilities that cannot be waived by law, including willful misconduct or gross negligence to the extent applicable law prevents them from being limited." }
+      ]
+    },
+    {
+      "number": "12",
+      "title": "Term, termination and effects",
+      "blocks": [
+        { "type": "list", "ordered": true, "items": [
+          "This EULA remains in effect while the Licensee maintains an active Installation or uses the Software.",
+          "The Licensor may terminate the license and revoke Installations in the event of violation of this EULA, fraud, abuse or legal requirement, upon communication through the Commercial Account channels.",
+          "The Licensee may terminate at any time by uninstalling the Software, revoking its Installations and closing its Commercial Account.",
+          "Upon termination or expiration, licenses and installation credentials cease to be renewed; an active subscription remains valid until the end of the paid cycle. Data kept in the Licensee's infrastructure remains under its responsibility and custody.",
+          "The clauses on intellectual property, privacy, limitation of liability and general provisions survive termination."
+        ] }
+      ]
+    },
+    {
+      "number": "13",
+      "title": "General provisions",
+      "blocks": [
+        { "type": "list", "ordered": true, "items": [
+          "This EULA is governed by the laws of the Federative Republic of Brazil. The venue for resolving disputes will be defined in the final legal review of this document, which will precede its publication as an effective version.",
+          "In the event of a translation of this EULA, the Brazilian Portuguese text is legally prevailing, unless legal guidance to the contrary is published together with the translated version.",
+          "The Licensor's tolerance regarding the breach of any clause does not constitute a waiver or an amendment.",
+          "This EULA, together with the terms, policies and catalog published on the Portal referenced by it, constitutes the entire agreement between the parties regarding the use of the Software, prevailing over prior communications in case of conflict concerning the licensing of the Software.",
+          "Communications relating to this EULA may be directed to support through the channel published on the Portal (currently support@anducore.com)."
+        ] }
+      ]
+    }
+  ]
+}

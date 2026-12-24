@@ -24,12 +24,25 @@ func TestIndexRejectsUnknownContract(t *testing.T) {
 	}
 }
 
-func TestDocumentForReturnsDraft(t *testing.T) {
+func TestDocumentForReturnsCurrent(t *testing.T) {
 	doc, err := DocumentFor("eula", "beta-1", "")
 	if err != nil {
 		t.Fatalf("DocumentFor: %v", err)
 	}
-	if doc.Status != StatusDraft || doc.Language != "pt-BR" {
+	if doc.Status != StatusCurrent || doc.Language != "pt-BR" {
+		t.Fatalf("doc=%+v", doc)
+	}
+	if len(doc.Sections) == 0 || len(doc.Preamble) == 0 {
+		t.Fatal("documento sem conteúdo")
+	}
+}
+
+func TestDocumentForReturnsEnglishTranslation(t *testing.T) {
+	doc, err := DocumentFor("eula", "beta-1", "en")
+	if err != nil {
+		t.Fatalf("DocumentFor: %v", err)
+	}
+	if doc.Status != StatusCurrent || doc.Language != "en" || doc.PrevailingLanguage != "pt-BR" {
 		t.Fatalf("doc=%+v", doc)
 	}
 	if len(doc.Sections) == 0 || len(doc.Preamble) == 0 {

@@ -14,7 +14,8 @@ import (
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
 )
 
-// Formulário público de suporte (Bug Report / Feature Request): a primeira
+// Formulário público de suporte (Bug Report / Feature Request e, durante a
+// fase beta, solicitação de chave de avaliação — tipo temporário "beta-license"): a primeira
 // implementação não cria sistema de chamados — entrega o conteúdo por e-mail
 // ao serviço transacional já operacional e registra apenas metadados mínimos
 // de entrega/falha, conforme docs/portal/portal-comercial.md §11.3.
@@ -88,8 +89,11 @@ type supportRequestBody struct {
 }
 
 func supportRequestTypeLabel(requestType string) string {
-	if requestType == "feature" {
+	switch requestType {
+	case "feature":
 		return "[Feature Request]"
+	case "beta-license":
+		return "[Beta Key Request]"
 	}
 	return "[Bug Report]"
 }
@@ -130,8 +134,8 @@ func (s *Server) handleSupportRequest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]any{"status": "received"})
 		return
 	}
-	if body.Type != "bug" && body.Type != "feature" {
-		writeError(w, http.StatusBadRequest, "invalid_support_request", "tipo deve ser bug ou feature")
+	if body.Type != "bug" && body.Type != "feature" && body.Type != "beta-license" {
+		writeError(w, http.StatusBadRequest, "invalid_support_request", "tipo deve ser bug, feature ou beta-license")
 		return
 	}
 	if len(body.Summary) < supportSummaryMinLen || len(body.Summary) > supportSummaryMaxLen {
@@ -140,6 +144,10 @@ func (s *Server) handleSupportRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body.Message) < supportMessageMinLen || len(body.Message) > supportMessageMaxLen {
 		writeError(w, http.StatusBadRequest, "invalid_support_request", fmt.Sprintf("mensagem deve ter entre %d e %d caracteres", supportMessageMinLen, supportMessageMaxLen))
+		return
+	}
+	if body.Type == "beta-license" && body.ContactEmail == "" {
+		writeError(w, http.StatusBadRequest, "invalid_support_request", "e-mail de contato é obrigatório para solicitações de chave de avaliação")
 		return
 	}
 	if body.ContactEmail != "" {

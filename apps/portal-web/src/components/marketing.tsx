@@ -4,7 +4,7 @@ import { usePortalLang, type PortalLanguage } from "../lib/i18n";
 import type { MarketingPageKey } from "../lib/routes";
 import { BrandLockup, BrandMark } from "./Brand";
 
-export type MarketingIconName = "shield" | "server" | "terminal" | "devices" | "automation" | "license" | "download" | "support" | "docs" | "users" | "lock" | "check" | "spark";
+export type MarketingIconName = "shield" | "server" | "terminal" | "devices" | "automation" | "license" | "download" | "support" | "docs" | "users" | "lock" | "check" | "spark" | "monitor";
 
 export function MarketingIcon({ name, className = "h-5 w-5" }: { name: MarketingIconName; className?: string }) {
   const paths: Record<MarketingIconName, ReactNode> = {
@@ -12,6 +12,7 @@ export function MarketingIcon({ name, className = "h-5 w-5" }: { name: Marketing
     server: <><rect x="4" y="4" width="16" height="6" rx="1.8" /><rect x="4" y="14" width="16" height="6" rx="1.8" /><path d="M7 7h.01M7 17h.01M11 7h4M11 17h4" /></>,
     terminal: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M12 15h5" /></>,
     devices: <><rect x="3" y="5" width="12" height="9" rx="1.6" /><path d="M8 18h6M12 14v4M16 8h4v10h-4M18 15h.01" /></>,
+    monitor: <><rect x="3" y="4" width="18" height="12" rx="1.8" /><path d="M9 20h6M12 16v4M8.5 8.5 11 11l-2.5 2.5" /></>,
     automation: <><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" /><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" /></>,
     license: <><path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
     download: <path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />,

@@ -16,7 +16,9 @@ apontem para a versão contratual exata de cada artefato.
 
 ## Estado atual
 
-- `eula` → `current: beta-1` (vigente desde 2026-12-23), somente pt-BR.
+- `eula` → `current: beta-1` (vigente desde 2026-12-23), em pt-BR com tradução
+  de cortesia em inglês (`eula-beta-1.en.json`) — o texto pt-BR permanece o
+  juridicamente prevalente, avisado no próprio documento e na página `#/contrato`.
 - **Publicada aguardando revisão jurídica externa** por decisão do mantenedor:
   o documento exibe aviso "REVISÃO JURÍDICA PENDENTE" no portal, no RTF do MSI
   e nos avisos de atualização, informando que alterações podem ocorrer. Quando
