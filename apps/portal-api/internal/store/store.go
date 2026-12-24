@@ -278,7 +278,7 @@ type Store interface {
 	SetTOTPSecret(ctx context.Context, accountID, secret string, updatedAt int64) error
 	EnableTOTP(ctx context.Context, accountID string, updatedAt int64) error
 	SetAccountLanguage(ctx context.Context, accountID, language string, updatedAt int64) error
-	SearchAccounts(ctx context.Context, query string, limit int64) ([]Account, error)
+	SearchAccounts(ctx context.Context, query string, activeSince int64, limit int64) ([]Account, error)
 
 	CountInternalUsers(ctx context.Context) (int64, error)
 	CreateInternalUser(ctx context.Context, user InternalUser) error

@@ -29,20 +29,33 @@ func matchesAdminQuery(query string, values ...string) bool {
 	return false
 }
 
-func (m *Memory) SearchAccounts(_ context.Context, query string, limit int64) ([]Account, error) {
+func (m *Memory) SearchAccounts(_ context.Context, query string, activeSince int64, limit int64) ([]Account, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	accounts := make([]Account, 0)
 	for _, account := range m.accounts {
-		if matchesAdminQuery(query, account.ID, account.Email, account.DisplayName) {
-			accounts = append(accounts, account)
+		if !matchesAdminQuery(query, account.ID, account.Email, account.DisplayName) {
+			continue
 		}
+		if activeSince > 0 && !m.hasRecentActiveInstallation(account.ID, activeSince) {
+			continue
+		}
+		accounts = append(accounts, account)
 	}
 	sort.Slice(accounts, func(i, j int) bool { return accounts[i].CreatedAt > accounts[j].CreatedAt })
 	if limit = memoryLimit(limit, 25, 100); int64(len(accounts)) > limit {
 		accounts = accounts[:limit]
 	}
 	return accounts, nil
+}
+
+func (m *Memory) hasRecentActiveInstallation(accountID string, activeSince int64) bool {
+	for _, installation := range m.installations {
+		if installation.AccountID == accountID && installation.Status == "active" && !installation.RevokedAt.Valid && installation.LastSeenAt >= activeSince {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Memory) CountInternalUsers(context.Context) (int64, error) {

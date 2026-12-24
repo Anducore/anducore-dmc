@@ -133,7 +133,11 @@ func adminQuery(r *http.Request) string {
 }
 
 func (s *Server) handleAdminSearchAccounts(w http.ResponseWriter, r *http.Request) {
-	accounts, err := s.store.SearchAccounts(r.Context(), adminQuery(r), 25)
+	var activeSince int64
+	if active := r.URL.Query().Get("active"); active == "1" || active == "true" {
+		activeSince = time.Now().AddDate(0, -12, 0).UnixMilli()
+	}
+	accounts, err := s.store.SearchAccounts(r.Context(), adminQuery(r), activeSince, 25)
 	if err != nil {
 		s.logger.Error("pesquisar contas no painel interno", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")

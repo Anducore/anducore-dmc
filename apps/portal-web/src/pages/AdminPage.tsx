@@ -1054,6 +1054,7 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
   const [accountQuery, setAccountQuery] = useState("");
   const [installationQuery, setInstallationQuery] = useState("");
   const [installationStatus, setInstallationStatus] = useState("all");
+  const [accountsActiveOnly, setAccountsActiveOnly] = useState(false);
   const [accounts, setAccounts] = useState<AdminAccountSummary[] | null>(null);
   const [installations, setInstallations] = useState<AdminInstallationInfo[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -1068,14 +1069,20 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
     setError("");
     try {
       const encoded = encodeURIComponent(term.trim());
-      const response = await api<AdminAccountSearchResponse>(`/admin/accounts?query=${encoded}`);
+      const activeParam = accountsActiveOnly ? "&active=1" : "";
+      const response = await api<AdminAccountSearchResponse>(`/admin/accounts?query=${encoded}${activeParam}`);
       setAccounts(response.accounts);
     } catch (cause) {
       setError(errorMessage(cause, "Não foi possível pesquisar contas."));
     } finally {
       setSearching(false);
     }
-  }, [accountQuery]);
+  }, [accountQuery, accountsActiveOnly]);
+
+  useEffect(() => {
+    if (view === "accounts" && accounts !== null) void searchAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountsActiveOnly]);
 
   const searchInstallations = useCallback(async (term = installationQuery) => {
     setSearching(true);
@@ -1203,6 +1210,10 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
                 <div className="flex-1">
                   <TextField label="Termo de pesquisa" value={accountQuery} onChange={(event) => setAccountQuery(event.target.value)} placeholder="cliente@example.com, nome, acc_..." />
                 </div>
+                <label className="flex cursor-pointer items-center gap-2 pb-2 text-sm text-slate-300" title="Contas com pelo menos uma instalação ativa que contatou o portal nos últimos 12 meses">
+                  <input type="checkbox" checked={accountsActiveOnly} onChange={(event) => setAccountsActiveOnly(event.target.checked)} className="h-4 w-4 rounded border-slate-600 bg-slate-900 accent-cyan-500" />
+                  Somente ativas
+                </label>
                 <Button size="sm" type="submit" loading={searching}>Pesquisar</Button>
               </form>
               {accounts === null ? <div className="p-5"><LoadingBlock message="Carregando contas..." /></div> : accounts.length === 0 ? (
