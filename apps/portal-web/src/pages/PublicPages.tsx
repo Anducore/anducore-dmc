@@ -3,6 +3,7 @@ import { useState } from "react";
 import { CTABand, FeatureCard, MarketingIcon, PageHero, ProductVisual, SectionHeading } from "../components/marketing";
 import { api, errorMessage } from "../lib/api";
 import { usePortalLang } from "../lib/i18n";
+import { GuidesPage } from "./GuidesPage";
 
 function ContentPanel({ eyebrow, title, children, className = "" }: { eyebrow: string; title: string; children: ReactNode; className?: string }) {
   return (
@@ -31,19 +32,6 @@ function MiniCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="rounded-2xl border border-cyan-100 bg-cyan-50/55 p-4">
       <h3 className="font-bold text-slate-950">{title}</h3>
-      <div className="mt-2 text-sm leading-6 text-slate-600">{children}</div>
-    </div>
-  );
-}
-
-function GuideCard({ title, children }: { title: string; children: ReactNode }) {
-  const { t } = usePortalLang();
-  return (
-    <div className="rounded-2xl border border-cyan-100 bg-cyan-50/55 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="font-bold text-slate-950">{title}</h3>
-        <span className="marketing-beta-pill shrink-0">{t("Em elaboração")}</span>
-      </div>
       <div className="mt-2 text-sm leading-6 text-slate-600">{children}</div>
     </div>
   );
@@ -790,123 +778,6 @@ function AboutPage() {
   );
 }
 
-function HelpPage() {
-  const { t } = usePortalLang();
-  return (
-    <>
-      <PageHero
-        eyebrow={t("Guias")}
-        title={t("Aprenda a usar o Anducore DMC, passo a passo.")}
-        description={t("Documentação de uso do sistema — da abertura da conta comercial à instalação e ativação do servidor local, passando por cada recurso do console. O início rápido abaixo já está disponível; a biblioteca completa de guias está em elaboração. Para falar com a equipe, use a página de suporte.")}
-      >
-        <div className="flex flex-wrap gap-3">
-          <a className="marketing-button marketing-button-secondary" href="#/suporte">{t("Falar com o suporte")}</a>
-        </div>
-      </PageHero>
-      <section className="marketing-section pt-0">
-        <div className="marketing-container grid grid-cols-1 gap-8 lg:grid-cols-[0.88fr_1.12fr]">
-          <div>
-            <SectionHeading align="left" eyebrow={t("Início rápido")} title={t("Sequência recomendada de implantação")} description={t("A ordem abaixo evita os problemas mais comuns: artefato não verificado, instalação em caminho de rede, licença não ativada e agentes aprovados antes da hora.")} />
-            <div className="mt-8 grid grid-cols-1 gap-4">
-              {[
-                ["1", t("Baixe e verifique os artefatos"), t("Entre na área do cliente, acesse Downloads e confirme o SHA-256 do MSI ou DEB antes de executar.")],
-                ["2", t("Instale o servidor DMC"), t("Use um disco local, execute o MSI no Windows ou instale o DEB no Linux, e valide serviço, healthcheck e console administrativo.")],
-                ["3", t("Proteja a conta comercial"), t("Confirme o e-mail, configure MFA e gere o código de ativação no portal.")],
-                ["4", t("Ative a instalação"), t("Informe o código na página Licenciamento do servidor e confirme estado válido, plano e capacidade.")],
-                ["5", t("Instale e aprove agentes"), t("Use códigos de enrollment para autorregistro e aprove manualmente cada dispositivo antes de administrá-lo.")],
-              ].map(([number, title, description]) => (
-                <div key={number} className="marketing-step marketing-step-small">
-                  <div className="marketing-step-number">{number}</div>
-                  <div><h3>{title}</h3><p>{description}</p></div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 content-start gap-5">
-            <ContentPanel eyebrow={t("Verificação")} title={t("Confira a integridade antes de instalar")}>
-              <p>{t("Na área de downloads, copie o hash ou o comando de verificação do artefato. Compare o SHA-256 exibido pelo portal com o hash local no Windows ou Linux:")}</p>
-              <CommandBlock lines={[
-                "Get-FileHash .\Anducore-DMC-Server-0.8.1-x64.msi -Algorithm SHA256",
-                "Get-FileHash .\Anducore-DMC-Agent-0.8.1-x64.msi -Algorithm SHA256",
-                "sha256sum ./dmc-server_0.8.1_amd64.deb",
-                "sha256sum ./dmc-agent_0.8.1_amd64.deb",
-              ]} />
-              <p className="mt-3">{t("Se o hash não corresponder exatamente, não execute o arquivo. Baixe novamente e verifique a origem.")}</p>
-            </ContentPanel>
-
-            <ContentPanel eyebrow={t("Servidor")} title={t("Validação após a instalação")}>
-              <p>{t("Copie o MSI ou DEB para um disco local do servidor e execute a instalação. Depois verifique o serviço e o healthcheck no Windows ou no Linux:")}</p>
-              <CommandBlock lines={[
-                "Get-Service DMCServer",
-                "Invoke-RestMethod http://127.0.0.1:8080/api/v1/health",
-                "systemctl status dmc-server.service --no-pager",
-                "curl http://127.0.0.1:8080/api/v1/health",
-              ]} />
-              <p className="mt-3">{t("O console inicial fica disponível em")} <code>http://localhost:8080</code> {t("no próprio servidor. Crie o administrador, configure MFA e revise as orientações de rede antes de liberar acesso a outros computadores.")}</p>
-            </ContentPanel>
-          </div>
-        </div>
-
-        <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <ContentPanel eyebrow={t("Licenciamento")} title={t("Ativação da instalação")}>
-            <CheckList items={[
-              t("Crie ou acesse a conta comercial no portal."),
-              t("Confirme o e-mail e configure MFA."),
-              t("Gere um código de ativação em Códigos de ativação."),
-              t("Abra Licenciamento no console DMC e informe o código."),
-              t("Confirme estado válido, plano, capacidade e próxima renovação."),
-            ]} />
-            <p className="mt-4">{t("Dispositivos pendentes não consomem licença. A capacidade passa a ser usada somente quando um dispositivo é aprovado como administrado.")}</p>
-          </ContentPanel>
-
-          <ContentPanel eyebrow={t("Agentes")} title={t("Instalação e aprovação")}>
-            <CheckList items={[
-              t("Gere um código de enrollment no console DMC."),
-              t("Instale o agente localmente informando URL do servidor e código."),
-              t("Aguarde o autorregistro aparecer como pendente."),
-              t("Confira nome, sistema e identidade antes de aprovar."),
-              t("Remova ou rejeite registros desconhecidos sem aprová-los."),
-            ]} />
-            <p className="mt-4">{t("Códigos reutilizáveis facilitam implantação em lote, mas continuam exigindo aprovação manual antes de qualquer administração.")}</p>
-          </ContentPanel>
-
-          <ContentPanel eyebrow={t("Ambiente controlado")} title={t("Limitações importantes da fase atual")}>
-            <CheckList items={[
-              t("A versão atual é adequada a validação controlada e ainda não deve ser exposta diretamente à internet."),
-              t("Os pacotes atuais não possuem assinatura Authenticode ou assinatura de repositório Debian; a verificação SHA-256 publicada no portal é obrigatória."),
-              t("TLS/HTTPS de produção, hardening completo e automação comercial avançada fazem parte da evolução."),
-              t("Consulte a página de evolução antes de instalar uma versão em ambiente mais sensível."),
-            ]} />
-          </ContentPanel>
-        </div>
-
-        <div className="mt-10">
-          <ContentPanel eyebrow={t("Biblioteca de guias")} title={t("Passo a passo por etapa da jornada")}>
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-              <strong>{t("Área em elaboração:")}</strong> {t("a biblioteca completa de guias está sendo escrita e será publicada aqui em breve. Cada seção abaixo mostra o escopo planejado — enquanto isso, o início rápido acima cobre o caminho essencial e a página de suporte orienta o diagnóstico de problemas.")}
-            </div>
-            <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <GuideCard title={t("1. Conta comercial")}>{t("Criar conta, confirmar e-mail, configurar MFA, recuperar acesso, idioma e gerenciar ou excluir os dados da conta.")}</GuideCard>
-              <GuideCard title={t("2. Servidor local")}>{t("Requisitos, download verificado, instalação no Windows e no Linux, primeiro acesso, administrador inicial e healthcheck.")}</GuideCard>
-              <GuideCard title={t("3. Ativação e licenciamento")}>{t("Código de ativação, franquia gratuita, chaves promocionais, assinaturas, renovação e migração de instalação.")}</GuideCard>
-              <GuideCard title={t("4. Agentes e dispositivos")}>{t("Instalação Windows e Linux, enrollment, autorregistro, aprovação manual, remoção e atualização remota.")}</GuideCard>
-              <GuideCard title={t("5. Console administrativo")}>{t("Visão geral, dispositivos, grupos, usuários e papéis, sessões, auditoria e configurações da instalação.")}</GuideCard>
-              <GuideCard title={t("6. Operação remota")}>{t("Terminal remoto, comandos, inventário, monitoramento, alertas, processos, serviços e transferência de arquivos.")}</GuideCard>
-              <GuideCard title={t("7. Desktop remoto")}>{t("Permissões por papel, política de consentimento e indicação local, captura de tela, streaming e seleção de monitores.")}</GuideCard>
-              <GuideCard title={t("8. Operação contínua")}>{t("Backup e restauração, atualização do servidor, implantação em massa, diagnóstico, logs e canal de suporte.")}</GuideCard>
-            </div>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a className="marketing-button marketing-button-primary" href="#/conta/downloads">{t("Ir para downloads")}</a>
-              <a className="marketing-button marketing-button-secondary" href="#/evolucao">{t("Ver evolução das versões")}</a>
-            </div>
-          </ContentPanel>
-        </div>
-      </section>
-    </>
-  );
-}
-
 function PricingPage() {
   const { t } = usePortalLang();
   const plans: Array<{ name: string; highlight: string; price: string; description: string; features: string[]; action: string; href: string; badge?: string; featured?: boolean }> = [
@@ -1023,7 +894,7 @@ function PricingPage() {
   );
 }
 
-export function MarketingPageContent({ page }: { page: "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" }) {
+export function MarketingPageContent({ page, guide }: { page: "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing"; guide?: string }) {
   const pages: Record<typeof page, () => ReactNode> = {
     home: () => <HomePage />,
     security: () => <SecurityPage />,
@@ -1031,7 +902,7 @@ export function MarketingPageContent({ page }: { page: "home" | "security" | "ch
     support: () => <SupportPage />,
     supportRequest: () => <SupportRequestPage />,
     about: () => <AboutPage />,
-    help: () => <HelpPage />,
+    help: () => <GuidesPage guideSlug={guide} />,
     pricing: () => <PricingPage />,
   };
   return <>{pages[page]()}</>;

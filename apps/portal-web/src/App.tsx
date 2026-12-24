@@ -209,7 +209,7 @@ export default function App() {
   if (route.kind === "marketing") {
     return (
       <MarketingLayout page={route.page} authenticated={authState === "authenticated"}>
-        {route.page === "contract" ? <ContractPage version={route.version} langOverride={route.lang} /> : <MarketingPageContent page={route.page} />}
+        {route.page === "contract" ? <ContractPage version={route.version} langOverride={route.lang} /> : <MarketingPageContent page={route.page} guide={route.guide} />}
       </MarketingLayout>
     );
   }

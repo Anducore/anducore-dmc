@@ -3,7 +3,7 @@ export type AccountPage = "overview" | "codes" | "installations" | "downloads" |
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
 export type PortalRoute =
-  | { kind: "marketing"; page: MarketingPageKey; version?: string; lang?: string }
+  | { kind: "marketing"; page: MarketingPageKey; version?: string; lang?: string; guide?: string }
   | { kind: "auth"; view: AuthRouteView; token: string }
   | { kind: "account"; page: AccountPage }
   | { kind: "admin" };
@@ -13,6 +13,10 @@ export function parsePortalRoute(hash: string): PortalRoute {
   const params = new URLSearchParams(query);
   const token = params.get("token") ?? "";
   const lang = params.get("lang") ?? "";
+
+  if (path.startsWith("#/guias/")) {
+    return { kind: "marketing", page: "help", guide: decodeURIComponent(path.slice("#/guias/".length)) };
+  }
 
   if (path.startsWith("#/contrato/v/")) {
     return { kind: "marketing", page: "contract", version: decodeURIComponent(path.slice("#/contrato/v/".length)), lang: lang || undefined };
@@ -98,7 +102,7 @@ export function canonicalHashForRoute(route: PortalRoute): string {
         const langSuffix = route.lang ? `?lang=${encodeURIComponent(route.lang)}` : "";
         return route.version ? `#/contrato/v/${encodeURIComponent(route.version)}${langSuffix}` : `#/contrato${langSuffix}`;
       }
-      case "help": return "#/guias";
+      case "help": return route.guide ? `#/guias/${encodeURIComponent(route.guide)}` : "#/guias";
       case "pricing": return "#/planos";
       default: return "#/";
     }
