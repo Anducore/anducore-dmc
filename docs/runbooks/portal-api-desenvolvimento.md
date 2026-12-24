@@ -1182,6 +1182,16 @@ A publicação dos seis artefatos 0.5.0 e a atualização do portal comercial na
 - validação machine-to-machine real: o servidor DMC de laboratório (Windows x64, 0.4.1) detectou a 0.5.0 no portal de produção com sua credencial real (`POST /server-update/check` manual pelo console), baixou o pacote assinado de 37,6 MiB, criou o backup criptografado de contingência, executou o instalador e reiniciou o serviço pelo mecanismo assistido — confirmado em `Servidor atualizado para 0.5.0` com a interface de volta online em cerca de um minuto. Esta atualização exerceu em uso real o caminho de upgrade MSI de servidor endurecido nesta release;
 - validação do canal de atualização de agentes em uso real: os dispositivos CUBE e LAPTOP-077 (Windows x64, agentes 0.4.x) autoatualizaram para **0.5.0 online** pelo canal remoto assim que o servidor atualizado os atendeu (atualização automática de agentes ativada no laboratório) — o mesmo caminho de upgrade MSI de agente cujas falhas motivaram a blindagem de empacotamento da 0.5.0, agora validado de ponta a ponta em produção de laboratório. INSPIRON (0.4.1) e INSIDER (0.2.27) permanecem offline e atualizarão na próxima conexão.
 
+### 6.11.57 — Sinais de confiança do site: responsável, contato direto e security.txt
+
+Deploy só do `caddy` (commit `84deaa2`) — melhorias de credibilidade do site comercial, sem mudança de API:
+
+- **Sobre**: novo painel "Quem está por trás" com o responsável identificado (André Ricardo Duarte, Monte Mor/SP — Brasil), declaração honesta de operação como pessoa física durante o beta (CNPJ previsto para a abertura comercial) e links de contato (`mailto:support@anducore.com` + LinkedIn).
+- **Suporte + rodapé**: e-mail `support@anducore.com` visível como contato direto.
+- **`/.well-known/security.txt`**: servido pelo Caddy a partir de `apps/portal-web/public/.well-known/` (Vite copia `public/` para a raiz do dist; `try_files` resolve sem extensão de rota). Conteúdo: contatos mailto/URL, `Expires` (revisitar antes do fim de 2027), `Preferred-Languages`.
+- **Segurança/LGPD**: card "Telemetria de licenciamento" reescrito para explicitar o escopo da nova coleta da 0.8.2 — apenas quantidade agregada de dispositivos, sem identificadores ou dados individuais.
+- **Nota de acesso à VPS Contabo** (nova produção, `VPS-PORTAL`): SSH usa a chave `~/.ssh/chave-deploy-portal` (`ssh -i`), usuário `ubuntu`; monitor roda em `/usr/local/bin/monitor.sh` dentro do container (o caminho `/monitor.sh` do layout Oracle não existe aqui).
+
 ### 6.11.56 — Publicação da versão 0.8.2 dos artefatos servidor/agente
 
 Catálogo de produção ativado com os seis artefatos 0.8.2 (MSIs servidor/agente Windows + DEBs amd64/arm64 de ambos), todos com manifestos Ed25519 assinados — commit da release `582f20d`, pacote `portal-artifacts-0.8.2.tar.gz` SHA-256 `b5d1c72f18d8d80f9047393bd67fc829f073a09c11df5d69b10c1393558117e5`.
