@@ -9,6 +9,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 - **Modo `disabled` ficou verdadeiramente silencioso também na visualização de área de trabalho**: agentes 0.8.4+ suprimem a faixa persistente de sessão quando a política efetiva é `disabled`; agentes anteriores, que a exibiriam sempre, são recusados com `409 silent_desktop_unsupported` — falha fechada nos dois sentidos. A permissão `unattended` segue exigida por operador.
 - Console: novo bloco "Consentimento local" nos cartões de grupo e o painel do dispositivo passou a mostrar a fonte da política efetiva.
 - Validação: suítes Go do servidor e dos agentes verdes (novos testes de CRUD, precedência e desempate multi-grupo), `tsc` + `vite build` do admin-web limpos; o teste WebRTC `TestDesktopStreamH264RTCSignalingAndRelay` permanece flake temporal conhecido — passa isolado.
+- Instaladores Windows/DEB Linux 0.8.4, manifestos assinados e pacote de artefatos foram gerados/validados; o portal comercial de produção e o catálogo operacional foram publicados em 0.8.4 no mesmo dia, com a stack inteira recriada nas imagens `anducore/*:0.8.4` (incluindo as correções do monitor da 0.8.3, que ainda não estavam implantadas), catálogo ativado atomicamente com verificação SHA-256 e monitoramento final 15/15.
 
 ## 2026-12-23 — Portal: Etapa 2 de operação comercial completa
 
