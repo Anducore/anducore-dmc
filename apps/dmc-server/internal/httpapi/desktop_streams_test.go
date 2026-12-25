@@ -112,7 +112,7 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("agente não recebeu início de stream")
 	}
-	if start.TargetFps != 5 || start.JpegQuality != 70 || start.ConsentMode != remoteAccessConsentDisabled || start.RequestedBy == "" || start.MonitorSelection != "all" {
+	if start.TargetFps != 5 || start.JpegQuality != 70 || start.ConsentMode != remoteAccessConsentNotify || start.RequestedBy == "" || start.MonitorSelection != "all" {
 		t.Fatalf("parâmetros entregues ao agente inesperados: %#v", start)
 	}
 	if created["monitor_selection"] != "all" {

@@ -2337,7 +2337,7 @@ paths:
     get:
       tags: [devices]
       summary: Consulta a política de consentimento local efetiva do dispositivo
-      description: Disponível somente para administradores. Retorna a política global do servidor, a exceção própria do dispositivo quando existente e a política efetiva resultante. A exceção por dispositivo atende servidores não supervisionados e terminais de monitoração sem usuário local, prevalecendo sobre a política global; tempo limite nulo na exceção herda o tempo limite global.
+      description: Disponível somente para administradores. Retorna a política global do servidor, a política de grupo aplicável quando existente, a exceção própria do dispositivo quando existente e a política efetiva resultante. A precedência é dispositivo > grupo > global; tempo limite nulo em um nível herda o tempo limite do nível seguinte que o defina. Quando o dispositivo pertence a vários grupos com política, vale a mais protetiva do usuário local e, em empate de modo, o menor tempo limite definido. A exceção por dispositivo atende servidores não supervisionados e terminais de monitoração sem usuário local.
       security:
         - sessionCookie: []
       parameters:
@@ -2427,6 +2427,104 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: Dispositivo ou exceção não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /device-groups/{id}/consent-policy:
+    get:
+      tags: [device-groups]
+      summary: Consulta a política de consentimento local do grupo de dispositivos
+      description: Disponível somente para administradores. Retorna a política global do servidor e a exceção própria do grupo quando existente. A exceção por grupo prevalece sobre a política global para todos os membros e perde somente para a exceção individual de cada dispositivo; quando um dispositivo pertence a vários grupos com política, vale o modo mais protetivo do usuário local e, em empate, o menor tempo limite definido.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Exceção do grupo e política global
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceGroupConsentPolicyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo de dispositivos não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags: [device-groups]
+      summary: Cria ou substitui a exceção de consentimento local do grupo de dispositivos
+      description: Disponível somente para administradores. O modo precisa ser `disabled`, `notify` ou `consent`. O tempo limite é opcional e, quando informado, deve ficar entre 15 e 120 segundos; omitido, herda o tempo limite global. A exceção vale para terminal remoto, execução de comandos, captura e visualização de área de trabalho de todos os membros do grupo que não possuírem exceção própria. Alterações são auditadas porque reduzir consentimento enfraquece a proteção do usuário local.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDeviceConsentPolicyRequest'
+      responses:
+        '200':
+          description: Política do grupo após a gravação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceGroupConsentPolicyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo de dispositivos não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [device-groups]
+      summary: Remove a exceção de consentimento do grupo e restaura a herança da política global
+      description: Disponível somente para administradores. Remove a exceção gravada do grupo; os membros sem exceção própria voltam a herdar a política global do servidor (ou a de outro grupo aplicável). A alteração é auditada. Responde 404 quando o grupo não possui exceção própria.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Política do grupo após a remoção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceGroupConsentPolicyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Grupo de dispositivos ou exceção não encontrados
           content:
             application/json:
               schema:
@@ -5856,7 +5954,7 @@ components:
           type: string
           enum: [disabled, notify, consent]
           default: disabled
-          description: Política local para terminal remoto e comandos. disabled preserva acesso unattended sem aviso; notify exibe indicação local em melhor esforço sem bloquear; consent exige aprovação explícita de usuário interativo local e falha fechada em recusa, timeout, ausência de sessão gráfica ou mecanismo indisponível. Modos diferentes de disabled exigem agente 0.2.24 ou superior.
+          description: Política local global para terminal remoto, comandos e acesso à área de trabalho — o nível mais amplo da cadeia, sobre a qual prevalecem a política por grupo de dispositivos e a exceção individual do dispositivo (dispositivo > grupo > global). notify é o padrão de fábrica e exibe indicação local em melhor esforço sem bloquear; consent exige aprovação explícita de usuário interativo local e falha fechada em recusa, timeout, ausência de sessão gráfica ou mecanismo indisponível; disabled realiza acesso unattended sem nenhum aviso local. Modos diferentes de disabled exigem agente 0.2.24 ou superior; visualização de área de trabalho com modo disabled exige agente 0.8.4 ou superior (agentes anteriores sempre exibem a faixa persistente de sessão) e a permissão unattended do operador.
         remote_access_consent_timeout_seconds:
           type: integer
           minimum: 15
@@ -6718,7 +6816,11 @@ components:
           properties:
             inherited:
               type: boolean
-              description: Verdadeiro quando o dispositivo não possui exceção própria e herda a política global
+              description: Verdadeiro quando o dispositivo não possui exceção própria e herda a política do grupo ou a global
+            source:
+              type: string
+              enum: [device, group, global]
+              description: Nível que decidiu a política efetiva — exceção própria do dispositivo, política de um de seus grupos ou política global
             effective:
               $ref: '#/components/schemas/ConsentModeTimeoutPair'
             override:
@@ -6734,6 +6836,39 @@ components:
                   type: integer
                 updated_at:
                   type: integer
+            group:
+              $ref: '#/components/schemas/DeviceGroupConsentPolicyOverride'
+              description: Política de grupo aplicável ao dispositivo (a mais protetiva quando há várias); presente mesmo quando a exceção própria prevalece
+        global:
+          $ref: '#/components/schemas/ConsentModeTimeoutPair'
+    DeviceGroupConsentPolicyOverride:
+      type: object
+      properties:
+        group_id:
+          type: string
+        group_name:
+          type: string
+        consent_mode:
+          type: string
+          enum: [disabled, notify, consent]
+        consent_timeout_seconds:
+          type: integer
+          nullable: true
+        created_at:
+          type: integer
+        updated_at:
+          type: integer
+    DeviceGroupConsentPolicyResponse:
+      type: object
+      properties:
+        policy:
+          type: object
+          properties:
+            inherited:
+              type: boolean
+              description: Verdadeiro quando o grupo não possui exceção própria e seus membros herdam a política global
+            override:
+              $ref: '#/components/schemas/DeviceGroupConsentPolicyOverride'
         global:
           $ref: '#/components/schemas/ConsentModeTimeoutPair'
     PutDeviceConsentPolicyRequest:

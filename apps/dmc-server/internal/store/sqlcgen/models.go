@@ -68,6 +68,15 @@ type DeviceGroup struct {
 	UpdatedAt   int64          `json:"updated_at"`
 }
 
+type DeviceGroupConsentPolicy struct {
+	GroupID               string         `json:"group_id"`
+	ConsentMode           string         `json:"consent_mode"`
+	ConsentTimeoutSeconds sql.NullInt64  `json:"consent_timeout_seconds"`
+	CreatedBy             sql.NullString `json:"created_by"`
+	CreatedAt             int64          `json:"created_at"`
+	UpdatedAt             int64          `json:"updated_at"`
+}
+
 type DeviceGroupMembership struct {
 	GroupID   string         `json:"group_id"`
 	DeviceID  string         `json:"device_id"`

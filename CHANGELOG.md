@@ -4,6 +4,29 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.8.4] — 2026-12-25 — política de consentimento em três níveis e acesso remoto sem indicação local
+
+### Adicionado
+
+- **Política de consentimento local por grupo de dispositivos**: nova tabela `device_group_consent_policies` (migração `000030`) e endpoints `GET/PUT/DELETE /device-groups/{id}/consent-policy`, restritos a administradores e auditados (`device_group.consent_policy_updated`/`removed`). A política de consentimento passa a resolver em três níveis com precedência **dispositivo > grupo > global**: a exceção do grupo vale para todos os membros sem exceção própria e perde somente para a exceção individual do dispositivo. Tempo limite nulo em um nível herda o tempo limite do nível seguinte que o defina. Quando um dispositivo pertence a vários grupos com política, vale o modo mais protetivo do usuário local (`consent` > `notify` > `disabled`) e, em empate de modo, o menor tempo limite definido. `GET /devices/{id}/consent-policy` passa a reportar `source` (`device`/`group`/`global`) e a política de grupo vencedora.
+- **Painel de consentimento por grupo no console** (admin-web): novo bloco "Consentimento local" em cada grupo da página Grupos, com os mesmos três modos e herança do global. O painel de consentimento do dispositivo passa a exibir a fonte da política efetiva (exceção própria, grupo com nome ou política global).
+- **Acesso remoto verdadeiramente sem indicação local**: no modo `disabled`, o agente deixa de exibir a faixa persistente de sessão de área de trabalho — até a 0.8.x ela aparecia em qualquer modo por decisão de segurança. A supressão exige agente 0.8.4 ou superior: agentes anteriores, que não sabem suprimir a faixa, são recusados com `409 silent_desktop_unsupported` em streams `disabled` para não quebrar a promessa do modo. Terminal, comandos e capturas em `disabled` seguem sem aviso em qualquer versão. O acesso sem supervisão continua exigindo a permissão `unattended` do operador além da permissão base.
+
+### Alterado
+
+- **Indicação local `notify` é o novo padrão de fábrica**: instalações que nunca gravaram `server-settings` passam a indicar localmente as operações remotas em vez de operar silenciosas; valores persistidos inválidos também normalizam para `notify` — a falha sempre pende para a indicação, nunca para o silêncio. Instalações que já haviam gravado `disabled` explicitamente não são alteradas. Agentes anteriores a 0.2.24 passam a ser bloqueados por padrão até que a política seja rebaixada conscientemente.
+
+### Validação
+
+- Suíte `go test ./apps/dmc-server/...` e `go test ./agents/...` verdes — incluindo novos testes de CRUD, precedência e desempate multi-grupo da política de consentimento; testes de pipeline que assumiam o padrão antigo passaram a declará-lo explicitamente.
+- `tsc --noEmit` e `vite build` do admin-web limpos.
+
+## [0.8.3] — 2026-12-24 — monitoramento tolerante a janelas de deploy
+
+### Portal (deploy contínuo, sem artefato versionado)
+
+- **portal-monitor deixa de disparar alertas falsos durante deploys**: até a 0.8.2, cada `docker compose up -d --build` recriava a stack e o monitor rodava a primeira verificação antes dos demais containers ficarem healthy — o deploy da 0.8.1 gerou três e-mails de falha (`containers`, `api-externa`, `tls`) seguidos de recuperação menos de um minuto depois. Três proteções absorvem a janela normal de recriação sem silenciar falhas reais: espera de arranque antes da primeira rodada (`MONITOR_STARTUP_DELAY_SECONDS`, 120s); janela de acomodação na verificação de containers, que trata `ausente`/`parado`/`starting` como transitórios e re-sonda a cada `MONITOR_SETTLE_POLL_SECONDS` (15s) até `MONITOR_SETTLE_MAX_SECONDS` (120s) — `unhealthy` após o `start_period` do healthcheck segue imediato; e segunda sondagem de `api-externa` e `tls` após `MONITOR_EXTERNAL_RETRY_SECONDS` (60s) quando a primeira falha. Falhas reais continuam alertando, apenas 1–2 minutos depois. Variáveis documentadas em `infra/portal/docker/.env.example` e no runbook §6.11.2.
+
 ## [0.8.2] — 2026-12-24 — link de suporte no console e contagem agregada de dispositivos no licenciamento
 
 ### Adicionado

@@ -660,11 +660,30 @@ export interface RemoteAccessOverrideResponse {
   override: RemoteAccessOverride;
 }
 
+export interface DeviceGroupConsentPolicyOverride {
+  group_id: string;
+  group_name: string;
+  consent_mode: "disabled" | "notify" | "consent";
+  consent_timeout_seconds: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface DeviceConsentPolicyResponse {
   policy: {
     inherited: boolean;
+    source: "device" | "group" | "global";
     effective: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number };
     override?: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number | null; created_at: number; updated_at: number };
+    group?: DeviceGroupConsentPolicyOverride;
+  };
+  global: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number };
+}
+
+export interface DeviceGroupConsentPolicyResponse {
+  policy: {
+    inherited: boolean;
+    override?: DeviceGroupConsentPolicyOverride;
   };
   global: { consent_mode: "disabled" | "notify" | "consent"; consent_timeout_seconds: number };
 }

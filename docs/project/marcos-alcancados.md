@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-25 — 0.8.4: política de consentimento em três níveis e acesso remoto sem indicação local
+
+- A política de consentimento local ganhou o nível de grupo (`000030_device_group_consent_policies.sql`, endpoints `GET/PUT/DELETE /device-groups/{id}/consent-policy` auditados e restritos a administradores), completando a cadeia **dispositivo > grupo > global**: a exceção do grupo vale para membros sem exceção própria, o tempo limite nulo herda do nível seguinte e, entre vários grupos com política, vale o modo mais protetivo do usuário local com o menor tempo limite definido em empate. A resposta do dispositivo passa a expor a fonte efetiva (`device`/`group`/`global`) e o grupo vencedor.
+- **Indicação local virou padrão de fábrica**: `notify` substitui `disabled` como modo global inicial e como normalização de valores inválidos — operações remotas só ficam silenciosas por escolha explícita do administrador. Instalações com `disabled` gravado não são alteradas.
+- **Modo `disabled` ficou verdadeiramente silencioso também na visualização de área de trabalho**: agentes 0.8.4+ suprimem a faixa persistente de sessão quando a política efetiva é `disabled`; agentes anteriores, que a exibiriam sempre, são recusados com `409 silent_desktop_unsupported` — falha fechada nos dois sentidos. A permissão `unattended` segue exigida por operador.
+- Console: novo bloco "Consentimento local" nos cartões de grupo e o painel do dispositivo passou a mostrar a fonte da política efetiva.
+- Validação: suítes Go do servidor e dos agentes verdes (novos testes de CRUD, precedência e desempate multi-grupo), `tsc` + `vite build` do admin-web limpos; o teste WebRTC `TestDesktopStreamH264RTCSignalingAndRelay` permanece flake temporal conhecido — passa isolado.
+
 ## 2026-12-23 — Portal: Etapa 2 de operação comercial completa
 
 - **Mudança de assinatura com regra comercial do mantenedor**: upgrades e aumentos de quantidade cobrados imediatamente no Paddle com `prorated_immediately`; downgrades e reduções agendados localmente (`pending_*`) e aplicados por um novo job de manutenção ~2h antes do fim do período pago com `do_not_bill` — necessário porque o Paddle não agenda mudanças de itens. Janela de 30 minutos antes da próxima cobrança protegida.

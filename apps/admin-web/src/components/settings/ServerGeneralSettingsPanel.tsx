@@ -139,15 +139,15 @@ export default function ServerGeneralSettingsPanel() {
             <section className="py-4 first:pt-1">
               <h3 className="text-sm font-medium text-slate-100">{t("Indicação e consentimento local")}</h3>
               <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
-                {t("Controla se terminal remoto e execução de comandos são apenas sinalizados na sessão gráfica local ou exigem autorização explícita de um usuário presente no dispositivo. Em modo de consentimento, ausência de resposta, recusa, ausência de sessão gráfica ou indisponibilidade do mecanismo local negam a operação.")}
+                {t("Política global: controla se terminal remoto, execução de comandos e acesso à área de trabalho são apenas sinalizados na sessão gráfica local ou exigem autorização explícita de um usuário presente no dispositivo. É o nível mais amplo da cadeia — a política por grupo de dispositivos prevalece sobre ela e a exceção individual do dispositivo prevalece sobre ambas. Em modo de consentimento, ausência de resposta, recusa, ausência de sessão gráfica ou indisponibilidade do mecanismo local negam a operação.")}
               </p>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <SelectField
-                  label={t("Política para terminal e comandos")}
+                  label={t("Política global de consentimento")}
                   value={serverSettings?.remote_access_consent_mode ?? "disabled"}
                   disabled={savingServerSettings || !serverSettings}
                   onChange={(event) => changeRemoteAccessConsentMode(event.target.value as ServerSettings["remote_access_consent_mode"])}
-                  hint={t("A política exige agente 0.2.24 ou superior; agentes mais antigos são bloqueados enquanto ela estiver ativa para evitar contorno silencioso.")}
+                  hint={t("Indicar ou exigir consentimento exige agente 0.2.24 ou superior; agentes mais antigos são bloqueados enquanto esses modos estiverem vigentes para evitar contorno silencioso. Já a visualização de área de trabalho sem nenhuma indicação local (modo Desativada) exige agente 0.8.4 ou superior e a permissão Acesso não supervisionado por operador.")}
                 >
                   <option value="disabled">{t("Desativada — acesso unattended sem aviso local")}</option>
                   <option value="notify">{t("Indicar localmente sem bloquear")}</option>

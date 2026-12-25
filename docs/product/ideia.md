@@ -383,6 +383,8 @@ Quando aplicável, deverão ser utilizados mecanismos nativos de terminal, como 
 
 Implementação inicial da versão 0.2.24: terminal interativo e execução de comandos passaram a ter permissões independentes na matriz RBAC por papel, grupo de dispositivos e computador individual. Nas configurações do servidor, o administrador pode manter acesso unattended sem aviso, indicar localmente sem bloquear ou exigir consentimento de um usuário presente na sessão gráfica antes da operação. O modo de consentimento falha fechada quando não há resposta, sessão gráfica ou mecanismo local compatível; o conteúdo do comando não é exibido no aviso porque pode conter segredos. Desde a versão 0.2.26, a captura estática da área de trabalho usa a mesma política central de indicação/consentimento e a permissão independente `desktop`; quando o desktop remoto interativo for implementado, a política poderá ser separada e ampliada com encerramento local, timeout de sessão e modo unattended explícito.
 
+Desde a versão 0.8.4, a política de consentimento resolve em três níveis — global do servidor, grupo de dispositivos e exceção individual do dispositivo — com precedência dispositivo > grupo > global, e a indicação local passou a ser o padrão de fábrica: o administrador precisa optar explicitamente pelo modo sem aviso. Nesse modo, a sessão de visualização da área de trabalho não exibe nenhuma indicação persistente no dispositivo (agente 0.8.4 ou superior), e o operador continua exigindo a permissão `unattended`.
+
 ## 8. Monitoramento de dispositivos
 
 O DMC deverá coletar e apresentar informações de funcionamento dos dispositivos, com baixo impacto de desempenho.

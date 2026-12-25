@@ -121,6 +121,7 @@ func waitForDeviceOnline(t *testing.T, handler http.Handler, cookie *http.Cookie
 func TestRemoteTerminalPipeline(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
+	setGlobalConsentPolicy(t, handler, cookie, "disabled")
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.14")
 
 	httpServer := httptest.NewServer(handler)
@@ -226,6 +227,7 @@ func TestRemoteTerminalPipeline(t *testing.T) {
 func TestRemoteUserTerminalCredentialsPipeline(t *testing.T) {
 	handler, db := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
+	setGlobalConsentPolicy(t, handler, cookie, "disabled")
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.17")
 
 	httpServer := httptest.NewServer(handler)
@@ -295,6 +297,7 @@ func TestRemoteUserTerminalCredentialsPipeline(t *testing.T) {
 func TestRemoteUserTerminalRejectedForOlderAgent(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
+	setGlobalConsentPolicy(t, handler, cookie, "disabled")
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.14")
 
 	httpServer := httptest.NewServer(handler)
@@ -343,6 +346,7 @@ func TestRemoteUserTerminalRejectedForOlderAgent(t *testing.T) {
 func TestRemoteCommandExecutionPipeline(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
+	setGlobalConsentPolicy(t, handler, cookie, "disabled")
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.14")
 
 	httpServer := httptest.NewServer(handler)
@@ -412,6 +416,7 @@ func TestRemoteCommandExecutionPipeline(t *testing.T) {
 func TestLinuxRemoteOperationsUseLinuxShells(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
+	setGlobalConsentPolicy(t, handler, cookie, "disabled")
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDeviceForOS(t, handler, cookie, "0.1.27", "linux", "Ubuntu 24.04 LTS")
 
 	httpServer := httptest.NewServer(handler)
@@ -621,8 +626,14 @@ func TestRemoteAccessUnattendedPermissionRequired(t *testing.T) {
 		t.Fatalf("criar concessão de comando status=%d body=%s", response.Code, response.Body.String())
 	}
 
-	// Política efetiva padrão é disabled: comando unattended exige a
-	// permissão própria — a concessão de command não basta.
+	// Política efetiva desabilitada no dispositivo: comando unattended exige
+	// a permissão própria — a concessão de command não basta. (A política
+	// global padrão é notify; a exceção explicita o cenário unattended.)
+	policyBody, _ := json.Marshal(map[string]any{"consent_mode": "disabled"})
+	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/devices/"+deviceID+"/consent-policy", policyBody, adminCookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("política disabled status=%d body=%s", response.Code, response.Body.String())
+	}
 	status, body := commandProbeStatus(t, handler, operatorCookie, deviceID)
 	if status != http.StatusForbidden || !strings.Contains(body, "remote_access_forbidden") {
 		t.Fatalf("comando unattended sem permissão status=%d body=%s", status, body)
@@ -647,7 +658,7 @@ func TestRemoteAccessUnattendedPermissionRequired(t *testing.T) {
 
 	// Exigindo consentimento local (notify), unattended deixa de ser
 	// necessário — a barreira passa a ser o usuário no dispositivo.
-	policyBody, _ := json.Marshal(map[string]any{"consent_mode": "notify"})
+	policyBody, _ = json.Marshal(map[string]any{"consent_mode": "notify"})
 	response = performJSONRequest(t, handler, http.MethodPut, "/api/v1/devices/"+deviceID+"/consent-policy", policyBody, adminCookie, true)
 	if response.Code != http.StatusOK {
 		t.Fatalf("política notify status=%d body=%s", response.Code, response.Body.String())

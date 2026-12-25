@@ -39,10 +39,13 @@ type serverSettingsUpdate struct {
 	RemoteAccessConsentTimeoutSeconds *uint32 `json:"remote_access_consent_timeout_seconds"`
 }
 
+// O modo notify é o padrão global: operações remotas sempre exibem indicação
+// local a menos que um administrador reduza explicitamente o nível para o
+// servidor, um grupo ou um dispositivo.
 func defaultServerSettings() serverSettings {
 	return serverSettings{
 		AgentAutoUpdate:                   false,
-		RemoteAccessConsentMode:           remoteAccessConsentDisabled,
+		RemoteAccessConsentMode:           remoteAccessConsentNotify,
 		RemoteAccessConsentTimeoutSeconds: defaultRemoteAccessConsentTimeoutSeconds,
 	}
 }
@@ -56,9 +59,11 @@ func remoteAccessConsentModeValid(mode string) bool {
 	}
 }
 
+// Valores inválidos persistidos são normalizados para notify — falha na
+// direção da indicação local, nunca na do acesso silencioso.
 func normalizeServerSettings(settings serverSettings) serverSettings {
 	if !remoteAccessConsentModeValid(settings.RemoteAccessConsentMode) {
-		settings.RemoteAccessConsentMode = remoteAccessConsentDisabled
+		settings.RemoteAccessConsentMode = remoteAccessConsentNotify
 	}
 	if settings.RemoteAccessConsentTimeoutSeconds == 0 ||
 		settings.RemoteAccessConsentTimeoutSeconds < minRemoteAccessConsentTimeoutSeconds ||

@@ -888,17 +888,22 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 						return
 					}
 					// Indicação persistente durante a sessão quando a
-					// plataforma suporta — mesmo desenho do terminal. Vale
-					// para qualquer consent_mode: em sessões unattended
-					// (consentimento desabilitado) a sinalização local é
-					// ainda mais importante.
+					// plataforma suporta — mesmo desenho do terminal. O modo
+					// disabled suprime a sinalização: é a escolha explícita do
+					// administrador para acesso verdadeiramente unattended
+					// (servidores não supervisionados, terminais de
+					// monitoração), protegida no servidor pela permissão
+					// unattended e por exigência de versão do agente.
 					var indication LocalIndication
-					if starter, ok := operations.LocalConsent.(LocalIndicationStarter); ok {
-						if started, err := starter.StartIndication(connectionCtx, LocalConsentRequest{
-							Operation: "visualização remota da área de trabalho", Detail: detail,
-							RequestedBy: request.RequestedBy, Mode: request.ConsentMode, TimeoutSeconds: request.ConsentTimeoutSeconds,
-						}); err == nil {
-							indication = started
+					mode := strings.ToLower(strings.TrimSpace(request.ConsentMode))
+					if mode != "" && mode != "disabled" {
+						if starter, ok := operations.LocalConsent.(LocalIndicationStarter); ok {
+							if started, err := starter.StartIndication(connectionCtx, LocalConsentRequest{
+								Operation: "visualização remota da área de trabalho", Detail: detail,
+								RequestedBy: request.RequestedBy, Mode: request.ConsentMode, TimeoutSeconds: request.ConsentTimeoutSeconds,
+							}); err == nil {
+								indication = started
+							}
 						}
 					}
 					reporter := newDesktopStreamChannelReporter(connectionCtx, writer, indication)

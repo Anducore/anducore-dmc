@@ -92,7 +92,7 @@ func TestDesktopCapturePipelineAndImageRetrieval(t *testing.T) {
 		if request.MaxWidth != 800 || request.MaxHeight != 600 || request.JpegQuality != 80 {
 			t.Fatalf("opções entregues ao agente inesperadas: %#v", request)
 		}
-		if request.ConsentMode != remoteAccessConsentDisabled || request.RequestedBy == "" {
+		if request.ConsentMode != remoteAccessConsentNotify || request.RequestedBy == "" {
 			t.Fatalf("metadados de consentimento/solicitante inesperados: %#v", request)
 		}
 	case <-time.After(2 * time.Second):

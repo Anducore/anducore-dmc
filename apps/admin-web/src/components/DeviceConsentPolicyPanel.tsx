@@ -51,7 +51,7 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
     try {
       if (selection === "inherit") {
         await api<DeviceConsentPolicyResponse>(`/devices/${encodeURIComponent(device.id)}/consent-policy`, { method: "DELETE" });
-        setFeedback(t("Exceção removida. O dispositivo voltou a herdar a política global do servidor."));
+        setFeedback(t("Exceção removida. O dispositivo voltou a herdar a política do grupo ou a global."));
       } else {
         const body: { consent_mode: ConsentMode; consent_timeout_seconds?: number } = { consent_mode: selection };
         if (selection === "consent" && customTimeout.trim() !== "") {
@@ -79,7 +79,7 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
       <Card className="max-w-3xl p-5">
         <h2 className="text-base font-semibold text-slate-100">{t("Política de consentimento local do dispositivo")}</h2>
         <p className="mt-2 text-sm leading-6 text-slate-400">
-          {t("Define se terminal remoto, execução de comandos e captura de área de trabalho exigem autorização de um usuário presente neste dispositivo, são apenas indicados localmente ou ocorrem sem aviso. Servidores não supervisionados e terminais de monitoração em locais inacessíveis não têm quem consinta; use a exceção por dispositivo para esses casos sem abrir mão da proteção no restante do parque.")}
+          {t("Define se terminal remoto, execução de comandos, captura e visualização de área de trabalho exigem autorização de um usuário presente neste dispositivo, são apenas indicados localmente ou ocorrem sem aviso. Servidores não supervisionados e terminais de monitoração em locais inacessíveis não têm quem consinta; use a exceção por dispositivo para esses casos sem abrir mão da proteção no restante do parque. A exceção do dispositivo prevalece sobre a do grupo e esta sobre a política global.")}
         </p>
 
         {error ? <div className="mt-4"><Alert variant="error">{error}</Alert></div> : null}
@@ -93,13 +93,26 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
                 {consentModeLabel(data.global.consent_mode, t)}
                 {data.global.consent_mode === "consent" ? ` — ${data.global.consent_timeout_seconds}s` : ""}
               </span>
+              {data.policy.group ? (
+                <span>
+                  <span className="text-slate-500">{t("Grupo {name}", { name: data.policy.group.group_name })}: </span>
+                  {consentModeLabel(data.policy.group.consent_mode, t)}
+                  {data.policy.group.consent_mode === "consent" ? ` — ${data.policy.group.consent_timeout_seconds ?? data.global.consent_timeout_seconds}s` : ""}
+                </span>
+              ) : null}
               <span>
                 <span className="text-slate-500">{t("Vigente neste dispositivo")}: </span>
                 <span className="font-medium text-cyan-200">
                   {consentModeLabel(data.policy.effective.consent_mode, t)}
                   {data.policy.effective.consent_mode === "consent" ? ` — ${data.policy.effective.consent_timeout_seconds}s` : ""}
                 </span>
-                {data.policy.inherited ? <span className="text-slate-500"> ({t("herdada")})</span> : <span className="text-amber-300"> ({t("exceção própria")})</span>}
+                {data.policy.source === "device" ? (
+                  <span className="text-amber-300"> ({t("exceção própria")})</span>
+                ) : data.policy.source === "group" ? (
+                  <span className="text-slate-500"> ({t("herdada do grupo")})</span>
+                ) : (
+                  <span className="text-slate-500"> ({t("herdada da política global")})</span>
+                )}
               </span>
             </div>
           </div>
@@ -111,9 +124,9 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
             value={selection}
             disabled={saving}
             onChange={(event) => setSelection(event.target.value as PolicySelection)}
-            hint={t("A exceção por dispositivo prevalece sobre a política global e é registrada em auditoria. Agentes anteriores a 0.2.24 não suportam indicação/consentimento e são bloqueados enquanto esses modos estiverem vigentes. No modo Desativada (unattended), cada operador ainda precisa da permissão Acesso não supervisionado — não basta a política do dispositivo.")}
+            hint={t("A exceção por dispositivo prevalece sobre a política do grupo e a global, e é registrada em auditoria. Agentes anteriores a 0.2.24 não suportam indicação/consentimento e são bloqueados enquanto esses modos estiverem vigentes. No modo Desativada (unattended) cada operador ainda precisa da permissão Acesso não supervisionado, e a visualização de área de trabalho sem nenhuma indicação local exige agente 0.8.4 ou superior.")}
           >
-            <option value="inherit">{t("Herdar a política global do servidor")}</option>
+            <option value="inherit">{t("Herdar a política do grupo ou a global")}</option>
             <option value="disabled">{t("Desativada — acesso unattended sem aviso local")}</option>
             <option value="notify">{t("Indicar localmente sem bloquear")}</option>
             <option value="consent">{t("Exigir consentimento local")}</option>
@@ -125,15 +138,15 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
             max={120}
             value={customTimeout}
             disabled={saving || selection !== "consent"}
-            placeholder={data ? String(data.global.consent_timeout_seconds) : "60"}
+            placeholder={data ? String(data.policy.group?.consent_timeout_seconds ?? data.global.consent_timeout_seconds) : "60"}
             onChange={(event) => setCustomTimeout(event.target.value)}
-            hint={t("Em branco herda o tempo limite global. Entre 15 e 120 segundos quando preenchido.")}
+            hint={t("Em branco herda o tempo limite do grupo ou da política global. Entre 15 e 120 segundos quando preenchido.")}
           />
         </div>
 
         <div className="mt-5 flex items-center gap-3">
           <Button type="button" loading={saving} disabled={saving || !dirty} onClick={() => void save()}>
-            {selection === "inherit" && data && !data.policy.inherited ? t("Remover exceção e herdar global") : t("Salvar política do dispositivo")}
+            {selection === "inherit" && data && !data.policy.inherited ? t("Remover exceção e herdar") : t("Salvar política do dispositivo")}
           </Button>
           {data && !data.policy.inherited && selection !== "inherit" ? (
             <button
@@ -142,7 +155,7 @@ export default function DeviceConsentPolicyPanel({ device }: { device: Device })
               disabled={saving}
               onClick={() => setSelection("inherit")}
             >
-              {t("Voltar a herdar a política global")}
+              {t("Voltar a herdar a política do grupo ou a global")}
             </button>
           ) : null}
         </div>

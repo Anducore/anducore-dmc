@@ -6,6 +6,7 @@ import { Alert, Button, ConfirmDialog, EmptyState, PageHeader, Panel, TextField 
 import { Icon } from "../components/icons";
 import { formatTimestamp } from "../lib/format";
 import GroupUninstallPasswordPanel from "../components/GroupUninstallPasswordPanel";
+import GroupConsentPolicyPanel from "../components/GroupConsentPolicyPanel";
 
 interface GroupDraft {
   name: string;
@@ -47,6 +48,7 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const [creating, setCreating] = useState(false);
   const [editingGroupID, setEditingGroupID] = useState("");
   const [passwordEditorGroupID, setPasswordEditorGroupID] = useState("");
+  const [consentEditorGroupID, setConsentEditorGroupID] = useState("");
   const [editDraft, setEditDraft] = useState<GroupDraft>(emptyGroupDraft);
   const [busyGroupID, setBusyGroupID] = useState("");
   const [membershipEditor, setMembershipEditor] = useState<MembershipEditor | null>(null);
@@ -299,6 +301,9 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
                           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setPasswordEditorGroupID((current) => current === group.id ? "" : group.id)}>
                             {passwordEditorGroupID === group.id ? t("Ocultar senha de desinstalação") : t("Senha de desinstalação")}
                           </Button>
+                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setConsentEditorGroupID((current) => current === group.id ? "" : group.id)}>
+                            {consentEditorGroupID === group.id ? t("Ocultar política de consentimento") : t("Consentimento local")}
+                          </Button>
                           <Button type="button" size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={busy} onClick={() => setGroupPendingDeletion(group)}>{t("Excluir")}</Button>
                         </>
                       ) : null}
@@ -311,6 +316,17 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
                         </p>
                         <div className="mt-3">
                           <GroupUninstallPasswordPanel groupId={group.id} />
+                        </div>
+                      </div>
+                    ) : null}
+                    {isAdmin && consentEditorGroupID === group.id ? (
+                      <div className="mt-4 rounded-md border border-slate-800 bg-slate-950/50 p-4">
+                        <h4 className="text-sm font-medium text-slate-100">{t("Política de consentimento local do grupo")}</h4>
+                        <p className="mt-1 text-xs leading-5 text-slate-400">
+                          {t("Define se operações remotas nos dispositivos membros exigem autorização local, são apenas indicadas ou ocorrem sem aviso. Aplica-se a terminal, comandos, captura e visualização de área de trabalho; a exceção individual de cada dispositivo continua prevalecendo.")}
+                        </p>
+                        <div className="mt-3">
+                          <GroupConsentPolicyPanel groupId={group.id} />
                         </div>
                       </div>
                     ) : null}

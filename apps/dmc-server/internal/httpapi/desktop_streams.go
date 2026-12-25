@@ -30,6 +30,10 @@ const (
 	minimumDesktopStreamAgentVersion        = "0.4.0"
 	minimumDesktopStreamH264AgentVersion    = "0.5.0"
 	minimumDesktopStreamMonitorAgentVersion = "0.7.8"
+	// Agentes anteriores exibem a faixa persistente de sessão remota mesmo com
+	// consent_mode=disabled; a supressão completa da indicação local exige a
+	// versão que condiciona a faixa ao modo efetivo.
+	minimumSilentDesktopStreamAgentVersion = "0.8.4"
 
 	maxRunningDesktopStreamsGlobal = 4
 	desktopStreamStartTimeout      = 30 * time.Second
@@ -154,6 +158,11 @@ func agentSupportsDesktopStreamH264(version string) bool {
 
 func agentSupportsDesktopStreamMonitors(version string) bool {
 	comparison, err := updatemeta.CompareVersions(version, minimumDesktopStreamMonitorAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+func agentSupportsSilentDesktopStream(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumSilentDesktopStreamAgentVersion)
 	return err == nil && comparison >= 0
 }
 
@@ -690,6 +699,13 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
 	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
+		return
+	}
+	// Acesso sem nenhuma indicação local falha fechado em agentes antigos:
+	// eles exibem a faixa persistente de sessão independentemente do modo, o
+	// que quebraria a promessa do modo disabled.
+	if consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled && !agentSupportsSilentDesktopStream(device.AgentVersion.String) {
+		writeError(w, http.StatusConflict, "silent_desktop_unsupported", fmt.Sprintf("acesso remoto sem indicação local exige agente na versão %s ou superior; atualize o agente ou configure um modo com notificação", minimumSilentDesktopStreamAgentVersion))
 		return
 	}
 	// Política unattended explícita: com consentimento local desabilitado

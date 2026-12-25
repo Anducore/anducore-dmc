@@ -20,6 +20,7 @@ import (
 func TestRealWindowsRemoteOperationsEndToEnd(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	cookie := createVerifiedAdminSession(t, handler)
+	setGlobalConsentPolicy(t, handler, cookie, "disabled")
 	deviceID, privateKey, publicKey := enrollRemoteOperationsDevice(t, handler, cookie, "0.1.14")
 
 	httpServer := httptest.NewServer(handler)
