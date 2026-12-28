@@ -236,6 +236,9 @@ func TestBillingCheckoutWebhookAndLicenseCapacityFlow(t *testing.T) {
 	if claims.DeviceLimit != 15 {
 		t.Fatalf("capacidade licenciada=%d, esperada 15", claims.DeviceLimit)
 	}
+	if claims.SubscriptionEndsAt < time.Now().Add(360*24*time.Hour).Unix() {
+		t.Fatalf("subscription_ends_at=%d, esperado próximo de um ano", claims.SubscriptionEndsAt)
+	}
 
 	response = portalJSONRequest(t, handler, http.MethodPost, "/api/v1/billing/webhooks/paddle", webhookBody, nil, headers)
 	if response.Code != http.StatusOK || portalDecode(t, response)["duplicate"] != true {
@@ -305,6 +308,9 @@ func TestBillingCheckoutWebhookAndLicenseCapacityFlow(t *testing.T) {
 	}
 	if claims.DeviceLimit != 5 {
 		t.Fatalf("capacidade após tolerância=%d, esperada 5", claims.DeviceLimit)
+	}
+	if claims.SubscriptionEndsAt != 0 {
+		t.Fatalf("subscription_ends_at=%d após tolerância expirada, esperado ausente", claims.SubscriptionEndsAt)
 	}
 	failureEmailFound := false
 	for _, message := range sender.messages {

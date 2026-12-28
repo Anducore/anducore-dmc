@@ -5,6 +5,7 @@ export type IconName =
   | "audit"
   | "backup"
   | "check"
+  | "chevron-down"
   | "chevron-left"
   | "chevron-right"
   | "code"
@@ -48,6 +49,7 @@ const paths: Record<IconName, JSX.Element> = {
     </>
   ),
   check: <path d="m4.5 12.5 5 5 10-11" />,
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
   "chevron-left": <path d="m15 6-6 6 6 6" />,
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   code: (

@@ -29,10 +29,13 @@ type Target struct {
 
 // Artifacts aponta para os pacotes de instalação disponíveis no servidor.
 type Artifacts struct {
-	WindowsMSIPath      string
-	WindowsMSISHA256    string            // hash do manifesto assinado; verificado no destino após o download
-	WindowsMSISizeBytes uint64            // tamanho esperado do MSI conforme o manifesto assinado
-	LinuxDEBPaths       map[string]string // "amd64"/"arm64" -> caminho do .deb
+	WindowsMSIPath            string
+	WindowsMSISHA256          string // hash do manifesto assinado; verificado no destino após o download
+	WindowsMSISizeBytes       uint64 // tamanho esperado do MSI conforme o manifesto assinado
+	WindowsLegacyMSIPath      string // MSI do sabor legado (alvos NT < 10.0), quando publicado — ver ADR 0007
+	WindowsLegacyMSISHA256    string
+	WindowsLegacyMSISizeBytes uint64
+	LinuxDEBPaths             map[string]string // "amd64"/"arm64" -> caminho do .deb
 }
 
 // Options reúne os parâmetros comuns de um lote de implantação.

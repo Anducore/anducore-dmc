@@ -47,7 +47,7 @@ func adminLicenseResponse(license store.License) map[string]any {
 }
 
 func (s *Server) adminInstallationResponse(r *http.Request, installation store.Installation) (map[string]any, error) {
-	freeCapacity, commercialCapacity, totalCapacity, unlimited, err := s.installationCapacity(r, installation, time.Now())
+	freeCapacity, commercialCapacity, totalCapacity, unlimited, _, err := s.installationCapacity(r, installation, time.Now())
 	if err != nil {
 		return nil, err
 	}

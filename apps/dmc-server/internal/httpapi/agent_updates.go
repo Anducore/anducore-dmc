@@ -38,6 +38,10 @@ type agentUpdatePlatform struct {
 
 var supportedAgentUpdatePlatforms = []agentUpdatePlatform{
 	{OSType: "windows", Arch: "x64"},
+	// Sabor legado do agente Windows (NT 6.x: Server 2012 R2 e anteriores) —
+	// domínio de atualização separado para que agentes legados jamais baixem
+	// o binário moderno, que o loader de NT 6.x rejeita (ver ADR 0007).
+	{OSType: "windows", Arch: "x64-legacy"},
 	{OSType: "linux", Arch: "amd64"},
 	{OSType: "linux", Arch: "arm64"},
 }

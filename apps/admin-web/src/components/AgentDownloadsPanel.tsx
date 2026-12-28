@@ -78,7 +78,7 @@ export default function AgentDownloadsPanel() {
   }
 
   return (
-    <Panel title={t("Downloads locais de agentes")} description={t("Baixe pacotes assinados já publicados neste servidor ou gere um CMD Windows pré-configurado com código de ativação de uso controlado.")}>
+    <Panel title={t("Downloads locais de agentes")} description={t("Baixe pacotes assinados já publicados neste servidor ou gere um CMD Windows pré-configurado com código de ativação de uso controlado.")} collapsible defaultCollapsed>
       {loading ? <Alert variant="info">{t("Carregando pacotes de agentes...")}</Alert> : null}
       {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
       {notice ? <div className="mb-4"><Alert variant="success">{notice}</Alert></div> : null}

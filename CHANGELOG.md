@@ -4,6 +4,32 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.8.7] — 2026-12-28 — seleção automática de pacote por SO do alvo, término comercial da assinatura e console mais compacto
+
+### Adicionado
+
+- **Implantação remota Windows com detecção de SO do alvo e seleção de sabor do pacote** (ADR 0007): antes de copiar/instalar, o fluxo consulta a versão de NT do destino — WinRM via `[Environment]::OSVersion` + `Win32_OperatingSystem.Caption`; SMB/RPC via `ver` executado pelo mesmo serviço SCM temporário — e escolhe entre o pacote moderno (`x64`, piso Windows 10/Server 2016) e o pacote do sabor legado (`x64-legacy`, toolchain Go 1.20 para NT 6.x como Server 2012 R2). Alvo legado sem pacote legado publicado falha com mensagem explicativa, substituindo o erro 1603 genérico observado em campo. Detecção indisponível recai no pacote moderno, sem regressão.
+- **Domínio de atualização `windows/x64-legacy`** entre as plataformas de pacotes de agente: manifesto e download por `/api/v1/agent-updates/windows/x64-legacy/download`, artefatos de implantação e flag `windows_legacy_msi_available` nas capacidades remotas. A separação de domínio impede que agentes legados recebam o binário moderno em autoatualização — que o loader de NT 6.x rejeitaria (erro 193).
+- **`LaunchCondition` de piso de SO no MSI do agente** (`Installed OR VersionNT64 >= 1000`): instalação manual do pacote moderno em Windows anterior a 10/Server 2016 falha com mensagem orientando o uso do pacote legado, em vez do rollback 1920/1603.
+- **`subscription_ends_at` no token de licença**: o portal passa a emitir no claim a expiração comercial da assinatura — o término mais distante entre os períodos pagos vigentes e concessões promocionais ativas, incluindo o fim da tolerância de 7 dias em inadimplência — distinto de `expires_at`, que é a validade técnica do token para renovação. Licenças sem capacidade comercial com término conhecido (gratuita, ilimitada sem data) omitem o campo.
+- **Painéis colapsáveis no console** (`Panel` com `collapsible`/`defaultCollapsed`): formulário de novo lote de implantação, acompanhamento de lote, histórico de implantações e downloads locais de agentes abrem recolhidos ou recolhíveis, reduzindo o comprimento das páginas operacionais.
+- **Menu de ações rápidas na página de grupos**: cada grupo ganha um menu contextual (renomear, editar membros, excluir, atalho para a lista de dispositivos filtrada pelo grupo) e a página passa a destacar dispositivos sem grupo.
+
+### Alterado
+
+- O status de licença do servidor expõe `subscription_ends_at` (ms) e a página de licenciamento do console substitui o cartão "Expiração do token" por **"Fim da licença"**: mostra a data do término comercial com tom de alerta (verde/âmbar ≤7 dias/vermelho encerrado) e a validade técnica do token passa aos detalhes. `licenciamento.md` §8.3 documenta o novo claim.
+- `installationCapacity` no portal-api retorna também o término comercial agregado (`endsAt`), reutilizado por `issueLicenseToken`; a régua de contribuição de capacidade (`subscriptionContributesCapacity`) permanece a única fonte de elegibilidade.
+
+### Contexto
+
+- Decisão em `docs/adr/0007-agente-windows-sabores-moderno-legado.md`: o agente Windows passa a ter dois sabores de build de uma mesma codebase — a homologação do build legado com Go 1.20.14 compilou com ~250 linhas de shims e gerou binário com PE `OSReq=6.1`, aceito pelo loader de NT 6.x (o binário atual declara 10.0, origem do erro 193 no 2012 R2). Lacuna conhecida do sabor legado: terminal remoto via ConPTY (exige Windows 10 1809+). O pacote legado ainda não é produzido nesta versão — o seletor falha explicando quando necessário.
+
+### Validação
+
+- `go test ./apps/dmc-server/...`, `./apps/portal-api/...` e `./packages/...` verdes — incluindo `windows_flavor_test.go` (seleção de pacote por NT/caption/`ver`), `TestLicenseStatusReportsSubscriptionEndsAt` no servidor e os asserts de `subscription_ends_at` no fluxo de billing do portal.
+- `tsc --noEmit` e `vite build` limpos em admin-web e portal-web.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.8.7 gerados com manifestos Ed25519 de atualização assinados — as seis assinaturas (3× `dmc.agent.update/v1` + 3× `dmc.server.update/v1`) verificadas criptograficamente na estação com a chave pública de release. SHA-256: servidor MSI `91f265d06569918d2997f8e44599c8caeb13abf030667caf702afbf91ab84914`; agente MSI `7a79693474424e696986eacbaec7af7944595168cb21024e2f731490e65122de`; servidor DEB amd64 `268396c0307c02c5bdb70d336e5052062e545b87f943e4d9e3e8696655d2e1be`; servidor DEB arm64 `e046727ee1a65e2be3a03743f392f411f5100171436745261f29216988d14af0`; agente DEB amd64 `d5b939f23336fd2ede1a4602d082dd39fbb9bbecce49d711f34a279e64c81847`; agente DEB arm64 `660aa67f2edc48c5184607309b873f647421e8e89818788406104052c66f0853`.
+
 ## [0.8.6] — 2026-12-28 — papel local `manager`: administração completa sem gestão de usuários
 
 ### Adicionado

@@ -89,12 +89,15 @@ func (w *winrmSession) runPS(ctx context.Context, script string) (string, string
 }
 
 // windowsPackageDownloadURL é o endpoint público do servidor DMC que serve o
-// MSI do agente. O destino baixa o pacote diretamente do servidor (pull), em
-// vez de receber os bytes pelo stdin do WinRM: o transporte NTLM do WinRM
-// limita a sessão a uma única conexão TCP e o polling de saída da biblioteca
-// bloqueia essa conexão enquanto aguarda produção do comando, o que afogava
-// a transmissão por stdin a ponto de inviabilizar a cópia.
-const windowsPackageDownloadURL = "/api/v1/agent-updates/windows/x64/download"
+// MSI do agente no domínio de atualização indicado ("x64" ou "x64-legacy").
+// O destino baixa o pacote diretamente do servidor (pull), em vez de receber
+// os bytes pelo stdin do WinRM: o transporte NTLM do WinRM limita a sessão a
+// uma única conexão TCP e o polling de saída da biblioteca bloqueia essa
+// conexão enquanto aguarda produção do comando, o que afogava a transmissão
+// por stdin a ponto de inviabilizar a cópia.
+func windowsPackageDownloadURL(arch string) string {
+	return "/api/v1/agent-updates/windows/" + arch + "/download"
+}
 
 // downloadPackageScript gera o PowerShell que baixa o MSI do servidor DMC no
 // destino, com novas tentativas e verificação de tamanho e SHA-256 contra os
@@ -166,8 +169,101 @@ $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -P
 exit $process.ExitCode`, arguments)
 }
 
+// windowsPackage é o MSI selecionado para o alvo conforme a versão de NT
+// detectada: o sabor moderno (domínio "x64") exige Windows 10/Server 2016 ou
+// superior, porque o toolchain Go atual emite binários que o loader de NT 6.x
+// rejeita com erro 193 antes mesmo de o processo nascer. Alvos anteriores
+// exigem o pacote do sabor legado (domínio "x64-legacy"), compilado com
+// toolchain compatível com NT 6.x — ver ADR 0007.
+type windowsPackage struct {
+	Path      string
+	SHA256    string
+	SizeBytes uint64
+	Arch      string
+}
+
+// detectWindowsOSScript emite "major.minor|caption" do sistema operacional do
+// destino. A caption do CIM deixa o diagnóstico legível ("Microsoft Windows
+// Server 2012 R2"); a versão major decide o sabor do pacote.
+func detectWindowsOSScript() string {
+	return `$v = [Environment]::OSVersion.Version
+$caption = ''
+try { $caption = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Caption } catch { }
+if ($caption -eq '') { $caption = 'Windows NT ' + $v.ToString() }
+Write-Output ($v.Major.ToString() + '.' + $v.Minor.ToString() + '|' + $caption)
+exit 0`
+}
+
+// parseWindowsOSVersion extrai a versão major de NT da saída de
+// detectWindowsOSScript. Retorna ok=false quando o formato não é reconhecido,
+// caso em que a seleção recai no pacote padrão (comportamento anterior à
+// detecção).
+func parseWindowsOSVersion(output string) (major int, caption string, ok bool) {
+	line := strings.TrimSpace(output)
+	if idx := strings.LastIndex(line, "\n"); idx >= 0 {
+		line = line[idx+1:]
+	}
+	parts := strings.SplitN(line, "|", 2)
+	versionPart := strings.TrimSpace(parts[0])
+	if len(parts) == 2 {
+		caption = strings.TrimSpace(parts[1])
+	}
+	dot := strings.Index(versionPart, ".")
+	if dot <= 0 {
+		return 0, caption, false
+	}
+	var n int
+	if _, err := fmt.Sscanf(versionPart[:dot], "%d", &n); err != nil || n <= 0 {
+		return 0, caption, false
+	}
+	return n, caption, true
+}
+
+// parseVerOutput extrai a versão major de NT da saída do comando `ver`
+// ("Microsoft Windows [versão 6.3.9600]", com rótulo localizado). Retorna 0
+// quando nenhuma versão é reconhecida.
+func parseVerOutput(text string) int {
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' {
+			continue
+		}
+		end := i
+		for end < len(text) && text[end] >= '0' && text[end] <= '9' {
+			end++
+		}
+		if end < len(text) && text[end] == '.' {
+			var n int
+			if _, err := fmt.Sscanf(text[i:end], "%d", &n); err == nil && n > 0 {
+				return n
+			}
+		}
+		i = end
+	}
+	return 0
+}
+
+// selectWindowsPackage escolhe o pacote conforme a versão major do NT do alvo.
+// osMajor <= 0 significa detecção indisponível e segue o pacote padrão — a
+// detecção é aditiva e nunca bloqueia um fluxo que funcionaria antes dela.
+func selectWindowsPackage(artifacts Artifacts, osMajor int, osCaption string) (windowsPackage, error) {
+	if osMajor <= 0 || osMajor >= 10 {
+		if artifacts.WindowsMSIPath == "" {
+			return windowsPackage{}, errors.New("pacote MSI do agente não está disponível no servidor")
+		}
+		return windowsPackage{Path: artifacts.WindowsMSIPath, SHA256: artifacts.WindowsMSISHA256, SizeBytes: artifacts.WindowsMSISizeBytes, Arch: "x64"}, nil
+	}
+	if artifacts.WindowsLegacyMSIPath != "" {
+		return windowsPackage{Path: artifacts.WindowsLegacyMSIPath, SHA256: artifacts.WindowsLegacyMSISHA256, SizeBytes: artifacts.WindowsLegacyMSISizeBytes, Arch: "x64-legacy"}, nil
+	}
+	caption := strings.TrimSpace(osCaption)
+	if caption == "" {
+		caption = fmt.Sprintf("Windows NT %d.x", osMajor)
+	}
+	return windowsPackage{}, fmt.Errorf("o destino executa %s, anterior ao mínimo do pacote padrão (Windows 10/Server 2016) — este alvo requer o pacote de agente legado, que não está publicado neste servidor", caption)
+}
+
 func installWindows(ctx context.Context, target Target, opts Options, progress ProgressFunc) error {
-	if opts.Artifacts.WindowsMSIPath == "" {
+	if opts.Artifacts.WindowsMSIPath == "" && opts.Artifacts.WindowsLegacyMSIPath == "" {
 		return errors.New("pacote MSI do agente não está disponível no servidor")
 	}
 	if target.Password == "" {
@@ -190,7 +286,22 @@ func installWindows(ctx context.Context, target Target, opts Options, progress P
 	if _, stderr, code, err := session.runPS(ctx, fmt.Sprintf(`New-Item -ItemType Directory -Force -Path %s | Out-Null; exit 0`, psSingleQuoted(remoteDir))); err != nil || code != 0 {
 		return fmt.Errorf("preparar diretório temporário remoto falhou: %s", firstDetail(err, stderr, code))
 	}
-	msiName := filepath.Base(opts.Artifacts.WindowsMSIPath)
+
+	// Detecção de SO do alvo: seleciona o sabor do pacote antes de qualquer
+	// download. Alvos NT < 10.0 (2012 R2 e anteriores) recusam o binário
+	// moderno com erro 193/1603 no msiexec — a seleção evita instalar o
+	// pacote errado ou falhar sem explicação.
+	osOutput, _, osCode, osErr := session.runPS(ctx, detectWindowsOSScript())
+	osMajor, osCaption := 0, ""
+	if osErr == nil && osCode == 0 {
+		osMajor, osCaption, _ = parseWindowsOSVersion(osOutput)
+	}
+	pkg, err := selectWindowsPackage(opts.Artifacts, osMajor, osCaption)
+	if err != nil {
+		return err
+	}
+
+	msiName := filepath.Base(pkg.Path)
 	remoteMSI := remoteDir + `\` + msiName
 	remoteLog := remoteDir + `\dmc-agent-install.log`
 	defer func() {
@@ -199,13 +310,13 @@ func installWindows(ctx context.Context, target Target, opts Options, progress P
 		_, _, _, _ = session.runPS(cleanupCtx, fmt.Sprintf(`Remove-Item -Recurse -Force -ErrorAction SilentlyContinue %s`, psSingleQuoted(remoteDir)))
 	}()
 
-	if opts.Artifacts.WindowsMSISHA256 == "" || opts.Artifacts.WindowsMSISizeBytes == 0 {
+	if pkg.SHA256 == "" || pkg.SizeBytes == 0 {
 		return errors.New("integridade do pacote MSI indisponível no manifesto do servidor; reinstale o pacote de atualização de agentes")
 	}
 
 	stage(progress, "copying")
-	downloadURL := strings.TrimRight(opts.ServerURL, "/") + windowsPackageDownloadURL
-	copyScript := downloadPackageScript(downloadURL, remoteMSI, opts.Artifacts.WindowsMSISHA256, opts.Artifacts.WindowsMSISizeBytes)
+	downloadURL := strings.TrimRight(opts.ServerURL, "/") + windowsPackageDownloadURL(pkg.Arch)
+	copyScript := downloadPackageScript(downloadURL, remoteMSI, pkg.SHA256, pkg.SizeBytes)
 	_, copyStderr, copyCode, copyErr := session.runPS(ctx, copyScript)
 	if copyErr != nil {
 		return fmt.Errorf("download do pacote no destino falhou: %s", sanitizeRemoteError(copyErr))

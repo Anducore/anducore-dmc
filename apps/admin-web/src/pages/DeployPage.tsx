@@ -554,7 +554,7 @@ export default function DeployPage() {
         </div>
       )}
 
-      <Panel title={t("Novo lote de implantação")} description={t("Um lote instala o agente em todos os dispositivos listados, em paralelo. Para instalar em apenas um dispositivo, use um lote com uma única linha.")}>
+      <Panel title={t("Novo lote de implantação")} description={t("Um lote instala o agente em todos os dispositivos listados, em paralelo. Para instalar em apenas um dispositivo, use um lote com uma única linha.")} collapsible defaultCollapsed>
         <form className="space-y-5" onSubmit={submit}>
           <div className="grid gap-4 md:grid-cols-3">
             <TextField label={t("Rótulo (opcional)")} value={label} onChange={(event) => setLabel(event.target.value)} placeholder={t("Implantação filial norte")} />
@@ -706,7 +706,7 @@ export default function DeployPage() {
       </Panel>
 
       {selectedDeploymentId && (
-        <Panel title={t("Acompanhamento do lote em execução")}>
+        <Panel title={t("Acompanhamento do lote em execução")} description={t("Status e detalhes por dispositivo do lote selecionado.")} collapsible>
           <DeploymentDetail
             deploymentId={selectedDeploymentId}
             onFinished={() => void loadData(false)}
@@ -718,7 +718,7 @@ export default function DeployPage() {
         </Panel>
       )}
 
-      <Panel title={t("Histórico de implantações")} flush>
+      <Panel title={t("Histórico de implantações")} description={t("Lotes de instalação remota executados neste servidor.")} collapsible defaultCollapsed flush>
         {loading ? (
           <div className="p-6 text-sm text-slate-400">{t("Carregando...")}</div>
         ) : deployments.length === 0 ? (

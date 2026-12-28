@@ -54,6 +54,12 @@ type Claims struct {
 	// ignoram sem impacto na imposição do limite total.
 	FreeDeviceLimit int64 `json:"free_device_limit,omitempty"`
 	PaidDeviceLimit int64 `json:"paid_device_limit,omitempty"`
+	// SubscriptionEndsAt é a expiração comercial da assinatura (fim do período
+	// pago ou da concessão vigente), em segundos Unix. Opcional: licenças sem
+	// capacidade comercial, como a gratuita, não têm término comercial e o
+	// campo fica ausente — distinto de ExpiresAt, que é a validade técnica do
+	// token para renovação.
+	SubscriptionEndsAt int64 `json:"subscription_ends_at,omitempty"`
 }
 
 type header struct {
@@ -87,6 +93,9 @@ func (c Claims) ValidateStructure() error {
 	}
 	if c.FreeDeviceLimit < 0 || c.PaidDeviceLimit < 0 {
 		return fmt.Errorf("%w: composição de device_limit negativa", ErrInvalidClaims)
+	}
+	if c.SubscriptionEndsAt < 0 {
+		return fmt.Errorf("%w: subscription_ends_at negativo", ErrInvalidClaims)
 	}
 	if c.LicenseVersion <= 0 {
 		return fmt.Errorf("%w: license_version deve ser positivo", ErrInvalidClaims)

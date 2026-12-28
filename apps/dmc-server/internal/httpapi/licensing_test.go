@@ -32,6 +32,7 @@ type fakeLicensePortal struct {
 	licenseVersion         int64
 	renewalUnauthorized    bool
 	notBeforeOffset        time.Duration
+	subscriptionEndsAt     time.Time
 }
 
 func newFakeLicensePortal(t *testing.T) *fakeLicensePortal {
@@ -66,10 +67,18 @@ func (p *fakeLicensePortal) issueToken(version int64) (string, error) {
 		LicenseID:      "lic_test",
 		AccountID:      "acc_test",
 		InstallationID: p.installationID,
-		Plan:           "free",
-		DeviceLimit:    5,
-		LicenseVersion: version,
+		Plan:               "free",
+		DeviceLimit:        5,
+		LicenseVersion:     version,
+		SubscriptionEndsAt: subscriptionEndsAtUnix(p.subscriptionEndsAt),
 	}, p.privateKey, "test-key")
+}
+
+func subscriptionEndsAtUnix(endsAt time.Time) int64 {
+	if endsAt.IsZero() {
+		return 0
+	}
+	return endsAt.Unix()
 }
 
 func (p *fakeLicensePortal) licensePayload(version int64) (map[string]any, error) {
@@ -245,6 +254,22 @@ func TestLicenseActivationAcceptsSmallPortalClockSkew(t *testing.T) {
 	activated := decodeResponse(t, response)["license_status"].(map[string]any)
 	if activated["status"] != "valid" {
 		t.Fatalf("estado ativado inesperado com clock skew: %#v", activated)
+	}
+}
+
+func TestLicenseStatusReportsSubscriptionEndsAt(t *testing.T) {
+	handler, portal := newLicensingTestHandler(t)
+	endsAt := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second)
+	portal.subscriptionEndsAt = endsAt
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/license/activate", []byte(`{"activation_code":"codigo-valido"}`), cookie, true)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("ativação status=%d body=%s", response.Code, response.Body.String())
+	}
+	activated := decodeResponse(t, response)["license_status"].(map[string]any)
+	if activated["subscription_ends_at"].(float64) != float64(endsAt.UnixMilli()) {
+		t.Fatalf("subscription_ends_at=%v, esperado %d", activated["subscription_ends_at"], endsAt.UnixMilli())
 	}
 }
 

@@ -121,6 +121,25 @@ export default function LicensePage() {
     ? Math.min(100, Math.max(0, (license.devices_used / license.device_limit) * 100))
     : 0;
 
+  const subscriptionEndsAt = license?.subscription_ends_at ?? 0;
+  const secondsUntilSubscriptionEnd = subscriptionEndsAt > 0
+    ? Math.floor((subscriptionEndsAt - Date.now()) / 1000)
+    : 0;
+  const subscriptionEndHint = !subscriptionEndsAt
+    ? license?.plan === "free" || !license?.plan
+      ? t("Licença gratuita sem data de término")
+      : t("Término não informado pelo token atual")
+    : secondsUntilSubscriptionEnd > 0
+      ? `${t("Término em")}: ${formatDurationSeconds(secondsUntilSubscriptionEnd)}`
+      : t("Período pago encerrado");
+  const subscriptionEndTone = !subscriptionEndsAt
+    ? undefined
+    : secondsUntilSubscriptionEnd <= 0
+      ? "error" as const
+      : secondsUntilSubscriptionEnd <= 7 * 86400
+        ? "warning" as const
+        : "success" as const;
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -207,10 +226,10 @@ export default function LicensePage() {
               hint={t("Versão da licença {version}").replace("{version}", String(license.license_version))}
             />
             <StatCard
-              label={t("Expiração do token")}
-              value={formatTimestamp(license.expires_at)}
-              hint={license.status === "grace" ? `${t("Tolerância restante")}: ${formatDurationSeconds(license.seconds_until_end)}` : `${t("Validade restante")}: ${formatDurationSeconds(license.seconds_until_end)}`}
-              tone={license.status === "valid" ? "success" : license.status === "grace" ? "warning" : "error"}
+              label={t("Fim da licença")}
+              value={subscriptionEndsAt > 0 ? formatTimestamp(subscriptionEndsAt) : "—"}
+              hint={subscriptionEndHint}
+              tone={subscriptionEndTone}
             />
           </div>
 
@@ -253,6 +272,7 @@ export default function LicensePage() {
               <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Licença")}</dt><dd className="mt-1 break-all text-slate-200">{license.license_id || "—"}</dd></div>
               <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Portal")}</dt><dd className="mt-1 break-all text-slate-200">{license.portal_url}</dd></div>
               <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Emitida em")}</dt><dd className="mt-1 text-slate-200">{formatTimestamp(license.issued_at)}</dd></div>
+              <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Expiração do token")}</dt><dd className="mt-1 text-slate-200">{formatTimestamp(license.expires_at)}</dd></div>
               <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Última validação online")}</dt><dd className="mt-1 text-slate-200">{formatTimestamp(license.last_validated_at)}</dd></div>
               <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Última renovação")}</dt><dd className="mt-1 text-slate-200">{formatTimestamp(license.last_renewal_at)}</dd></div>
               <div><dt className="text-xs uppercase tracking-wide text-slate-500">{t("Fim da tolerância")}</dt><dd className="mt-1 text-slate-200">{formatTimestamp(license.grace_ends_at)}</dd></div>

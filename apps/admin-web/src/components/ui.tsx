@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, FormEvent, HTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePreferences } from "../lib/preferences";
+import { Icon } from "./icons";
 
 /* ------------------------------------------------------------------ */
 /* Form controls                                                       */
@@ -278,19 +279,46 @@ interface PanelProps {
   className?: string;
   bodyClassName?: string;
   flush?: boolean;
+  collapsible?: boolean;
+  defaultCollapsed?: boolean;
 }
 
-export function Panel({ title, description, actions, children, className = "", bodyClassName = "", flush = false }: PanelProps) {
+export function Panel({ title, description, actions, children, className = "", bodyClassName = "", flush = false, collapsible = false, defaultCollapsed = false }: PanelProps) {
+  const { t } = usePreferences();
+  const [expanded, setExpanded] = useState(!defaultCollapsed);
+  const bodyId = useId();
+  const showBody = !collapsible || expanded;
   return (
     <Card className={className}>
-      <header className="flex flex-col gap-2 border-b border-slate-800 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>
-          {description ? <p className="mt-0.5 text-xs text-slate-400">{description}</p> : null}
-        </div>
+      <header className={`flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 ${showBody ? "border-b border-slate-800" : ""}`}>
+        {collapsible ? (
+          <h2 className="min-w-0 flex-1 text-sm font-semibold tracking-wide text-slate-100">
+            <button
+              type="button"
+              className="group flex w-full items-center gap-3 text-left"
+              aria-expanded={expanded}
+              aria-controls={bodyId}
+              aria-label={`${expanded ? t("Recolher") : t("Expandir")}: ${title}`}
+              onClick={() => setExpanded((current) => !current)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block">{title}</span>
+                {description ? <span className="mt-0.5 block text-xs font-normal text-slate-400">{description}</span> : null}
+              </span>
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-950/70 text-slate-400 transition group-hover:border-slate-500 group-hover:text-cyan-200 ${expanded ? "rotate-180 border-cyan-500/30 text-cyan-300" : ""}`}>
+                <Icon name="chevron-down" size={14} />
+              </span>
+            </button>
+          </h2>
+        ) : (
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold tracking-wide text-slate-100">{title}</h2>
+            {description ? <p className="mt-0.5 text-xs text-slate-400">{description}</p> : null}
+          </div>
+        )}
         {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
-      <div className={flush ? bodyClassName : `px-4 py-4 sm:px-5 ${bodyClassName}`}>{children}</div>
+      {showBody ? <div id={bodyId} className={flush ? bodyClassName : `px-4 py-4 sm:px-5 ${bodyClassName}`}>{children}</div> : null}
     </Card>
   );
 }

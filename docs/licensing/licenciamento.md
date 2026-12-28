@@ -299,7 +299,7 @@ Regras específicas do plano Ilimitado:
 - enquanto a assinatura ilimitada estiver elegível, a capacidade total da instalação é fixada exatamente na capacidade sentinela, sem somar pacotes ainda vigentes, mantendo o token estável enquanto eles expiram;
 - cada instalação continua com licenciamento independente: uma mesma conta pode manter, por exemplo, um servidor gratuito, um servidor com pacotes e um servidor ilimitado.
 
-O plano comercial emitido no token de licença reflete o estado atual da instalação: `free` sem capacidade paga, `commercial` com capacidade paga contratada por licenças individuais ou pacotes, e `unlimited` com assinatura ilimitada elegível. Os tokens também carregam a composição da capacidade (`free_device_limit` e `paid_device_limit`) para exibição operacional, sem impacto na imposição do limite total.
+O plano comercial emitido no token de licença reflete o estado atual da instalação: `free` sem capacidade paga, `commercial` com capacidade paga contratada por licenças individuais ou pacotes, e `unlimited` com assinatura ilimitada elegível. Os tokens também carregam a composição da capacidade (`free_device_limit` e `paid_device_limit`) para exibição operacional, sem impacto na imposição do limite total, e a expiração comercial da assinatura (`subscription_ends_at`, §13.3): o fim mais distante entre os períodos pagos vigentes e concessões promocionais ativas — ausente quando não há capacidade comercial com término conhecido, como em instalações puramente gratuitas.
 
 ### 8.4 Capacidade total
 

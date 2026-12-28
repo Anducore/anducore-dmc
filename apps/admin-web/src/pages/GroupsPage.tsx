@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceGroup, DeviceGroupResponse, DeviceGroupsResponse, DevicesResponse } from "../types";
 import { Alert, Button, ConfirmDialog, EmptyState, PageHeader, Panel, TextField } from "../components/ui";
-import { Icon } from "../components/icons";
-import { formatTimestamp } from "../lib/format";
-import GroupUninstallPasswordPanel from "../components/GroupUninstallPasswordPanel";
+import { Icon } from "../components/icons";import GroupUninstallPasswordPanel from "../components/GroupUninstallPasswordPanel";
 import GroupConsentPolicyPanel from "../components/GroupConsentPolicyPanel";
 
 interface GroupDraft {
@@ -23,6 +21,10 @@ const emptyGroupDraft: GroupDraft = { name: "", description: "" };
 
 function sortGroups(groups: DeviceGroup[]) {
   return [...groups].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base", numeric: true }));
+}
+
+function groupDevicesHref(groupID: string) {
+  return `#/dispositivos?group=${encodeURIComponent(groupID)}`;
 }
 
 function deviceMatchesSearch(device: Device, search: string) {
@@ -54,6 +56,9 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const [membershipEditor, setMembershipEditor] = useState<MembershipEditor | null>(null);
   const [savingMembers, setSavingMembers] = useState(false);
   const [groupPendingDeletion, setGroupPendingDeletion] = useState<DeviceGroup | null>(null);
+  const [groupMenuState, setGroupMenuState] = useState<{ groupID: string; top: number; left: number } | null>(null);
+  const groupMenuRef = useRef<HTMLDivElement | null>(null);
+  const menuGroupID = groupMenuState?.groupID ?? "";
 
   async function loadData(showLoading = false) {
     if (showLoading) {
@@ -87,7 +92,36 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
     };
   }, []);
 
-  const devicesByID = useMemo(() => new Map(devices.map((device) => [device.id, device])), [devices]);
+  // Fecha o menu de ações rápidas ao clicar fora dele ou pressionar Escape.
+  useEffect(() => {
+    if (!menuGroupID) {
+      return;
+    }
+    function handlePointerDown(event: MouseEvent) {
+      if (groupMenuRef.current && !groupMenuRef.current.contains(event.target as Node)) {
+        setGroupMenuState(null);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setGroupMenuState(null);
+      }
+    }
+    function handleScroll() {
+      setGroupMenuState(null);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleScroll);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, [menuGroupID]);
+
   const membershipGroup = membershipEditor ? groups.find((group) => group.id === membershipEditor.groupId) ?? null : null;
   const sortedDevices = useMemo(() => {
     return [...devices].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base", numeric: true }));
@@ -98,6 +132,8 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
     }
     return sortedDevices.filter((device) => deviceMatchesSearch(device, membershipEditor.search));
   }, [membershipEditor, sortedDevices]);
+  const ungroupedDevices = useMemo(() => devices.filter((device) => (device.groups?.length ?? 0) === 0), [devices]);
+  const ungroupedNames = ungroupedDevices.map((device) => device.name).slice(0, 4).join(", ");
 
   function updateCreateDraft(patch: Partial<GroupDraft>) {
     setError("");
@@ -220,11 +256,15 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
     }
   }
 
-  function memberNames(group: DeviceGroup) {
-    return group.device_ids
-      .map((deviceID) => devicesByID.get(deviceID)?.name ?? deviceID)
-      .slice(0, 4)
-      .join(", ");
+  function openGroupActionsMenu(group: DeviceGroup, anchor: HTMLElement) {
+    if (menuGroupID === group.id) {
+      setGroupMenuState(null);
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = 224;
+    const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+    setGroupMenuState({ groupID: group.id, top: rect.bottom + 4, left });
   }
 
   return (
@@ -261,12 +301,46 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
           />
         ) : null}
         <div className="grid gap-3 xl:grid-cols-2">
+          <article
+            className="cursor-pointer rounded-lg border border-dashed border-slate-700 bg-slate-950/40 p-4 transition hover:border-slate-500"
+            title={t("Ver dispositivos sem grupo")}
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("button, a, input, select, textarea, label")) {
+                return;
+              }
+              window.location.hash = groupDevicesHref("ungrouped");
+            }}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-base font-semibold text-slate-100">
+                  <a href={groupDevicesHref("ungrouped")} className="transition hover:text-cyan-300">{t("Sem grupo")}</a>
+                </h3>
+                <p className="mt-1 text-sm text-slate-400">{t("Dispositivos que não participam de nenhum grupo.")}</p>
+              </div>
+              <span className="rounded-full border border-slate-600/60 bg-slate-800/60 px-2.5 py-1 text-xs font-medium text-slate-300">
+                {t("{count} dispositivo(s)", { count: ungroupedDevices.length })}
+              </span>
+            </div>
+            <div className="mt-3 truncate text-xs text-slate-500" title={ungroupedNames}>
+              {ungroupedNames || t("Nenhum dispositivo sem grupo")}
+            </div>
+          </article>
           {groups.map((group) => {
             const editing = editingGroupID === group.id;
             const busy = busyGroupID === group.id;
-            const names = memberNames(group);
             return (
-              <article key={group.id} className="rounded-lg border border-slate-800 bg-slate-950/40 p-4">
+              <article
+                key={group.id}
+                className={`rounded-lg border border-slate-800 bg-slate-950/40 p-4${editing ? "" : " cursor-pointer transition hover:border-slate-600"}`}
+                title={editing ? undefined : t("Ver dispositivos do grupo")}
+                onClick={editing ? undefined : (event) => {
+                  if ((event.target as HTMLElement).closest("button, a, input, select, textarea, label")) {
+                    return;
+                  }
+                  window.location.hash = groupDevicesHref(group.id);
+                }}
+              >
                 {editing ? (
                   <div className="space-y-3">
                     <TextField label={t("Nome do grupo")} value={editDraft.name} onChange={(event) => setEditDraft((current) => ({ ...current, name: event.target.value }))} required maxLength={80} autoComplete="off" />
@@ -280,33 +354,38 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
                   <>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="truncate text-base font-semibold text-slate-100">{group.name}</h3>
+                        <h3 className="truncate text-base font-semibold text-slate-100">
+                          <a href={groupDevicesHref(group.id)} className="transition hover:text-cyan-300">{group.name}</a>
+                        </h3>
                         <p className="mt-1 text-sm text-slate-400">{group.description || t("Sem descrição")}</p>
                       </div>
                       <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-medium text-cyan-200">
                         {t("{count} dispositivo(s)", { count: group.member_count })}
                       </span>
                     </div>
-                    <div className="mt-3 text-xs text-slate-500">
-                      <div>{t("Atualizado em {timestamp}", { timestamp: formatTimestamp(group.updated_at) })}</div>
-                      <div className="mt-1 truncate" title={names}>{names ? t("Membros: {names}", { names }) : t("Nenhum dispositivo associado")}</div>
-                    </div>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <Button type="button" size="sm" variant="secondary" onClick={() => openMembershipEditor(group)}>
-                        {isAdmin ? t("Gerenciar membros") : t("Ver membros")}
-                      </Button>
                       {isAdmin ? (
-                        <>
-                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => startEditing(group)}>{t("Editar")}</Button>
-                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setPasswordEditorGroupID((current) => current === group.id ? "" : group.id)}>
-                            {passwordEditorGroupID === group.id ? t("Ocultar senha de desinstalação") : t("Senha de desinstalação")}
-                          </Button>
-                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setConsentEditorGroupID((current) => current === group.id ? "" : group.id)}>
-                            {consentEditorGroupID === group.id ? t("Ocultar política de consentimento") : t("Consentimento local")}
-                          </Button>
-                          <Button type="button" size="sm" variant="ghost" className="text-red-300 hover:text-red-200" disabled={busy} onClick={() => setGroupPendingDeletion(group)}>{t("Excluir")}</Button>
-                        </>
-                      ) : null}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openGroupActionsMenu(group, event.currentTarget);
+                          }}
+                          title={t("Ações rápidas")}
+                          aria-label={t("Ações rápidas")}
+                          aria-expanded={menuGroupID === group.id}
+                        >
+                          <Icon name="menu" size={14} className="mr-1.5" />
+                          {t("Ações")}
+                        </Button>
+                      ) : (
+                        <Button type="button" size="sm" variant="secondary" onClick={() => openMembershipEditor(group)}>
+                          {t("Ver membros")}
+                        </Button>
+                      )}
                     </div>
                     {isAdmin && passwordEditorGroupID === group.id ? (
                       <div className="mt-4 rounded-md border border-slate-800 bg-slate-950/50 p-4">
@@ -409,6 +488,84 @@ export default function GroupsPage({ isAdmin = false }: { isAdmin?: boolean }) {
           onCancel={() => setGroupPendingDeletion(null)}
         />
       ) : null}
+
+      {groupMenuState ? (() => {
+        const menuGroup = groups.find((group) => group.id === groupMenuState.groupID);
+        if (!menuGroup) {
+          return null;
+        }
+        const itemClasses = "flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:text-slate-600 disabled:hover:bg-transparent";
+        return (
+          <div
+            ref={groupMenuRef}
+            role="menu"
+            className="fixed z-50 w-56 overflow-hidden rounded-md border border-slate-700 bg-slate-900 py-1 shadow-xl"
+            style={{ top: groupMenuState.top, left: groupMenuState.left }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              onClick={() => {
+                setGroupMenuState(null);
+                openMembershipEditor(menuGroup);
+              }}
+            >
+              <Icon name="groups" size={14} className="shrink-0 text-slate-400" />
+              {t("Gerenciar membros")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              onClick={() => {
+                setGroupMenuState(null);
+                startEditing(menuGroup);
+              }}
+            >
+              <Icon name="settings" size={14} className="shrink-0 text-slate-400" />
+              {t("Editar")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              onClick={() => {
+                setGroupMenuState(null);
+                setPasswordEditorGroupID((current) => current === menuGroup.id ? "" : menuGroup.id);
+              }}
+            >
+              <Icon name="key" size={14} className="shrink-0 text-slate-400" />
+              {passwordEditorGroupID === menuGroup.id ? t("Ocultar senha de desinstalação") : t("Senha de desinstalação")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={itemClasses}
+              onClick={() => {
+                setGroupMenuState(null);
+                setConsentEditorGroupID((current) => current === menuGroup.id ? "" : menuGroup.id);
+              }}
+            >
+              <Icon name="check" size={14} className="shrink-0 text-slate-400" />
+              {consentEditorGroupID === menuGroup.id ? t("Ocultar política de consentimento") : t("Consentimento local")}
+            </button>
+            <div className="my-1 border-t border-slate-800" />
+            <button
+              type="button"
+              role="menuitem"
+              className={`${itemClasses} text-red-300 hover:bg-red-500/10`}
+              onClick={() => {
+                setGroupMenuState(null);
+                setGroupPendingDeletion(menuGroup);
+              }}
+            >
+              <Icon name="x" size={14} className="shrink-0 text-red-400" />
+              {t("Excluir")}
+            </button>
+          </div>
+        );
+      })() : null}
     </div>
   );
 }

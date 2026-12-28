@@ -36,7 +36,30 @@ func subscriptionContributesCapacity(subscription store.BillingSubscription, now
 	}
 }
 
-func (s *Server) installationCapacity(r *http.Request, installation store.Installation, now time.Time) (int64, int64, int64, bool, error) {
+// subscriptionCapacityEnd devolve o término comercial conhecido de uma
+// assinatura que contribui capacidade: o fim do período pago vigente ou, em
+// inadimplência, o fim da tolerância — mesma régua de
+// subscriptionContributesCapacity. Retorna 0 quando não há data conhecida.
+func subscriptionCapacityEnd(subscription store.BillingSubscription) int64 {
+	switch subscription.Status {
+	case "active", "trialing":
+		if subscription.CurrentPeriodEnd.Valid {
+			return subscription.CurrentPeriodEnd.Int64
+		}
+	case "past_due":
+		graceStart := subscription.LastEventAt
+		if subscription.CurrentPeriodStart.Valid {
+			graceStart = subscription.CurrentPeriodStart.Int64
+		}
+		return graceStart + 7*24*time.Hour.Milliseconds()
+	}
+	return 0
+}
+
+// installationCapacity devolve a composição de capacidade da instalação e,
+// em endsAt, o término comercial mais distante entre assinaturas e concessões
+// vigentes — 0 quando não há capacidade comercial com data de término.
+func (s *Server) installationCapacity(r *http.Request, installation store.Installation, now time.Time) (int64, int64, int64, bool, int64, error) {
 	freeCapacity := int64(0)
 	if installation.Plan == "free" {
 		freeCapacity = installation.DeviceLimit
@@ -46,16 +69,20 @@ func (s *Server) installationCapacity(r *http.Request, installation store.Instal
 	}
 	subscriptions, err := s.store.ListInstallationBillingSubscriptions(r.Context(), installation.ID)
 	if err != nil {
-		return 0, 0, 0, false, err
+		return 0, 0, 0, false, 0, err
 	}
 	commercialCapacity := int64(0)
 	unlimited := false
+	endsAt := int64(0)
 	nowMillis := now.UnixMilli()
 	for _, subscription := range subscriptions {
 		if subscriptionContributesCapacity(subscription, nowMillis) {
 			commercialCapacity += subscription.Capacity
 			if subscription.ProductCode == billing.ProductUnlimited {
 				unlimited = true
+			}
+			if end := subscriptionCapacityEnd(subscription); end > endsAt {
+				endsAt = end
 			}
 		}
 	}
@@ -64,12 +91,15 @@ func (s *Server) installationCapacity(r *http.Request, installation store.Instal
 	// servidor self-hosted precise interpretar regras promocionais.
 	grants, err := s.store.ListInstallationPromoGrants(r.Context(), installation.ID, nowMillis)
 	if err != nil {
-		return 0, 0, 0, false, err
+		return 0, 0, 0, false, 0, err
 	}
 	for _, grant := range grants {
 		commercialCapacity += grant.Capacity
 		if grant.ProductCode == billing.ProductUnlimited {
 			unlimited = true
+		}
+		if grant.ExpiresAt > endsAt {
+			endsAt = grant.ExpiresAt
 		}
 	}
 	totalCapacity := freeCapacity + commercialCapacity
@@ -79,7 +109,7 @@ func (s *Server) installationCapacity(r *http.Request, installation store.Instal
 		// token permanece estável enquanto eles expiram ao fim do período pago.
 		totalCapacity = billing.UnlimitedUnitCapacity
 	}
-	return freeCapacity, commercialCapacity, totalCapacity, unlimited, nil
+	return freeCapacity, commercialCapacity, totalCapacity, unlimited, endsAt, nil
 }
 
 // licensePlanForCapacity resolve o plano dinâmico emitido no token de licença:
@@ -213,7 +243,7 @@ func (s *Server) handleBillingOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	installationItems := make([]map[string]any, 0, len(installations))
 	for _, installation := range installations {
-		freeCapacity, commercialCapacity, totalCapacity, unlimited, err := s.installationCapacity(r, installation, now)
+		freeCapacity, commercialCapacity, totalCapacity, unlimited, _, err := s.installationCapacity(r, installation, now)
 		if err != nil {
 			s.logger.Error("calcular capacidade da instalação", "installation_id", installation.ID, "error", err)
 			writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")

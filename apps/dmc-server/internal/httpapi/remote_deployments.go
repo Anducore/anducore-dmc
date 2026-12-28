@@ -128,11 +128,15 @@ func (s *Server) linuxDeploymentArtifacts() map[string]string {
 
 func (s *Server) deploymentArtifacts() deploy.Artifacts {
 	artifacts := deploy.Artifacts{LinuxDEBPaths: s.linuxDeploymentArtifacts()}
-	manifest, err := s.loadAgentUpdateManifest(agentUpdatePlatform{OSType: "windows", Arch: "x64"})
-	if err == nil {
+	if manifest, err := s.loadAgentUpdateManifest(agentUpdatePlatform{OSType: "windows", Arch: "x64"}); err == nil {
 		artifacts.WindowsMSIPath = filepath.Join(s.cfg.UpdateRoot, "windows", "x64", manifest.FileName)
 		artifacts.WindowsMSISHA256 = strings.ToLower(manifest.SHA256)
 		artifacts.WindowsMSISizeBytes = manifest.SizeBytes
+	}
+	if manifest, err := s.loadAgentUpdateManifest(agentUpdatePlatform{OSType: "windows", Arch: "x64-legacy"}); err == nil {
+		artifacts.WindowsLegacyMSIPath = filepath.Join(s.cfg.UpdateRoot, "windows", "x64-legacy", manifest.FileName)
+		artifacts.WindowsLegacyMSISHA256 = strings.ToLower(manifest.SHA256)
+		artifacts.WindowsLegacyMSISizeBytes = manifest.SizeBytes
 	}
 	return artifacts
 }
@@ -144,9 +148,10 @@ func (s *Server) handleGetRemoteDeploymentCapabilities(w http.ResponseWriter, r 
 		linux[arch] = true
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"windows_msi_available": artifacts.WindowsMSIPath != "",
-		"linux_deb_available":   linux,
-		"update_root":           s.cfg.UpdateRoot,
+		"windows_msi_available":        artifacts.WindowsMSIPath != "",
+		"windows_legacy_msi_available": artifacts.WindowsLegacyMSIPath != "",
+		"linux_deb_available":          linux,
+		"update_root":                  s.cfg.UpdateRoot,
 	})
 }
 

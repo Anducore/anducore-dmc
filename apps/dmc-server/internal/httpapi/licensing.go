@@ -49,6 +49,7 @@ type licenseStatusResponse struct {
 	LicenseVersion      int64  `json:"license_version,omitempty"`
 	IssuedAt            int64  `json:"issued_at,omitempty"`
 	ExpiresAt           int64  `json:"expires_at,omitempty"`
+	SubscriptionEndsAt  int64  `json:"subscription_ends_at,omitempty"`
 	LastValidatedAt     int64  `json:"last_validated_at,omitempty"`
 	LastRenewalAt       int64  `json:"last_renewal_at,omitempty"`
 	LastError           string `json:"last_error,omitempty"`
@@ -160,6 +161,7 @@ func (s *Server) currentLicenseStatus(ctx context.Context) licenseStatusResponse
 	}
 	response.FreeDeviceLimit = claims.FreeDeviceLimit
 	response.PaidDeviceLimit = claims.PaidDeviceLimit
+	response.SubscriptionEndsAt = claims.SubscriptionEndsAt * 1000
 
 	response.DevicesAvailable = state.DeviceLimit - response.DevicesUsed
 	if response.DevicesAvailable < 0 {

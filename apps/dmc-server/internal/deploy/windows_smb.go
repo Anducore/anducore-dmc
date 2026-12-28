@@ -24,7 +24,7 @@ func installWindowsSMB(ctx context.Context, target Target, opts Options, progres
 	if runtime.GOOS != "windows" {
 		return errors.New("a instalação via SMB/RPC está disponível apenas quando o servidor DMC executa em Windows")
 	}
-	if opts.Artifacts.WindowsMSIPath == "" {
+	if opts.Artifacts.WindowsMSIPath == "" && opts.Artifacts.WindowsLegacyMSIPath == "" {
 		return errors.New("pacote MSI do agente não está disponível no servidor")
 	}
 	if target.Password == "" {
@@ -40,14 +40,38 @@ func installWindowsSMB(ctx context.Context, target Target, opts Options, progres
 
 	uncRoot := `\\` + target.Host + `\C$`
 	remoteDir := uncRoot + `\Windows\Temp\dmc-deploy`
-	msiName := filepath.Base(opts.Artifacts.WindowsMSIPath)
-
-	stage(progress, "copying")
 	if out, err := runCommand(ctx, "cmd.exe", "/c", "mkdir", remoteDir); err != nil && !strings.Contains(out, "already exists") {
 		return fmt.Errorf("criar diretório temporário no destino falhou: %s", smbOutput(err, out))
 	}
+
+	serviceName := "dmcdeploy"
+	scm, err := openSCMClient(ctx, target.Host, target.Username, target.Password)
+	if err != nil {
+		return err
+	}
+	defer scm.close(ctx)
+
+	// Detecção de SO do alvo pelo mesmo serviço remoto usado na instalação:
+	// `ver` grava a versão de NT em arquivo lido via C$. Alvos NT < 10.0
+	// rejeitam o binário moderno com erro 193/1603 — a seleção do sabor do
+	// pacote acontece antes de copiar qualquer MSI (ver ADR 0007).
+	scm.deleteService(ctx, serviceName)
+	osMajor := 0
+	if err := scm.runServiceCommand(ctx, serviceName, `cmd.exe /c ver > C:\Windows\Temp\dmc-deploy\osver.txt`); err == nil {
+		if verText, err := session.pollRemoteFile(ctx, remoteDir+`\osver.txt`, 90*time.Second); err == nil {
+			osMajor = parseVerOutput(verText)
+		}
+	}
+	scm.deleteService(ctx, serviceName)
+	pkg, err := selectWindowsPackage(opts.Artifacts, osMajor, "")
+	if err != nil {
+		return err
+	}
+	msiName := filepath.Base(pkg.Path)
+
+	stage(progress, "copying")
 	remoteMSI := remoteDir + `\` + msiName
-	if out, err := runCommand(ctx, "cmd.exe", "/c", "copy", "/y", opts.Artifacts.WindowsMSIPath, remoteMSI); err != nil {
+	if out, err := runCommand(ctx, "cmd.exe", "/c", "copy", "/y", pkg.Path, remoteMSI); err != nil {
 		return fmt.Errorf("copiar o pacote para o destino falhou: %s", smbOutput(err, out))
 	}
 
@@ -72,12 +96,6 @@ func installWindowsSMB(ctx context.Context, target Target, opts Options, progres
 	}
 
 	stage(progress, "installing")
-	serviceName := "dmcdeploy"
-	scm, err := openSCMClient(ctx, target.Host, target.Username, target.Password)
-	if err != nil {
-		return err
-	}
-	defer scm.close(ctx)
 	// O executável do serviço é cmd.exe, que não responde ao Service Control
 	// Manager: o erro 1053 é esperado e o processo continua executando até o
 	// fim da instalação. Erros diferentes de 1053 são tratados como falha.
@@ -200,6 +218,31 @@ func (s *smbSession) close() {
 	remoteDir := `\\` + s.host + `\C$\Windows\Temp\dmc-deploy`
 	_, _ = runCommand(ctx, "cmd.exe", "/c", "rmdir", "/s", "/q", remoteDir)
 	_, _ = runCommand(ctx, "net.exe", "use", `\\`+s.host+`\C$`, "/delete", "/y")
+}
+
+// pollRemoteFile aguarda um arquivo remoto aparecer com conteúdo via C$.
+func (s *smbSession) pollRemoteFile(ctx context.Context, uncPath string, timeout time.Duration) (string, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		if ctx.Err() != nil {
+			return "", errors.New("a operação foi cancelada ou excedeu o tempo limite")
+		}
+		if time.Now().After(deadline) {
+			return "", errors.New("o arquivo remoto não apareceu no tempo esperado")
+		}
+		out, err := runCommand(ctx, "cmd.exe", "/c", "type", uncPath)
+		if err == nil {
+			content := strings.TrimSpace(out)
+			if content != "" {
+				return content, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return "", errors.New("a operação foi cancelada ou excedeu o tempo limite")
+		case <-time.After(5 * time.Second):
+		}
+	}
 }
 
 // pollExitCode aguarda o arquivo de código de saída da instalação remota.
