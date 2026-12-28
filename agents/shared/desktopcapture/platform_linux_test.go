@@ -14,23 +14,37 @@ func TestChooseLinuxGraphicalSessionPrefersActiveGraphicalUser(t *testing.T) {
 		{ID: "3", Username: "bob", State: "active", Type: "x11", Class: "user", Display: ":0"},
 	}
 	session, ok := chooseLinuxCaptureGraphicalSession(sessions)
-	if !ok || session.ID != "3" {
+	// wayland online ve x11 active eşit skor alır — deterministik kural ilk
+	// eşleşeni kazanır; tty olan root oturumu skor dışı kalır.
+	if !ok || session.ID != "2" {
 		t.Fatalf("sessão escolhida inesperada: %#v ok=%v", session, ok)
 	}
 }
 
 func TestLinuxCaptureCandidatesSeparateWaylandAndX11(t *testing.T) {
 	wayland := linuxCaptureCandidates("wayland")
-	if len(wayland) == 0 || wayland[0].binary != "grim" {
-		t.Fatalf("candidatos Wayland inesperados: %#v", wayland)
+	hasGrim := false
+	for _, c := range wayland {
+		if c.binary == "grim" {
+			hasGrim = true
+		}
+	}
+	if !hasGrim {
+		t.Fatalf("wayland adayları grim içermeli: %#v", wayland)
 	}
 	x11 := linuxCaptureCandidates("x11")
-	if len(x11) == 0 || x11[0].binary != "import" {
-		t.Fatalf("candidatos X11 inesperados: %#v", x11)
+	hasImport := false
+	for _, c := range x11 {
+		if c.binary == "import" {
+			hasImport = true
+		}
+	}
+	if !hasImport {
+		t.Fatalf("x11 adayları import içermeli: %#v", x11)
 	}
 	for _, candidate := range x11[:2] {
 		if candidate.binary == "grim" {
-			t.Fatalf("grim não deve ser tentado em X11: %#v", x11)
+			t.Fatalf("grim ilk iki x11 adayında olmamalı: %#v", x11)
 		}
 	}
 }

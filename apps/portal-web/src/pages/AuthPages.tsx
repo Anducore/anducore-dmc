@@ -42,6 +42,7 @@ export function LoginPage({ notice, initialEmail = "", onAuthenticated, onShowSi
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [totpRequired, setTotpRequired] = useState(false);
+  const [trustBrowser, setTrustBrowser] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -54,9 +55,12 @@ export function LoginPage({ notice, initialEmail = "", onAuthenticated, onShowSi
     setError("");
     setLoading(true);
     try {
-      const body: Record<string, string> = { email, password };
+      const body: Record<string, string | boolean> = { email, password };
       if (totpCode.trim()) {
         body.totp_code = totpCode.trim();
+      }
+      if (trustBrowser) {
+        body.trust_browser = true;
       }
       const session = await api<PortalSessionResponse>("/auth/login", { method: "POST", body });
       onAuthenticated(session);
@@ -80,16 +84,32 @@ export function LoginPage({ notice, initialEmail = "", onAuthenticated, onShowSi
         <TextField label={t("E-mail")} type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
         <TextField label={t("Senha")} type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
         {totpRequired ? (
-          <TextField
-            label={t("Código MFA")}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder="000000"
-            required
-            value={totpCode}
-            onChange={(event) => setTotpCode(event.target.value)}
-            hint={t("Abra seu aplicativo autenticador e informe o código de seis dígitos.")}
-          />
+          <>
+            <TextField
+              label={t("Código MFA")}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="000000"
+              required
+              value={totpCode}
+              onChange={(event) => setTotpCode(event.target.value)}
+              hint={t("Abra seu aplicativo autenticador e informe o código de seis dígitos.")}
+            />
+            <label className="flex items-start gap-2 text-sm text-slate-300">
+              <input
+                type="checkbox"
+                className="mt-0.5 accent-cyan-400"
+                checked={trustBrowser}
+                onChange={(event) => setTrustBrowser(event.target.checked)}
+              />
+              <span>
+                {t("Não pedir código MFA neste dispositivo por 30 dias.")}{" "}
+                <span className="text-slate-400">
+                  {t("Ative apenas se este dispositivo for pessoal e seguro, e somente você tiver acesso a ele.")}
+                </span>
+              </span>
+            </label>
+          </>
         ) : null}
         <Button className="w-full" loading={loading} type="submit">{t("Entrar")}</Button>
       </form>

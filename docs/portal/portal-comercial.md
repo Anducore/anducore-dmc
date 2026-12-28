@@ -179,6 +179,7 @@ Escopo:
 - Proteção contra brute force.
 - Bloqueio progressivo/rate limiting.
 - MFA por TOTP inicialmente.
+- Navegador confiável opcional no login: o usuário pode marcar o dispositivo para não informar o TOTP por 30 dias (cookie `portal_trusted_browser` HttpOnly, persistido como hash em `trusted_browsers`); a confiança só é criada quando o TOTP é efetivamente validado no login, é revogada no reset de senha, no encerramento da conta e por `POST /api/v1/accounts/me/trusted-browsers/revoke` na área do cliente — a opção é apresentada com aviso de que só deve ser usada em dispositivo pessoal e de acesso exclusivo.
 - WebAuthn/passkeys em fase posterior.
 - Sessões seguras e revogáveis.
 - Registro de eventos importantes.
@@ -576,7 +577,29 @@ Campos de e-mail e telefone devem ser explicitamente opcionais, com texto inform
 
 Anexos devem ter tipos, quantidade e tamanho limitados, preferencialmente imagens, vídeos curtos e arquivos de texto/log compactados. O formulário deve alertar para não anexar backups completos, bancos de dados, chaves privadas, tokens de licença, códigos de ativação, dumps de memória ou logs contendo credenciais. Quando um arquivo grande for indispensável, o suporte deverá orientar um canal separado após a triagem inicial. Para reduzir abuso, o endpoint precisa de rate limiting, validação de conteúdo, proteção contra automação e rejeição segura de anexos executáveis ou fora da política.
 
-**Estado de implementação:** o formulário foi implementado em 2026-12-23 como entrega direta por e-mail, sem sistema de chamados. `POST /api/v1/support/requests` é público (sem CSRF de sessão) e também autenticado — com sessão válida, a conta é vinculada no e-mail automaticamente. O corpo exige `type` (`bug`/`feature`), `summary` (5–160) e `message` (20–16000); `contact_email` é explicitamente opcional e `locale` registra o idioma da interface. O assunto sai como `[Bug Report] {resumo}` ou `[Feature Request] {resumo}` para `support@anducore.com`, com corpo estruturado em texto simples. Proteção contra abuso: honeypot `website` (preenchido ⇒ 202 silencioso sem e-mail), limite de 5 envios/hora por IP (mais teto global), validação de conteúdo e log apenas de metadados de entrega/falha. No `#/suporte`, a escolha do tipo pré-preenche o modelo de triagem com as instruções obrigatórias de cada tipo e o formulário é bilíngue pt-BR/en. Anexos seguem fora do formulário nesta etapa — o suporte orienta canal separado após a triagem, e a própria página instrui a descrever capturas e higienizar logs.
+**Estado de implementação:** o formulário foi implementado em 2026-12-23 como entrega direta por e-mail e, desde 2026-12-30, cada envio também cria um ticket persistido no sistema de chamados (seção 11.4). `POST /api/v1/support/requests` é público (sem CSRF de sessão) e também autenticado — com sessão válida, o ticket nasce vinculado à conta automaticamente. O corpo exige `type` (`bug`/`feature`/`beta-license`), `summary` (5–160) e `message` (20–16000); `contact_email` é explicitamente opcional e `locale` registra o idioma da interface. O assunto sai como `[Bug Report] #{número} {resumo}` para `support@anducore.com`, com corpo estruturado em texto simples; o remetente autenticado recebe confirmação por e-mail com o número e o link do chamado. Proteção contra abuso: honeypot `website` (preenchido ⇒ 202 silencioso sem ticket nem e-mail), limite de 5 envios/hora por IP (mais teto global), validação de conteúdo e log apenas de metadados de entrega/falha. No `#/suporte`, a escolha do tipo pré-preenche o modelo de triagem com as instruções obrigatórias de cada tipo e o formulário é bilíngue pt-BR/en.
+
+### 11.4 Sistema de chamados de suporte (tickets)
+
+Implementado em 2026-12-30 para acumular base de conhecimento desde o beta. Todo chamado é persistido no Postgres do portal (`support_tickets`, `support_ticket_messages`, `support_ticket_attachments`) com número público sequencial (`#1`, `#2`, …) e id interno `tkt_*`.
+
+**Origem dos chamados:** todo envio de `POST /api/v1/support/requests` (público ou autenticado) cria um ticket; clientes autenticados também podem abrir diretamente por `POST /api/v1/support/tickets` na área `#/conta/suporte`. Chamados anônimos entram normalmente na fila interna e recebem resposta por e-mail de contato informado — o acompanhamento pelo portal exige conta.
+
+**Workflow de status:** `open` → `in_progress` → `waiting_customer` / `waiting_support` → `resolved` → `closed`. Regras automáticas: resposta da equipe em ticket ativo move para `waiting_customer` e avisa o cliente por e-mail; resposta do cliente move para `waiting_support` (ou mantém `open` se ainda não triado); resposta do cliente em ticket `resolved` reabre para `waiting_support`. O job de manutenção encerra automaticamente tickets `resolved` sem retorno do cliente em 7 dias e tickets `waiting_customer` sem resposta em 14 dias (motivo `abandoned`). O cliente também pode encerrar o próprio chamado (`POST .../close`).
+
+**Prioridade 1–5** definida pela equipe na triagem, seguindo a régua já usada pela Anducore: 1 = falha sem contorno que impede processo crítico; 2 = falha sem contorno que impede processo não crítico; 3 = falha sem contorno que não impede operação; 4 = falha com contorno; 5 = melhoria/crítica/sugestão. Padrão na abertura: `bug` → 3, `feature`/`beta-license` → 5.
+
+**Notas internas:** mensagens marcadas `internal_only` são visíveis somente no painel `#/admin` e nunca entram na resposta da API do cliente nem são enviadas por e-mail — espaço para contexto técnico da equipe na base de conhecimento.
+
+**Imagens:** o composer do cliente e do painel aceita colar captura de tela ou anexar imagem (PNG/JPEG/WebP/GIF, até 3 MB, máximo 4 por mensagem). O upload é autenticado (cookie de cliente ou de usuário interno), o arquivo fica como blob no Postgres — coberto pelo backup `pg_dump` — e só é vinculado ao ticket quando a mensagem é criada, com validação de autoria.
+
+**Endpoints do cliente autenticado:** `GET/POST /api/v1/support/tickets`, `GET /api/v1/support/tickets/{id}`, `POST .../{id}/messages`, `POST .../{id}/close`, `POST /api/v1/support/attachments`, `GET /api/v1/support/attachments/{id}` (com checagem de titularidade). A API do cliente nunca expõe mensagens ou imagens `internal_only`.
+
+**Painel interno `#/admin` → Suporte:** fila `GET /admin/support/tickets` com filtros por status, prioridade e busca; detalhe com a conversa completa incluindo notas internas; resposta ao cliente (`POST .../{id}/messages`), triagem (`PATCH .../{id}` com status/prioridade/responsável, incluindo "assumir") e estatísticas (`GET /admin/support/stats`: ativos por status e prioridade, abertos/encerrados em 30d, tempo médio de primeira resposta, chamado ativo mais antigo). Escrita exige papel `operator`; `viewer` apenas consulta.
+
+**E-mails transacionais** (pt-BR/en): confirmação de abertura ao cliente autenticado com link `#/conta/suporte/{id}`; aviso ao contato de chamados anônimos; notificação a cada resposta da equipe; aviso de resolução/encerramento. E-mail continua sendo notificação — respostas são feitas no portal, sem inbound parsing nesta etapa.
+
+**Privacidade:** na exclusão definitiva da conta (após o período de retenção de 1 ano), os tickets vinculados são anonimizados — `account_id` é desvinculado e o registro marcado como anonimizado, preservando a base de conhecimento sem dados pessoais.
 
 ## 12. Auditoria comercial
 

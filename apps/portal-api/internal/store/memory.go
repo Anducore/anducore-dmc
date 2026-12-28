@@ -15,6 +15,7 @@ type Memory struct {
 
 	accounts             map[string]Account
 	sessions             map[string]Session
+	trustedBrowsers      map[string]TrustedBrowser
 	internalUsers        map[string]InternalUser
 	internalSessions     map[string]InternalSession
 	activation           map[string]ActivationCode
@@ -28,12 +29,17 @@ type Memory struct {
 	promoKeys            map[string]PromoKey
 	promoRedemptions     map[string]PromoRedemption
 	supportNotes         map[string]SupportNote
+	supportTickets       map[string]SupportTicket
+	supportMessages      map[string]SupportTicketMessage
+	supportAttachments   map[string]SupportAttachment
+	ticketSeq            int64
 }
 
 func NewMemory() *Memory {
 	return &Memory{
 		accounts:             map[string]Account{},
 		sessions:             map[string]Session{},
+		trustedBrowsers:      map[string]TrustedBrowser{},
 		internalUsers:        map[string]InternalUser{},
 		internalSessions:     map[string]InternalSession{},
 		activation:           map[string]ActivationCode{},
@@ -47,6 +53,9 @@ func NewMemory() *Memory {
 		promoKeys:            map[string]PromoKey{},
 		promoRedemptions:     map[string]PromoRedemption{},
 		supportNotes:         map[string]SupportNote{},
+		supportTickets:       map[string]SupportTicket{},
+		supportMessages:      map[string]SupportTicketMessage{},
+		supportAttachments:   map[string]SupportAttachment{},
 	}
 }
 
@@ -177,6 +186,65 @@ func (m *Memory) DeleteSession(_ context.Context, sessionID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.sessions, sessionID)
+	return nil
+}
+
+func (m *Memory) CreateTrustedBrowser(_ context.Context, browser TrustedBrowser) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.trustedBrowsers[browser.ID] = browser
+	return nil
+}
+
+func (m *Memory) GetTrustedBrowserByTokenHash(_ context.Context, tokenHash string) (TrustedBrowser, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, browser := range m.trustedBrowsers {
+		if browser.TokenHash == tokenHash {
+			return browser, nil
+		}
+	}
+	return TrustedBrowser{}, ErrNotFound
+}
+
+func (m *Memory) TouchTrustedBrowser(_ context.Context, browserID string, lastUsedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	browser, ok := m.trustedBrowsers[browserID]
+	if !ok {
+		return ErrNotFound
+	}
+	browser.LastUsedAt = lastUsedAt
+	m.trustedBrowsers[browserID] = browser
+	return nil
+}
+
+func (m *Memory) DeleteTrustedBrowser(_ context.Context, browserID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.trustedBrowsers, browserID)
+	return nil
+}
+
+func (m *Memory) DeleteExpiredTrustedBrowsers(_ context.Context, now int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, browser := range m.trustedBrowsers {
+		if browser.ExpiresAt < now {
+			delete(m.trustedBrowsers, id)
+		}
+	}
+	return nil
+}
+
+func (m *Memory) DeleteTrustedBrowsersByAccount(_ context.Context, accountID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, browser := range m.trustedBrowsers {
+		if browser.AccountID == accountID {
+			delete(m.trustedBrowsers, id)
+		}
+	}
 	return nil
 }
 
@@ -820,6 +888,11 @@ func (m *Memory) ConsumePasswordResetToken(_ context.Context, tokenHash, passwor
 		for sessionID, session := range m.sessions {
 			if session.AccountID == account.ID {
 				delete(m.sessions, sessionID)
+			}
+		}
+		for browserID, browser := range m.trustedBrowsers {
+			if browser.AccountID == account.ID {
+				delete(m.trustedBrowsers, browserID)
 			}
 		}
 		for otherID, other := range m.securityTokens {

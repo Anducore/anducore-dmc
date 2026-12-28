@@ -240,13 +240,13 @@ func TestDesktopStreamPipelineRelayAndStop(t *testing.T) {
 }
 
 func TestDesktopStreamMonitorSelectionValidation(t *testing.T) {
-	valid := []string{"", "primary", "PRIMARY", "all", `\\.\DISPLAY1`, `\\.\DISPLAY12`}
+	valid := []string{"", "primary", "PRIMARY", "all", `\\.\DISPLAY1`, `\\.\DISPLAY12`, "eDP-1", "HDMI-1", "DP-2", "XWAYLAND0", "display1"}
 	for _, selection := range valid {
 		if !desktopStreamMonitorSelectionValid(selection) {
 			t.Fatalf("seleção válida recusada: %q", selection)
 		}
 	}
-	invalid := []string{"display1", `\\.\DISPLAY`, `\\.\DISPLAYx`, `\\.\DISPLAY1x`, `\\.\DISPLAY1` + string(rune(0)), strings.Repeat("9", 129)}
+	invalid := []string{`\\.\DISPLAY`, `\\.\DISPLAYx`, `\\.\DISPLAY1x`, `\\.\DISPLAY1` + string(rune(0)), "mon itor", "mon/itor", "mon\\itor", strings.Repeat("9", 129)}
 	for _, selection := range invalid {
 		if desktopStreamMonitorSelectionValid(selection) {
 			t.Fatalf("seleção inválida aceita: %q", selection)

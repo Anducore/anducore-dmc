@@ -15,6 +15,7 @@ const pageTitles: Record<AccountPage, { title: string; subtitle: string }> = {
   installations: { title: "Instalações", subtitle: "Servidores self-hosted vinculados à conta comercial." },
   downloads: { title: "Downloads", subtitle: "Instaladores, agentes, versões e verificação de integridade." },
   billing: { title: "Assinaturas", subtitle: "Capacidade contratada, compras, renovação e cancelamento." },
+  support: { title: "Suporte", subtitle: "Chamados de suporte da conta: acompanhe, responda e anexe capturas de tela." },
   account: { title: "Conta", subtitle: "Exportação de dados pessoais e encerramento da conta comercial." },
 };
 
@@ -96,6 +97,7 @@ export default function AccountLayout({ session, page, onLogout, children }: { s
     { id: "installations" as const, label: t("Instalações") },
     { id: "downloads" as const, label: t("Downloads") },
     { id: "billing" as const, label: t("Assinaturas") },
+    { id: "support" as const, label: t("Suporte") },
     { id: "account" as const, label: t("Conta") },
   ];
   const current = pageTitles[page];

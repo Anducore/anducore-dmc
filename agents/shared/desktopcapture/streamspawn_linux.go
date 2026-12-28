@@ -76,7 +76,7 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 	}
 
 	command := exec.Command(executable, "desktop-stream-helper", mode,
-		strconv.Itoa(params.FPS), strconv.Itoa(params.Quality), strconv.Itoa(params.MaxWidth), strconv.Itoa(params.MaxHeight))
+		strconv.Itoa(params.FPS), strconv.Itoa(params.Quality), strconv.Itoa(params.MaxWidth), strconv.Itoa(params.MaxHeight), encodeStreamMonitorArg(params.Monitor))
 	command.Env = environment
 	command.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: gid}}
 

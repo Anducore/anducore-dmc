@@ -220,6 +220,43 @@ func (p *Postgres) DeleteSession(ctx context.Context, sessionID string) error {
 	return err
 }
 
+const trustedBrowserColumns = `id, account_id, token_hash, expires_at, created_at, last_used_at, ip, user_agent`
+
+func scanTrustedBrowser(row interface{ Scan(...any) error }) (TrustedBrowser, error) {
+	var browser TrustedBrowser
+	err := row.Scan(&browser.ID, &browser.AccountID, &browser.TokenHash, &browser.ExpiresAt, &browser.CreatedAt, &browser.LastUsedAt, &browser.IP, &browser.UserAgent)
+	return browser, translateErr(err)
+}
+
+func (p *Postgres) CreateTrustedBrowser(ctx context.Context, browser TrustedBrowser) error {
+	_, err := p.db.ExecContext(ctx, `INSERT INTO trusted_browsers (`+trustedBrowserColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, browser.ID, browser.AccountID, browser.TokenHash, browser.ExpiresAt, browser.CreatedAt, browser.LastUsedAt, browser.IP, browser.UserAgent)
+	return translateErr(err)
+}
+
+func (p *Postgres) GetTrustedBrowserByTokenHash(ctx context.Context, tokenHash string) (TrustedBrowser, error) {
+	return scanTrustedBrowser(p.db.QueryRowContext(ctx, `SELECT `+trustedBrowserColumns+` FROM trusted_browsers WHERE token_hash=$1 LIMIT 1`, tokenHash))
+}
+
+func (p *Postgres) TouchTrustedBrowser(ctx context.Context, browserID string, lastUsedAt int64) error {
+	_, err := p.db.ExecContext(ctx, `UPDATE trusted_browsers SET last_used_at=$1 WHERE id=$2`, lastUsedAt, browserID)
+	return err
+}
+
+func (p *Postgres) DeleteTrustedBrowser(ctx context.Context, browserID string) error {
+	_, err := p.db.ExecContext(ctx, `DELETE FROM trusted_browsers WHERE id=$1`, browserID)
+	return err
+}
+
+func (p *Postgres) DeleteExpiredTrustedBrowsers(ctx context.Context, now int64) error {
+	_, err := p.db.ExecContext(ctx, `DELETE FROM trusted_browsers WHERE expires_at < $1`, now)
+	return err
+}
+
+func (p *Postgres) DeleteTrustedBrowsersByAccount(ctx context.Context, accountID string) error {
+	_, err := p.db.ExecContext(ctx, `DELETE FROM trusted_browsers WHERE account_id=$1`, accountID)
+	return err
+}
+
 const activationColumns = `id, account_id, code_hash, label, expires_at, max_uses, use_count, revoked_at, created_by, created_at`
 
 func scanActivationCode(row interface{ Scan(...any) error }) (ActivationCode, error) {
@@ -558,6 +595,9 @@ func (p *Postgres) ConsumePasswordResetToken(ctx context.Context, tokenHash, pas
 		return AccountSecurityToken{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id=$1`, token.AccountID); err != nil {
+		return AccountSecurityToken{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trusted_browsers WHERE account_id=$1`, token.AccountID); err != nil {
 		return AccountSecurityToken{}, err
 	}
 	if err := tx.Commit(); err != nil {

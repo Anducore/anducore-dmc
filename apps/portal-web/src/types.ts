@@ -475,3 +475,85 @@ export interface AdminWebhookEvent {
 export interface AdminWebhookEventsResponse {
   events: AdminWebhookEvent[];
 }
+
+// Tickets de suporte (cliente e painel interno).
+
+export type SupportTicketStatus = "open" | "in_progress" | "waiting_customer" | "waiting_support" | "resolved" | "closed";
+
+export interface SupportTicket {
+  id: string;
+  number: number;
+  type: string;
+  subject: string;
+  status: SupportTicketStatus;
+  created_at: number;
+  updated_at: number;
+  last_activity_at: number;
+  closed_at?: number;
+  // Campos operacionais — presentes apenas na visão interna.
+  priority?: number;
+  account_id?: string;
+  contact_email?: string;
+  assigned_to?: string;
+  assigned_to_email?: string;
+  closed_reason?: string;
+  first_response_at?: number;
+  resolved_at?: number;
+  created_ip?: string;
+  user_agent?: string;
+  anonymized?: boolean;
+  account_email?: string;
+  account_name?: string;
+}
+
+export interface SupportTicketAttachment {
+  id: string;
+  mime: string;
+  file_name?: string;
+  size_bytes: number;
+  url: string;
+  message_id?: string;
+}
+
+export interface SupportTicketMessage {
+  id: string;
+  author_kind: "customer" | "internal" | "system";
+  author_name?: string;
+  internal_only?: boolean;
+  body: string;
+  created_at: number;
+  attachments?: SupportTicketAttachment[];
+}
+
+export interface SupportTicketListResponse {
+  tickets: SupportTicket[];
+}
+
+export interface SupportTicketDetailResponse {
+  ticket: SupportTicket;
+  messages: SupportTicketMessage[];
+  account?: { id: string; email: string; display_name: string };
+}
+
+export interface SupportTicketCreateResponse {
+  ticket: SupportTicket;
+}
+
+export interface SupportTicketMessageResponse {
+  message: SupportTicketMessage;
+  ticket: SupportTicket;
+}
+
+export interface SupportAttachmentUploadResponse {
+  attachment: SupportTicketAttachment;
+}
+
+export interface AdminSupportTicketStatsResponse {
+  total: number;
+  by_status: Record<string, number>;
+  active_by_priority: Record<string, number>;
+  opened_30d: number;
+  closed_30d: number;
+  avg_first_response_ms: number;
+  oldest_active_seconds: number;
+}

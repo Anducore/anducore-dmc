@@ -276,6 +276,7 @@ function ChangelogPage() {
   // Notas de versão são conteúdo editorial por release e permanecem em pt-BR;
   // o chrome da página é traduzido e um aviso informa isso em inglês.
   const releases = [
+    ["0.8.5", "Controle remoto em estações Linux e visão de vários monitores mais eficiente no Windows", "O desktop remoto em estações Linux deixa de ser somente leitura: o operador agora controla mouse e teclado em sessões X11, com as mesmas regras de segurança já praticadas no Windows — controle desligado por padrão, permissão específica e registro de auditoria — e passa a escolher qual monitor visualizar em estações Linux com mais de uma tela, além da visão de todos os monitores. No Windows, a exibição simultânea de vários monitores ganhou um mecanismo dedicado de composição: em vez de copiar a área de trabalho inteira, cada tela é capturada separadamente pela placa de vídeo e somente as partes alteradas são unidas — o resultado é menos consumo de processador no dispositivo e imagem mais rápida, inclusive com monitores em placas diferentes. Esta versão também corrige a captura em ambientes Linux onde o servidor gráfico informava dimensões desatualizadas da tela. Os novos recursos exigem agente 0.8.5 ou superior; dispositivos são atualizados automaticamente pelo servidor após a atualização deste."],
     ["0.8.4", "Consentimento local em três níveis e acesso remoto verdadeiramente sem indicação", "A política que decide se o usuário do dispositivo vê um aviso ou precisa autorizar uma sessão remota ganha um nível intermediário: além da configuração global do servidor e da exceção individual por dispositivo, agora é possível definir a política por grupo de dispositivos — a exceção individual continua tendo prioridade sobre o grupo, e o grupo sobre o global. Quando um dispositivo pertence a mais de um grupo com política, vale a regra mais protetiva para o usuário local. O padrão de fábrica também muda: instalações novas passam a indicar localmente as sessões remotas em vez de operar em silêncio — quem precisa de acesso sem aviso o configura conscientemente, nos mesmos três níveis. E o modo sem indicação passa a valer de verdade: a faixa de sessão que sempre aparecia na área de trabalho do dispositivo deixa de ser exibida quando a política está em 'desativado'. Essa supressão exige agente 0.8.4 ou superior — agentes anteriores são recusados em sessões nesse modo para não prometer um silêncio que não conseguem cumprir, e as demais formas de acesso seguem funcionando normalmente."],
     ["0.8.2", "Suporte a um clique no console e contagem de dispositivos para licenciamento", "O console do servidor local ganha um atalho direto para o formulário de suporte do portal, na barra lateral — basta um clique para reportar um problema ou pedir um recurso sem procurar o caminho no site. Nesta versão o servidor também passa a informar ao portal, a cada renovação automática de licença, quantos dispositivos a instalação gerencia — medida necessária exclusivamente para o controle das licenças distribuídas. É importante dizer o que isso significa na prática: o que chega ao portal é apenas o número total de dispositivos ativados naquela instalação, nada mais — nenhum nome, endereço, identificador ou dado individual de qualquer dispositivo é transmitido ou armazenado. A atualização segue o caminho normal: baixe a nova versão do servidor pela área do cliente ou use a atualização remota do console."],
     ["0.8.1", "Cliques e teclas remotas que se perdiam em sequência rápida", "Correção do defeito que fazia parte das ações de mouse e teclado desaparecer no desktop remoto Windows quando enviadas em sequência rápida: rajadas de teclas entregavam só a primeira, e cliques podiam não registrar dentro de janelas — incluindo os botões dos prompts de permissão (UAC). A causa estava no tratamento interno das mensagens de controle do agente, que descartava todas menos a última quando chegavam agrupadas; agora cada mensagem é processada na ordem em que foi enviada. Esta correção está no agente: os dispositivos são atualizados automaticamente pelo servidor após a atualização deste."],
@@ -457,6 +458,7 @@ function SupportRequestForm() {
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const [sentTicket, setSentTicket] = useState<{ number: number; id?: string } | null>(null);
 
   const chooseType = (type: Exclude<SupportRequestType, "">) => {
     const templates = supportTemplates(t);
@@ -475,7 +477,7 @@ function SupportRequestForm() {
     setSubmitting(true);
     setError("");
     try {
-      await api("/support/requests", {
+      const response = await api<{ status: string; ticket_number: number; ticket_id?: string }>("/support/requests", {
         method: "POST",
         body: {
           type: requestType,
@@ -486,6 +488,7 @@ function SupportRequestForm() {
           website: honeypot,
         },
       });
+      setSentTicket(response.ticket_number ? { number: response.ticket_number, id: response.ticket_id } : null);
       setSent(true);
     } catch (cause) {
       setError(errorMessage(cause, "Não foi possível enviar a solicitação agora. Tente novamente em instantes."));
@@ -500,6 +503,21 @@ function SupportRequestForm() {
         <div>
           <div className="marketing-eyebrow">{t("Solicitação enviada")}</div>
           <h2 className="mt-3 text-2xl font-bold text-slate-950">{t("Recebemos o seu relatório.")}</h2>
+          {sentTicket ? (
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
+              {t("O chamado #{number} foi aberto e registrado na fila de suporte da Anducore.", { number: sentTicket.number })}
+              {sentTicket.id ? (
+                <>
+                  {" "}
+                  {t("Você está autenticado — acompanhe e responda pela sua área do cliente:")}{" "}
+                  <a className="font-semibold text-cyan-700 underline-offset-2 hover:underline" href={`#/conta/suporte/${encodeURIComponent(sentTicket.id)}`}>
+                    {t("ver chamado #{number}", { number: sentTicket.number })}
+                  </a>
+                  .
+                </>
+              ) : null}
+            </p>
+          ) : null}
           <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
             {t("A solicitação foi entregue à equipe de suporte da Anducore. Se você informou um e-mail de contato, responderemos por ele; caso contrário, acompanhe as próximas versões e a página de evolução.")}
           </p>
@@ -535,6 +553,12 @@ function SupportRequestForm() {
       <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
         {t("Escolha o tipo, resuma o assunto e descreva o contexto. O envio não exige conta nem dados de contato — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
       </p>
+      <div className="mt-4 max-w-2xl rounded-2xl border border-cyan-100 bg-cyan-50/70 p-4 text-sm leading-6 text-slate-700">
+        {t("Com conta no portal, você abre e acompanha chamados na área do cliente — histórico, respostas e capturas de tela em um só lugar.")}{" "}
+        <a className="font-semibold text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-900" href="#/conta/suporte">
+          {t("Ir para meus chamados")}
+        </a>
+      </div>
 
       <form className="mt-6 space-y-5" onSubmit={submit}>
         <div>
@@ -645,7 +669,8 @@ function SupportPage() {
         description={t("Precisa falar com a equipe? Abra uma solicitação de suporte — Bug Report, Feature Request e, durante o beta, pedidos de chave de avaliação chegam direto a nós. Antes, vale consultar os guias de uso e o checklist de diagnóstico abaixo, que resolvem os problemas mais comuns sem chamado.")}
       >
         <div className="flex flex-wrap gap-3">
-          <a className="marketing-button marketing-button-primary" href="/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+          <a className="marketing-button marketing-button-primary" href="#/conta/suporte">{t("Abrir solicitação registrada")}</a>
+          <a className="marketing-button marketing-button-secondary" href="/suporte/solicitacao">{t("Solicitação anônima")}</a>
           <a className="marketing-button marketing-button-secondary" href="/guias">{t("Consultar os guias")}</a>
         </div>
       </PageHero>
@@ -702,15 +727,20 @@ function SupportPage() {
 
         <div className="mt-10">
           <div className="rounded-3xl border border-cyan-100 bg-white/88 p-6 shadow-[0_20px_60px_rgb(8_145_178/0.08)] backdrop-blur sm:p-8">
-            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
               <div>
                 <div className="marketing-eyebrow">{t("Solicitação formal")}</div>
-                <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Checklist feito? Abra a solicitação.")}</h2>
+                <h2 className="mt-3 text-2xl font-bold tracking-[-0.025em] text-slate-950">{t("Checklist feito? Escolha como abrir a solicitação.")}</h2>
                 <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
                   {t("O formulário dedicado guia o Bug Report, o Feature Request e — somente durante o beta — a solicitação de chave de ativação adicional gratuita para avaliação. O envio não exige conta nem dados de contato (exceto o e-mail para entrega da chave beta) — se estiver autenticado, vinculamos a solicitação à sua conta automaticamente.")}
                 </p>
               </div>
-              <a className="marketing-button marketing-button-primary shrink-0" href="/suporte/solicitacao">{t("Abrir solicitação de suporte")}</a>
+              <div className="w-full shrink-0 sm:max-w-[19rem]">
+                <a className="marketing-button marketing-button-primary w-full" href="#/conta/suporte">{t("Abrir solicitação registrada")}</a>
+                <p className="mt-1.5 text-center text-xs leading-5 text-slate-500">{t("Recomendado: com login, o chamado fica na sua conta — histórico, respostas e capturas de tela.")}</p>
+                <a className="marketing-button marketing-button-secondary mt-3 w-full" href="/suporte/solicitacao">{t("Abrir solicitação anônima")}</a>
+                <p className="mt-1.5 text-center text-xs leading-5 text-slate-500">{t("Sem login — respondemos pelo e-mail de contato informado.")}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -725,7 +755,7 @@ function SupportRequestPage() {
     <>
       <PageHero
         eyebrow={t("Suporte")}
-        title={t("Abrir solicitação de suporte.")}
+        title={t("Abrir solicitação de suporte anônima.")}
         description={t("Bug Report, Feature Request ou chave de avaliação beta com modelo de triagem guiado. Se o problema for de uso, os guias de operação podem resolver imediatamente — e o checklist de diagnóstico ajuda a reunir as evidências certas.")}
       >
         <div className="flex flex-wrap gap-3">

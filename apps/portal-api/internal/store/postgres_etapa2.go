@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"strconv"
+	"time"
 )
 
 // Implementações Postgres dos recursos da Etapa 2: manutenção de assinaturas,
@@ -92,6 +93,9 @@ func (p *Postgres) MarkAccountDeletionRequested(ctx context.Context, accountID, 
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id=$1`, accountID); err != nil {
 		return translateErr(err)
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trusted_browsers WHERE account_id=$1`, accountID); err != nil {
+		return translateErr(err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM account_security_tokens WHERE account_id=$1`, accountID); err != nil {
 		return translateErr(err)
 	}
@@ -117,8 +121,13 @@ func (p *Postgres) ListAccountsPastRetention(ctx context.Context, now int64, lim
 
 // DeleteAccount remove definitivamente a conta. Todas as linhas dependentes
 // têm ON DELETE CASCADE ou SET NULL; antes da remoção os e-mails de resposta
-// de pedidos/assinaturas já foram anonimizados na solicitação de exclusão.
+// de pedidos/assinaturas já foram anonimizados na solicitação de exclusão e
+// os tickets de suporte são anonimizados aqui — o conteúdo permanece como
+// base de conhecimento, sem identificadores pessoais.
 func (p *Postgres) DeleteAccount(ctx context.Context, accountID string) error {
+	if err := p.AnonymizeAccountSupportTickets(ctx, accountID, time.Now().UnixMilli()); err != nil {
+		return translateErr(err)
+	}
 	result, err := p.db.ExecContext(ctx, `DELETE FROM accounts WHERE id=$1 AND anonymized_at IS NOT NULL`, accountID)
 	if err != nil {
 		return translateErr(err)

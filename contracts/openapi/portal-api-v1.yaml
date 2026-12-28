@@ -123,7 +123,7 @@ paths:
     post:
       tags: [support]
       summary: Envia solicitação de suporte (Bug Report / Feature Request / chave beta)
-      description: "Formulário público/autenticado de suporte. O conteúdo é entregue por e-mail ao suporte da Anducore com assunto prefixado pelo tipo (`[Bug Report]`, `[Feature Request]` ou `[Beta Key Request]`); não há sistema de chamados nesta etapa. O tipo `beta-license` é temporário da fase beta — solicitação de chave de ativação adicional gratuita para avaliação — e exige `contact_email` para a entrega da chave. Campos de contato são opcionais nos demais tipos — quando o remetente está autenticado, a conta é vinculada automaticamente. O campo `website` é honeypot antispam: preenchido, a API responde 202 sem gerar e-mail. Limite de envio por IP (429)."
+      description: "Formulário público/autenticado de suporte. Cada envio cria um ticket persistido (`tkt_*` com número público sequencial) na fila interna e notifica o suporte por e-mail com assunto prefixado pelo tipo (`[Bug Report]`, `[Feature Request]` ou `[Beta Key Request]`). Remetentes autenticados têm o ticket vinculado à conta — recebem `ticket_id` e acompanham/respondem em `#/conta/suporte`; anônimos recebem resposta por e-mail no `contact_email` informado. O tipo `beta-license` é temporário da fase beta — solicitação de chave de ativação adicional gratuita para avaliação — e exige `contact_email` para a entrega da chave. Campos de contato são opcionais nos demais tipos. O campo `website` é honeypot antispam: preenchido, a API responde 202 sem criar ticket nem gerar e-mail. Limite de envio por IP (429)."
       security: []
       requestBody:
         required: true
@@ -161,16 +161,23 @@ paths:
                   description: Honeypot antispam; deve permanecer vazio.
       responses:
         '202':
-          description: Solicitação aceita para entrega
+          description: Solicitação aceita e ticket criado
           content:
             application/json:
               schema:
                 type: object
-                required: [status]
+                required: [status, ticket_number]
                 properties:
                   status:
                     type: string
                     enum: [received]
+                  ticket_number:
+                    type: integer
+                    format: int64
+                    description: Número público sequencial do chamado (exibido como #N).
+                  ticket_id:
+                    type: string
+                    description: ID interno do ticket — presente apenas quando o remetente está autenticado.
         '400':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -185,6 +192,283 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /support/tickets:
+    post:
+      tags: [support]
+      summary: Abre um chamado de suporte na conta autenticada
+      description: "Mesma validação do formulário público, mas exige sessão com MFA. O ticket nasce vinculado à conta e o cliente acompanha a conversa em `#/conta/suporte`."
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, summary, message]
+              properties:
+                type:
+                  type: string
+                  enum: [bug, feature, beta-license]
+                summary:
+                  type: string
+                  minLength: 5
+                  maxLength: 160
+                message:
+                  type: string
+                  minLength: 20
+                  maxLength: 16000
+                attachment_ids:
+                  type: array
+                  items:
+                    type: string
+                  description: Imagens já enviadas por `POST /support/attachments` (máx. 4).
+      responses:
+        '201':
+          description: Chamado criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Limite de solicitações de suporte por conta atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [support]
+      summary: Lista os chamados da conta autenticada
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Chamados, mais recentes primeiro (máx. 200)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportTicketSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /support/tickets/{ticketID}:
+    get:
+      tags: [support]
+      summary: Detalha um chamado da conta com a conversa completa
+      description: "Mensagens e anexos `internal_only` (notas da equipe) nunca são devolvidos neste endpoint."
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: ticketID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chamado e mensagens em ordem cronológica
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, messages]
+                properties:
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportTicketMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /support/tickets/{ticketID}/messages:
+    post:
+      tags: [support]
+      summary: Responde um chamado da conta
+      description: "A resposta do cliente reabre ticket `resolved` e move `waiting_customer` para `waiting_support`. Chamados `closed` não aceitam mensagem (409)."
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: ticketID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  minLength: 10
+                  maxLength: 16000
+                attachment_ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Mensagem registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, ticket]
+                properties:
+                  message:
+                    $ref: '#/components/schemas/SupportTicketMessage'
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /support/tickets/{ticketID}/close:
+    post:
+      tags: [support]
+      summary: Encerra o chamado pelo próprio cliente
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: ticketID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chamado encerrado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /support/attachments:
+    post:
+      tags: [support]
+      summary: Envia imagem para anexar a mensagem de chamado
+      description: "Corpo binário da imagem (PNG, JPEG, WebP ou GIF, máx. 3 MiB; tipo validado por content sniffing). Aceita cookie de sessão de cliente ou de usuário interno — o anexo fica órfão até ser vinculado por `attachment_ids` no envio da mensagem (máx. 4 por mensagem)."
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          image/gif:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Imagem registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attachment]
+                properties:
+                  attachment:
+                    $ref: '#/components/schemas/SupportTicketAttachment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Limite de uploads de imagem atingido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /support/attachments/{attachmentID}:
+    get:
+      tags: [support]
+      summary: Serve a imagem anexada a um chamado
+      description: "Clientes leem apenas anexos do próprio ticket (ou uploads ainda não vinculados de sua autoria); a equipe interna lê qualquer anexo vinculado a chamado."
+      parameters:
+        - name: attachmentID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Conteúdo binário da imagem
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /promo-keys/redeem:
     post:
       tags: [promotional]
@@ -607,7 +891,7 @@ paths:
   /accounts/password-resets/confirm:
     post:
       tags: [accounts]
-      summary: Redefine senha, consome o token e invalida sessões antigas
+      summary: Redefine senha, consome o token e invalida sessões antigas e navegadores confiáveis
       security: []
       parameters:
         - $ref: '#/components/parameters/CSRFHeader'
@@ -656,6 +940,9 @@ paths:
                   format: password
                 totp_code:
                   type: string
+                trust_browser:
+                  type: boolean
+                  description: "Com `true` e TOTP válido, emite o cookie HttpOnly `portal_trusted_browser` (30 dias), que dispensa o TOTP nos próximos logins do dispositivo. A confiança nunca é criada a partir de outro cookie de confiança e é revogada no reset de senha, no encerramento da conta e por `POST /accounts/me/trusted-browsers/revoke`."
       responses:
         '200':
           description: Login realizado
@@ -1220,6 +1507,237 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/support/stats:
+    get:
+      tags: [admin-internal]
+      summary: Estatísticas agregadas da operação de suporte
+      description: "Totais por status, chamados ativos por prioridade (1–5), abertos/encerrados em 30 dias, tempo médio de primeira resposta e idade do chamado ativo mais antigo."
+      security:
+        - internalSessionCookie: []
+      responses:
+        '200':
+          description: Estatísticas da fila
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total:
+                    type: integer
+                    format: int64
+                  by_status:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                      format: int64
+                  active_by_priority:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                      format: int64
+                  opened_30d:
+                    type: integer
+                    format: int64
+                  closed_30d:
+                    type: integer
+                    format: int64
+                  avg_first_response_ms:
+                    type: integer
+                    format: int64
+                  oldest_active_seconds:
+                    type: integer
+                    format: int64
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/support/tickets:
+    get:
+      tags: [admin-internal]
+      summary: Fila de chamados de suporte com filtros
+      description: "Lista até 200 chamados com campos operacionais completos (prioridade, responsável, contato, datas de fechamento/resolução). Filtros `status` (`all` ou um valor do workflow) e `priority` (1–5) opcionais; `query` busca em número, assunto e e-mail de contato."
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, open, in_progress, waiting_customer, waiting_support, resolved, closed]
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chamados da fila
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportTicketSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/support/tickets/{ticketID}:
+    get:
+      tags: [admin-internal]
+      summary: Detalha um chamado com conversa completa, inclusive notas internas
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - name: ticketID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chamado, conta vinculada e mensagens incluindo `internal_only`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, messages]
+                properties:
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportTicketMessage'
+                  account:
+                    type: object
+                    properties:
+                      id: { type: string }
+                      email: { type: string }
+                      display_name: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [admin-internal]
+      summary: Triage do chamado — status, prioridade (1–5) e responsável
+      description: "Ação restrita ao papel `operator`. `assigned_to` recebe o ID do usuário interno; o valor especial de auto-atribuição usado pelo painel atribui ao próprio operador."
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: ticketID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [open, in_progress, waiting_customer, waiting_support, resolved, closed]
+                priority:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                assigned_to:
+                  type: string
+      responses:
+        '200':
+          description: Chamado atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/support/tickets/{ticketID}/messages:
+    post:
+      tags: [admin-internal]
+      summary: Responde o cliente ou registra nota interna no chamado
+      description: "Ação restrita ao papel `operator`. `internal_only: true` grava nota visível apenas à equipe — nunca sai na API do cliente nem dispara e-mail. Respostas ao cliente movem o chamado para `waiting_customer` e notificam por e-mail."
+      security:
+        - internalSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+        - name: ticketID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body:
+                  type: string
+                  minLength: 10
+                  maxLength: 16000
+                internal_only:
+                  type: boolean
+                attachment_ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Mensagem registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, ticket]
+                properties:
+                  message:
+                    $ref: '#/components/schemas/SupportTicketMessage'
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicketSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /admin/metrics:
     get:
       tags: [admin-internal]
@@ -1439,7 +1957,7 @@ paths:
     post:
       tags: [accounts]
       summary: Solicita o encerramento da conta com anonimização e retenção de 1 ano
-      description: Operação irreversível. Exige a confirmação textual do e-mail da conta e código TOTP válido. Todas as assinaturas ativas são canceladas no provedor (effective_from=next_billing_period), as sessões são revogadas, a conta é anonimizada imediatamente (e-mail tombstone, credenciais removidas) e os registros fiscais/operacionais são mantidos por 1 ano antes do purge definitivo pelo job de manutenção.
+      description: Operação irreversível. Exige a confirmação textual do e-mail da conta e código TOTP válido. Todas as assinaturas ativas são canceladas no provedor (effective_from=next_billing_period), as sessões e os navegadores confiáveis são revogados, a conta é anonimizada imediatamente (e-mail tombstone, credenciais removidas) e os registros fiscais/operacionais são mantidos por 1 ano antes do purge definitivo pelo job de manutenção.
       security:
         - sessionCookie: []
       parameters:
@@ -1482,6 +2000,26 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+  /accounts/me/trusted-browsers/revoke:
+    post:
+      tags: [accounts]
+      summary: Revoga todos os navegadores confiáveis da conta
+      description: "Esquece todos os dispositivos marcados como confiáveis no login — inclusive o atual — e limpa o cookie `portal_trusted_browser`. O próximo login em qualquer navegador volta a exigir o código TOTP."
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRFHeader'
+      responses:
+        '200':
+          description: Navegadores confiáveis revogados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericOK'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /activation-codes:
     post:
       tags: [licensing]
@@ -2643,6 +3181,113 @@ components:
         created_at:
           type: integer
           format: int64
+    SupportTicketSummary:
+      type: object
+      required: [id, number, type, subject, status, created_at, updated_at, last_activity_at]
+      properties:
+        id:
+          type: string
+          description: Identificador interno do chamado (tkt_*).
+        number:
+          type: integer
+          format: int64
+          description: Número público sequencial exibido ao cliente (#N).
+        type:
+          type: string
+          enum: [bug, feature, beta-license]
+        subject:
+          type: string
+        status:
+          type: string
+          enum: [open, in_progress, waiting_customer, waiting_support, resolved, closed]
+          description: "Abandonado é persistido como `closed` com `closed_reason=abandoned`."
+        created_at:
+          type: integer
+          format: int64
+        updated_at:
+          type: integer
+          format: int64
+        last_activity_at:
+          type: integer
+          format: int64
+        closed_at:
+          type: integer
+          format: int64
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: "Régua Anducore: 1 falha crítica sem contorno … 5 melhoria/sugestão. Somente nas respostas internas."
+        account_id:
+          type: string
+          description: Somente nas respostas internas.
+        contact_email:
+          type: string
+          description: Somente nas respostas internas.
+        assigned_to:
+          type: string
+          description: Somente nas respostas internas.
+        assigned_to_email:
+          type: string
+          description: Somente nas respostas internas.
+        closed_reason:
+          type: string
+          enum: [customer, resolved, abandoned]
+          description: Somente nas respostas internas.
+        first_response_at:
+          type: integer
+          format: int64
+          description: Somente nas respostas internas.
+        resolved_at:
+          type: integer
+          format: int64
+          description: Somente nas respostas internas.
+        anonymized:
+          type: boolean
+          description: Presente nas respostas internas quando o autor teve a conta apagada.
+    SupportTicketMessage:
+      type: object
+      required: [id, author_kind, body, created_at]
+      properties:
+        id:
+          type: string
+        author_kind:
+          type: string
+          enum: [customer, internal, system]
+        author_name:
+          type: string
+        body:
+          type: string
+        internal_only:
+          type: boolean
+          description: Nota da equipe — presente somente nas respostas internas.
+        created_at:
+          type: integer
+          format: int64
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupportTicketAttachment'
+    SupportTicketAttachment:
+      type: object
+      required: [id, mime, size_bytes, url]
+      properties:
+        id:
+          type: string
+        mime:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, image/gif]
+        size_bytes:
+          type: integer
+          format: int64
+        url:
+          type: string
+          description: URL autenticada da imagem (`/api/v1/support/attachments/{id}`).
+        file_name:
+          type: string
+        message_id:
+          type: string
+          description: Presente quando já vinculada a uma mensagem.
     AdminSupportNote:
       type: object
       required: [id, account_id, note, internal_user_id, created_at]

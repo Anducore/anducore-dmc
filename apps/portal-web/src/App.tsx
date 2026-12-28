@@ -16,6 +16,7 @@ import { ContractPage } from "./pages/ContractPage";
 import DownloadsPage from "./pages/DownloadsPage";
 import InstallationsPage from "./pages/InstallationsPage";
 import OverviewPage from "./pages/OverviewPage";
+import SupportTicketsPage from "./pages/SupportTicketsPage";
 import { MarketingPageContent } from "./pages/PublicPages";
 import type { PortalSessionResponse } from "./types";
 
@@ -258,6 +259,7 @@ export default function App({ ssrPath, ssrContract }: { ssrPath?: string; ssrCon
       {route.page === "installations" ? <InstallationsPage /> : null}
       {route.page === "downloads" ? <DownloadsPage /> : null}
       {route.page === "billing" ? <BillingPage /> : null}
+      {route.page === "support" ? <SupportTicketsPage ticketID={route.ticketID} /> : null}
       {route.page === "account" ? <AccountDataPage account={session.account} onDeleted={() => { setSession(null); setAuthState("anonymous"); setNotice(t("Conta encerrada. Obrigado por usar o Anducore DMC.")); navigate("#/entrar"); }} /> : null}
     </AccountLayout>
   );

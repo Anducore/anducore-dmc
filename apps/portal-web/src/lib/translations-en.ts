@@ -904,4 +904,86 @@ export const englishTranslations: Record<string, string> = {
   "Permissões por papel, política de consentimento e indicação local, captura de tela, streaming e seleção de monitores.": "Role-based permissions, consent policy and local indication, screen capture, streaming, and monitor selection.",
   "8. Operação contínua": "8. Ongoing operation",
   "Backup e restauração, atualização do servidor, implantação em massa, diagnóstico, logs e canal de suporte.": "Backup and restore, server updates, mass deployment, diagnostics, logs, and support channel.",
+
+  // Chamados de suporte (área do cliente)
+  "Chamados de suporte da conta: acompanhe, responda e anexe capturas de tela.": "Account support tickets: track, reply, and attach screenshots.",
+  "Meus chamados": "My tickets",
+  "Acompanhe o andamento e responda às solicitações de suporte da sua conta. Respostas da equipe também chegam por e-mail.": "Track progress and reply to your account's support requests. Team replies also arrive by e-mail.",
+  "Novo chamado": "New ticket",
+  "Novo chamado de suporte": "New support ticket",
+  "O chamado fica registrado no portal — você acompanha a conversa aqui e recebe avisos por e-mail a cada resposta da equipe.": "The ticket is recorded in the portal — you follow the conversation here and receive e-mail notices for each team reply.",
+  "Nenhum chamado aberto ainda. Use o botão Novo chamado para falar com a equipe Anducore.": "No tickets yet. Use the New ticket button to talk to the Anducore team.",
+  "Resumo": "Summary",
+  "Informe um resumo com pelo menos 5 caracteres.": "Enter a summary with at least 5 characters.",
+  "Descreva o problema, pedido ou contexto. Você pode colar uma captura de tela. Não inclua senhas, códigos TOTP, chaves privadas ou códigos de ativação.": "Describe the issue, request, or context. You can paste a screenshot. Do not include passwords, TOTP codes, private keys, or activation codes.",
+  "Abrir chamado": "Open ticket",
+  "Não foi possível abrir o chamado agora.": "Could not open the ticket right now.",
+  "Não foi possível carregar seus chamados.": "Could not load your tickets.",
+  "Não foi possível carregar o chamado.": "Could not load the ticket.",
+  "Carregando chamado...": "Loading ticket...",
+  "Carregando chamados...": "Loading tickets...",
+  "← Voltar para meus chamados": "← Back to my tickets",
+  "aberto em": "opened",
+  "encerrado em": "closed",
+  "última atividade em": "last activity",
+  "Encerrar chamado": "Close ticket",
+  "Não foi possível encerrar o chamado.": "Could not close the ticket.",
+  "Não foi possível enviar a resposta.": "Could not send the reply.",
+  "Este chamado está encerrado. Se o problema voltar, abra um novo chamado mencionando o número": "This ticket is closed. If the problem returns, open a new ticket mentioning number",
+  "Se o problema persistir, responda para reabrir o chamado...": "If the problem persists, reply to reopen the ticket...",
+  "Escreva sua resposta — você pode colar uma captura de tela...": "Write your reply — you can paste a screenshot...",
+  "Enviar resposta": "Send reply",
+  "Você": "You",
+  "Equipe Anducore": "Anducore team",
+  "Chave beta": "Beta key",
+  "Chave beta (avaliação)": "Beta key (evaluation)",
+
+  // Status dos chamados
+  "Aberto": "Open",
+  "Em análise": "Under review",
+  "Aguardando você": "Waiting for you",
+  "Aguardando suporte": "Waiting for support",
+  "Resolvido": "Resolved",
+  "Encerrado": "Closed",
+
+  // Composer com capturas de tela
+  "Anexar imagem": "Attach image",
+  "Você também pode colar uma captura de tela diretamente na caixa de texto.": "You can also paste a screenshot directly into the text box.",
+  "Máximo de {max} imagens por mensagem.": "Maximum of {max} images per message.",
+  "Imagem acima de {mb} MB.": "Image larger than {mb} MB.",
+  "Não foi possível enviar a imagem.": "Could not upload the image.",
+  "Enviando imagem...": "Uploading image...",
+  "Remover imagem": "Remove image",
+  "imagem anexada": "attached image",
+  "captura de tela anexada": "attached screenshot",
+  "Nota interna (invisível ao cliente)": "Internal note (invisible to the customer)",
+
+  // Confirmação do formulário público com número do chamado
+  "O chamado #{number} foi aberto e registrado na fila de suporte da Anducore.": "Ticket #{number} was opened and recorded in the Anducore support queue.",
+  "Você está autenticado — acompanhe e responda pela sua área do cliente:": "You are signed in — track and reply from your customer area:",
+  "ver chamado #{number}": "view ticket #{number}",
+
+  // Callouts apontando para os chamados na área do cliente
+  "Com conta no portal, você abre e acompanha chamados na área do cliente — histórico, respostas e capturas de tela em um só lugar.": "With a portal account, you open and track tickets in the customer area — history, replies and screenshots in one place.",
+  "Ir para meus chamados": "Go to my tickets",
+
+  // Escolha entre solicitação registrada e anônima
+  "Abrir solicitação registrada": "Open a registered request",
+  "Abrir solicitação anônima": "Open an anonymous request",
+  "Solicitação anônima": "Anonymous request",
+  "Abrir solicitação de suporte anônima.": "Open an anonymous support request.",
+  "Checklist feito? Escolha como abrir a solicitação.": "Checklist done? Choose how to open the request.",
+  "Recomendado: com login, o chamado fica na sua conta — histórico, respostas e capturas de tela.": "Recommended: signed in, the ticket stays in your account — history, replies and screenshots.",
+  "Sem login — respondemos pelo e-mail de contato informado.": "No sign-in — we reply to the contact email provided.",
+
+  // Dispositivo confiável no login
+  "Não pedir código MFA neste dispositivo por 30 dias.": "Don't ask for the MFA code on this device for 30 days.",
+  "Ative apenas se este dispositivo for pessoal e seguro, e somente você tiver acesso a ele.": "Enable only if this device is personal and secure, and only you have access to it.",
+
+  // Dispositivos confiáveis na área da conta
+  "Dispositivos confiáveis": "Trusted devices",
+  "Ao entrar, você pode marcar um dispositivo como confiável para não informar o código MFA por 30 dias. Revogar esquece todos os dispositivos confiáveis — inclusive este — e o próximo login voltará a pedir o código do autenticador. Use se perder um dispositivo ou tiver marcado a opção em uma máquina compartilhada.": "When signing in, you can mark a device as trusted to skip the MFA code for 30 days. Revoking forgets all trusted devices — including this one — and the next login will ask for the authenticator code again. Use it if you lose a device or enabled the option on a shared machine.",
+  "Dispositivos confiáveis revogados — o próximo login pedirá o código MFA.": "Trusted devices revoked — the next login will ask for the MFA code.",
+  "Revogar todos os dispositivos confiáveis": "Revoke all trusted devices",
+  "Não foi possível revogar os dispositivos confiáveis.": "Could not revoke trusted devices.",
 };

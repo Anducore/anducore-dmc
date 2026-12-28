@@ -1546,8 +1546,8 @@ Conta e sessão:
 - `POST /accounts/signup` — cria conta comercial e emite e-mail de confirmação;
 - `POST /accounts/email-verifications/confirm` — confirma e-mail por token de uso único;
 - `POST /accounts/password-resets` — solicita recuperação de senha sem revelar se o e-mail existe;
-- `POST /accounts/password-resets/confirm` — redefine senha, consome o token e invalida sessões antigas;
-- `POST /auth/login` — autentica por e-mail/senha e TOTP quando habilitado;
+- `POST /accounts/password-resets/confirm` — redefine senha, consome o token e invalida sessões antigas e navegadores confiáveis;
+- `POST /auth/login` — autentica por e-mail/senha e TOTP quando habilitado; o campo `trust_browser: true` junto a um TOTP válido emite o cookie `portal_trusted_browser` (HttpOnly, 30 dias, tabela `trusted_browsers`), que dispensa o TOTP nos próximos logins daquele dispositivo;
 - `POST /auth/logout` — encerra sessão;
 - `GET /auth/session` — consulta sessão;
 - `POST /auth/mfa/setup/start` — inicia configuração TOTP;
@@ -1557,8 +1557,16 @@ Conta e sessão:
 - `GET /accounts/me` — dados da conta autenticada;
 - `PUT /accounts/me/language` — atualiza o idioma preferido da conta (pt-BR/en), que orienta interface e e-mails;
 - `GET /accounts/me/export` — baixa ZIP de JSONs com os dados da conta (perfil, instalações, pedidos, assinaturas, concessões, códigos e auditoria);
-- `POST /accounts/me/deletion` — encerramento irreversível da conta: exige o e-mail da conta como confirmação e novo TOTP; cancela renovações no provedor, revoga sessões e anonimiza imediatamente, com retenção de 1 ano dos registros fiscais/operacionais até o purge pelo job de manutenção;
-- `POST /support/requests` — formulário público/autenticado de Bug Report / Feature Request entregue por e-mail ao suporte, com honeypot e rate limit.
+- `POST /accounts/me/deletion` — encerramento irreversível da conta: exige o e-mail da conta como confirmação e novo TOTP; cancela renovações no provedor, revoga sessões e navegadores confiáveis e anonimiza imediatamente, com retenção de 1 ano dos registros fiscais/operacionais até o purge pelo job de manutenção;
+- `POST /accounts/me/trusted-browsers/revoke` — esquece todos os navegadores confiáveis da conta e limpa o cookie deste dispositivo, voltando a exigir TOTP no próximo login;
+- `POST /support/requests` — formulário público/autenticado de Bug Report / Feature Request / chave beta: cria ticket persistido (`tkt_*` com número público sequencial) e notifica o suporte por e-mail, com honeypot e rate limit;
+- `POST /support/attachments` — upload de imagem do composer de tickets (PNG/JPEG/WebP/GIF, ≤3 MB, ≤4 por mensagem), autenticado por cookie de cliente ou de usuário interno;
+- `GET /support/attachments/{attachmentID}` — serve a imagem com checagem de titularidade (dono do ticket ou equipe interna);
+- `POST /support/tickets` — abre chamado autenticado a partir de `#/conta/suporte` (type/summary/message/anexos);
+- `GET /support/tickets` — lista os chamados da conta, mais recentes primeiro;
+- `GET /support/tickets/{ticketID}` — detalha o chamado e a conversa; mensagens e imagens `internal_only` nunca são devolvidas aqui;
+- `POST /support/tickets/{ticketID}/messages` — resposta do cliente: reabre ticket resolvido e move `waiting_customer`→`waiting_support`;
+- `POST /support/tickets/{ticketID}/close` — o cliente encerra o próprio chamado.
 
 Administração interna, com cookie `portal_internal_session` independente:
 
@@ -1579,7 +1587,12 @@ Administração interna, com cookie `portal_internal_session` independente:
 - `GET /admin/webhooks?unprocessed=1` — fila de eventos Paddle pendentes ou falhos;
 - `POST /admin/webhooks/{eventID}/reprocess` — reprocessamento idempotente de evento armazenado, somente `operator`, com motivo e novo TOTP de step-up;
 - `GET/POST /admin/backup/status|run` — acompanhamento e disparo manual auditado do backup completo (step-up TOTP, arquivo-gatilho no volume `backup-status`);
-- `GET/POST /admin/promo-keys`, `POST /admin/promo-keys/{keyID}/revoke` — geração/listagem/revogação de chaves promocionais (criação e revogação com step-up TOTP).
+- `GET/POST /admin/promo-keys`, `POST /admin/promo-keys/{keyID}/revoke` — geração/listagem/revogação de chaves promocionais (criação e revogação com step-up TOTP);
+- `GET /admin/support/tickets?status=&priority=&query=` — fila de chamados com filtros (status open/in_progress/waiting_customer/waiting_support/resolved/closed, prioridade 1–5, busca por resumo/e-mail/número), até 200 itens ordenados por prioridade e atividade;
+- `GET /admin/support/tickets/{ticketID}` — conversa completa incluindo notas internas `internal_only`, dados do solicitante e vínculo com a conta;
+- `POST /admin/support/tickets/{ticketID}/messages` — resposta ao cliente (move para `waiting_customer` e dispara e-mail) ou nota interna (`internal_only:true`, sem e-mail); exige `operator`;
+- `PATCH /admin/support/tickets/{ticketID}` — triagem: status, prioridade 1–5 e `assigned_to` (id de usuário interno, ou vazio para desatribuir); exige `operator`;
+- `GET /admin/support/stats` — agregados da operação: total, ativos por status e por prioridade, abertos/encerrados em 30d, tempo médio de primeira resposta e idade do chamado ativo mais antigo.
 
 Licenciamento autenticado:
 

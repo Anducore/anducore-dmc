@@ -77,6 +77,20 @@ type Session struct {
 	UserAgent   sql.NullString
 }
 
+// TrustedBrowser lembra o MFA por 30 dias em um dispositivo que o usuário
+// marcou conscientemente como confiável no login — mesmo modelo do
+// dmc-server (cookie HttpOnly com token persistido só como hash).
+type TrustedBrowser struct {
+	ID         string
+	AccountID  string
+	TokenHash  string
+	ExpiresAt  int64
+	CreatedAt  int64
+	LastUsedAt int64
+	IP         sql.NullString
+	UserAgent  sql.NullString
+}
+
 type ActivationCode struct {
 	ID        string
 	AccountID string
@@ -232,6 +246,116 @@ type SupportNote struct {
 	CreatedAt      int64
 }
 
+// Workflow dos tickets de suporte (docs/portal/portal-comercial.md §11.3):
+// open → in_progress → waiting_customer/waiting_support → resolved → closed.
+// Tickets resolved sem retorno do cliente fecham em 7 dias; waiting_customer
+// sem resposta fecha em 14 dias com reason "abandoned" (job de manutenção).
+const (
+	TicketStatusOpen            = "open"
+	TicketStatusInProgress      = "in_progress"
+	TicketStatusWaitingCustomer = "waiting_customer"
+	TicketStatusWaitingSupport  = "waiting_support"
+	TicketStatusResolved        = "resolved"
+	TicketStatusClosed          = "closed"
+)
+
+// Prioridade de triagem 1–5 atribuída pela equipe interna:
+// 1 = falha sem contorno em processo crítico; 2 = falha sem contorno em
+// processo não crítico; 3 = falha sem contorno que não impede operação;
+// 4 = falha com contorno; 5 = melhorias/críticas/sugestões.
+const (
+	TicketPriorityCritical    = 1
+	TicketPriorityOperational = 2
+	TicketPriorityMinor       = 3
+	TicketPriorityWorkaround  = 4
+	TicketPrioritySuggestion  = 5
+)
+
+const (
+	TicketAuthorCustomer = "customer"
+	TicketAuthorInternal = "internal"
+	TicketAuthorSystem   = "system"
+)
+
+// SupportTicket é um chamado de suporte persistido no portal. Tickets de
+// visitantes sem conta (account_id NULL) existem na fila interna, mas só são
+// acompanhados por e-mail — a API do cliente exige conta autenticada.
+type SupportTicket struct {
+	ID                    string
+	PublicNumber          int64
+	AccountID             sql.NullString
+	ContactEmail          sql.NullString
+	Type                  string
+	Subject               string
+	Status                string
+	Priority              int64
+	Locale                sql.NullString
+	AssignedTo            sql.NullString
+	FirstResponseAt       sql.NullInt64
+	ResolvedAt            sql.NullInt64
+	ClosedAt              sql.NullInt64
+	ClosedReason          sql.NullString
+	AnonymizedAt          sql.NullInt64
+	CreatedIP             sql.NullString
+	UserAgent             sql.NullString
+	LastCustomerMessageAt sql.NullInt64
+	LastInternalMessageAt sql.NullInt64
+	LastActivityAt        int64
+	CreatedAt             int64
+	UpdatedAt             int64
+}
+
+// SupportTicketMessage é uma entrada da linha do tempo do chamado.
+// InternalOnly=1 marca nota técnica privada da equipe — filtrada de toda
+// resposta da API do cliente e dos e-mails ao cliente.
+type SupportTicketMessage struct {
+	ID                   string
+	TicketID             string
+	AuthorKind           string
+	AuthorAccountID      sql.NullString
+	AuthorInternalUserID sql.NullString
+	InternalOnly         int64
+	Body                 string
+	CreatedAt            int64
+}
+
+// SupportAttachment é uma imagem enviada pelo composer (captura de tela
+// colada). Antes da mensagem ser criada o vínculo fica só com o autor do
+// upload; depois aponta para ticket e mensagem.
+type SupportAttachment struct {
+	ID             string
+	TicketID       sql.NullString
+	MessageID      sql.NullString
+	OwnerAccountID sql.NullString
+	InternalUserID sql.NullString
+	Mime           string
+	FileName       sql.NullString
+	SizeBytes      int64
+	Data           []byte
+	CreatedAt      int64
+}
+
+// SupportTicketFilter restringe a fila interna de chamados.
+type SupportTicketFilter struct {
+	Status   string
+	Priority int64
+	Query    string
+	Limit    int64
+}
+
+// SupportTicketStats agrega a fila para o painel interno: volume por status,
+// distribuição de prioridade dos chamados ativos, throughput de 30 dias e
+// tempo médio de primeira resposta.
+type SupportTicketStats struct {
+	Total               int64
+	ByStatus            map[string]int64
+	ActiveByPriority    map[string]int64
+	Opened30d           int64
+	Closed30d           int64
+	AvgFirstResponseMs  int64
+	OldestActiveSeconds int64
+}
+
 type BillingWebhookEvent struct {
 	EventID         string
 	EventType       string
@@ -311,6 +435,14 @@ type Store interface {
 	MarkSessionMFAVerified(ctx context.Context, sessionID string, lastUsedAt int64) error
 	DeleteSession(ctx context.Context, sessionID string) error
 
+	// Navegadores confiáveis (skip de MFA por 30 dias no dispositivo).
+	CreateTrustedBrowser(ctx context.Context, browser TrustedBrowser) error
+	GetTrustedBrowserByTokenHash(ctx context.Context, tokenHash string) (TrustedBrowser, error)
+	TouchTrustedBrowser(ctx context.Context, browserID string, lastUsedAt int64) error
+	DeleteTrustedBrowser(ctx context.Context, browserID string) error
+	DeleteExpiredTrustedBrowsers(ctx context.Context, now int64) error
+	DeleteTrustedBrowsersByAccount(ctx context.Context, accountID string) error
+
 	CreateActivationCode(ctx context.Context, code ActivationCode) error
 	ListActivationCodes(ctx context.Context, accountID string, limit int64) ([]ActivationCode, error)
 	GetActivationCodeByHash(ctx context.Context, codeHash string) (ActivationCode, error)
@@ -387,6 +519,36 @@ type Store interface {
 
 	CreateSupportNote(ctx context.Context, note SupportNote) error
 	ListSupportNotes(ctx context.Context, accountID string, limit int64) ([]SupportNote, error)
+
+	// CreateSupportTicket insere o chamado e devolve o número público
+	// sequencial atribuído (sequence no Postgres, contador no Memory).
+	CreateSupportTicket(ctx context.Context, ticket SupportTicket) (SupportTicket, error)
+	GetSupportTicketByID(ctx context.Context, id string) (SupportTicket, error)
+	ListSupportTicketsByAccount(ctx context.Context, accountID string, limit int64) ([]SupportTicket, error)
+	AdminListSupportTickets(ctx context.Context, filter SupportTicketFilter) ([]SupportTicket, error)
+	// UpdateSupportTicket persiste workflow/prioridade/atribuição/carimbos —
+	// campos imutáveis (número, tipo, assunto, criador) são ignorados.
+	UpdateSupportTicket(ctx context.Context, ticket SupportTicket) error
+
+	CreateSupportTicketMessage(ctx context.Context, message SupportTicketMessage) error
+	ListSupportTicketMessages(ctx context.Context, ticketID string, includeInternal bool) ([]SupportTicketMessage, error)
+
+	CreateSupportAttachment(ctx context.Context, attachment SupportAttachment) error
+	GetSupportAttachment(ctx context.Context, id string) (SupportAttachment, error)
+	// ListSupportTicketAttachments devolve os metadados das imagens do
+	// chamado (sem o conteúdo binário) para montar a linha do tempo.
+	ListSupportTicketAttachments(ctx context.Context, ticketID string) ([]SupportAttachment, error)
+	// BindSupportAttachment vincula um upload pendente a ticket/mensagem —
+	// falha com ErrConflict se já estiver vinculado a outra mensagem.
+	BindSupportAttachment(ctx context.Context, attachmentID, ticketID, messageID string) error
+
+	// ListSupportTicketsForAutoClose devolve tickets resolved sem atividade
+	// há resolvedCutoff ou waiting_customer sem resposta há abandonedCutoff.
+	ListSupportTicketsForAutoClose(ctx context.Context, resolvedCutoff, abandonedCutoff int64) ([]SupportTicket, error)
+	// AnonymizeAccountSupportTickets desvincula dados pessoais dos tickets
+	// no purge pós-retenção, preservando o conteúdo como base de conhecimento.
+	AnonymizeAccountSupportTickets(ctx context.Context, accountID string, now int64) error
+	AdminSupportTicketStats(ctx context.Context, now int64) (SupportTicketStats, error)
 
 	// AdminCommercialMetrics agrega métricas comerciais do portal em uma
 	// única passada para o painel interno.

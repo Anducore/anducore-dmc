@@ -46,6 +46,10 @@ func collectLinuxDisplays() []*agentv1.DisplayInventory {
 			ResolutionWidth:  width,
 			ResolutionHeight: height,
 			State:            "connected",
+			// O nome do conector DRM coincide com o nome da saída RandR nos
+			// drivers atuais (modesetting/amdgpu/i915/nvidia), então serve de
+			// identificador operacional para a seleção de monitor do streaming.
+			DeviceName: displayName,
 		})
 	}
 	return displays

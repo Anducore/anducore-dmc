@@ -83,6 +83,11 @@ func (m *Memory) MarkAccountDeletionRequested(_ context.Context, accountID, tomb
 			delete(m.sessions, id)
 		}
 	}
+	for id, browser := range m.trustedBrowsers {
+		if browser.AccountID == accountID {
+			delete(m.trustedBrowsers, id)
+		}
+	}
 	for id, token := range m.securityTokens {
 		if token.AccountID == accountID {
 			delete(m.securityTokens, id)
@@ -118,6 +123,11 @@ func (m *Memory) DeleteAccount(_ context.Context, accountID string) error {
 	for id, session := range m.sessions {
 		if session.AccountID == accountID {
 			delete(m.sessions, id)
+		}
+	}
+	for id, browser := range m.trustedBrowsers {
+		if browser.AccountID == accountID {
+			delete(m.trustedBrowsers, id)
 		}
 	}
 	for id, code := range m.activation {
@@ -158,6 +168,13 @@ func (m *Memory) DeleteAccount(_ context.Context, accountID string) error {
 	for id, event := range m.auditEvents {
 		if event.ActorAccountID.Valid && event.ActorAccountID.String == accountID {
 			delete(m.auditEvents, id)
+		}
+	}
+	for id, ticket := range m.supportTickets {
+		if ticket.AccountID.Valid && ticket.AccountID.String == accountID {
+			ticket.AccountID.Valid = false
+			ticket.ContactEmail.Valid = false
+			m.supportTickets[id] = ticket
 		}
 	}
 	return nil

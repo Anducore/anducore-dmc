@@ -168,7 +168,7 @@ impl DxgiCapture {
 
     /// Configura o teto de dimensões de saída. Quando a captura nativa excede
     /// o teto, o quadro é reescalado na GPU antes do readback. (0, 0) desativa.
-    pub fn set_max_output(&mut self, max_width: u32, max_height: u32) {
+    fn set_max_output(&mut self, max_width: u32, max_height: u32) {
         self.max_out = (max_width, max_height);
     }
 
@@ -435,7 +435,7 @@ impl DxgiCapture {
     /// imagem acumulada em BGRA contíguo com o mapa de linhas sujas.
     /// `Ok(None)` significa timeout sem nenhuma mudança — tela estática não
     /// gera trabalho.
-    pub fn capture(&mut self, timeout_ms: u32) -> Result<Option<DxgiFrame>, String> {
+    fn capture(&mut self, timeout_ms: u32) -> Result<Option<DxgiFrame>, String> {
         unsafe {
             let duplication = match &self.duplication {
                 Some(d) => d.clone(),
@@ -444,6 +444,15 @@ impl DxgiCapture {
             let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
             let mut resource: Option<IDXGIResource> = None;
             let result = duplication.AcquireNextFrame(timeout_ms, &mut info, &mut resource);
+            if std::env::var_os("DMC_DXGI_DEBUG").is_some() {
+                eprintln!(
+                    "dxgi: acquire => {:?} resource={} accum={} present={:?}",
+                    result.as_ref().map(|_| "ok").map_err(|e| e.code()),
+                    resource.is_some(),
+                    info.AccumulatedFrames,
+                    info.LastPresentTime
+                );
+            }
             if let Err(e) = &result {
                 if e.code() == DXGI_ERROR_WAIT_TIMEOUT {
                     return Ok(None);
@@ -640,27 +649,53 @@ impl DxgiCapture {
 
     /// Recebe de volta o buffer de pixels após a conversão. Se o chamador
     /// não devolver (saída de erro), a próxima captura simplesmente realoca.
-    pub fn reclaim(&mut self, pixels: Vec<u8>) {
+    fn reclaim(&mut self, pixels: Vec<u8>) {
         if self.pixels.is_empty() {
             self.pixels = pixels;
         }
     }
+}
 
-    pub fn width(&self) -> u32 {
+/// Contrato comum dos backends de captura bloqueante por evento de tela: a
+/// duplicação de saída única e o compositor multi-output. O loop de
+/// streaming trata os dois com a mesma máquina de estados.
+pub(crate) trait BlockingCapture {
+    fn capture(&mut self, timeout_ms: u32) -> Result<Option<DxgiFrame>, String>;
+    fn reclaim(&mut self, pixels: Vec<u8>);
+    /// Teto de dimensões de saída — no-op por padrão (o compositor entrega
+    /// sempre o canvas nativo; a reescala ocorre na conversão CPU).
+    fn set_max_output(&mut self, _max_width: u32, _max_height: u32) {}
+    fn width(&self) -> u32;
+    fn height(&self) -> u32;
+    fn origin_x(&self) -> i32;
+    fn origin_y(&self) -> i32;
+}
+
+impl BlockingCapture for DxgiCapture {
+    fn capture(&mut self, timeout_ms: u32) -> Result<Option<DxgiFrame>, String> {
+        DxgiCapture::capture(self, timeout_ms)
+    }
+    fn reclaim(&mut self, pixels: Vec<u8>) {
+        DxgiCapture::reclaim(self, pixels);
+    }
+    fn set_max_output(&mut self, max_width: u32, max_height: u32) {
+        DxgiCapture::set_max_output(self, max_width, max_height);
+    }
+    fn width(&self) -> u32 {
         self.width
     }
-    pub fn height(&self) -> u32 {
+    fn height(&self) -> u32 {
         self.height
     }
-    pub fn origin_x(&self) -> i32 {
+    fn origin_x(&self) -> i32 {
         self.origin_x
     }
-    pub fn origin_y(&self) -> i32 {
+    fn origin_y(&self) -> i32 {
         self.origin_y
     }
 }
 
-fn decode_device_name(raw: &[u16]) -> String {
+pub(crate) fn decode_device_name(raw: &[u16]) -> String {
     let end = raw.iter().position(|c| *c == 0).unwrap_or(raw.len());
     String::from_utf16_lossy(&raw[..end])
 }

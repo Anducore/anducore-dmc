@@ -34,14 +34,15 @@ func TestSupportRequestDeliversEmail(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("esperava 202, obtive %d: %s", response.Code, response.Body.String())
 	}
-	if len(sender.messages) != 1 {
-		t.Fatalf("esperava 1 e-mail de suporte, obtive %d", len(sender.messages))
+	// Dois e-mails: notificação à caixa de suporte + confirmação ao contato.
+	if len(sender.messages) != 2 {
+		t.Fatalf("esperava e-mail ao suporte e confirmação ao contato, obtive %d", len(sender.messages))
 	}
 	message := sender.messages[0]
 	if message.To != "support@anducore.com" {
 		t.Fatalf("destinatário incorreto: %s", message.To)
 	}
-	if !strings.HasPrefix(message.Subject, "[Bug Report] Console não abre sessão remota") {
+	if !strings.HasPrefix(message.Subject, "[Bug Report] #1 Console não abre sessão remota") {
 		t.Fatalf("assunto sem prefixo de tipo: %s", message.Subject)
 	}
 	for _, expected := range []string{"Tipo: [Bug Report]", "Contato informado: cliente@exemplo.com", "Mensagem:", "Origem:"} {
@@ -145,7 +146,8 @@ func TestSupportRequestAuthenticatedAccount(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("esperava 202, obtive %d: %s", response.Code, response.Body.String())
 	}
-	if len(sender.messages) != 1 || !strings.Contains(sender.messages[0].Body, "Conta autenticada: cliente@empresa.com (acc-support)") {
-		t.Fatalf("e-mail sem vínculo de conta: %+v", sender.messages)
+	// Dois e-mails: notificação à caixa de suporte + confirmação ao cliente.
+	if len(sender.messages) != 2 || !strings.Contains(sender.messages[0].Body, "Conta autenticada: cliente@empresa.com (acc-support)") || sender.messages[0].To != "support@anducore.com" {
+		t.Fatalf("e-mail ao suporte sem vínculo de conta: %+v", sender.messages)
 	}
 }

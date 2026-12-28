@@ -1,11 +1,11 @@
 export type MarketingPageKey = "home" | "security" | "changelog" | "support" | "supportRequest" | "about" | "help" | "pricing" | "contract" | "invite";
-export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing" | "account";
+export type AccountPage = "overview" | "codes" | "installations" | "downloads" | "billing" | "support" | "account";
 export type AuthRouteView = "login" | "signup" | "forgot-password" | "reset-password" | "confirm-email";
 
 export type PortalRoute =
   | { kind: "marketing"; page: MarketingPageKey; version?: string; lang?: string; guide?: string }
   | { kind: "auth"; view: AuthRouteView; token: string }
-  | { kind: "account"; page: AccountPage }
+  | { kind: "account"; page: AccountPage; ticketID?: string }
   | { kind: "admin" };
 
 export function parsePortalRoute(hash: string): PortalRoute {
@@ -16,6 +16,10 @@ export function parsePortalRoute(hash: string): PortalRoute {
 
   if (path.startsWith("#/guias/")) {
     return { kind: "marketing", page: "help", guide: decodeURIComponent(path.slice("#/guias/".length)) };
+  }
+
+  if (path.startsWith("#/conta/suporte/")) {
+    return { kind: "account", page: "support", ticketID: decodeURIComponent(path.slice("#/conta/suporte/".length)) };
   }
 
   if (path.startsWith("#/contrato/v/")) {
@@ -57,6 +61,8 @@ export function parsePortalRoute(hash: string): PortalRoute {
     case "#/conta/codigos":
     case "#/codigos":
       return { kind: "account", page: "codes" };
+    case "#/conta/suporte":
+      return { kind: "account", page: "support" };
     case "#/conta/instalacoes":
     case "#/instalacoes":
       return { kind: "account", page: "installations" };
@@ -93,6 +99,8 @@ export function accountPageHash(page: AccountPage): string {
       return "#/conta/downloads";
     case "billing":
       return "#/conta/assinaturas";
+    case "support":
+      return "#/conta/suporte";
     case "account":
       return "#/conta/dados";
     default:
@@ -130,6 +138,9 @@ export function canonicalHashForRoute(route: PortalRoute): string {
   }
   if (route.kind === "admin") {
     return "#/admin";
+  }
+  if (route.page === "support" && route.ticketID) {
+    return `#/conta/suporte/${encodeURIComponent(route.ticketID)}`;
   }
   return accountPageHash(route.page);
 }

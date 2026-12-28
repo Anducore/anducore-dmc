@@ -1698,7 +1698,17 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                         className="flex min-w-0 flex-1 select-none items-center gap-2.5 rounded py-1 text-left"
                         onClick={(event) => selectFile(side, selection, event)}
                       >
-                        <span className="shrink-0 text-slate-500" aria-hidden="true">□</span>
+                        <span
+                          className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] leading-none transition-colors ${isSelected ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent hover:border-cyan-500/60"}`}
+                          title={t("Alternar seleção")}
+                          aria-hidden="true"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            selectFile(side, selection, { ctrlKey: true });
+                          }}
+                        >
+                          ✓
+                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm text-slate-200">{entry.name}</span>
                           <span className="mt-0.5 block text-[11px] text-slate-500">
@@ -1752,7 +1762,18 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                       >
                         <Td>
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="shrink-0 text-slate-500" aria-hidden="true">□</span>
+                            <span
+                              role="checkbox"
+                              aria-checked={isSelected}
+                              className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] leading-none transition-colors ${isSelected ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent hover:border-cyan-500/60"}`}
+                              title={t("Alternar seleção")}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                selectFile(side, selection, { ctrlKey: true });
+                              }}
+                            >
+                              ✓
+                            </span>
                             <span className="min-w-0 truncate text-slate-200" title={entry.path}>{entry.name}</span>
                             {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
                           </div>

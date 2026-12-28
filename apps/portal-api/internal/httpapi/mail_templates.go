@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/superard/anducore-dmc/apps/portal-api/internal/billing"
@@ -148,6 +149,92 @@ func mailAccountDeletionRequested(account store.Account, retentionDate string) (
 	}
 	return "Encerramento de conta confirmado — Anducore DMC",
 		"Olá, " + account.DisplayName + ".\n\nO encerramento da sua conta comercial Anducore DMC foi confirmado. Seus dados pessoais foram anonimizados imediatamente e todas as sessões foram revogadas.\n\nAs assinaturas ativas foram agendadas para cancelamento ao fim do período pago — não haverá novas cobranças. Os registros fiscais e de cobrança legalmente exigidos ficam retidos até " + retentionDate + " e depois são removidos definitivamente.\n\nEsta ação é irreversível. Se você não a solicitou, contate support@anducore.com imediatamente."
+}
+
+// mailTicketCreated confirma a abertura do chamado ao cliente autenticado,
+// com número público e link para acompanhamento no portal.
+func mailTicketCreated(account store.Account, ticket store.SupportTicket, portalURL string) (string, string) {
+	number := "#" + fmt.Sprintf("%d", ticket.PublicNumber)
+	if accountLanguage(account) == "en" {
+		return "Support ticket " + number + " opened — Anducore DMC",
+			"Hello, " + account.DisplayName + ".\n\nYour support request has been registered as ticket " + number + ":\n\n" + ticket.Subject + "\n\nYou can follow the conversation and reply at: " + portalURL + "\n\nWe will also notify you by e-mail when the team responds.\n\n— Anducore Support"
+	}
+	return "Ticket de suporte " + number + " aberto — Anducore DMC",
+		"Olá, " + account.DisplayName + ".\n\nSua solicitação de suporte foi registrada como o ticket " + number + ":\n\n" + ticket.Subject + "\n\nVocê pode acompanhar a conversa e responder em: " + portalURL + "\n\nTambém avisaremos por e-mail quando a equipe responder.\n\n— Suporte Anducore"
+}
+
+// mailTicketCreatedContact confirma a abertura do chamado ao visitante sem
+// conta: o acompanhamento segue por e-mail — não há link do portal.
+func mailTicketCreatedContact(contactEmail string, ticket store.SupportTicket) (string, string) {
+	number := "#" + fmt.Sprintf("%d", ticket.PublicNumber)
+	lang := "pt-BR"
+	if ticket.Locale.Valid && strings.HasPrefix(ticket.Locale.String, "en") {
+		lang = "en"
+	}
+	if lang == "en" {
+		return "Support ticket " + number + " received — Anducore DMC",
+			"Hello.\n\nYour support request has been registered as ticket " + number + ":\n\n" + ticket.Subject + "\n\nSince you are not signed in to a commercial account, our replies will be sent to this e-mail address (" + contactEmail + "). Keep this number for reference.\n\n— Anducore Support"
+	}
+	return "Ticket de suporte " + number + " recebido — Anducore DMC",
+		"Olá.\n\nSua solicitação de suporte foi registrada como o ticket " + number + ":\n\n" + ticket.Subject + "\n\nComo você não está autenticado em uma conta comercial, nossas respostas serão enviadas para este e-mail (" + contactEmail + "). Guarde este número para referência.\n\n— Suporte Anducore"
+}
+
+// mailTicketReply notifica o cliente de uma nova resposta pública da equipe.
+func mailTicketReply(recipient, lang string, ticket store.SupportTicket, reply, portalURL string) (string, string) {
+	number := "#" + fmt.Sprintf("%d", ticket.PublicNumber)
+	if lang == "en" {
+		body := "Hello.\n\nThe Anducore support team replied to your ticket " + number + " (" + ticket.Subject + "):\n\n" + reply + "\n"
+		if portalURL != "" {
+			body += "\nFollow the full conversation at: " + portalURL + "\n"
+		} else {
+			body += "\nTo reply, write to support@anducore.com mentioning ticket " + number + ".\n"
+		}
+		return "New reply on ticket " + number + " — Anducore DMC", body + "\n— Anducore Support"
+	}
+	body := "Olá.\n\nA equipe de suporte Anducore respondeu ao seu ticket " + number + " (" + ticket.Subject + "):\n\n" + reply + "\n"
+	if portalURL != "" {
+		body += "\nAcompanhe a conversa completa em: " + portalURL + "\n"
+	} else {
+		body += "\nPara responder, escreva para support@anducore.com mencionando o ticket " + number + ".\n"
+	}
+	return "Nova resposta no ticket " + number + " — Anducore DMC", body + "\n— Suporte Anducore"
+}
+
+// mailTicketStatusChanged avisa o cliente quando o chamado é marcado como
+// resolvido ou encerrado pela equipe sem mensagem associada.
+func mailTicketStatusChanged(recipient, lang string, ticket store.SupportTicket, portalURL string) (string, string) {
+	number := "#" + fmt.Sprintf("%d", ticket.PublicNumber)
+	resolved := ticket.Status == store.TicketStatusResolved
+	if lang == "en" {
+		state := "closed"
+		if resolved {
+			state = "marked as resolved"
+		}
+		body := "Hello.\n\nYour support ticket " + number + " (" + ticket.Subject + ") was " + state + " by the Anducore team.\n"
+		if resolved {
+			body += "\nIf the issue persists, reply in the portal to reopen the ticket. Without a reply, it will be closed automatically after a few days.\n"
+		}
+		if portalURL != "" {
+			body += "\nDetails: " + portalURL + "\n"
+		} else {
+			body += "\nIf you need to continue, write to support@anducore.com mentioning ticket " + number + ".\n"
+		}
+		return "Ticket " + number + " " + state + " — Anducore DMC", body + "\n— Anducore Support"
+	}
+	state := "encerrado"
+	if resolved {
+		state = "marcado como resolvido"
+	}
+	body := "Olá.\n\nSeu ticket de suporte " + number + " (" + ticket.Subject + ") foi " + state + " pela equipe Anducore.\n"
+	if resolved {
+		body += "\nSe o problema persistir, responda no portal para reabrir o ticket. Sem retorno, ele será encerrado automaticamente após alguns dias.\n"
+	}
+	if portalURL != "" {
+		body += "\nDetalhes: " + portalURL + "\n"
+	} else {
+		body += "\nSe precisar continuar, escreva para support@anducore.com mencionando o ticket " + number + ".\n"
+	}
+	return "Ticket " + number + " " + state + " — Anducore DMC", body + "\n— Suporte Anducore"
 }
 
 func mailInstallationAction(account store.Account, installation store.Installation, action, reason string) (string, string) {

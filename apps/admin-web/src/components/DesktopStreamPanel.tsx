@@ -349,7 +349,11 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
   const monitorSelectionRef = useRef("primary");
 
   const windowsDevice = /windows/i.test(device.os_type || "");
-  const monitorCapable = windowsDevice && versionAtLeast(device.agent_version, 0, 7, 8);
+  const linuxDevice = /linux/i.test(device.os_type || "");
+  // Controle X11/XTEST e seleção de monitor RandR existem no agente Linux
+  // 0.8.5+; sessões Wayland sequer produzem streaming nesta etapa.
+  const linuxControlCapable = linuxDevice && versionAtLeast(device.agent_version, 0, 8, 5);
+  const monitorCapable = (windowsDevice && versionAtLeast(device.agent_version, 0, 7, 8)) || linuxControlCapable;
   const inventoriedDisplays = useMemo(() => {
     const displays = (inventory?.displays || []).filter((display) => display.deviceName);
     return [...displays].sort((left, right) => {
@@ -1085,8 +1089,9 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
             {t("Iniciar visualização remota")}
           </Button>
         )}
-        {active && versionAtLeast(device.agent_version, 0, 6, 0) && /windows/i.test(device.os_type || "")
-          && (codec !== "jpeg-tiles" || versionAtLeast(device.agent_version, 0, 6, 5)) ? (
+        {active && ((versionAtLeast(device.agent_version, 0, 6, 0) && windowsDevice
+          && (codec !== "jpeg-tiles" || versionAtLeast(device.agent_version, 0, 6, 5)))
+          || (linuxControlCapable && codec === "jpeg-tiles")) ? (
           <Button
             size="sm"
             variant={controlEnabled ? "danger" : "secondary"}

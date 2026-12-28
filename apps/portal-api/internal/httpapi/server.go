@@ -33,6 +33,7 @@ type Server struct {
 	payments           billing.PaymentProvider
 	supportLimiter     *slidingRateLimiter
 	promoRedeemLimiter *slidingRateLimiter
+	attachmentLimiter  *slidingRateLimiter
 }
 
 func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signingKey ed25519.PrivateKey, publicKey ed25519.PublicKey, version string, senders ...email.Sender) *Server {
@@ -54,7 +55,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, store store.Store, signin
 			payments = billing.NewPaddleClient(cfg.PaddleBaseURL(), apiKey, cfg.PaddlePriceIDs())
 		}
 	}
-	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments, supportLimiter: newSlidingRateLimiter(supportMaxPerIPPerHour, supportMaxGlobalPerHour), promoRedeemLimiter: newSlidingRateLimiter(promoRedeemMaxPerAccountPerHour, promoRedeemMaxGlobalPerHour)}
+	return &Server{cfg: cfg, logger: logger, store: store, signingKey: signingKey, publicKey: publicKey, version: version, emailSender: sender, artifacts: artifacts.NewManager(cfg.ArtifactsDir), payments: payments, supportLimiter: newSlidingRateLimiter(supportMaxPerIPPerHour, supportMaxGlobalPerHour), promoRedeemLimiter: newSlidingRateLimiter(promoRedeemMaxPerAccountPerHour, promoRedeemMaxGlobalPerHour), attachmentLimiter: newSlidingRateLimiter(ticketUploadsPerKeyPerHour, ticketUploadsGlobalPerHour)}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -79,6 +80,10 @@ func (s *Server) Handler() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(csrfProtection)
+			// Anexos de suporte: cookie de cliente OU de usuário interno —
+			// a autenticação é resolvida dentro dos handlers.
+			r.Post("/support/attachments", s.handleUploadSupportAttachment)
+			r.Get("/support/attachments/{attachmentID}", s.handleGetSupportAttachment)
 			r.Post("/accounts/signup", s.handleSignup)
 			r.Post("/accounts/email-verifications/confirm", s.handleConfirmEmailVerification)
 			r.Post("/accounts/password-resets", s.handleRequestPasswordReset)
@@ -115,6 +120,11 @@ func (s *Server) Handler() http.Handler {
 					r.Get("/abuse-signals", s.handleAdminAbuseSignals)
 					r.Get("/accounts/{accountID}/notes", s.handleAdminListSupportNotes)
 					r.Post("/accounts/{accountID}/notes", s.handleAdminCreateSupportNote)
+					r.Get("/support/tickets", s.handleAdminListSupportTickets)
+					r.Get("/support/tickets/{ticketID}", s.handleAdminGetSupportTicket)
+					r.Post("/support/tickets/{ticketID}/messages", s.handleAdminCreateTicketMessage)
+					r.Patch("/support/tickets/{ticketID}", s.handleAdminUpdateTicket)
+					r.Get("/support/stats", s.handleAdminSupportStats)
 					r.Get("/webhooks", s.handleAdminListWebhookEvents)
 					r.Post("/webhooks/{eventID}/reprocess", s.handleAdminReprocessWebhook)
 				})
@@ -125,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 				r.Put("/accounts/me/language", s.handleUpdateAccountLanguage)
 				r.Get("/accounts/me/export", s.handleExportAccount)
 				r.Post("/accounts/me/deletion", s.handleRequestAccountDeletion)
+				r.Post("/accounts/me/trusted-browsers/revoke", s.handleRevokeTrustedBrowsers)
 				r.Post("/activation-codes", s.handleCreateActivationCode)
 				r.Get("/activation-codes", s.handleListActivationCodes)
 				r.Get("/installations", s.handleListInstallations)
@@ -142,6 +153,11 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/installations/{installationID}/migrate", s.handleMigrateInstallation)
 				r.Post("/promo-keys/redeem", s.handleRedeemPromoKey)
 				r.Get("/promo-grants", s.handleListPromoGrants)
+				r.Post("/support/tickets", s.handleCreateSupportTicket)
+				r.Get("/support/tickets", s.handleListSupportTickets)
+				r.Get("/support/tickets/{ticketID}", s.handleGetSupportTicket)
+				r.Post("/support/tickets/{ticketID}/messages", s.handleCreateTicketMessage)
+				r.Post("/support/tickets/{ticketID}/close", s.handleCloseTicket)
 			})
 		})
 	})

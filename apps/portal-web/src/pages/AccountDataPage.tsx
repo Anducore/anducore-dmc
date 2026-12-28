@@ -58,6 +58,35 @@ function ExportDataPanel() {
   );
 }
 
+function TrustedDevicesPanel() {
+  const { t } = usePortalLang();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+
+  async function handleRevoke() {
+    setLoading(true);
+    setError("");
+    setDone(false);
+    try {
+      await api("/accounts/me/trusted-browsers/revoke", { method: "POST" });
+      setDone(true);
+    } catch (cause) {
+      setError(errorMessage(cause, t("Não foi possível revogar os dispositivos confiáveis.")));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Panel title={t("Dispositivos confiáveis")} description={t("Ao entrar, você pode marcar um dispositivo como confiável para não informar o código MFA por 30 dias. Revogar esquece todos os dispositivos confiáveis — inclusive este — e o próximo login voltará a pedir o código do autenticador. Use se perder um dispositivo ou tiver marcado a opção em uma máquina compartilhada.")}>
+      {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
+      {done ? <div className="mb-4"><Alert variant="success">{t("Dispositivos confiáveis revogados — o próximo login pedirá o código MFA.")}</Alert></div> : null}
+      <Button size="sm" variant="secondary" loading={loading} onClick={() => void handleRevoke()}>{t("Revogar todos os dispositivos confiáveis")}</Button>
+    </Panel>
+  );
+}
+
 function DeleteAccountPanel({ account, onDeleted }: { account: Account; onDeleted: () => void }) {
   const { t } = usePortalLang();
   const [showForm, setShowForm] = useState(false);
@@ -127,6 +156,7 @@ export default function AccountDataPage({ account, onDeleted }: { account: Accou
         </dl>
       </Panel>
       <ExportDataPanel />
+      <TrustedDevicesPanel />
       <DeleteAccountPanel account={account} onDeleted={onDeleted} />
     </div>
   );

@@ -33,8 +33,14 @@ func captureX11Native(writer io.Writer) error {
 		return fmt.Errorf("servidor X não expõe telas utilizáveis")
 	}
 	screen := setup.Roots[0]
-	width := int(screen.WidthInPixels)
-	height := int(screen.HeightInPixels)
+	// Gerçek drawable boyutu GetGeometry'den okunur — ScreenInfo'daki
+	// WidthInPixels/HeightInPixels XWayland gibi kompoze edilmiş köklerde
+	// (WSLg) eski kalabilir ve GetImage BadMatch üretir.
+	geom, geomErr := xproto.GetGeometry(conn, xproto.Drawable(screen.Root)).Reply()
+	width, height := int(screen.WidthInPixels), int(screen.HeightInPixels)
+	if geomErr == nil && geom.Width > 0 && geom.Height > 0 {
+		width, height = int(geom.Width), int(geom.Height)
+	}
 	if width <= 0 || height <= 0 {
 		return fmt.Errorf("dimensões inválidas da tela raiz")
 	}

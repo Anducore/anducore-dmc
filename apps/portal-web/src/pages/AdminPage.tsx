@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { AccountThemeRoot } from "../components/AccountLayout";
+import { AdminTicketsPanel } from "../components/AdminTicketsPanel";
 import { BrandLockup } from "../components/Brand";
 import { Alert, Badge, Button, Card, LoadingBlock, Panel, SelectField, TextField } from "../components/ui";
 import { api, ApiError, errorMessage } from "../lib/api";
@@ -1039,10 +1040,11 @@ function SupportNotesPanel({ accountID, installations, canOperate }: { accountID
   );
 }
 
-type AdminView = "overview" | "accounts" | "installations" | "promo" | "backup";
+type AdminView = "overview" | "tickets" | "accounts" | "installations" | "promo" | "backup";
 
 const adminNavItems: { key: AdminView; label: string; description: string }[] = [
   { key: "overview", label: "Visão geral", description: "Métricas, sinais de abuso e webhooks" },
+  { key: "tickets", label: "Suporte", description: "Fila de chamados e notas internas" },
   { key: "accounts", label: "Contas", description: "Clientes e licenças" },
   { key: "installations", label: "Instalações", description: "Servidores ativados" },
   { key: "promo", label: "Chaves promocionais", description: "Lotes e resgates" },
@@ -1203,6 +1205,9 @@ function AdminDashboard({ session, onLogout }: { session: InternalAdminSessionRe
               <AbuseSignalsPanel onOpenAccount={openAccount} />
               <WebhooksPanel canOperate={session.internal_user.can_revoke} />
             </div>
+          ) : null}
+          {!detailLoading && !accountDetail && !installationDetail && view === "tickets" ? (
+            <AdminTicketsPanel canOperate={session.internal_user.can_revoke} currentUserID={session.internal_user.id} onOpenAccount={openAccount} />
           ) : null}
           {!detailLoading && !accountDetail && !installationDetail && view === "accounts" ? (
             <Panel title="Contas" description="Busca por e-mail, nome ou ID de conta. Clique em uma linha para abrir licenças, instalações, notas de suporte e auditoria." flush actions={<Button size="sm" variant="secondary" loading={searching} onClick={() => void searchAccounts()}>Atualizar</Button>}>

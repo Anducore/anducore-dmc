@@ -4,6 +4,18 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-25 — Raiz XWayland do WSLg não é capturável por `GetImage`; ensaio de desktop Linux usa Xvfb
+
+**Contexto.** Na validação da 0.8.5 (controle Linux X11 + seleção de monitor RandR) o laboratório escolhido foi o WSL Ubuntu local — a distro roda sob o WSLg, que expõe `DISPLAY=:0` via XWayland e `WAYLAND_DISPLAY=wayland-0` via Weston. O helper X11 conectava normalmente (fallback sem cookie Xauthority aceito pelo servidor), mas toda captura morria com `BadMatch` de `GetImage` — inclusive em regiões minúsculas (10×10), provando que a falha não era de geometria.
+
+**Causa raiz.** A janela raiz do XWayland no WSLg é um placeholder sem backing — o compositor Weston renderiza fora do X, então `GetImage` sobre a raiz não tem framebuffer para ler. Não é defeito do produto; qualquer cliente X11 que tente ler a raiz (como faria um agente DMC dentro do WSL) encontra a mesma parede. Efeito prático: **sessões gráficas em WSL não são capturáveis/streamáveis pelo pipeline X11 nesta etapa** — a recusa de Wayland já existente permanece, e a XWayland do WSLg falha explicitamente no ponto de leitura.
+
+**Contorno adotado.** O ensaio rodou sobre `Xvfb` (`:99` via TCP, `-nolisten unix` por causa do mount read-only do `/tmp/.X11-unix` do WSLg): servidor X real com RandR (output `screen`, 1600×900) e XTEST funcionais. Com ele, todo o caminho foi exercido — captura estática, streaming nas seleções `all`/`primary`/nomeada, `mouse_move` com ponteiro verificado fisicamente por `QueryPointer` e injeção de tecla.
+
+**Correção aproveitada no produto.** A investigação também expôs que `ScreenInfo.WidthInPixels/HeightInPixels` pode divergir do drawable real em raízes compostas — captura estática e helper de streaming passaram a ler as dimensões via `GetGeometry` (`x11capture_linux.go`, `streamhelper_linux.go`), que reflete o tamanho efetivo do drawable em qualquer servidor.
+
+**Revalidação.** Quando o operador retornar, o ensaio se repete numa estação Linux real (X11 físico e Wayland), incluindo a matriz multi-monitor — WSL continua útil como cenário de cliente no caso de `Xvfb`/`Xvnc`-like, mas não substitui a máquina real.
+
 ## 2026-12-23 — Injeção de input H.264 perdia rajadas: parser de stdin do helper Rust descartava mensagens concatenadas
 
 **Contexto.** O ensaio UAC desta data deixou a ressalva "teclado no desktop remoto segue não confirmado" (`Alt+N` sem efeito) e a operação em sessão interativa mostrava cliques que "não pegavam" dentro de janelas enquanto outros funcionavam (taskbar, prompt UAC). A investigação ponta a ponta — viewer instrumentado mostrando `WebSocket.send`, log de relé adicionado temporariamente no servidor, cursor real lido por `GetCursorPos` — mostrou o canal inteiro correto (viewer → servidor → agente → stdin do helper), mas efeitos intermitentes.
@@ -1534,3 +1546,47 @@ Decisão e solução aplicada:
 3. **Cópias redundantes de plaintext eliminadas**: staging removido após a cifragem — o vault cifrado volta a ser a fonte central restaurável, conforme o runbook de DR.
 4. **Cadeia Rust H.264 bloqueada por política WDAC**: `cargo build` falhava com os error 4551 ("política de Controle de Aplicativo") ao executar build scripts compilados — a estação tinha `CodeIntegrityPolicyEnforcementStatus=2` (política de integridade de código imposta, não era Smart App Control, que estava Off). Resolvida pelo operador desativando a política; builds subsequentes compilaram o helper normalmente. Warning benigno observado no link: o shim gccwrap mutila `\xNN` do caminho `mingw64/lib/gcc/x86_64-w64-mingw32/<versao>` (decodifica escapes) e o diretório libgcc não é encontrado — comportamento idêntico deve ter ocorrido na estação anterior, pois o binário resultante importa apenas DLLs de sistema (verificado por objdump).
 5. **Particularidades do ambiente novo**: shells do agente expandem `$(...)` e `$env:` antes de execuções remotas — scripts intermediários precisam ser arquivos `.ps1`/`.sh`, não comandos inline; `/mnt/c` reporta executável em todo arquivo, então `--vault-password-file` apontando para lá falha com "Exec format error" (o Ansible trata arquivo executável como script de senha) — manter a cópia de trabalho da senha dentro do home do WSL; PostgreSQL nativo Windows (instalador EDB) falhou sem diagnóstico — substituído pelo PostgreSQL 18.7 do Ubuntu WSL para desenvolvimento local (`portal:portal@127.0.0.1:5432/portal` criado e validado).
+
+## 2026-12-25 — Validação dual-monitor real do compositor DXGI multi-output
+
+Contexto: segundo monitor físico conectado à estação de desenvolvimento (2560×1440 primário + 1920×1080 secundário deslocado verticalmente, área virtual 4480×1440) para exercitar o compositor multi-output da 0.8.5 com topologia real. Achados:
+
+1. **`D3D11CreateDevice` com `pAdapter` explícito exige `D3D_DRIVER_TYPE_UNKNOWN`**: criar o dispositivo do worker sobre o adaptador da saída passando `D3D_DRIVER_TYPE_HARDWARE` retorna `E_INVALIDARG` (0x80070057) — a combinação driver-type explícito + adapter explícito é proibida pela API. Corrigido para UNKNOWN e o compositor passou a compor as duas saídas.
+
+2. **Primeiro quadro de cada duplicação chega vazio**: o primeiro `AcquireNextFrame` de cada saída retorna textura toda zerada (o DWM ainda não compôs aquela saída para a duplicação) — a partir do segundo quadro há conteúdo real. Mesmo comportamento já registrado no mono-output em 2026-12-20: é característica da duplicação, não bug do compositor; a imagem se autocorrige em um intervalo de quadros.
+
+3. **Canvas precisa se defender de frame não devolvido**: o compositor troca `self.pixels` pelo buffer devolvido em `reclaim`; um quadro que saísse sem reclaim deixava `pixels` vazio e a fusão descartava silenciosamente pelos limites de cópia — canvas preto para sempre. O fluxo principal sempre devolve, mas o `capture` agora realoca o buffer quando o tamanho não bate — a defesa cobre também caminhos futuros de descarte.
+
+4. **O encoder MFT retém ~25-30 quadros antes de emitir a primeira saída**: em monitor quase estático (a duplicação entrega ~1 quadro/s), `ProcessOutput` devolve `MF_E_TRANSFORM_NEED_MORE_INPUT` por dezenas de segundos — o stream parece morto, mas é só o lookahead interno do encoder. Em taxa normal (15fps) o atraso inicial é de ~2s. Comportamento aceito: não há como distinguir "encoder enchendo buffer" de falha real sem mudar a API, e o contrato síncrono do MFT acaba sempre emitindo.
+
+5. **Teste manual da seleção por nome exige escaping duplo do `\.\DISPLAYn`**: o helper espera o nome Windows `\.\DISPLAYn`; no JSON sobre stdin isso é `"monitor":"\\.\DISPLAYn"`, e um JSON com `\.` sozinho tem escape `\D` inválido — a mensagem inteira é descartada no ressincronismo byte-a-byte e a sessão cai silenciosamente em `primary`. Sintoma traiçoeiro: produz imagem correta do monitor errado (o primário reescalado), sem erro algum.
+
+## 2026-12-25 — Validação Linux em VM real: laboratório, bloqueio de sessão e divergência DRM×RandR
+
+Contexto: ensaio de campo da 0.8.5 em VM Ubuntu 24.04 dedicada (VMware Workstation, GNOME/Xorg sobre vmwgfx), agente DEB instalado e aprovado contra servidor de desenvolvimento na máquina hospedeira. Achados e procedimentos que valem registro:
+
+1. **Servidor de desenvolvimento exige licença para aprovar dispositivos**: a instalação self-hosted só aprova enrolamentos com `license_state` válido — em laboratório, a ativação online contra o portal não se aplica. Ferramenta `tools/lablicense` criada: gera par Ed25519 local, assina token no formato do portal e grava `license_state` coerente no banco do servidor DEV, bastando configurar `license_public_key`/`DMC_LICENSE_PUBLIC_KEY` com a chave impressa. Detalhes do Claims: `sub` deve igualar `installation_id` e `nbf` não pode preceder `iat` (validação estrutural rejeita).
+
+2. **Sessão gráfica bloqueada recusa o stream por desenho**: após `systemctl restart gdm`, o autologin volta com a tela bloqueada e o stream falha com "a sessão gráfica está bloqueada; o streaming só pode iniciar após o desbloqueio local" — comportamento correto de privacidade. Comandos de campo: `loginctl unlock-sessions` (sudo) destrava; para laboratório contínuo, `gsettings set org.gnome.desktop.session idle-delay 0` e `org.gnome.desktop.screensaver lock-enabled false` no barramento do usuário.
+
+3. **Divergência DRM×RandR no vmwgfx — bug real corrigido**: o inventário Linux reporta `DeviceName` pelo nome do conector DRM (`Virtual-1`), mas o RandR do vmwgfx nomeia a saída `Virtual1` (sem hífen). Seleção enviada pelo console (`deviceName`) falharia sempre nesse driver. Resolução ganhou segundo passe com comparação normalizada (sem pontuação, caixa-insensível) — encontrado somente porque o ensaio usou o caminho do inventário, não o nome digitado à mão.
+
+4. **Conectores desconectados não acendem por xrandr no vmwgfx**: `xrandr --output Virtual2 --mode ...` falha — a topologia é decidida pelo host (multi-monitor do Workstation), como em hardware real. Para ensaio multi-monitor na VM, esticar a janela do VMware pelos monitores do host (botão "Cycle Multiple Monitors") — o guest então anexa `Virtual2`. Xephyr funde as telas numa saída única; um segundo `Xorg` instanciado vincula ao mesmo vmwgfx e não ajuda.
+
+5. **Verificação de input sem janela de foco confiável**: `xinput test-xi2 --root` captura todos os eventos injetados no nível X (RawKeyPress/KeyPress/ButtonPress com keycode e posição absoluta) — método mais confiável que depender do foco do WM para provar a injeção. Mapeamento confirmado: scan set1 0x23/0x12/0x26/0x26/0x18/0x1C → keycodes X 43/26/46/46/32/36 (h,e,l,l,o,Enter) e rolagem como ButtonPress 4.
+
+6. **SSH sem tty do Windows**: OpenSSH no Git Bash não aloca PTY; autenticação por senha funciona com `SSH_ASKPASS=<script>` + `SSH_ASKPASS_REQUIRE=force`, sem instalar sshpass.
+
+## 2026-12-25 — Hot-plug real no Windows: o que derruba o compositor e como arbitramos
+
+Contexto: ensaio de hot-plug na estação dual-monitor (painel integrado + AOC externo), alternando topologias via `SetDisplayConfig` (internal/clone/external/extend — DisplaySwitch.exe é no-op não-interativo neste build do Windows 11) e `pnputil /disable-device` no device de monitor. O compositor multi-output foi posto sob stream real com `DMC_DXGI_DEBUG=1`. Dois defeitos de arbitragem encontrados e corrigidos:
+
+1. **Morte de worker não é falha fatal — é evidência de mudança de topologia**: saída desanexada derruba `AcquireNextFrame` com `DXGI_ERROR_INVALID_CALL` (0x887A0001), NÃO `ACCESS_LOST` como o código previa. O erro ia direto ao estado compartilhado e condenava o backend a GDI permanente na primeira troca de modo. Correção: workers mortos vão para uma lista de óbitos e acordam o compositor; `capture()` força reenumeração imediata — assinatura nova reconstrói, assinatura igual encaminha para a arbitragem seguinte.
+
+2. **Detach/attach não é atômico**: com o worker morto e a enumeração imediata mostrando a assinatura antiga, o caso "óbito + topologia estável" não distingue transição em andamento de falha genuína. Correção: janela de assentamento (10×300ms) reenumera até a assinatura mudar.
+
+3. **Transição pode estabilizar SEM mudar a enumeração**: no modo clone o Windows reanexa a mesma saída com coordenadas idênticas — a assinatura fica igual antes e depois, mas a duplicação do sobrevivente foi invalidada e precisa ser recriada. Correção: óbito + topologia estável após o assentamento reconstrói os workers com a mesma assinatura; cota de 3 reconstruções consecutivas sem frame entregue condena (falha genuína preserva o fallback GDI).
+
+4. **`pnputil /disable-device` no monitor NÃO desanexa a saída**: o device node da classe Monitor não controla o pipeline de vídeo do GPU — a saída permanece anexada na enumeração e na área virtual. Porém a duplicação DXGI morre com INVALID_CALL — exercitou o caminho de óbito-órfão. O unplug físico real só é emulável trocando a topologia via `SetDisplayConfig`/CCDL ou desligando o conector no host (VM).
+
+5. **Resultado do ensaio final**: 6 transições consecutivas (internal → clone → external → extend → disable/enable monitor → extend) com zero fallback GDI — 3 reconstruções por mudança de assinatura, 3 por óbito com topologia estável; metas de stream transitaram 4480×1440 → 2560×1440 → 1920×1080 → 4480×1440 e os dois workers seguiram produzindo até o encerramento limpo.

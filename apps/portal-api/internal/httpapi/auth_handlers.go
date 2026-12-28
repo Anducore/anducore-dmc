@@ -65,9 +65,10 @@ func (s *Server) handleSignup(w http.ResponseWriter, r *http.Request) {
 }
 
 type loginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	TOTPCode string `json:"totp_code"`
+	Email        string `json:"email"`
+	Password     string `json:"password"`
+	TOTPCode     string `json:"totp_code"`
+	TrustBrowser bool   `json:"trust_browser"`
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -88,17 +89,29 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mfaVerified := int64(0)
+	mfaMethod := "none"
+	trustedBrowserValid := false
+	totpValidated := false
 	if account.TotpEnabled == 1 {
-		if request.TOTPCode == "" {
-			writeError(w, http.StatusUnauthorized, "totp_required", "código MFA obrigatório")
-			return
-		}
-		if !account.TotpSecret.Valid || !portalauth.ValidateTOTP(account.TotpSecret.String, request.TOTPCode) {
-			s.audit(r.Context(), sql.NullString{String: account.ID, Valid: true}, "auth.login_failed", "account", account.ID, map[string]any{"reason": "invalid_totp"}, requestIP(r))
-			writeError(w, http.StatusUnauthorized, "invalid_totp", "código MFA inválido")
-			return
+		trustedBrowserValid = s.hasValidTrustedBrowser(r, account.ID, time.Now().UnixMilli())
+		if !trustedBrowserValid {
+			if request.TOTPCode == "" {
+				writeError(w, http.StatusUnauthorized, "totp_required", "código MFA obrigatório")
+				return
+			}
+			if !account.TotpSecret.Valid || !portalauth.ValidateTOTP(account.TotpSecret.String, request.TOTPCode) {
+				s.audit(r.Context(), sql.NullString{String: account.ID, Valid: true}, "auth.login_failed", "account", account.ID, map[string]any{"reason": "invalid_totp"}, requestIP(r))
+				writeError(w, http.StatusUnauthorized, "invalid_totp", "código MFA inválido")
+				return
+			}
+			totpValidated = true
 		}
 		mfaVerified = 1
+		if trustedBrowserValid {
+			mfaMethod = "trusted_browser"
+		} else {
+			mfaMethod = "totp"
+		}
 	}
 
 	sessionID, err := portalauth.NewID("ses")
@@ -129,7 +142,22 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, token, now.Add(sessionDuration))
-	s.audit(r.Context(), sql.NullString{String: account.ID, Valid: true}, "auth.login_succeeded", "account", account.ID, map[string]any{"mfa_verified": mfaVerified == 1}, requestIP(r))
+	// Limpeza oportunista no caminho quente do login — navegadores confiáveis
+	// expirados não acumulam.
+	_ = s.store.DeleteExpiredTrustedBrowsers(r.Context(), now.UnixMilli())
+	// O dispositivo só é marcado como confiável quando o MFA foi efetivamente
+	// validado por TOTP neste login — nunca criamos confiança a partir de
+	// outro cookie de confiança.
+	if request.TrustBrowser && account.TotpEnabled == 1 && totpValidated && !trustedBrowserValid {
+		browserToken, browserExpiresAt, err := s.createTrustedBrowser(r, account.ID, now)
+		if err != nil {
+			s.logger.Error("registrar navegador confiável", "account_id", account.ID, "error", err)
+		} else {
+			s.setTrustedBrowserCookie(w, browserToken, browserExpiresAt)
+			s.audit(r.Context(), sql.NullString{String: account.ID, Valid: true}, "auth.trusted_browser_created", "account", account.ID, nil, requestIP(r))
+		}
+	}
+	s.audit(r.Context(), sql.NullString{String: account.ID, Valid: true}, "auth.login_succeeded", "account", account.ID, map[string]any{"mfa_verified": mfaVerified == 1, "mfa_method": mfaMethod}, requestIP(r))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"account":            newAccountResponse(account),
 		"mfa_verified":       mfaVerified == 1,

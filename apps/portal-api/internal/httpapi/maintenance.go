@@ -52,6 +52,44 @@ func (s *Server) runMaintenanceOnce(ctx context.Context, now time.Time) {
 		}
 	}
 	s.purgeExpiredRetention(ctx, nowMillis)
+	s.autocloseStaleTickets(ctx, now)
+}
+
+// autocloseStaleTickets encerra tickets resolved sem retorno do cliente em 7
+// dias (encerramento natural) e waiting_customer sem resposta em 14 dias
+// (abandono). Uma mensagem de sistema fecha a linha do tempo e o cliente é
+// notificado por e-mail.
+func (s *Server) autocloseStaleTickets(ctx context.Context, now time.Time) {
+	resolvedCutoff := now.Add(-ticketResolvedAutoCloseDays * 24 * time.Hour).UnixMilli()
+	abandonedCutoff := now.Add(-ticketAbandonedAutoCloseDays * 24 * time.Hour).UnixMilli()
+	tickets, err := s.store.ListSupportTicketsForAutoClose(ctx, resolvedCutoff, abandonedCutoff)
+	if err != nil {
+		s.logger.Error("listar tickets para fechamento automático", "error", err)
+		return
+	}
+	nowMillis := now.UnixMilli()
+	for _, ticket := range tickets {
+		reason := "resolved"
+		if ticket.Status == store.TicketStatusWaitingCustomer {
+			reason = "abandoned"
+		}
+		ticket.Status = store.TicketStatusClosed
+		ticket.ClosedAt = sql.NullInt64{Int64: nowMillis, Valid: true}
+		ticket.ClosedReason = sql.NullString{String: reason, Valid: true}
+		ticket.LastActivityAt = nowMillis
+		ticket.UpdatedAt = nowMillis
+		if err := s.store.UpdateSupportTicket(ctx, ticket); err != nil {
+			s.logger.Error("fechar ticket por inatividade", "ticket_id", ticket.ID, "error", err)
+			continue
+		}
+		if reason == "abandoned" {
+			s.addSystemTicketMessage(ctx, ticket.ID, "Ticket encerrado automaticamente por ausência de retorno do cliente.", nowMillis)
+		} else {
+			s.addSystemTicketMessage(ctx, ticket.ID, "Ticket encerrado automaticamente após período resolvido sem retorno.", nowMillis)
+		}
+		s.notifyCustomerTicketStatus(ctx, ticket)
+		s.logger.Info("ticket encerrado por inatividade", "ticket_id", ticket.ID, "public_number", ticket.PublicNumber, "reason", reason)
+	}
 }
 
 // maintainSubscription aplica a mudança agendada vencida e dispara os

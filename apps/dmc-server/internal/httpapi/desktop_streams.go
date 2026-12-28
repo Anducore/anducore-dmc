@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
@@ -34,6 +35,11 @@ const (
 	// consent_mode=disabled; a supressão completa da indicação local exige a
 	// versão que condiciona a faixa ao modo efetivo.
 	minimumSilentDesktopStreamAgentVersion = "0.8.4"
+	// Controle de mouse/teclado e seleção de monitor em Linux X11 exigem o
+	// agente que implementa o mecanismo legítimo da plataforma (XTEST para
+	// injeção e RandR para geometria de monitores).
+	minimumLinuxDesktopControlAgentVersion       = "0.8.5"
+	minimumLinuxDesktopStreamMonitorAgentVersion = "0.8.5"
 
 	maxRunningDesktopStreamsGlobal = 4
 	desktopStreamStartTimeout      = 30 * time.Second
@@ -175,15 +181,27 @@ func desktopStreamMonitorSelectionValid(selection string) bool {
 	}
 	upper := strings.ToUpper(selection)
 	const prefix = `\\.\DISPLAY`
-	if !strings.HasPrefix(upper, prefix) {
+	if strings.HasPrefix(upper, prefix) {
+		suffix := strings.TrimPrefix(upper, prefix)
+		if suffix == "" {
+			return false
+		}
+		for _, r := range suffix {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	// Identificadores de saída Linux/RandR (eDP-1, HDMI-1, DP-2, XWAYLAND0,
+	// Virtual-1...): nome opaco curto, sem espaço nem separadores de caminho.
+	// A prova de existência na topologia viva é responsabilidade do agente,
+	// que falha a sessão explicitamente se a saída não existir.
+	if len(selection) > 64 {
 		return false
 	}
-	suffix := strings.TrimPrefix(upper, prefix)
-	if suffix == "" {
-		return false
-	}
-	for _, r := range suffix {
-		if r < '0' || r > '9' {
+	for _, r := range selection {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' && r != '.' {
 			return false
 		}
 	}
@@ -637,7 +655,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	}
 	monitorSelection := strings.TrimSpace(body.MonitorSelection)
 	if !desktopStreamMonitorSelectionValid(monitorSelection) {
-		writeError(w, http.StatusBadRequest, "invalid_monitor_selection", "seleção de monitor inválida; use primary, all ou um dispositivo Windows \\\\.\\DISPLAYn")
+		writeError(w, http.StatusBadRequest, "invalid_monitor_selection", "seleção de monitor inválida; use primary, all, um dispositivo Windows \\\\.\\DISPLAYn ou um nome de saída Linux (ex.: eDP-1, HDMI-1)")
 		return
 	}
 
@@ -687,12 +705,20 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	if monitorSelection != "" {
-		if osType != "windows" {
-			writeError(w, http.StatusConflict, "monitor_selection_unsupported", "seleção explícita de monitores está disponível somente em agentes Windows nesta etapa")
-			return
-		}
-		if !agentSupportsDesktopStreamMonitors(device.AgentVersion.String) {
-			writeError(w, http.StatusConflict, "monitor_selection_unsupported", fmt.Sprintf("seleção de monitores exige agente na versão %s ou superior", minimumDesktopStreamMonitorAgentVersion))
+		switch osType {
+		case "windows":
+			if !agentSupportsDesktopStreamMonitors(device.AgentVersion.String) {
+				writeError(w, http.StatusConflict, "monitor_selection_unsupported", fmt.Sprintf("seleção de monitores exige agente na versão %s ou superior", minimumDesktopStreamMonitorAgentVersion))
+				return
+			}
+		case "linux":
+			comparison, cmpErr := updatemeta.CompareVersions(device.AgentVersion.String, minimumLinuxDesktopStreamMonitorAgentVersion)
+			if !device.AgentVersion.Valid || cmpErr != nil || comparison < 0 {
+				writeError(w, http.StatusConflict, "monitor_selection_unsupported", fmt.Sprintf("seleção de monitores em Linux exige agente na versão %s ou superior", minimumLinuxDesktopStreamMonitorAgentVersion))
+				return
+			}
+		default:
+			writeError(w, http.StatusConflict, "monitor_selection_unsupported", "seleção explícita de monitores está disponível somente em agentes Windows e Linux nesta etapa")
 			return
 		}
 	}
@@ -1087,10 +1113,15 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 				// No pipeline jpeg-tiles a injeção de input no helper chega na
 				// 0.6.5 — antes disso o controle existia somente no backend
 				// H.264 (0.6.0). Agentes mais antigos aceitariam a habilitação
-				// sem efeito algum, o pior resultado para o operador.
+				// sem efeito algum, o pior resultado para o operador. Em Linux
+				// a injeção legítima (XTEST/X11) chega na 0.8.5; sessões
+				// Wayland nem sequer produzem o helper de streaming.
 				minimum := minimumDesktopControlAgentVersion
 				if session.codec == "jpeg-tiles" {
 					minimum = minimumTilesDesktopControlAgentVersion
+				}
+				if strings.EqualFold(device.OsType.String, "linux") {
+					minimum = minimumLinuxDesktopControlAgentVersion
 				}
 				comparison, cmpErr := updatemeta.CompareVersions(device.AgentVersion.String, minimum)
 				if !device.AgentVersion.Valid || cmpErr != nil || comparison < 0 {

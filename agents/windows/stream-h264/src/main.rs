@@ -13,6 +13,7 @@ mod capture;
 mod convert;
 mod desktop;
 mod dxgi;
+mod dxgi_multi;
 mod encoder;
 mod input;
 
@@ -95,24 +96,70 @@ struct FrameRef<'a> {
 
 enum Backend {
     Dxgi(dxgi::DxgiCapture),
+    DxgiAll(dxgi_multi::DxgiAllCapture),
     Gdi(capture::GdiCapture),
 }
 
 /// Escolhe o backend de captura para o desktop de input informado. DXGI só
-/// entra quando os três requisitos valem juntos: seleção de monitor individual
-/// (o modo all é GDI por decisão do ADR 0006), desktop de trabalho "default"
+/// entra quando os requisitos valem juntos: desktop de trabalho "default"
 /// (DXGI não duplica o desktop seguro) e nenhuma falha DXGI registrada no
-/// desktop default desta sessão. Marca dxgi_failed quando o construtor DXGI
-/// falha no desktop normal — falha genuína de driver/GPU.
+/// desktop default desta sessão. Monitor individual usa a duplicação de
+/// saída única; o modo all usa o compositor multi-output (uma duplicação
+/// por saída, composição em CPU sobre o espaço virtual). Marca dxgi_failed
+/// quando o construtor DXGI falha no desktop normal — falha genuína de
+/// driver/GPU ou topologia não compositável (saída rotacionada).
+/// Resultado de uma tentativa de aquisição num backend bloqueante (DXGI):
+/// quadro devido, repouso (tela estática ou quadro precoce demais para o
+/// fps-alvo) ou falha que condena o backend.
+enum Acquire {
+    Frame(dxgi::DxgiFrame),
+    Skip,
+    Error(String),
+}
+
+/// Uma iteração da máquina de estados de aquisição dos backends DXGI —
+/// saída única e compositor multi-output compartilham o mesmo contrato.
+fn acquire_blocking<C: dxgi::BlockingCapture>(
+    c: &mut C,
+    frame_budget: Duration,
+    last_encode_at: Option<Instant>,
+) -> Acquire {
+    let timeout = frame_budget.as_millis().max(1) as u32;
+    match c.capture(timeout) {
+        Ok(Some(f)) => {
+            let due = last_encode_at
+                .map(|t| t.elapsed() >= frame_budget.mul_f64(0.85))
+                .unwrap_or(true);
+            if due {
+                Acquire::Frame(f)
+            } else {
+                Acquire::Skip
+            }
+        }
+        Ok(None) => Acquire::Skip,
+        Err(e) => Acquire::Error(e),
+    }
+}
+
 fn build_backend(
     selection: &capture::CaptureSelection,
     input_desktop: &str,
     dxgi_failed: &mut bool,
 ) -> Backend {
-    if *selection != capture::CaptureSelection::All
-        && desktop::is_default_desktop(input_desktop)
-        && !*dxgi_failed
-    {
+    if desktop::is_default_desktop(input_desktop) && !*dxgi_failed {
+        if *selection == capture::CaptureSelection::All {
+            match dxgi_multi::DxgiAllCapture::new() {
+                Ok(c) => {
+                    eprintln!("captura: compositor DXGI multi-output da área virtual completa");
+                    return Backend::DxgiAll(c);
+                }
+                Err(e) => {
+                    eprintln!("compositor DXGI indisponível ({e}) — fallback GDI da área virtual");
+                    *dxgi_failed = true;
+                    return Backend::Gdi(capture::GdiCapture::new(selection.clone()));
+                }
+            }
+        }
         match dxgi::DxgiCapture::new(selection.clone()) {
             Ok(c) => {
                 eprintln!("captura: DXGI Desktop Duplication do monitor selecionado");
@@ -242,6 +289,9 @@ fn stream_loop() -> Result<(), String> {
         Ok(selection) => selection,
         Err(e) => return Err(e),
     };
+    if std::env::var_os("DMC_DXGI_DEBUG").is_some() {
+        eprintln!("debug: monitor={monitor_value:?} selection={selection:?}");
+    }
     // Valida a seleção antes de produzir qualquer frame. Erro aqui encerra o
     // helper e chega ao operador como falha explícita da sessão.
     if let Err(e) = selection.resolve() {
@@ -373,66 +423,21 @@ fn stream_loop() -> Result<(), String> {
         // Reescala na GPU: o teto de saída é propagado ao backend DXGI a
         // cada iteração — telas acima de 1080p já chegam reescaladas ao
         // readback, e a conversão posterior opera 1:1.
+        use dxgi::BlockingCapture;
         if let Backend::Dxgi(c) = &mut backend {
             c.set_max_output(params.max_width, params.max_height);
         }
         let (pixels, width, height, capture_ms, dirty_rows) = 'acquire: loop {
-            match &mut backend {
-                Backend::Dxgi(c) => {
-                    let timeout = frame_budget.as_millis().max(1) as u32;
-                    match c.capture(timeout) {
-                        Ok(Some(f)) => {
-                            let due = last_encode_at
-                                .map(|t| t.elapsed() >= frame_budget.mul_f64(0.85))
-                                .unwrap_or(true);
-                            if due {
-                                break 'acquire (
-                                    f.pixels,
-                                    f.width,
-                                    f.height,
-                                    frame_start.elapsed().as_millis() as u64,
-                                    f.dirty_rows,
-                                );
-                            }
-                            // Cedo demais para o fps-alvo: descarta sem custo
-                            // e volta ao topo, onde o controle é processado.
-                            continue 'stream;
-                        }
-                        // Timeout sem mudança de tela: nada a produzir. O
-                        // retorno ao topo garante que stop/updates de
-                        // controle sejam processados mesmo com a tela
-                        // estática — o repouso continua sendo o bloqueio do
-                        // próprio AcquireNextFrame.
-                        Ok(None) => continue 'stream,
-                        Err(e) => {
-                            eprintln!("dxgi: {e} — fallback GDI");
-                            input::clear_geometry(&geometry);
-                            // Falha DXGI só marca o backend como quebrado se o
-                            // desktop de input ainda é o default: um erro
-                            // causado pela transição para o desktop seguro não
-                            // pode condenar o DXGI na volta.
-                            let now = desktop::follow_input_desktop().unwrap_or_else(|_| active_desktop.clone());
-                            if now != active_desktop {
-                                eprintln!("desktop de input: {active_desktop} → {now}");
-                                active_desktop = now;
-                            } else if desktop::is_default_desktop(&now) {
-                                dxgi_failed = true;
-                            }
-                            backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
-                            continue 'stream;
-                        }
-                    }
-                }
+            let outcome = match &mut backend {
+                Backend::Dxgi(c) => acquire_blocking(c, frame_budget, last_encode_at),
+                Backend::DxgiAll(c) => acquire_blocking(c, frame_budget, last_encode_at),
                 Backend::Gdi(c) => match c.capture() {
-                    Ok(f) => {
-                        break 'acquire (
-                            f.pixels,
-                            f.width,
-                            f.height,
-                            frame_start.elapsed().as_millis() as u64,
-                            None,
-                        )
-                    }
+                    Ok(f) => Acquire::Frame(dxgi::DxgiFrame {
+                        pixels: f.pixels,
+                        width: f.width,
+                        height: f.height,
+                        dirty_rows: None,
+                    }),
                     Err(e) => {
                         // Falhas transitórias (troca de sessão, bloqueio de
                         // tela) não derrubam o stream — mesmo critério do
@@ -444,6 +449,39 @@ fn stream_loop() -> Result<(), String> {
                         continue 'stream;
                     }
                 },
+            };
+            match outcome {
+                Acquire::Frame(f) => {
+                    break 'acquire (
+                        f.pixels,
+                        f.width,
+                        f.height,
+                        frame_start.elapsed().as_millis() as u64,
+                        f.dirty_rows,
+                    )
+                }
+                // Skip cobre os dois repousos do DXGI: timeout sem mudança
+                // de tela e quadro cedo demais para o fps-alvo. Em ambos o
+                // retorno ao topo processa stop/updates de controle, e o
+                // repouso continua sendo o bloqueio do AcquireNextFrame.
+                Acquire::Skip => continue 'stream,
+                Acquire::Error(e) => {
+                    eprintln!("dxgi: {e} — fallback GDI");
+                    input::clear_geometry(&geometry);
+                    // Falha DXGI só marca o backend como quebrado se o
+                    // desktop de input ainda é o default: um erro causado
+                    // pela transição para o desktop seguro não pode
+                    // condenar o DXGI na volta.
+                    let now = desktop::follow_input_desktop().unwrap_or_else(|_| active_desktop.clone());
+                    if now != active_desktop {
+                        eprintln!("desktop de input: {active_desktop} → {now}");
+                        active_desktop = now;
+                    } else if desktop::is_default_desktop(&now) {
+                        dxgi_failed = true;
+                    }
+                    backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
+                    continue 'stream;
+                }
             }
         };
         // Publica a geometria real de captura para o injetor de input: as
@@ -452,6 +490,7 @@ fn stream_loop() -> Result<(), String> {
         // negativas de monitores à esquerda/acima do primário.
         match &backend {
             Backend::Dxgi(c) => input::publish_geometry(&geometry, c.width(), c.height(), c.origin_x(), c.origin_y()),
+            Backend::DxgiAll(c) => input::publish_geometry(&geometry, c.width(), c.height(), c.origin_x(), c.origin_y()),
             Backend::Gdi(c) => {
                 let g = c.region();
                 input::publish_geometry(&geometry, g.width as u32, g.height as u32, g.origin_x, g.origin_y);
@@ -478,8 +517,10 @@ fn stream_loop() -> Result<(), String> {
         let nv12 = &nv12_persistent;
         // O buffer de pixels volta ao capture DXGI para reuso zero-alocação —
         // a conversão é a única leitora e já terminou.
-        if let Backend::Dxgi(c) = &mut backend {
-            c.reclaim(pixels);
+        match &mut backend {
+            Backend::Dxgi(c) => c.reclaim(pixels),
+            Backend::DxgiAll(c) => c.reclaim(pixels),
+            Backend::Gdi(_) => {}
         }
 
         let needs_new_encoder = match &encoder {
@@ -510,6 +551,9 @@ fn stream_loop() -> Result<(), String> {
                 continue;
             }
         };
+        if std::env::var_os("DMC_DXGI_DEBUG").is_some() {
+            eprintln!("debug: encode {}x{} => {} units", width, height, units.len());
+        }
         let encode_ms = encode_start.elapsed().as_millis() as u64;
 
         for unit in units {
