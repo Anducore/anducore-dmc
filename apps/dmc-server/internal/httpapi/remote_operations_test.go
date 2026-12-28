@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
@@ -699,5 +701,37 @@ func TestRemoteAccessUnattendedPermissionRequired(t *testing.T) {
 	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/commands", []byte(`{"shell":"powershell","command":"hostname"}`), adminCookie, true)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("comando admin unattended status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestDeviceRemotePermissionSupported(t *testing.T) {
+	windows := func(arch string) storegen.Device {
+		return storegen.Device{
+			OsType: sql.NullString{String: "windows", Valid: true},
+			OsArch: sql.NullString{String: arch, Valid: arch != ""},
+		}
+	}
+	cases := []struct {
+		name       string
+		device     storegen.Device
+		permission string
+		want       bool
+	}{
+		{"terminal windows x64", windows("x64"), remoteAccessPermissionTerminal, true},
+		{"terminal windows amd64", windows("amd64"), remoteAccessPermissionTerminal, true},
+		{"terminal legado", windows("x64-legacy"), remoteAccessPermissionTerminal, false},
+		{"comando legado", windows("x64-legacy"), remoteAccessPermissionCommand, true},
+		{"desktop legado", windows("x64-legacy"), remoteAccessPermissionDesktop, true},
+		{"terminal linux", storegen.Device{OsType: sql.NullString{String: "linux", Valid: true}, OsArch: sql.NullString{String: "amd64", Valid: true}}, remoteAccessPermissionTerminal, true},
+		{"terminal so desconhecido", windows("x64-legacy"), remoteAccessPermissionUnattended, true},
+		{"terminal plataforma ausente", storegen.Device{}, remoteAccessPermissionTerminal, false},
+		{"comando plataforma desconhecida", storegen.Device{OsType: sql.NullString{String: "macos", Valid: true}}, remoteAccessPermissionCommand, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := deviceRemotePermissionSupported(tc.device, tc.permission); got != tc.want {
+				t.Fatalf("deviceRemotePermissionSupported(%s, %s)=%v, esperado %v", tc.device.OsArch.String, tc.permission, got, tc.want)
+			}
+		})
 	}
 }

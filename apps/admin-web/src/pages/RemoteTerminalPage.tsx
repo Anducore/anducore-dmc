@@ -4,7 +4,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { Device, DeviceDetailResponse } from "../types";
+import type { Device, DeviceDetailResponse, DeviceRemoteAccessResponse } from "../types";
 import { Alert } from "../components/ui";
 import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
 
@@ -20,6 +20,7 @@ interface TerminalWorkspaceProps {
   device: Device;
   shell: ShellName;
   supported: boolean;
+  platformSupported?: boolean;
   handlersRef: MutableRefObject<TerminalWorkspaceHandlers | null>;
   onStateChange: (state: TerminalConnectionState) => void;
   onContextChange: (context: { mode: TerminalContextMode; username: string }) => void;
@@ -93,7 +94,7 @@ function terminalStatusClasses(state: TerminalConnectionState) {
 
 const terminalInputClass = "w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2.5 text-base text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-60 sm:py-2 sm:text-sm";
 
-export function TerminalWorkspace({ device, shell, supported, handlersRef, onStateChange, onContextChange }: TerminalWorkspaceProps) {
+export function TerminalWorkspace({ device, shell, supported, platformSupported = true, handlersRef, onStateChange, onContextChange }: TerminalWorkspaceProps) {
   const { t } = usePreferences();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -321,9 +322,11 @@ export function TerminalWorkspace({ device, shell, supported, handlersRef, onSta
 
   const unavailableReason = device.status !== "online"
     ? t("O dispositivo precisa estar online para abrir o terminal.")
-    : !supported
-      ? t("Este agente não suporta terminal remoto. Atualize para a versão 0.1.14 ou superior.")
-      : "";
+    : !platformSupported
+      ? t("O agente deste dispositivo não oferece terminal remoto nesta plataforma.")
+      : !supported
+        ? t("Este agente não suporta terminal remoto. Atualize para a versão 0.1.14 ou superior.")
+        : "";
 
   const credentialsReady = contextMode === "system" || (username.trim() !== "" && password !== "" && userContextSupported);
   const canConnect = supported && device.status === "online" && credentialsReady;
@@ -424,6 +427,7 @@ export function TerminalWorkspace({ device, shell, supported, handlersRef, onSta
 export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: string; shell: ShellName }) {
   const { t } = usePreferences();
   const [device, setDevice] = useState<Device | null>(null);
+  const [terminalSupported, setTerminalSupported] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [connectionState, setConnectionState] = useState<TerminalConnectionState>("disconnected");
@@ -434,9 +438,13 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
     let cancelled = false;
     async function loadDevice() {
       try {
-        const response = await api<DeviceDetailResponse>(`/devices/${encodeURIComponent(deviceId)}`);
+        const [response, accessResponse] = await Promise.all([
+          api<DeviceDetailResponse>(`/devices/${encodeURIComponent(deviceId)}`),
+          api<DeviceRemoteAccessResponse>(`/devices/${encodeURIComponent(deviceId)}/remote-access`).catch(() => null),
+        ]);
         if (!cancelled) {
           setDevice(response.device);
+          setTerminalSupported(accessResponse?.access?.terminal?.supported ?? null);
           setError("");
         }
       } catch (cause) {
@@ -465,7 +473,7 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
     document.title = device?.name ? `Terminal remoto - ${device.name} - Anducore DMC` : "Terminal remoto - Anducore DMC";
   }, [device?.name]);
 
-  const supported = supportsRemoteOperationsOS(device?.os_type) && versionAtLeast(device?.agent_version, 0, 1, 14);
+  const supported = supportsRemoteOperationsOS(device?.os_type) && versionAtLeast(device?.agent_version, 0, 1, 14) && terminalSupported !== false;
   const effectiveShell = device && shellOptionsForOS(device.os_type).some((option) => option.value === shell) ? shell : defaultShellForOS(device?.os_type);
   const connectedOrConnecting = connectionState !== "disconnected";
 
@@ -505,6 +513,7 @@ export default function RemoteTerminalPage({ deviceId, shell }: { deviceId: stri
             device={device}
             shell={effectiveShell}
             supported={supported}
+            platformSupported={terminalSupported !== false}
             handlersRef={handlersRef}
             onStateChange={setConnectionState}
             onContextChange={setTerminalContext}

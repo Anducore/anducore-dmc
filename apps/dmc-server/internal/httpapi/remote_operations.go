@@ -317,6 +317,32 @@ func agentSupportsTerminal(version string) bool {
 	return err == nil && comparison >= 0
 }
 
+// windowsLegacyFlavor identifica o sabor legado do agente Windows (NT 6.x,
+// os_arch=x64-legacy — ver ADR 0007). Recursos que dependem de APIs ausentes
+// nessa plataforma, como ConPTY para o terminal remoto, são recusados aqui
+// em vez de falhar na sessão do agente.
+func windowsLegacyFlavor(device storegen.Device) bool {
+	return device.OsType.Valid && strings.EqualFold(device.OsType.String, "windows") &&
+		device.OsArch.Valid && strings.EqualFold(strings.TrimSpace(device.OsArch.String), "x64-legacy")
+}
+
+// deviceRemotePermissionSupported reporta suporte da PLATAFORMA/sabor do
+// agente a cada permissão de acesso remoto — distinto de allowed (RBAC) e
+// dos pisos de versão, que o console já sinaliza separadamente. Lacunas
+// permanentes do sabor (ex.: terminal no legado) retornam false para que o
+// console oculte a entrada em vez de oferecer uma ação fadada a falhar.
+func deviceRemotePermissionSupported(device storegen.Device, permission string) bool {
+	osType := strings.ToLower(device.OsType.String)
+	switch permission {
+	case remoteAccessPermissionTerminal:
+		return device.OsType.Valid && remoteOperationsPlatformSupported(osType) && !windowsLegacyFlavor(device)
+	case remoteAccessPermissionCommand, remoteAccessPermissionDesktop, remoteAccessPermissionDesktopControl:
+		return device.OsType.Valid && remoteOperationsPlatformSupported(osType)
+	default:
+		return true
+	}
+}
+
 func agentSupportsUserTerminal(version string) bool {
 	comparison, err := updatemeta.CompareVersions(version, minimumUserTerminalAgentVersion)
 	return err == nil && comparison >= 0
@@ -385,6 +411,10 @@ func (s *Server) handleDeviceTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	if !device.AgentVersion.Valid || !agentSupportsTerminal(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "terminal_unsupported", "este agente não suporta terminal remoto; atualize o agente para a versão 0.1.14 ou superior")
+		return
+	}
+	if windowsLegacyFlavor(device) {
+		writeError(w, http.StatusConflict, "terminal_unsupported", "o agente legado para Windows anterior a 10/Server 2016 (x64-legacy) não oferece terminal remoto — o recurso exige ConPTY, ausente nessa plataforma")
 		return
 	}
 	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)

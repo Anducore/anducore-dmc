@@ -240,6 +240,7 @@ func (s *Server) effectiveRemoteAccess(ctx context.Context, user storegen.User, 
 		}
 		result[permission] = map[string]any{
 			"allowed": resolution.Allowed, "source": resolution.Source, "effective_access": resolution.EffectiveAccess,
+			"supported": deviceRemotePermissionSupported(device, permission),
 		}
 	}
 	return result, nil

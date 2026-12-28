@@ -6953,7 +6953,7 @@ components:
             $ref: '#/components/schemas/DeviceFileAccessGrant'
     DeviceRemoteAccessDecision:
       type: object
-      required: [allowed, source, effective_access]
+      required: [allowed, source, effective_access, supported]
       properties:
         allowed:
           type: boolean
@@ -6963,6 +6963,9 @@ components:
         effective_access:
           type: string
           enum: [allow, deny]
+        supported:
+          type: boolean
+          description: Suporte da plataforma/sabor do agente à permissão — false em lacunas permanentes como o terminal remoto no sabor legado Windows NT 6.x (`x64-legacy`), para que o console oculte a entrada em vez de oferecer ação fadada a falhar.
     DeviceRemoteAccessResponse:
       type: object
       required: [device_id, access]

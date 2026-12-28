@@ -77,14 +77,14 @@ function terminalStateLabel(state: TerminalConnectionState, t: (message: string)
   }[state];
 }
 
-function EmbeddedTerminalResource({ device }: { device: Device }) {
+function EmbeddedTerminalResource({ device, platformSupported = true }: { device: Device; platformSupported?: boolean }) {
   const { t } = usePreferences();
   const shellOptions = useMemo(() => shellOptionsForOS(device.os_type), [device.os_type]);
   const [shell, setShell] = useState<ShellName>(() => defaultShellForOS(device.os_type));
   const [connectionState, setConnectionState] = useState<TerminalConnectionState>("disconnected");
   const [terminalContext, setTerminalContext] = useState<{ mode: "system" | "user"; username: string }>({ mode: "system", username: "" });
   const handlersRef: MutableRefObject<TerminalWorkspaceHandlers | null> = useRef(null);
-  const supported = supportsRemoteOperations(device);
+  const supported = supportsRemoteOperations(device) && platformSupported;
   const connectedOrConnecting = connectionState !== "disconnected";
 
   useEffect(() => {
@@ -134,6 +134,7 @@ function EmbeddedTerminalResource({ device }: { device: Device }) {
         device={device}
         shell={shell}
         supported={supported}
+        platformSupported={platformSupported}
         handlersRef={handlersRef}
         onStateChange={setConnectionState}
         onContextChange={setTerminalContext}
@@ -214,7 +215,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
     const remoteOperationsPlatform = device ? supportsRemoteOperationsOS(device.os_type) : false;
     const online = device?.status === "online";
     const filesSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 1, 39));
-    const terminalAllowed = Boolean(remoteAccess?.terminal.allowed);
+    const terminalAllowed = Boolean(remoteAccess?.terminal.allowed) && remoteAccess?.terminal.supported !== false;
     const commandAllowed = Boolean(remoteAccess?.command.allowed);
     const desktopAllowed = Boolean(remoteAccess?.desktop.allowed);
     const desktopSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 2, 26));
@@ -425,7 +426,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
             ) : null}
             {openTabs.includes("terminal") ? (
               <section className={activeTab === "terminal" ? "flex min-h-0 flex-1 flex-col" : "hidden"} role="tabpanel">
-                <EmbeddedTerminalResource device={device} />
+                <EmbeddedTerminalResource device={device} platformSupported={remoteAccess?.terminal.supported !== false} />
               </section>
             ) : null}
             {openTabs.includes("files") ? (

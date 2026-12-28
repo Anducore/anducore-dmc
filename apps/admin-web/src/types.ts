@@ -726,6 +726,7 @@ export interface DeviceRemoteAccessResponse {
     allowed: boolean;
     source: string;
     effective_access: "allow" | "deny";
+    supported?: boolean;
   }>;
 }
 
