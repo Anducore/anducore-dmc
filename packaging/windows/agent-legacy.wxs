@@ -15,8 +15,16 @@
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Uma versão mais recente do Anducore DMC Agent já está instalada." />
     <!-- Piso do sabor legado: Go 1.20 gera binários com PE OSReq 6.1 — o
          loader de NT 6.0 e anteriores também os rejeita. Em NT 10.0+ o
-         pacote moderno é o recomendado, mas o legado também funciona. -->
-    <Launch Condition="Installed OR VersionNT64 &gt;= 601"
+         pacote moderno é o recomendado, mas o legado também funciona.
+         VersionNT64 pode ser falsificado por camada de compatibilidade
+         herdada do processo pai; REAL_OS_BUILD lê o build real do
+         registro como verificação independente (ver agent.wxs). -->
+    <Property Id="REAL_OS_BUILD" Value="0">
+      <RegistrySearch Id="RealOSBuildSearch" Root="HKLM"
+                      Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR VersionNT64 &gt;= 601 OR REAL_OS_BUILD &gt;= 7600"
             Message="O Anducore DMC Agent (sabor legado) requer Windows 7, Windows Server 2008 R2 ou superior." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ALLOWINSECUREHTTP" Value="0" />

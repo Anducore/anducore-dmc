@@ -11,8 +11,17 @@
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Uma versão mais recente do Anducore DMC Agent já está instalada." />
     <!-- Piso do sabor moderno: binários Go ≥1.21 exigem NT 10.0+ (o loader de
          NT 6.x os rejeita com erro 193 → rollback 1603). Alvos anteriores
-         usam o pacote do sabor legado — ver ADR 0007. -->
-    <Launch Condition="Installed OR VersionNT64 &gt;= 1000"
+         usam o pacote do sabor legado — ver ADR 0007.
+         VersionNT64 pode ser falsificado quando o msiexec executa sob uma
+         camada de compatibilidade (version-lie shim) herdada do processo
+         que o disparou; REAL_OS_BUILD lê o build real do registro, que os
+         shims não interceptam, e serve de verificação independente. -->
+    <Property Id="REAL_OS_BUILD" Value="0">
+      <RegistrySearch Id="RealOSBuildSearch" Root="HKLM"
+                      Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR VersionNT64 &gt;= 1000 OR REAL_OS_BUILD &gt;= 10240"
             Message="O Anducore DMC Agent requer Windows 10 ou Windows Server 2016 e superiores. Para Windows Server 2012 R2 e anteriores, utilize o pacote de agente do sabor legado." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ALLOWINSECUREHTTP" Value="0" />

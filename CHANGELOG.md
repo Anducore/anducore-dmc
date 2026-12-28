@@ -15,6 +15,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 - O painel **Downloads locais de agentes** diferencia o pacote do sabor legado: o rótulo passa a ser derivado da arquitetura (`Windows x64 legado (MSI)` para `x64-legacy`) em vez de "Windows x64 (MSI)" para todos os pacotes Windows.
 - **Autoatualização do agente legado**: o validador de plataforma do agente Windows rejeitava fixamente qualquer pacote com `arch != "x64"`, o que faria o agente `x64-legacy` recusar a própria atualização. A verificação passa a derivar do sabor reportado (`expectedUpdateArch`: `x64-legacy` no legado, `x64` normalizado no moderno), mantendo a proteção anti-brick do ADR 0007 nos dois sentidos.
+- **Bloqueio falso da `LaunchCondition` sob camada de compatibilidade**: quando o `msiexec` executa no contexto de um processo com version-lie shim (modo de compatibilidade), o Windows Installer reporta `VersionNT64` falsificado — agentes modernos em Windows 10/11 recebiam `1603` ao tentar aplicar a atualização porque o pacote "via" NT 6.3. Os MSIs de agente (moderno e legado) ganham verificação independente: `AppSearch` lê `HKLM\...\CurrentVersion\CurrentBuildNumber` do registro — que shims não interceptam — e a condição passa a aceitar o build real como alternativa ao `VersionNT64`.
 
 ## [0.8.8] — 2026-12-28 — pacote do agente legado NT 6.x produzido e distribuído
 
