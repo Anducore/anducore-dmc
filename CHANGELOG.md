@@ -6,6 +6,8 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 ## [Não lançado]
 
+## [0.8.9] — 2026-12-28 — seleção de sessão na visualização remota, gating de capacidade no terminal e tolerância a compat-shim no MSI
+
 ### Adicionado
 
 - **Capacidade de plataforma por permissão no acesso remoto** (`supported` em `DeviceRemoteAccessDecision`): o endpoint `GET /devices/{id}/remote-access` passa a informar, além da decisão RBAC (`allowed`), se a plataforma/sabor do agente suporta cada operação — hoje a única lacuna permanente é o **terminal remoto no sabor legado Windows NT 6.x** (`os_arch=x64-legacy`), que não dispõe de ConPTY. O console usa o campo para **ocultar a aba "Terminal remoto"** em dispositivos sem suporte, em vez de oferecer uma ação fadada a falhar; a página dedicada de terminal mostra "O agente deste dispositivo não oferece terminal remoto nesta plataforma" quando acessada por link direto.
@@ -18,6 +20,13 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - O painel **Downloads locais de agentes** diferencia o pacote do sabor legado: o rótulo passa a ser derivado da arquitetura (`Windows x64 legado (MSI)` para `x64-legacy`) em vez de "Windows x64 (MSI)" para todos os pacotes Windows.
 - **Autoatualização do agente legado**: o validador de plataforma do agente Windows rejeitava fixamente qualquer pacote com `arch != "x64"`, o que faria o agente `x64-legacy` recusar a própria atualização. A verificação passa a derivar do sabor reportado (`expectedUpdateArch`: `x64-legacy` no legado, `x64` normalizado no moderno), mantendo a proteção anti-brick do ADR 0007 nos dois sentidos.
 - **Bloqueio falso da `LaunchCondition` sob camada de compatibilidade**: quando o `msiexec` executa no contexto de um processo com version-lie shim (modo de compatibilidade), o Windows Installer reporta `VersionNT64` falsificado — agentes modernos em Windows 10/11 recebiam `1603` ao tentar aplicar a atualização porque o pacote "via" NT 6.3. Os MSIs de agente (moderno e legado) ganham verificação independente: `AppSearch` lê `HKLM\...\CurrentVersion\CurrentBuildNumber` do registro — que shims não interceptam — e a condição passa a aceitar o build real como alternativa ao `VersionNT64`.
+
+### Validação
+
+- `go test` dos módulos Go verdes; `tsc --noEmit` + `vite build` de admin-web e portal-web (com SSR/prerender) limpos; 6 testes novos cobrem a matriz de seleção de sessão (`chooseWindowsCaptureSession`): preferência pelo console, console sem usuário, fallback para a primeira sessão ativa, seleção explícita válida, rejeição de sessão inexistente/desconectada e modo pré-logon.
+- Build completo por `tools/build-windows-installers.ps1 -Version 0.8.9`: o fork-build legado rodou dentro do pipeline principal (Go 1.20.14 detectado), gerando os 3 MSIs + 4 DEBs + 7 manifestos Ed25519 — todos verificados criptograficamente com a chave pública de release (`windows/x64`, `windows/x64-legacy`, `linux/amd64`, `linux/arm64` para agentes; `windows/x64`, `linux/amd64`, `linux/arm64` para servidor).
+- Correção da `LaunchCondition` validada em campo antes do corte da release: MSI 0.8.8 reconstruído com o `AppSearch`/`REAL_OS_BUILD` e manifesto assinado com a chave de release, aplicado como hotfix no diretório `updates/windows/x64` do servidor de laboratório — atualizações removidas do bloqueio 1603 em agentes Windows 10 e 11 sob version-lie shim.
+- SHA-256 dos artefatos: servidor Windows `49f1cc3762a7102b7833ed7446f3f9ea1cdf609c2ab1f625f2dbb64295f1e3b1`, agente Windows `4a9888e25fed84fecb9a7bd3921dce152250d1da632f73c13128846f4faeefe8`, agente Windows legado `bfbcbdfe7462f5998b43d739344adb3f5c2785d4f310a30744b88a2fc0387046`, servidor DEB amd64 `dbdb11d46ef51d893670129db80171f803ddd1b25b1aa7d1c9182c09512efeac`, servidor DEB arm64 `c5c4c5ecf0fb4f1d74071bbcd13c9ddd9b9b6106514e75ef7c9398979c86fc0f`, agente DEB amd64 `a63c5fad23e1dc5ed429e113b296b023190f48119a6aff5d6e217497c0658f24`, agente DEB arm64 `2ae8a8ea3377c7d8b6c384b1831eca41e5e8c3e1851672ab1be0f7cc342eebfb`.
 
 ## [0.8.8] — 2026-12-28 — pacote do agente legado NT 6.x produzido e distribuído
 
