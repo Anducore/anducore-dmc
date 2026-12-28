@@ -14,6 +14,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 ### Corrigido
 
 - O painel **Downloads locais de agentes** diferencia o pacote do sabor legado: o rótulo passa a ser derivado da arquitetura (`Windows x64 legado (MSI)` para `x64-legacy`) em vez de "Windows x64 (MSI)" para todos os pacotes Windows.
+- **Autoatualização do agente legado**: o validador de plataforma do agente Windows rejeitava fixamente qualquer pacote com `arch != "x64"`, o que faria o agente `x64-legacy` recusar a própria atualização. A verificação passa a derivar do sabor reportado (`expectedUpdateArch`: `x64-legacy` no legado, `x64` normalizado no moderno), mantendo a proteção anti-brick do ADR 0007 nos dois sentidos.
 
 ## [0.8.8] — 2026-12-28 — pacote do agente legado NT 6.x produzido e distribuído
 

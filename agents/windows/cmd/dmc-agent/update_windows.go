@@ -35,7 +35,10 @@ func runWindowsAgentUpdate(ctx context.Context, cfg agentcore.Config, command *a
 		_ = report("failed", err.Error())
 	}
 	_ = report("validating", "validando pacote de atualização assinado")
-	if command.OsType != "windows" || command.Arch != "x64" {
+	// O domínio de atualização esperado deriva do sabor do agente: o legado
+	// reporta x64-legacy (via -X main.reportArch) e só aceita pacotes desse
+	// domínio; o moderno normaliza amd64→x64. Ver ADR 0007.
+	if command.OsType != "windows" || command.Arch != expectedUpdateArch() {
 		fail(fmt.Errorf("atualização rejeitada: pacote para plataforma incompatível (%s/%s)", command.OsType, command.Arch))
 		return
 	}

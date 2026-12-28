@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -38,6 +39,21 @@ func reportedOSArch() string {
 		return reportArch
 	}
 	return runtime.GOARCH
+}
+
+// expectedUpdateArch é o domínio de atualização do sabor: espelha a
+// normalização do servidor (amd64/x86_64→x64 no Windows) para o agente
+// moderno e o marcador injetado para o legado.
+func expectedUpdateArch() string {
+	if reportArch != "" {
+		return reportArch
+	}
+	switch strings.ToLower(runtime.GOARCH) {
+	case "", "amd64", "x86_64":
+		return "x64"
+	default:
+		return strings.ToLower(runtime.GOARCH)
+	}
 }
 
 func main() {
