@@ -7,7 +7,10 @@ import { Alert, Button, Panel, TextField } from "./ui";
 
 function packageLabel(update: AgentUpdateInfo) {
   if (update.os_type === "windows") {
-    return "Windows x64 (MSI)";
+    if (update.arch.endsWith("-legacy")) {
+      return `Windows ${update.arch.replace(/-legacy$/, "")} legado (MSI)`;
+    }
+    return `Windows ${update.arch} (MSI)`;
   }
   return `Linux ${update.arch} (DEB)`;
 }

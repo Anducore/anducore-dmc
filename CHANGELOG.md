@@ -11,6 +11,10 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - **Capacidade de plataforma por permissão no acesso remoto** (`supported` em `DeviceRemoteAccessDecision`): o endpoint `GET /devices/{id}/remote-access` passa a informar, além da decisão RBAC (`allowed`), se a plataforma/sabor do agente suporta cada operação — hoje a única lacuna permanente é o **terminal remoto no sabor legado Windows NT 6.x** (`os_arch=x64-legacy`), que não dispõe de ConPTY. O console usa o campo para **ocultar a aba "Terminal remoto"** em dispositivos sem suporte, em vez de oferecer uma ação fadada a falhar; a página dedicada de terminal mostra "O agente deste dispositivo não oferece terminal remoto nesta plataforma" quando acessada por link direto.
 - **Recusa explícita de terminal no sabor legado**: `POST /devices/{id}/terminal` responde `409 terminal_unsupported` com mensagem explicativa para agentes `x64-legacy` — defesa em profundidade independente da interface. Contrato OpenAPI documenta `DeviceRemoteAccessDecision.supported`.
 
+### Corrigido
+
+- O painel **Downloads locais de agentes** diferencia o pacote do sabor legado: o rótulo passa a ser derivado da arquitetura (`Windows x64 legado (MSI)` para `x64-legacy`) em vez de "Windows x64 (MSI)" para todos os pacotes Windows.
+
 ## [0.8.8] — 2026-12-28 — pacote do agente legado NT 6.x produzido e distribuído
 
 ### Adicionado
