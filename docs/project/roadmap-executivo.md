@@ -6,7 +6,7 @@ Este documento transforma a fila conceitual de recursos em uma proposta de relea
 
 ## 1. Regras de leitura
 
-- Linha de base atual: **0.8.5**, implementada em 2026-12-25 (empacotamento/publicação pendentes); a publicação operacional no portal é registrada separadamente quando executada.
+- Linha de base atual: **0.8.5**, empacotada e publicada em produção em 2026-12-28 (registro operacional 6.11.63 do runbook do portal).
 - A numeração funcional das versões anteriores deste roadmap foi superada pela execução real: as séries **0.6.x/0.7.x** foram consumidas pelo controle remoto, correções de desktop remoto, proteção contra desinstalação e melhorias do console — não por colaboração/estabilização, como previa o planejamento original. Esta versão do roadmap corrige esse desalinhamento.
 - As versões-alvo abaixo são **previsões de agrupamento executivo**, não compromissos de data nem garantia de escopo fechado. A ordem, as dependências e os critérios de saída são mais importantes que o número final.
 - Correções, endurecimento e pequenos recursos podem continuar saindo em patches **0.7.x** enquanto a próxima release maior é desenvolvida.
