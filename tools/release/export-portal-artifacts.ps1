@@ -42,6 +42,9 @@ if (-not [System.IO.Path]::IsPathRooted($OutputRoot)) {
 
 $serverMsi = Join-Path $distRoot "Anducore-DMC-Server-$Version-x64.msi"
 $agentMsi = Join-Path $distRoot "Anducore-DMC-Agent-$Version-x64.msi"
+# Sabor legado NT 6.x (ADR 0007): exportado quando produzido pelo build;
+# ausente em builds com -SkipLegacyAgent ou sem o SDK Go 1.20.
+$agentLegacyMsi = Join-Path $distRoot "Anducore-DMC-Agent-$Version-x64-legacy.msi"
 $linuxDistRoot = Join-Path $distRoot (Join-Path "linux" $Version)
 $agentDebAmd64 = Join-Path $linuxDistRoot "dmc-agent_${Version}_amd64.deb"
 $agentDebArm64 = Join-Path $linuxDistRoot "dmc-agent_${Version}_arm64.deb"
@@ -175,6 +178,10 @@ $artifacts = @(
     New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (amd64)" -Description "Pacote DEB do agente para servidores e estações Linux amd64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário, monitoramento e atualização remota assinada." -SourcePath $agentDebAmd64 -OS "linux" -Arch "amd64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
     New-PortalArtifact -Product "agent" -DisplayName "Agente Linux (arm64)" -Description "Pacote DEB do agente para servidores e estações Linux arm64, com serviço systemd, autorregistro por configuração, terminal PTY, inventário, monitoramento e atualização remota assinada." -SourcePath $agentDebArm64 -OS "linux" -Arch "arm64" -Extension "deb" -ContentType "application/vnd.debian.binary-package"
 )
+
+if (Test-Path $agentLegacyMsi) {
+    $artifacts += New-PortalArtifact -Product "agent" -DisplayName "Agente Windows legado (NT 6.x)" -Description "Sabor legado do agente para Windows Server 2012 R2, Windows 7 e 8.1, compilado com toolchain Go 1.20. Conjunto de recursos reduzido (sem terminal remoto); use apenas em sistemas anteriores ao Windows 10/Server 2016." -SourcePath $agentLegacyMsi -OS "windows" -Arch "x64-legacy" -Extension "msi" -ContentType "application/x-msi"
+}
 
 $manifest = [ordered]@{
     schema_version = 1

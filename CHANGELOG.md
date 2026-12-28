@@ -4,13 +4,20 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
-## [Não lançado]
+## [0.8.8] — 2026-12-28 — pacote do agente legado NT 6.x produzido e distribuído
 
 ### Adicionado
 
 - **Pacote do sabor legado do agente Windows** (`tools/legacy/`): build reproduzível do `dmc-agent` para NT 6.x (Windows Server 2012 R2, Windows 7–8.1) conforme ADR 0007 — `build-legacy-agent.ps1` cria um fork efêmero do monorepo, aplica `patches/legacy-agent.patch` + overlays de shims (`os.Root` → `fileRoot`, `slog` → `newJSONLogger`, `GetIfTable2Ex` → `GetIfTable2` via `iphlpapi.dll`, `max` → `maxInt64`) e compila com Go 1.20.14 e módulos pinados da era Go 1.20 (x/sys v0.17.0, x/crypto v0.19.0, protobuf v1.32.0, x/image v0.15.0). O agente legado declara `os_arch=x64-legacy` por injeção ldflags de `main.reportArch` (padrão `runtime.GOARCH`), alimentando o domínio de atualização separado. Binário gerado com PE `OSReq=6.1`, aceito pelo loader de NT 6.x.
 - **MSI do agente legado** (`packaging/windows/agent-legacy.wxs`): mesmo `UpgradeCode` do pacote moderno (migração entre sabores por upgrade majoritário), `LaunchCondition` reduzida a NT 6.1 e `ProductName` distinto ("Anducore DMC Agent (legado)").
 - **Integração do sabor legado no build de release**: `tools/build-windows-installers.ps1` invoca o fork-build quando o SDK Go 1.20.14 está presente (`%USERPROFILE%\sdk\go1.20.14`), produzindo `Anducore-DMC-Agent-<ver>-x64-legacy.msi` e o manifesto Ed25519 `windows/x64-legacy/agent-update.json` embutidos no MSI do servidor (`UpdatesX64LegacyFolder`/`LegacyUpdateFiles` no `server.wxs`). `-SkipLegacyAgent` ou ausência do SDK deixam o diretório vazio com aviso — o seletor de deploy falha explicitamente em alvos NT 6.x, sem regressão.
+- **MSI legado no catálogo do portal**: `tools/release/export-portal-artifacts.ps1` exporta o sabor `x64-legacy` quando produzido, com descrição de uso restrito a sistemas anteriores ao Windows 10/Server 2016 e conjunto reduzido de recursos — download manual passa a ser possível além da seleção automática na implantação remota.
+
+### Validação
+
+- `go test ./apps/dmc-server/...`, `./apps/portal-api/...` e `./packages/...` verdes; `tsc --noEmit` + `vite build` de admin-web e portal-web (com SSR/prerender) limpos.
+- Build completo por `tools/build-windows-installers.ps1 -Version 0.8.8`: o fork-build legado rodou dentro do pipeline principal (Go 1.20.14 detectado), gerando os 3 MSIs + 4 DEBs + 7 manifestos Ed25519 — todos verificados com a chave pública de release (`windows/x64`, `windows/x64-legacy`, `linux/amd64`, `linux/arm64` para agentes; `windows/x64`, `linux/amd64`, `linux/arm64` para servidor).
+- SHA-256 dos artefatos: servidor Windows `8ff04429dfb5a69967b3eca6ba60861562d9d02e1f29bfa59115006de7268bfb`, agente Windows `e7f6c516fa67aab86acb70292281f41c4b02c0a0fcea5a51bfd17b04e21d1a99`, agente Windows legado `a7127e4c737e4227876db15415fd7237d8081834c55c6eabbcd88bb429a2184e`, servidor DEB amd64 `e81f50822ee09b912edb7706fc35acdf3826fc00434681a973c7e807695f9cf4`, servidor DEB arm64 `d2799376d53cdfebbce08e58535c9dbcd72d82afe4082932b495438ae631e784`, agente DEB amd64 `e750ccf639f83991938c5996ecccc70784f7e61b3aa489b65712f1c5d48ffb45`, agente DEB arm64 `47bd314be3133dac3471183e22a62cb4019c0b2610b1c1e590911632c61052e0`.
 
 ## [0.8.7] — 2026-12-28 — seleção automática de pacote por SO do alvo, término comercial da assinatura e console mais compacto
 
