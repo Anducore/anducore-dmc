@@ -57,6 +57,10 @@ type streamParams struct {
 	// vazio/primary, all ou o DeviceName da topologia corrente. Nunca muda em
 	// uma sessão em andamento; troca de monitor exige encerrar e reiniciar.
 	Monitor string `json:"monitor,omitempty"`
+	// Session seleciona a sessão interativa de Windows a capturar: vazio usa
+	// a escolha automática; senão é o ID de sessão WTS alvo. Somente consumido
+	// no spawn — nunca viaja no canal de controle do helper (json:"-").
+	Session string `json:"-"`
 	// Input carrega um evento de input remoto a injetar na sessão gráfica —
 	// produzido pelo streamer do agente quando o operador controla a sessão.
 	Input *streamInputEvent `json:"input,omitempty"`

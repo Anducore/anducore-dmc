@@ -7787,6 +7787,10 @@ components:
           type: string
           maxLength: 128
           description: Seleção de monitor da sessão em agentes Windows 0.7.8 ou superior. Vazio/primary usa o monitor primário; all captura o desktop virtual completo; um identificador Windows no formato \\.\DISPLAYn captura somente aquele monitor. A seleção é fixa durante a sessão e eventos de input fora da região entregue são rejeitados pelo agente.
+        session_selection:
+          type: string
+          maxLength: 10
+          description: Seleção de sessão interativa em agentes Windows 0.8.9 ou superior — relevante em hosts multi-sessão (RDS/servidores de terminal). Vazio usa a escolha automática (a sessão presa ao console físico, senão a primeira sessão ativa com usuário); um valor numérico é o ID de sessão WTS alvo, correspondente aos sessionId de GET /devices/{id} (user_sessions). Em outras plataformas ou agentes mais antigos a criação falha com 409 session_selection_unsupported.
     DesktopStream:
       type: object
       required: [id, device_id, state, created_at]
@@ -7825,6 +7829,9 @@ components:
         monitor_selection:
           type: string
           description: Seleção de monitor efetivamente solicitada para a sessão (vazio em sessões antigas sem suporte explícito).
+        session_selection:
+          type: string
+          description: ID de sessão WTS efetivamente solicitado para a sessão (vazio quando a escolha automática foi usada).
         consent_mode:
           type: string
           enum: [disabled, notify, consent]

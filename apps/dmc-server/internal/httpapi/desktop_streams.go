@@ -31,6 +31,10 @@ const (
 	minimumDesktopStreamAgentVersion        = "0.4.0"
 	minimumDesktopStreamH264AgentVersion    = "0.5.0"
 	minimumDesktopStreamMonitorAgentVersion = "0.7.8"
+	// Seleção explícita de sessão interativa (hosts multi-sessão/RDS): agentes
+	// antigos ignoram o campo proto e abririam a sessão automática, então o
+	// servidor recusa com 409 em vez de fingir que a escolha foi honrada.
+	minimumDesktopStreamSessionAgentVersion = "0.8.9"
 	// Agentes anteriores exibem a faixa persistente de sessão remota mesmo com
 	// consent_mode=disabled; a supressão completa da indicação local exige a
 	// versão que condiciona a faixa ao modo efetivo.
@@ -64,6 +68,7 @@ type desktopStreamSession struct {
 	consentMode      string
 	bitrateKbps      int
 	monitorSelection string
+	sessionSelection string
 	createdAt        time.Time
 	startedAt        time.Time
 	endedAt          time.Time
@@ -165,6 +170,28 @@ func agentSupportsDesktopStreamH264(version string) bool {
 func agentSupportsDesktopStreamMonitors(version string) bool {
 	comparison, err := updatemeta.CompareVersions(version, minimumDesktopStreamMonitorAgentVersion)
 	return err == nil && comparison >= 0
+}
+
+func agentSupportsDesktopStreamSessions(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumDesktopStreamSessionAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+// desktopStreamSessionSelectionValid aceita vazio (automático) ou um ID de
+// sessão WTS numérico — o agente valida a existência/estado na enumeração.
+func desktopStreamSessionSelectionValid(selection string) bool {
+	if selection == "" {
+		return true
+	}
+	if len(selection) > 10 {
+		return false
+	}
+	for _, r := range selection {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func agentSupportsSilentDesktopStream(version string) bool {
@@ -276,6 +303,7 @@ type desktopStreamSnapshot struct {
 	Mechanism        string `json:"mechanism,omitempty"`
 	Codec            string `json:"codec,omitempty"`
 	MonitorSelection string `json:"monitor_selection,omitempty"`
+	SessionSelection string `json:"session_selection,omitempty"`
 	FPS              int    `json:"fps"`
 	Quality          int    `json:"quality"`
 	MaxWidth         int    `json:"max_width"`
@@ -306,7 +334,7 @@ func snapshotDesktopStreamLocked(session *desktopStreamSession) desktopStreamSna
 	snap := desktopStreamSnapshot{
 		ID: manager.id, DeviceID: manager.deviceID, State: manager.state, Error: manager.error,
 		Mechanism: manager.mechanism, FPS: manager.fps, Quality: manager.quality,
-		Codec: manager.codec, MonitorSelection: manager.monitorSelection,
+		Codec: manager.codec, MonitorSelection: manager.monitorSelection, SessionSelection: manager.sessionSelection,
 		MaxWidth: manager.maxWidth, MaxHeight: manager.maxHeight, Method: manager.method,
 		Width: manager.width, Height: manager.height,
 		FramesReceived: manager.framesReceived, FramesRelayed: manager.framesRelayed,
@@ -605,6 +633,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		Codec            string `json:"codec"`
 		BitrateKbps      int    `json:"bitrate_kbps"`
 		MonitorSelection string `json:"monitor_selection"`
+		SessionSelection string `json:"session_selection"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -656,6 +685,11 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	monitorSelection := strings.TrimSpace(body.MonitorSelection)
 	if !desktopStreamMonitorSelectionValid(monitorSelection) {
 		writeError(w, http.StatusBadRequest, "invalid_monitor_selection", "seleção de monitor inválida; use primary, all, um dispositivo Windows \\\\.\\DISPLAYn ou um nome de saída Linux (ex.: eDP-1, HDMI-1)")
+		return
+	}
+	sessionSelection := strings.TrimSpace(body.SessionSelection)
+	if !desktopStreamSessionSelectionValid(sessionSelection) {
+		writeError(w, http.StatusBadRequest, "invalid_session_selection", "seleção de sessão inválida; use o ID numérico de uma sessão interativa listada nas sessões de usuário do dispositivo")
 		return
 	}
 
@@ -722,6 +756,16 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
+	if sessionSelection != "" {
+		if osType != "windows" {
+			writeError(w, http.StatusConflict, "session_selection_unsupported", "seleção de sessão interativa está disponível somente em agentes Windows nesta etapa")
+			return
+		}
+		if !agentSupportsDesktopStreamSessions(device.AgentVersion.String) {
+			writeError(w, http.StatusConflict, "session_selection_unsupported", fmt.Sprintf("seleção de sessão exige agente na versão %s ou superior", minimumDesktopStreamSessionAgentVersion))
+			return
+		}
+	}
 	consentSettings := s.effectiveConsentSettings(r.Context(), device.ID)
 	if consentSettings.RemoteAccessConsentMode != remoteAccessConsentDisabled && !agentSupportsRemoteAccessConsent(device.AgentVersion.String) {
 		writeError(w, http.StatusConflict, "local_consent_unsupported", "indicação/consentimento local exige agente na versão 0.2.24 ou superior; atualize o agente ou desative a política")
@@ -751,7 +795,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		id: streamID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r),
 		fps: body.FPS, quality: body.Quality, maxWidth: body.MaxWidth, maxHeight: body.MaxHeight,
 		method: method, consentMode: consentSettings.RemoteAccessConsentMode, codec: codec,
-		bitrateKbps: body.BitrateKbps, monitorSelection: monitorSelection,
+		bitrateKbps: body.BitrateKbps, monitorSelection: monitorSelection, sessionSelection: sessionSelection,
 		ceilingFPS: body.FPS, initialBitrateKbps: body.BitrateKbps, initialQuality: body.Quality,
 		state: "starting", createdAt: time.Now(), done: make(chan struct{}),
 	}
@@ -765,6 +809,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		ConsentMode: consentSettings.RemoteAccessConsentMode, ConsentTimeoutSeconds: consentSettings.RemoteAccessConsentTimeoutSeconds,
 		RequestedBy: remoteAccessRequesterName(current.User), Method: method,
 		Codec: codec, BitrateKbps: uint32(body.BitrateKbps), MonitorSelection: monitorSelection,
+		SessionSelection: sessionSelection,
 	}
 	if err := s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStart{DesktopStreamStart: request}}); err != nil {
 		s.finishDesktopStream(streamID, "failed", "não foi possível entregar o pedido ao agente conectado", nil)
@@ -775,7 +820,8 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		"stream_id": streamID, "fps": body.FPS, "quality": body.Quality,
 		"max_width": body.MaxWidth, "max_height": body.MaxHeight, "method": method,
 		"consent_mode": consentSettings.RemoteAccessConsentMode, "monitor_selection": monitorSelection,
-		"unattended": consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled,
+		"session_selection": sessionSelection,
+		"unattended":        consentSettings.RemoteAccessConsentMode == remoteAccessConsentDisabled,
 	}, requestIP(r))
 	s.logger.Info("sessão de visualização remota criada", "stream_id", streamID, "device_id", device.ID, "codec", codec, "fps", body.FPS)
 	go s.desktopStreamWatchdog(streamID)

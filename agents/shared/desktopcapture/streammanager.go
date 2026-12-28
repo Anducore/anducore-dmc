@@ -108,6 +108,7 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 		params.BitrateKbps = 1500
 	}
 	params.Monitor = request.MonitorSelection
+	params.Session = request.SessionSelection
 
 	codec := request.Codec
 	var process *desktopStreamProcess

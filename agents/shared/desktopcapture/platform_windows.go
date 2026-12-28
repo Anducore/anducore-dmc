@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -62,7 +63,7 @@ type windowsCaptureSession struct {
 func capturePlatformDesktop(ctx context.Context, request normalizedCaptureRequest) (platformCapture, error) {
 	captureCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
 	defer cancel()
-	session, err := selectWindowsCaptureSession()
+	session, err := selectWindowsCaptureSession("")
 	if err != nil {
 		return platformCapture{}, err
 	}
@@ -84,10 +85,49 @@ func capturePlatformDesktop(ctx context.Context, request normalizedCaptureReques
 	}, nil
 }
 
-func selectWindowsCaptureSession() (windowsCaptureSession, error) {
+// selectWindowsCaptureSession resolve qual sessão interativa hospeda o
+// helper de captura/streaming. selection vazio aciona o modo automático; um
+// valor numérico seleciona explicitamente o ID de sessão WTS alvo — usado
+// pela escolha de sessão da visualização remota em hosts multi-sessão.
+func selectWindowsCaptureSession(selection string) (windowsCaptureSession, error) {
 	sessions, err := enumerateWindowsCaptureSessions()
 	if err != nil {
 		return windowsCaptureSession{}, fmt.Errorf("não foi possível localizar a sessão interativa: %w", err)
+	}
+	return chooseWindowsCaptureSession(sessions, activeConsoleSessionID(), selection)
+}
+
+// chooseWindowsCaptureSession implementa a política de seleção sobre uma
+// enumeração já obtida — separada da chamada WTS para teste unitário.
+// console é o ID da sessão presa ao console físico (0xFFFFFFFF = nenhuma).
+func chooseWindowsCaptureSession(sessions []windowsCaptureSession, console uint32, selection string) (windowsCaptureSession, error) {
+	if selection != "" {
+		target, parseErr := strconv.ParseUint(selection, 10, 32)
+		if parseErr != nil {
+			return windowsCaptureSession{}, fmt.Errorf("seleção de sessão inválida")
+		}
+		for _, session := range sessions {
+			if session.SessionID == uint32(target) {
+				if session.State == captureWTSConnectStateActive || session.State == captureWTSConnectStateConnected {
+					return session, nil
+				}
+				return windowsCaptureSession{}, fmt.Errorf("a sessão %d não está ativa para captura", target)
+			}
+		}
+		return windowsCaptureSession{}, fmt.Errorf("a sessão %d não existe neste dispositivo", target)
+	}
+	// Automático: a sessão presa ao console físico é a "tela do computador"
+	// que o operador espera ver — mesmo sem usuário ela exibe o desktop de
+	// logon, que é capturável e permite o logon remoto. Em hosts de sessão
+	// (RDS), ela prevalece sobre as sessões RDP concorrentes; em estações
+	// mono-sessão ela é a própria sessão do usuário.
+	if console != 0xFFFFFFFF {
+		for _, session := range sessions {
+			if session.SessionID == console &&
+				(session.State == captureWTSConnectStateActive || session.State == captureWTSConnectStateConnected) {
+				return session, nil
+			}
+		}
 	}
 	for _, state := range []uint32{captureWTSConnectStateActive, captureWTSConnectStateConnected} {
 		for _, session := range sessions {
@@ -99,7 +139,7 @@ func selectWindowsCaptureSession() (windowsCaptureSession, error) {
 	// Pré-logon: sem nenhum usuário conectado, a sessão do console físico
 	// continua existindo e exibindo o desktop de logon — capturável e
 	// controlável pelo helper SYSTEM. É o caminho do logon remoto.
-	if console := activeConsoleSessionID(); console != 0xFFFFFFFF {
+	if console != 0xFFFFFFFF {
 		return windowsCaptureSession{SessionID: console, State: captureWTSConnectStateActive}, nil
 	}
 	return windowsCaptureSession{}, fmt.Errorf("não há sessão interativa ativa para capturar")

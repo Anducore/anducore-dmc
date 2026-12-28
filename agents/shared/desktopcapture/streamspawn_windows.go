@@ -25,7 +25,7 @@ func spawnDesktopStreamHelper(ctx context.Context, params streamParams, method s
 	if method != "" && method != "auto" && method != "windows-gdi" {
 		return nil, "", fmt.Errorf("o método de streaming %s não é aplicável a este dispositivo Windows", method)
 	}
-	session, err := selectWindowsCaptureSession()
+	session, err := selectWindowsCaptureSession(params.Session)
 	if err != nil {
 		return nil, "", err
 	}

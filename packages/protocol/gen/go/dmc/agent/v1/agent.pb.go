@@ -2706,6 +2706,13 @@ type DesktopStreamStart struct {
 	// comportamento legado; o console não deve oferecer seleção explícita sem
 	// a versão/capacidade compatível.
 	MonitorSelection string `protobuf:"bytes,12,opt,name=monitor_selection,json=monitorSelection,proto3" json:"monitor_selection,omitempty"`
+	// session_selection define a sessão interativa de Windows a capturar:
+	// vazio escolhe automaticamente (a sessão presa ao console físico quando
+	// tem usuário, senão a primeira sessão ativa com usuário); qualquer outro
+	// valor é o ID de sessão WTS alvo (por exemplo "3"), validado pelo agente
+	// contra a enumeração corrente. Agentes antigos desconhecem o campo e
+	// mantêm a escolha automática.
+	SessionSelection string `protobuf:"bytes,13,opt,name=session_selection,json=sessionSelection,proto3" json:"session_selection,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -2820,6 +2827,13 @@ func (x *DesktopStreamStart) GetBitrateKbps() uint32 {
 func (x *DesktopStreamStart) GetMonitorSelection() string {
 	if x != nil {
 		return x.MonitorSelection
+	}
+	return ""
+}
+
+func (x *DesktopStreamStart) GetSessionSelection() string {
+	if x != nil {
+		return x.SessionSelection
 	}
 	return ""
 }
@@ -8578,7 +8592,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\voutput_tail\x18\x04 \x01(\tR\n" +
 	"outputTail\x12<\n" +
 	"\x1agnome_screenshot_installed\x18\x05 \x01(\bR\x18gnomeScreenshotInstalled\x12!\n" +
-	"\ftimestamp_ms\x18\x06 \x01(\x03R\vtimestampMs\"\xab\x03\n" +
+	"\ftimestamp_ms\x18\x06 \x01(\x03R\vtimestampMs\"\xd8\x03\n" +
 	"\x12DesktopStreamStart\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\x1d\n" +
 	"\n" +
@@ -8594,7 +8608,8 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x05codec\x18\n" +
 	" \x01(\tR\x05codec\x12!\n" +
 	"\fbitrate_kbps\x18\v \x01(\rR\vbitrateKbps\x12+\n" +
-	"\x11monitor_selection\x18\f \x01(\tR\x10monitorSelection\"H\n" +
+	"\x11monitor_selection\x18\f \x01(\tR\x10monitorSelection\x12+\n" +
+	"\x11session_selection\x18\r \x01(\tR\x10sessionSelection\"H\n" +
 	"\x11DesktopStreamStop\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xbc\x02\n" +

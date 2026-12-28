@@ -345,6 +345,13 @@ message DesktopStreamStart {
   // comportamento legado; o console não deve oferecer seleção explícita sem
   // a versão/capacidade compatível.
   string monitor_selection = 12;
+  // session_selection define a sessão interativa de Windows a capturar:
+  // vazio escolhe automaticamente (a sessão presa ao console físico quando
+  // tem usuário, senão a primeira sessão ativa com usuário); qualquer outro
+  // valor é o ID de sessão WTS alvo (por exemplo "3"), validado pelo agente
+  // contra a enumeração corrente. Agentes antigos desconhecem o campo e
+  // mantêm a escolha automática.
+  string session_selection = 13;
 }
 
 // DesktopStreamStop encerra uma sessão de streaming em andamento. reason é

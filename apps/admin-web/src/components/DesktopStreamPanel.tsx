@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
-import type { Device, DeviceDisplay, DeviceInventory } from "../types";
+import type { Device, DeviceDisplay, DeviceInventory, DeviceUserSessionsReport } from "../types";
 import DesktopCaptureButton from "./DesktopCaptureButton";
 import { versionAtLeast } from "./RemoteOperations";
 import { Alert, Button } from "./ui";
@@ -331,7 +331,7 @@ function containFraction(el: HTMLElement, vw: number, vh: number, clientX: numbe
   return { x, y };
 }
 
-export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }: { device: Device; isAdmin?: boolean; inventory?: DeviceInventory | null }) {
+export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, userSessions = null }: { device: Device; isAdmin?: boolean; inventory?: DeviceInventory | null; userSessions?: DeviceUserSessionsReport | null }) {
   const { t } = usePreferences();
   const supported = versionAtLeast(device.agent_version, 0, 4, 0);
   const [phase, setPhase] = useState<StreamPhase>("idle");
@@ -347,6 +347,8 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
   const [controlEnabled, setControlEnabled] = useState(false);
   const [monitorSelection, setMonitorSelection] = useState("primary");
   const monitorSelectionRef = useRef("primary");
+  const [sessionSelection, setSessionSelection] = useState("");
+  const sessionSelectionRef = useRef("");
 
   const windowsDevice = /windows/i.test(device.os_type || "");
   const linuxDevice = /linux/i.test(device.os_type || "");
@@ -354,6 +356,10 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
   // 0.8.5+; sessões Wayland sequer produzem streaming nesta etapa.
   const linuxControlCapable = linuxDevice && versionAtLeast(device.agent_version, 0, 8, 5);
   const monitorCapable = (windowsDevice && versionAtLeast(device.agent_version, 0, 7, 8)) || linuxControlCapable;
+  // Seleção explícita de sessão WTS (hosts multi-sessão/RDS): o agente honra
+  // session_selection a partir da 0.8.9; abaixo dela abriria a sessão
+  // automática ignorando a escolha — o servidor também recusa com 409.
+  const sessionCapable = windowsDevice && versionAtLeast(device.agent_version, 0, 8, 9);
   const inventoriedDisplays = useMemo(() => {
     const displays = (inventory?.displays || []).filter((display) => display.deviceName);
     return [...displays].sort((left, right) => {
@@ -392,10 +398,39 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
     return options;
   }, [inventoriedDisplays, t]);
 
+  const sessionOptions = useMemo<MonitorOption[]>(() => {
+    const options: MonitorOption[] = [{ value: "", label: t("Automática (console)") }];
+    (userSessions?.sessions ?? []).forEach((session) => {
+      if (session.state !== "active" || !session.sessionId) {
+        return;
+      }
+      const principal = [session.domain, session.username].filter(Boolean).join("\\");
+      const kind = session.sessionType === "console" ? t("console")
+        : session.sessionType === "rdp" ? t("RDP")
+        : session.sessionType || "";
+      options.push({
+        value: session.sessionId,
+        label: `${principal || t("Sessão")} · ${t("sessão")} ${session.sessionId}${kind ? ` · ${kind}` : ""}`,
+      });
+    });
+    return options;
+  }, [userSessions?.sessions, t]);
+
   const selectMonitor = useCallback((value: string) => {
     monitorSelectionRef.current = value;
     setMonitorSelection(value);
   }, []);
+
+  const selectSession = useCallback((value: string) => {
+    sessionSelectionRef.current = value;
+    setSessionSelection(value);
+  }, []);
+
+  useEffect(() => {
+    if (sessionSelection && !sessionOptions.some((option) => option.value === sessionSelection)) {
+      selectSession("");
+    }
+  }, [sessionOptions, sessionSelection, selectSession]);
 
   useEffect(() => {
     if (!inventory?.displays?.length || monitorSelection === "primary" || monitorSelection === "all") {
@@ -800,6 +835,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
         && typeof RTCPeerConnection !== "undefined";
       const bitrateForQuality = (value: number) => (value >= 85 ? 4000 : value >= 70 ? 1500 : 600);
       const monitorPayload = monitorCapable ? { monitor_selection: monitorSelectionRef.current } : {};
+      const sessionPayload = sessionCapable && sessionSelectionRef.current ? { session_selection: sessionSelectionRef.current } : {};
 
       let stream: StreamSession | null = null;
       let usedCodec: "jpeg-tiles" | "h264" = "jpeg-tiles";
@@ -807,7 +843,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
         try {
           const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
             method: "POST",
-            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateForQuality(quality), ...monitorPayload },
+            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateForQuality(quality), ...monitorPayload, ...sessionPayload },
           });
           stream = response.stream;
           usedCodec = "h264";
@@ -829,7 +865,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
           try {
             const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
               method: "POST",
-              body: { fps: fpsTarget, quality, method: "auto", ...monitorPayload },
+              body: { fps: fpsTarget, quality, method: "auto", ...monitorPayload, ...sessionPayload },
             });
             stream = response.stream;
           } catch (error) {
@@ -1158,6 +1194,28 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
             </select>
           </label>
         ) : null}
+        {sessionCapable ? (
+          <label
+            className="flex items-center gap-1.5 text-xs text-slate-300"
+            title={active
+              ? t("Encerre a visualização para selecionar outra sessão. A seleção não muda no meio de uma sessão ativa.")
+              : t("Seleciona qual sessão interativa do Windows será visualizada e controlada nesta sessão.")}
+          >
+            {t("Sessão")}
+            <select
+              className="max-w-72 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs disabled:opacity-60"
+              value={sessionSelection}
+              onChange={(event) => selectSession(event.target.value)}
+              disabled={active}
+            >
+              {sessionOptions.map((option) => (
+                <option key={option.value || "auto"} value={option.value} title={option.label}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {phase === "started" ? (
           <Button size="sm" variant="secondary" onClick={enterFullscreen}>
             {t("Tela cheia")}
@@ -1174,6 +1232,11 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null }
               {monitorCapable ? (
                 <span title={t("Monitor visualizado/controlado nesta sessão")}>
                   {monitorOptions.find((option) => option.value === monitorSelection)?.label || monitorSelection}
+                </span>
+              ) : null}
+              {sessionCapable && sessionSelection ? (
+                <span title={t("Sessão interativa visualizada/controlada nesta sessão")}>
+                  {sessionOptions.find((option) => option.value === sessionSelection)?.label || sessionSelection}
                 </span>
               ) : null}
             </>

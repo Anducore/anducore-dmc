@@ -50,7 +50,7 @@ func spawnDesktopStreamH264Helper(ctx context.Context, params streamParams) (*de
 	if err != nil {
 		return nil, err
 	}
-	session, err := selectWindowsCaptureSession()
+	session, err := selectWindowsCaptureSession(params.Session)
 	if err != nil {
 		return nil, err
 	}
