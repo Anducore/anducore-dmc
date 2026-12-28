@@ -231,7 +231,7 @@ func (s *Server) handleDeleteFileAccessGrant(w http.ResponseWriter, r *http.Requ
 }
 
 func userCanAccessFileJob(user storegen.User, createdBy sql.NullString) bool {
-	return user.Role == "admin" || (createdBy.Valid && createdBy.String == user.ID)
+	return hasFullAccessRole(user.Role) || (createdBy.Valid && createdBy.String == user.ID)
 }
 
 func writeFileJobForbidden(w http.ResponseWriter) {

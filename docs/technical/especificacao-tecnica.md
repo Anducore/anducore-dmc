@@ -783,6 +783,8 @@ Registros devem conter timestamp confiável, ator, origem, alvo, ação e result
 | Operator | Execução de tarefas predefinidas e operações limitadas |
 | Viewer | Visualização de inventário, métricas e status, sem ações administrativas |
 
+Papéis efetivamente implementados nos usuários locais do servidor: `admin` (acesso completo, incluindo administração de usuários locais), `manager` (mesmo acesso irrestrito a dispositivos e à instalação — aprovação, grupos, políticas, concessões, licença, backup, auditoria, implantação e atualizações — mas sem administrar usuários locais; a listagem de usuários fica disponível a ele em somente leitura para a configuração de exceções por usuário), `operator` (acesso conforme concessões base e exceções por usuário/grupo/dispositivo) e `viewer` (somente leitura). O papel `manager` foi adicionado para delegar a operação de todos os dispositivos da conta sem conceder administração de contas locais: criar usuários, alterar papel/ativação, redefinir senha ou MFA de outras contas permanecem exclusivos de `admin`. Managers compartilham o mesmo bypass irrestrito dos administradores na matriz RBAC de arquivos e de acesso remoto e não podem ser alvo de concessões ou exceções.
+
 ### 8.2 Escopos
 
 Permissões podem ser atribuídas por:

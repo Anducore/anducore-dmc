@@ -35,7 +35,7 @@ func (s *Server) handleGetDeviceDetail(w http.ResponseWriter, r *http.Request) {
 	inventoryRow, err := s.queries.GetDeviceInventory(r.Context(), deviceID)
 	if err == nil {
 		inventory = jsonOrNull(inventoryRow.ReportJson)
-		if current, ok := currentAuth(r); ok && current.User.Role != "admin" {
+		if current, ok := currentAuth(r); ok && !hasFullAccessRole(current.User.Role) {
 			inventory = redactStartupProgramCommands(inventoryRow.ReportJson)
 		}
 	} else if !errors.Is(err, sql.ErrNoRows) {

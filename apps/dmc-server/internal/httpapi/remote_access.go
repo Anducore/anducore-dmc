@@ -130,7 +130,7 @@ func remoteAccessOverrideRestrictiveness(access string) int {
 // visualização da área de trabalho segue a mesma barreira conservadora.
 // Por decisão de segurança, viewer não pode receber essas permissões nem por exceção.
 func (s *Server) resolveDeviceRemoteAccess(ctx context.Context, user storegen.User, device storegen.Device, permission string) (remoteRBACResolution, error) {
-	if user.Role == "admin" {
+	if hasFullAccessRole(user.Role) {
 		return remoteRBACResolution{Allowed: true, Source: "admin", EffectiveAccess: "allow"}, nil
 	}
 	if user.Role != "operator" {

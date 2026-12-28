@@ -4,6 +4,24 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.8.6] — 2026-12-28 — papel local `manager`: administração completa sem gestão de usuários
+
+### Adicionado
+
+- **Novo papel de usuário local `manager`** (migração `000031_user_role_manager.sql`): quarto papel do servidor, com os mesmos poderes administrativos de `admin` sobre dispositivos e a instalação — aprovação/remoção de dispositivos, grupos, políticas de consentimento e de arquivos, concessões e exceções RBAC, licenciamento, backup, auditoria, implantação remota, atualizações de agentes/servidor e configurações da instalação — mas **sem administrar usuários locais**: `POST /users`, `PATCH /users/{id}`, `POST /users/{id}/password` e `POST /users/{id}/mfa/reset` permanecem exclusivos do papel `admin`. `GET /users` fica disponível ao manager em somente leitura, necessário para configurar exceções de acesso por usuário. Na matriz RBAC de arquivos e de acesso remoto o manager compartilha o acesso irrestrito do administrador e não pode ser alvo de concessões ou exceções.
+
+### Alterado
+
+- `requireRole` tornou-se variádico e as rotas administrativas do `/api/v1` passaram a aceitar `admin` e `manager`; os bypasses de concessão dos handlers migraram de `role == "admin"` para o helper `hasFullAccessRole`. Contrato OpenAPI atualizado para 0.4.2.
+- Console administrativo: navegação, atalhos e páginas operacionais passaram a usar a noção de acesso completo (admin + manager); somente a área **Usuários locais** permanece exclusiva de `admin`. O painel de usuários oferece `manager` no seletor de papel e explica o perfil.
+- A migração `000031` reconstrói `users` pelo padrão `CREATE users_new → INSERT → DROP → RENAME` com `defer_foreign_keys`, após a variante clássica `RENAME TO users_old` expor a reescrita silenciosa de FKs das demais tabelas — lição registrada em `docs/decisions/problemas-e-solucoes.md`.
+
+### Validação
+
+- Suíte `go test ./apps/dmc-server/...` verde, incluindo `TestManagerRoleAdministration`: manager lista usuários, recebe 403 nas quatro mutações de administração de contas e opera endpoints administrativos.
+- `tsc --noEmit` e `vite build` do admin-web limpos.
+- Instaladores Windows e pacotes DEB Linux amd64/arm64 0.8.6 gerados com manifestos Ed25519 de atualização assinados. SHA-256: servidor MSI `51e0c1f4d5a0fb4fb6da6892626cdedecfd218942d3639cb2bc7c5fe09752031`; agente MSI `6901d9a4e7042a87168e247e834968a9d9e21056e3dfb79617556286f017c245`; servidor DEB amd64 `688e50288e10cddb4464ba6b39f1c7e0a366dcbb8be3af436b6f1e5bc28399e5`; servidor DEB arm64 `2b3040745211bb7f1f464768e7eeca3f52b857d3b9706d50fc756c60de4e60fb`; agente DEB amd64 `b6bd21cd5fb5960cc670aa300c2c1d3036b66843644b2d244b795af7217b538b`; agente DEB arm64 `5a574a173789cebc0da3d519015384aa98a8abb4c6b6a6504f0f1fb00a4cc45c`. A publicação operacional no portal de produção permanece etapa separada.
+
 ## [0.8.5] — 2026-12-27 — controle remoto Linux X11, seleção de monitores Linux e compositor DXGI multi-output
 
 ### Adicionado

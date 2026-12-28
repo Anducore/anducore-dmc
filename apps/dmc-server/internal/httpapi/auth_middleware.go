@@ -72,17 +72,35 @@ func (s *Server) requireSession(requireMFA bool) func(http.Handler) http.Handler
 	}
 }
 
-func (s *Server) requireRole(role string) func(http.Handler) http.Handler {
+func (s *Server) requireRole(roles ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			current, ok := currentAuth(r)
-			if !ok || current.User.Role != role {
+			if !ok {
+				writeError(w, http.StatusForbidden, "forbidden", "permissão insuficiente")
+				return
+			}
+			allowed := false
+			for _, role := range roles {
+				if current.User.Role == role {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
 				writeError(w, http.StatusForbidden, "forbidden", "permissão insuficiente")
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// hasFullAccessRole identifica papéis com poderes administrativos irrestritos
+// sobre dispositivos e a instalação. Apenas admin também administra usuários
+// locais; manager compartilha todo o restante.
+func hasFullAccessRole(role string) bool {
+	return role == "admin" || role == "manager"
 }
 
 func currentAuth(r *http.Request) (authContext, bool) {

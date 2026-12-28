@@ -98,3 +98,60 @@ func TestUserAdministration(t *testing.T) {
 		t.Fatalf("rebaixamento do próprio admin status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+func TestManagerRoleAdministration(t *testing.T) {
+	handler, db := newTestHandler(t)
+	adminCookie := createVerifiedAdminSession(t, handler)
+
+	createBody, _ := json.Marshal(map[string]any{
+		"username": "gerente1", "email": "gerente1@example.com", "display_name": "Gerente Um",
+		"password": "SenhaForte#2026!", "role": "manager",
+	})
+	response := performJSONRequest(t, handler, http.MethodPost, "/api/v1/users", createBody, adminCookie, true)
+	if response.Code != http.StatusCreated || decodeResponse(t, response)["user"].(map[string]any)["role"] != "manager" {
+		t.Fatalf("criar manager status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	managerCookie := createVerifiedCopiedUserSession(t, handler, db, "gerente_operacional", "manager")
+	var managerID string
+	if err := db.QueryRow("SELECT id FROM users WHERE username = 'gerente_operacional'").Scan(&managerID); err != nil {
+		t.Fatal(err)
+	}
+
+	response = performJSONRequest(t, handler, http.MethodGet, "/api/v1/users", nil, managerCookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("manager listar usuários status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	for _, blocked := range []struct {
+		method string
+		path   string
+		body   []byte
+	}{
+		{http.MethodPost, "/api/v1/users", createBody},
+		{http.MethodPatch, "/api/v1/users/" + managerID, []byte(`{"email":"g@example.com","display_name":"G","role":"operator","is_active":true}`)},
+		{http.MethodPost, "/api/v1/users/" + managerID + "/password", []byte(`{"new_password":"OutraSenhaForte#2026!"}`)},
+		{http.MethodPost, "/api/v1/users/" + managerID + "/mfa/reset", nil},
+	} {
+		response = performJSONRequest(t, handler, blocked.method, blocked.path, blocked.body, managerCookie, true)
+		if response.Code != http.StatusForbidden {
+			t.Fatalf("manager executou administração de usuários %s %s status=%d body=%s", blocked.method, blocked.path, response.Code, response.Body.String())
+		}
+	}
+
+	for _, allowed := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/server-settings"},
+		{http.MethodGet, "/api/v1/enrollment-codes"},
+		{http.MethodGet, "/api/v1/audit-events"},
+		{http.MethodGet, "/api/v1/remote-access-grants"},
+		{http.MethodGet, "/api/v1/license"},
+	} {
+		response = performJSONRequest(t, handler, allowed.method, allowed.path, nil, managerCookie, false)
+		if response.Code == http.StatusForbidden {
+			t.Fatalf("manager bloqueado em rota administrativa %s %s status=%d body=%s", allowed.method, allowed.path, response.Code, response.Body.String())
+		}
+	}
+}

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: DMC Server API
   version: 0.4.1
-  description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos.
+  description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos. Papéis locais: admin (acesso completo, incluindo administração de usuários), manager (mesmo acesso irrestrito a dispositivos e à instalação, sem administrar usuários locais), operator (acesso por concessões/exceções) e viewer (somente leitura). Onde o documento diz "administradores", o acesso é compartilhado por admin e manager, salvo nos endpoints de administração de usuários, restritos a admin — GET /users permanece disponível a manager em somente leitura.
 servers:
   - url: /api/v1
 tags:
@@ -307,7 +307,7 @@ paths:
     get:
       tags: [users]
       summary: Lista usuários locais da instalação
-      description: Disponível somente para administradores. Retorna papel, ativação, MFA e último login.
+      description: Disponível para administradores e managers (somente leitura; managers não administram usuários). Retorna papel, ativação, MFA e último login.
       security:
         - sessionCookie: []
       responses:
@@ -323,7 +323,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
     post:
       tags: [users]
-      summary: Cria usuário local admin, operator ou viewer
+      summary: Cria usuário local admin, manager, operator ou viewer
       description: Disponível somente para administradores. O usuário criado inicia ativo, sem MFA configurado, e precisará concluir a configuração de MFA no primeiro acesso. A criação é auditada e a senha nunca é retornada.
       security:
         - sessionCookie: []
@@ -5843,7 +5843,7 @@ components:
           type: string
         role:
           type: string
-          enum: [admin, operator, viewer]
+          enum: [admin, manager, operator, viewer]
         totp_enabled:
           type: boolean
         is_active:
@@ -5890,7 +5890,7 @@ components:
           maxLength: 128
         role:
           type: string
-          enum: [admin, operator, viewer]
+          enum: [admin, manager, operator, viewer]
     UpdateUserAdministrationRequest:
       type: object
       required: [email, display_name, role, is_active]
@@ -5904,7 +5904,7 @@ components:
           maxLength: 120
         role:
           type: string
-          enum: [admin, operator, viewer]
+          enum: [admin, manager, operator, viewer]
         is_active:
           type: boolean
     ResetUserPasswordRequest:
@@ -7109,7 +7109,7 @@ components:
           type: string
         user_role:
           type: string
-          enum: [admin, operator, viewer]
+          enum: [admin, manager, operator, viewer]
           description: Papel atual do usuário. Se um operator com exceção de escrita for rebaixado para viewer, o acesso efetivo é limitado a leitura.
         scope_type:
           type: string

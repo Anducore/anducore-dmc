@@ -76,11 +76,11 @@ func newDeviceNoteResponseFromDetails(row storegen.GetDeviceNoteDetailsByIDRow) 
 }
 
 func canWriteDeviceNotes(role string) bool {
-	return role == "admin" || role == "operator"
+	return hasFullAccessRole(role) || role == "operator"
 }
 
 func canModifyDeviceNote(user storegen.User, note storegen.DeviceNote) bool {
-	return user.Role == "admin" || (user.Role == "operator" && note.CreatedByUserID == user.ID)
+	return hasFullAccessRole(user.Role) || (user.Role == "operator" && note.CreatedByUserID == user.ID)
 }
 
 func (s *Server) deviceExistsForNotes(w http.ResponseWriter, r *http.Request, deviceID string) bool {

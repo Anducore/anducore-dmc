@@ -4,6 +4,14 @@ Este arquivo registra falhas, problemas operacionais, limitações encontradas e
 
 Não use este arquivo para marcos bem-sucedidos; eles ficam em `docs/project/marcos-alcancados.md`. Alterações por versão ficam em `CHANGELOG.md`.
 
+## 2026-12-28 — `ALTER TABLE ... RENAME TO` reescreve silenciosamente as FKs de todas as tabelas referentes; migrações que recriam tabelas usam `CREATE new → INSERT → DROP → RENAME`
+
+**Contexto.** A migração `000031_user_role_manager.sql` precisava ampliar o CHECK de `users.role` para aceitar `manager`. Como o SQLite não altera CHECK in-place, a primeira versão seguiu o padrão clássico de reconstrução: `ALTER TABLE users RENAME TO users_old` → recriar `users` com o novo CHECK → `INSERT ... SELECT` → `DROP users_old`. A migração executava sem erro, mas toda tentativa de login passou a falhar com 500 e `no such table: main.users_old` — a falha só aparecia em runtime, fora da transação.
+
+**Causa raiz.** Com `PRAGMA foreign_keys=ON`, o `RENAME` reescreve automaticamente a cláusula `REFERENCES users` de **todas** as demais tabelas (`sessions`, `audit_events`, concessões, anotações, trabalhos etc.) para apontarem para `users_old`. Quando `users_old` é removida, essas FKs ficam pendentes de uma tabela inexistente e qualquer `INSERT`/`SELECT` com checagem referencial quebra. Experimentos mostraram que nem `PRAGMA legacy_alter_table=ON` nem `foreign_keys=OFF` **dentro da transação da migração** impedem a reescrita — o executor de migrações abre a transação antes, e esses pragmas não têm efeito retroativo sobre o DDL já compilado.
+
+**Solução.** Inverter a ordem para nunca renomear a tabela referenciada: `CREATE TABLE users_new` (schema novo) → `INSERT INTO users_new SELECT * FROM users` → `DROP TABLE users` → `ALTER TABLE users_new RENAME TO users`, tudo na transação com `PRAGMA defer_foreign_keys = ON`. Como a tabela original é removida antes do rename e as outras tabelas continuam referenciando o nome `users`, nenhuma FK é reescrita e as referências ficam válidas ao final — o `defer_foreign_keys` apenas adia a validação para o commit. Regra prática: **em reconstruções de tabela com FKs entrantes, sempre criar a tabela nova com nome provisório e renomeá-la por último, nunca renomear a tabela original.**
+
 ## 2026-12-25 — Raiz XWayland do WSLg não é capturável por `GetImage`; ensaio de desktop Linux usa Xvfb
 
 **Contexto.** Na validação da 0.8.5 (controle Linux X11 + seleção de monitor RandR) o laboratório escolhido foi o WSL Ubuntu local — a distro roda sob o WSLg, que expõe `DISPLAY=:0` via XWayland e `WAYLAND_DISPLAY=wayland-0` via Weston. O helper X11 conectava normalmente (fallback sem cookie Xauthority aceito pelo servidor), mas toda captura morria com `BadMatch` de `GetImage` — inclusive em regiões minúsculas (10×10), provando que a falha não era de geometria.

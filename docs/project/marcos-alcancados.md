@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-28 — 0.8.6: papel local `manager` — administração completa sem gestão de usuários
+
+- Novo papel de usuário local `manager`: tem todos os poderes administrativos de `admin` sobre dispositivos e a instalação — aprovação/remoção, grupos, políticas de consentimento e de arquivos, concessões e exceções RBAC, licenciamento, backup, auditoria, implantação remota, atualizações e configurações — mas não cria/edita usuários locais nem redefine senha ou MFA de outras contas; as quatro mutações de administração de usuários seguem exclusivas de `admin`.
+- A listagem de usuários continua disponível ao manager em somente leitura, necessária para configurar exceções de acesso por usuário; na matriz RBAC ele compartilha o acesso irrestrito de `admin` e não pode ser alvo de concessões ou exceções.
+- Backend: `requireRole` variádico, rotas administrativas promovidas a `admin`+`manager` e helper `hasFullAccessRole` nos bypasses de concessão; a migração `000031` reconstrói `users` pelo padrão `users_new → DROP → RENAME` com `defer_foreign_keys`, após expor a reescrita silenciosa de FKs pelo `RENAME` da tabela referenciada (lição registrada em `docs/decisions/problemas-e-solucoes.md`).
+- Console: navegação, atalhos e páginas administrativas aceitam o manager; somente **Usuários locais** permanece exclusivo de `admin`; o seletor de papel inclui `manager` com descrição do perfil.
+- Validação: suíte `go test ./apps/dmc-server/...` verde com `TestManagerRoleAdministration` cobrindo listagem permitida, 403 nas mutações de usuários e acesso administrativo; `tsc`/`vite build` do admin-web limpos.
+
 ## 2026-12-27 — Portal: navegador confiável (skip de MFA por 30 dias) e callout de chamados
 
 - **Dispositivo confiável no login** (`trusted_browsers`, migração `000011`): o cliente pode marcar "não pedir código MFA neste dispositivo por 30 dias" — cookie `portal_trusted_browser` HttpOnly persistido apenas como hash, com aviso explícito de que a opção é para dispositivo pessoal e de acesso exclusivo. A confiança só é criada quando o TOTP é efetivamente validado no login (nunca a partir de outro cookie de confiança) e é revogada no reset de senha, no encerramento da conta e pelo botão "Dispositivos confiáveis" em `#/conta/dados` (`POST /accounts/me/trusted-browsers/revoke`, que também limpa o cookie). Auditoria distingue `mfa_method` `totp`/`trusted_browser` e registra `auth.trusted_browser_created`/`auth.trusted_browsers_revoked`. Mesmo modelo já validado no dmc-server.

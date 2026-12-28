@@ -435,7 +435,7 @@ type createDiskScanBody struct {
 }
 
 func userCanAccessDiskScan(user storegen.User, job diskScanJob) bool {
-	return user.Role == "admin" || user.ID == job.userID
+	return hasFullAccessRole(user.Role) || user.ID == job.userID
 }
 
 func (s *Server) handleCreateDiskScan(w http.ResponseWriter, r *http.Request) {
@@ -503,7 +503,7 @@ func (s *Server) handleListDiskScans(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scans := s.diskScanOps.listForDevice(device.ID)
-	if current.User.Role != "admin" {
+	if !hasFullAccessRole(current.User.Role) {
 		filtered := make([]diskScanSnapshot, 0, len(scans))
 		for _, scan := range scans {
 			if job, ok := s.diskScanOps.get(scan.ID); ok && job.userID == current.User.ID {

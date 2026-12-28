@@ -112,7 +112,7 @@ type fileRBACResolution struct {
 }
 
 func (s *Server) resolveDeviceFileRBACAccess(ctx context.Context, user storegen.User, device storegen.Device, path, requestedAccess string) (fileRBACResolution, error) {
-	if user.Role == "admin" {
+	if hasFullAccessRole(user.Role) {
 		return fileRBACResolution{Allowed: true, Source: "admin", EffectiveAccess: "write"}, nil
 	}
 	if user.Role != "operator" && user.Role != "viewer" {

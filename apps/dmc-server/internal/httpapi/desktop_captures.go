@@ -537,7 +537,7 @@ func desktopCaptureMethodAllowed(method string) bool {
 }
 
 func desktopCaptureVisibleTo(user storegen.User, ownerUserID string) bool {
-	return user.Role == "admin" || user.ID == ownerUserID
+	return hasFullAccessRole(user.Role) || user.ID == ownerUserID
 }
 
 func (s *Server) handleListDesktopCaptures(w http.ResponseWriter, r *http.Request) {
@@ -547,7 +547,7 @@ func (s *Server) handleListDesktopCaptures(w http.ResponseWriter, r *http.Reques
 		writeError(w, status, code, message)
 		return
 	}
-	captures := s.desktopCaptureOps.listForDevice(deviceID, current.User.ID, current.User.Role == "admin")
+	captures := s.desktopCaptureOps.listForDevice(deviceID, current.User.ID, hasFullAccessRole(current.User.Role))
 	writeJSON(w, http.StatusOK, map[string]any{"captures": captures})
 }
 

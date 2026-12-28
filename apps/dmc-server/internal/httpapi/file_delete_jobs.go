@@ -353,7 +353,7 @@ func (s *Server) handleListFileDeleteJobs(w http.ResponseWriter, r *http.Request
 	}
 	var rows []storegen.FileDeleteJob
 	var err error
-	if current.User.Role == "admin" {
+	if hasFullAccessRole(current.User.Role) {
 		rows, err = s.queries.ListFileDeleteJobs(r.Context(), limit)
 	} else {
 		rows, err = s.queries.ListFileDeleteJobsByCreator(r.Context(), storegen.ListFileDeleteJobsByCreatorParams{CreatedBy: nullString(current.User.ID), LimitCount: limit})

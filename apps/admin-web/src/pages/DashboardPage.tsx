@@ -114,7 +114,7 @@ export default function DashboardPage({ user }: DashboardPageProps) {
   }, []);
 
   useEffect(() => {
-    if (user.role !== "admin") {
+    if (user.role !== "admin" && user.role !== "manager") {
       return;
     }
     let cancelled = false;
@@ -141,9 +141,10 @@ export default function DashboardPage({ user }: DashboardPageProps) {
   const managedCount = deviceCount - pendingCount;
 
   const isAdmin = user.role === "admin";
+  const hasFullAccess = isAdmin || user.role === "manager";
   const visibleCatalog = useMemo(
-    () => shortcutCatalog.filter((entry) => !entry.adminOnly || isAdmin),
-    [isAdmin],
+    () => shortcutCatalog.filter((entry) => (!entry.adminOnly || hasFullAccess) && (entry.id !== "local-users" || isAdmin)),
+    [hasFullAccess, isAdmin],
   );
   const activeShortcutIDs = useMemo(() => {
     const configured = preferences.dashboard_shortcuts;

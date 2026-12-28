@@ -1006,7 +1006,7 @@ func (s *Server) handleListFileTransfers(w http.ResponseWriter, r *http.Request)
 	}
 	var rows []storegen.FileTransfer
 	var err error
-	if current.User.Role == "admin" {
+	if hasFullAccessRole(current.User.Role) {
 		rows, err = s.queries.ListFileTransfers(r.Context(), limit)
 	} else {
 		rows, err = s.queries.ListFileTransfersByCreator(r.Context(), storegen.ListFileTransfersByCreatorParams{CreatedBy: nullString(current.User.ID), LimitCount: limit})

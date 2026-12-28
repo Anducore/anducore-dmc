@@ -131,6 +131,8 @@ API base: `/api/v1`.
 
 Endpoints iniciais:
 
+Nos endpoints marcados como "restrito a administradores", o acesso é compartilhado pelos papéis `admin` e `manager` — o `manager` tem os mesmos poderes administrativos sobre dispositivos e a instalação, mas não administra usuários locais. As mutações de administração de usuários (`POST /users`, `PATCH /users/{id}`, `POST /users/{id}/password`, `POST /users/{id}/mfa/reset`) são exclusivas do papel `admin`; `GET /users` permanece disponível a `manager` em somente leitura para permitir a configuração de exceções por usuário.
+
 - `GET /health` — saúde do servidor e do SQLite;
 - `GET /bootstrap/status` — indica se o primeiro administrador precisa ser criado;
 - `POST /bootstrap/admin` — cria o primeiro administrador;
@@ -140,8 +142,8 @@ Endpoints iniciais:
 - `POST /auth/mfa/setup/start` — inicia configuração TOTP;
 - `POST /auth/mfa/setup/verify` — confirma TOTP e marca a sessão como verificada;
 - `POST /auth/mfa/verify` — verifica uma sessão já existente usando o TOTP habilitado;
-- `GET /users` — lista usuários locais, restrito a administradores;
-- `POST /users` — cria usuário local `admin`/`operator`/`viewer` com MFA pendente de configuração, restrito a administradores;
+- `GET /users` — lista usuários locais, disponível a `admin` e `manager` (somente leitura);
+- `POST /users` — cria usuário local `admin`/`manager`/`operator`/`viewer` com MFA pendente de configuração, restrito a administradores;
 - `PATCH /users/{id}` — atualiza perfil, papel e ativação de usuário local, impedindo rebaixar/desativar a própria conta ou remover o último administrador ativo, restrito a administradores;
 - `POST /users/{id}/password` — redefine senha de outro usuário e revoga suas sessões/navegadores confiáveis, restrito a administradores;
 - `POST /users/{id}/mfa/reset` — remove o MFA de outro usuário e revoga suas sessões/navegadores confiáveis, restrito a administradores;

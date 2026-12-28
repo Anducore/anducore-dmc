@@ -34,9 +34,9 @@ export default function DeviceNotesPanel({ device, currentUserId, currentUserRol
   const [busyNoteId, setBusyNoteId] = useState("");
   const [notePendingDelete, setNotePendingDelete] = useState<DeviceNote | null>(null);
 
-  const canWrite = currentUserRole === "admin" || currentUserRole === "operator";
+  const canWrite = currentUserRole === "admin" || currentUserRole === "manager" || currentUserRole === "operator";
   const canModify = useCallback((note: DeviceNote) => {
-    return currentUserRole === "admin" || (currentUserRole === "operator" && note.created_by_user_id === currentUserId);
+    return currentUserRole === "admin" || currentUserRole === "manager" || (currentUserRole === "operator" && note.created_by_user_id === currentUserId);
   }, [currentUserId, currentUserRole]);
 
   const loadNotes = useCallback(async (showLoading = false) => {

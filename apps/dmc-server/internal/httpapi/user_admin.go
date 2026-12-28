@@ -32,7 +32,7 @@ type resetUserPasswordRequest struct {
 }
 
 func validUserRole(role string) bool {
-	return role == "admin" || role == "operator" || role == "viewer"
+	return role == "admin" || role == "manager" || role == "operator" || role == "viewer"
 }
 
 func validateUserAdministrationInput(email, displayName, role string) (string, string, string, string, string) {
@@ -46,7 +46,7 @@ func validateUserAdministrationInput(email, displayName, role string) (string, s
 		return "", "", "", "invalid_email", "e-mail inválido"
 	}
 	if !validUserRole(role) {
-		return "", "", "", "invalid_role", "papel deve ser admin, operator ou viewer"
+		return "", "", "", "invalid_role", "papel deve ser admin, manager, operator ou viewer"
 	}
 	return email, displayName, role, "", ""
 }

@@ -756,7 +756,7 @@ func (s *Server) handleGetCommandExecution(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, "command_not_found", "execução de comando não encontrada ou expirada")
 		return
 	}
-	if current.User.Role != "admin" && execution.userID != current.User.ID {
+	if !hasFullAccessRole(current.User.Role) && execution.userID != current.User.ID {
 		writeError(w, http.StatusForbidden, "command_forbidden", "você só pode consultar execuções de comando criadas pelo próprio usuário")
 		return
 	}

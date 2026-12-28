@@ -176,7 +176,7 @@ export default function UserManagementPanel({ currentUserId }: { currentUserId: 
   return (
     <Panel
       title={t("Usuários locais")}
-      description={t("Crie contas operator/viewer/admin e gerencie papel, ativação, senha e MFA. Exceções por usuário são configuradas em Permissões de arquivos; concessões base por papel/caminho ficam no explorador de arquivos.")}
+      description={t("Crie contas operator/viewer/manager/admin e gerencie papel, ativação, senha e MFA. O papel manager tem acesso completo a dispositivos e à instalação, mas não administra usuários locais. Exceções por usuário são configuradas em Permissões de arquivos; concessões base por papel/caminho ficam no explorador de arquivos.")}
     >
       {error ? <div className="mb-4"><Alert variant="error">{error}</Alert></div> : null}
       {notice ? <div className="mb-4"><Alert variant="success">{notice}</Alert></div> : null}
@@ -189,6 +189,7 @@ export default function UserManagementPanel({ currentUserId }: { currentUserId: 
         <SelectField label={t("Papel")} value={createDraft.role} onChange={(event) => updateCreateDraft({ role: event.target.value as User["role"] })}>
           <option value="operator">operator</option>
           <option value="viewer">viewer</option>
+          <option value="manager">manager</option>
           <option value="admin">admin</option>
         </SelectField>
         <Button type="submit" loading={creating}>{t("Criar usuário")}</Button>
@@ -227,6 +228,7 @@ export default function UserManagementPanel({ currentUserId }: { currentUserId: 
                   <TextField label={t("E-mail")} type="email" value={draft.email} onChange={(event) => updateDraft(user.id, { email: event.target.value })} maxLength={254} />
                   <SelectField label={t("Papel")} value={draft.role} disabled={isSelf} onChange={(event) => updateDraft(user.id, { role: event.target.value as User["role"] })}>
                     <option value="admin">admin</option>
+                    <option value="manager">manager</option>
                     <option value="operator">operator</option>
                     <option value="viewer">viewer</option>
                   </SelectField>

@@ -243,6 +243,9 @@ export default function App() {
     setView("login");
   }
 
+  const isAdmin = user?.role === "admin";
+  const hasFullAccess = isAdmin || user?.role === "manager";
+
   const navigationGroups: NavigationGroup[] = view === "dashboard"
     ? [
         {
@@ -252,10 +255,10 @@ export default function App() {
             { id: "overview", label: t("Visão geral"), href: pageHashes.overview, active: currentPage === "overview", icon: "dashboard" },
             { id: "devices", label: t("Dispositivos"), href: pageHashes.devices, active: currentPage === "devices" || currentPage === "device-detail", icon: "devices" },
             { id: "groups", label: t("Grupos"), href: pageHashes.groups, active: currentPage === "groups", icon: "groups" },
-            ...(user?.role === "admin" ? [{ id: "file-permissions", label: t("Permissões de acesso"), href: pageHashes["file-permissions"], active: currentPage === "file-permissions", icon: "lock" as const }] : []),
+            ...(hasFullAccess ? [{ id: "file-permissions", label: t("Permissões de acesso"), href: pageHashes["file-permissions"], active: currentPage === "file-permissions", icon: "lock" as const }] : []),
           ],
         },
-        ...(user?.role === "admin" ? [{
+        ...(hasFullAccess ? [{
           id: "deployment",
           label: t("Implantação"),
           items: [
@@ -267,12 +270,12 @@ export default function App() {
           id: "system",
           label: t("Sistema"),
           items: [
-            ...(user?.role === "admin" ? [{ id: "license", label: t("Licenciamento"), href: pageHashes.license, active: currentPage === "license", icon: "license" as const }] : []),
-            ...(user?.role === "admin" ? [
+            ...(hasFullAccess ? [{ id: "license", label: t("Licenciamento"), href: pageHashes.license, active: currentPage === "license", icon: "license" as const }] : []),
+            ...(hasFullAccess ? [
               { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" as const },
               { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" as const },
             ] : []),
-            ...(user?.role === "admin" ? [
+            ...(isAdmin ? [
               { id: "local-users", label: t("Usuários locais"), href: pageHashes["local-users"], active: currentPage === "local-users", icon: "groups" as const },
             ] : []),
             { id: "settings", label: t("Configurações"), href: pageHashes.settings, active: currentPage === "settings", icon: "settings" },
@@ -322,18 +325,19 @@ export default function App() {
       content = user ? <MfaPage user={user} onComplete={handleMfaComplete} /> : null;
       break;
     case "dashboard": {
-      const adminOnlyPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "file-permissions" || currentPage === "local-users";
+      const fullAccessPage = currentPage === "codes" || currentPage === "deploy" || currentPage === "license" || currentPage === "advanced" || currentPage === "audit" || currentPage === "file-permissions";
+      const blockedPage = (currentPage === "local-users" && !isAdmin) || (fullAccessPage && !hasFullAccess);
       content = user ? (
-        user.role !== "admin" && adminOnlyPage ? (
+        blockedPage ? (
           <Alert variant="error">{t("Esta área operacional está disponível somente para administradores.")}</Alert>
         ) : currentPage === "device-detail" && currentRoute.deviceId ? (
-          <DeviceDetailPage deviceId={currentRoute.deviceId} isAdmin={user.role === "admin"} currentUserId={user.id} currentUserRole={user.role} />
+          <DeviceDetailPage deviceId={currentRoute.deviceId} isAdmin={hasFullAccess} currentUserId={user.id} currentUserRole={user.role} />
         ) : currentPage === "remote-terminal" && currentRoute.deviceId ? (
           <RemoteTerminalPage deviceId={currentRoute.deviceId} shell={currentRoute.terminalShell ?? "powershell"} />
         ) : currentPage === "devices" ? (
-          <DevicesPage isAdmin={user.role === "admin"} />
+          <DevicesPage isAdmin={hasFullAccess} />
         ) : currentPage === "groups" ? (
-          <GroupsPage isAdmin={user.role === "admin"} />
+          <GroupsPage isAdmin={hasFullAccess} />
         ) : currentPage === "file-permissions" ? (
           <FilePermissionsPage />
         ) : currentPage === "codes" ? (
@@ -349,7 +353,7 @@ export default function App() {
         ) : currentPage === "local-users" ? (
           <LocalUsersPage currentUserId={user.id} />
         ) : currentPage === "settings" ? (
-          <SettingsPage isAdmin={user.role === "admin"} currentUserId={user.id} section={currentRoute.settingsSection} />
+          <SettingsPage isAdmin={hasFullAccess} currentUserId={user.id} section={currentRoute.settingsSection} />
         ) : (
           <DashboardPage user={user} />
         )
@@ -365,7 +369,7 @@ export default function App() {
           {content}
         </Shell>
       )}
-      {view === "dashboard" && user?.role === "admin" ? <ServerUpdateMonitor /> : null}
+      {view === "dashboard" && hasFullAccess ? <ServerUpdateMonitor /> : null}
     </PreferencesContext.Provider>
   );
 }

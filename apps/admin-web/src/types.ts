@@ -3,7 +3,7 @@ export interface User {
   username: string;
   email: string;
   display_name: string;
-  role: "admin" | "operator" | "viewer";
+  role: "admin" | "manager" | "operator" | "viewer";
   totp_enabled: boolean;
   is_active: boolean;
   last_login_at?: number;
@@ -98,6 +98,7 @@ export interface LicenseStatus {
   license_version?: number;
   issued_at?: number;
   expires_at?: number;
+  subscription_ends_at?: number;
   last_validated_at?: number;
   last_renewal_at?: number;
   last_error?: string;
