@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: DMC Server API
-  version: 0.4.1
-  description: API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos. Papéis locais: admin (acesso completo, incluindo administração de usuários), manager (mesmo acesso irrestrito a dispositivos e à instalação, sem administrar usuários locais), operator (acesso por concessões/exceções) e viewer (somente leitura). Onde o documento diz "administradores", o acesso é compartilhado por admin e manager, salvo nos endpoints de administração de usuários, restritos a admin — GET /users permanece disponível a manager em somente leitura.
+  version: 0.4.2
+  description: 'API administrativa inicial do servidor Device Management Center (DMC). Todas as datas e horários são inteiros Unix em milissegundos. Papéis locais: admin (acesso completo, incluindo administração de usuários), manager (mesmo acesso irrestrito a dispositivos e à instalação, sem administrar usuários locais), operator (acesso por concessões/exceções) e viewer (somente leitura). Onde o documento diz "administradores", o acesso é compartilhado por admin e manager, salvo nos endpoints de administração de usuários, restritos a admin — GET /users permanece disponível a manager em somente leitura.'
 servers:
   - url: /api/v1
 tags:
@@ -6140,6 +6140,10 @@ components:
         expires_at:
           type: integer
           format: int64
+        subscription_ends_at:
+          type: integer
+          format: int64
+          description: Término comercial da assinatura em Unix ms, emitido pelo portal no claim `subscription_ends_at` do token — distinto de `expires_at` (validade técnica do token). Ausente em licenças sem capacidade comercial com término conhecido.
         last_validated_at:
           type: integer
           format: int64

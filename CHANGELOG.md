@@ -19,6 +19,7 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 
 - O status de licença do servidor expõe `subscription_ends_at` (ms) e a página de licenciamento do console substitui o cartão "Expiração do token" por **"Fim da licença"**: mostra a data do término comercial com tom de alerta (verde/âmbar ≤7 dias/vermelho encerrado) e a validade técnica do token passa aos detalhes. `licenciamento.md` §8.3 documenta o novo claim.
 - `installationCapacity` no portal-api retorna também o término comercial agregado (`endsAt`), reutilizado por `issueLicenseToken`; a régua de contribuição de capacidade (`subscriptionContributesCapacity`) permanece a única fonte de elegibilidade.
+- Contrato OpenAPI atualizado para 0.4.2: `LicenseStatus.subscription_ends_at` documentado e a `info.description` citada como escalar — o YAML estava inválido desde a 0.8.6 por `:` em escalar não citado.
 
 ### Contexto
 
