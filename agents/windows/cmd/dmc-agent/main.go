@@ -27,6 +27,19 @@ import (
 var version = "0.1.0-dev"
 var updatePublicKey = ""
 
+// reportArch sobrescreve a arquitetura reportada no hello/enrollment
+// (default runtime.GOARCH). Builds de sabor, como o agente legado NT 6.x,
+// injetam o domínio de atualização próprio via -X (ex.: x64-legacy) para que
+// o servidor nunca lhes ofereça o binário moderno — ver ADR 0007.
+var reportArch = ""
+
+func reportedOSArch() string {
+	if reportArch != "" {
+		return reportArch
+	}
+	return runtime.GOARCH
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "lock-workstation-helper" {
 		os.Exit(devicelock.RunSessionLockHelper())
@@ -205,7 +218,7 @@ func runAgent(ctx context.Context, configPath string) error {
 
 func fallbackSystemInfo() agentcore.SystemInfo {
 	hostname, _ := os.Hostname()
-	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS, OSArch: runtime.GOARCH}
+	return agentcore.SystemInfo{Hostname: hostname, OSType: runtime.GOOS, OSVersion: runtime.GOOS, OSArch: reportedOSArch()}
 }
 
 // desktopStreamHandlerAdapter adapta o streamer de desktop ao handler do

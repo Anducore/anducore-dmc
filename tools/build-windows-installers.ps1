@@ -1,9 +1,10 @@
-param(
+﻿param(
     [Parameter(Position = 0)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
     [string]$Version = "0.1.0",
     [string]$ContractVersion = "",
-    [switch]$SkipRustHelper
+    [switch]$SkipRustHelper,
+    [switch]$SkipLegacyAgent
 )
 
 $ErrorActionPreference = "Stop"
@@ -432,6 +433,58 @@ Invoke-Checked $GoExe @(
     "-out", $updateManifestPath
 )
 
+# Sabor legado NT 6.x (ADR 0007): binário Go 1.20 com reportArch=x64-legacy,
+# domínio de atualização windows/x64-legacy separado para que agentes legados
+# nunca recebam o pacote moderno. O diretório é criado sempre — o MSI do
+# servidor referencia UpdatesX64LegacyFolder incondicionalmente.
+$legacyUpdatePayload = Join-Path $serverPayload "updates\windows\x64-legacy"
+New-Item -ItemType Directory -Force -Path $legacyUpdatePayload | Out-Null
+$legacyGoExe = Join-Path $env:USERPROFILE "sdk\go1.20.14\bin\go.exe"
+$legacyAgentExe = Join-Path $RepoRoot "dist\dmc-agent-legacy.exe"
+$legacyBuilt = $false
+if ($SkipLegacyAgent) {
+    Write-Host "Sabor legado ignorado por -SkipLegacyAgent."
+}
+elseif (-not (Test-Path $legacyGoExe)) {
+    Write-Warning "SDK Go 1.20.14 não encontrado ($legacyGoExe) — o MSI do servidor sairá sem o pacote legado e alvos NT 6.x receberão a falha explicativa do seletor. Instale via golang.org/dl/go1.20.14 para incluí-lo."
+}
+else {
+    & (Join-Path $RepoRoot "tools\legacy\build-legacy-agent.ps1") -Version $Version -UpdatePublicKey $UpdatePublicKey -Go120Root (Split-Path -Parent (Split-Path -Parent $legacyGoExe)) -OutputExe $legacyAgentExe
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $legacyBuilt = Test-Path $legacyAgentExe
+}
+if ($legacyBuilt) {
+    Write-Host "Gerando MSI do agente legado com WiX..."
+    $legacyAgentPayload = Join-Path $packagingRoot "agent-legacy"
+    New-Item -ItemType Directory -Force -Path $legacyAgentPayload | Out-Null
+    Copy-Item $legacyAgentExe (Join-Path $legacyAgentPayload "dmc-agent.exe")
+    if (-not $SkipRustHelper) {
+        Copy-Item $helperExe (Join-Path $legacyAgentPayload "dmc-stream-h264.exe")
+    }
+    $agentLegacyMsi = Join-Path $RepoRoot "dist\Anducore-DMC-Agent-$Version-x64-legacy.msi"
+    Invoke-Checked $DotNetExe @(
+        $WixDll, "build", "packaging\windows\agent-legacy.wxs",
+        "-arch", "x64",
+        "-d", "ProductVersion=$Version",
+        "-d", "AgentPayload=$legacyAgentPayload",
+        "-out", $agentLegacyMsi
+    )
+    Copy-Item $agentLegacyMsi $legacyUpdatePayload -Force
+    $legacyUpdatePackagePath = Join-Path $legacyUpdatePayload (Split-Path $agentLegacyMsi -Leaf)
+    $legacyUpdateManifestPath = Join-Path $legacyUpdatePayload "agent-update.json"
+    Invoke-Checked $GoExe @(
+        "run", ".\tools\signing\cmd\dmc-update-sign",
+        "-key", $SigningKeyPath,
+        "-package", $legacyUpdatePackagePath,
+        "-version", $Version,
+        "-os", "windows",
+        "-arch", "x64-legacy",
+        "-out", $legacyUpdateManifestPath
+    )
+    $legacyHash = (Get-FileHash $agentLegacyMsi -Algorithm SHA256).Hash.ToLowerInvariant()
+    [System.IO.File]::WriteAllText("$agentLegacyMsi.sha256", "$legacyHash  $(Split-Path $agentLegacyMsi -Leaf)`n", [System.Text.UTF8Encoding]::new($false))
+}
+
 Write-Host "Copiando e assinando pacotes de atualização Linux..."
 foreach ($linuxArch in @("amd64", "arm64")) {
     $debName = "dmc-agent_$($Version)_$linuxArch.deb"
@@ -547,6 +600,9 @@ Write-Host ""
 Write-Host "Instaladores gerados:"
 Write-Host "  $serverMsi"
 Write-Host "  $agentMsi"
+if ($legacyBuilt) {
+    Write-Host "  $agentLegacyMsi"
+}
 foreach ($linuxArch in @("amd64", "arm64")) {
     Write-Host "  $(Join-Path $RepoRoot "dist\linux\$Version\dmc-server_$($Version)_$linuxArch.deb")"
     Write-Host "  $(Join-Path $RepoRoot "dist\linux\$Version\dmc-agent_$($Version)_$linuxArch.deb")"

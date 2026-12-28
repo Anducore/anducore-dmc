@@ -45,6 +45,7 @@
       <ComponentRef Id="ServerConfig" />
       <ComponentGroupRef Id="WebFiles" />
       <ComponentGroupRef Id="UpdateFiles" />
+      <ComponentGroupRef Id="WindowsLegacyUpdateFiles" />
       <ComponentGroupRef Id="LinuxAmd64UpdateFiles" />
       <ComponentGroupRef Id="LinuxArm64UpdateFiles" />
     </Feature>
@@ -132,6 +133,7 @@
       <Directory Id="UpdatesFolder" Name="updates">
         <Directory Id="UpdatesWindowsFolder" Name="windows">
           <Directory Id="UpdatesX64Folder" Name="x64" />
+          <Directory Id="UpdatesX64LegacyFolder" Name="x64-legacy" />
         </Directory>
         <Directory Id="UpdatesLinuxFolder" Name="linux">
           <Directory Id="UpdatesLinuxAmd64Folder" Name="amd64" />
@@ -146,6 +148,10 @@
 
     <ComponentGroup Id="UpdateFiles" Directory="UpdatesX64Folder">
       <Files Include="$(var.ServerPayload)\updates\windows\x64\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="WindowsLegacyUpdateFiles" Directory="UpdatesX64LegacyFolder">
+      <Files Include="$(var.ServerPayload)\updates\windows\x64-legacy\**" />
     </ComponentGroup>
 
     <ComponentGroup Id="LinuxAmd64UpdateFiles" Directory="UpdatesLinuxAmd64Folder">

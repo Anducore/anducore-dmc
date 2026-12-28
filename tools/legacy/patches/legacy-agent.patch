@@ -1,0 +1,95 @@
+--- a/agents/shared/agentcore/files.go
++++ b/agents/shared/agentcore/files.go
+@@ -146,7 +146,7 @@
+ 			IsSymlink: entry.Type()&os.ModeSymlink != 0,
+ 		}
+ 		if infoErr == nil {
+-			fileEntry.SizeBytes = uint64(max(entryInfo.Size(), 0))
++			fileEntry.SizeBytes = uint64(maxInt64(entryInfo.Size(), 0))
+ 			fileEntry.ModifiedAtMs = entryInfo.ModTime().UnixMilli()
+ 			fileEntry.Mode = entryInfo.Mode().String()
+ 			fileEntry.ModeBits = uint32(entryInfo.Mode().Perm())
+@@ -265,7 +265,7 @@
+ 	}
+ }
+ 
+-func deleteRecursiveRootEntry(root *os.Root, relativePath string, state *cancellableOperationState, progress *recursiveDeleteProgress) error {
++func deleteRecursiveRootEntry(root *fileRoot, relativePath string, state *cancellableOperationState, progress *recursiveDeleteProgress) error {
+ 	if fileOperationIsCancelled(state) {
+ 		return errRecursiveDeleteCancelled
+ 	}
+@@ -357,7 +357,7 @@
+ 	}
+ 	progress.emit("", 0, 1)
+ 
+-	root, err := os.OpenRoot(path)
++	root, err := openFSRoot(path)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -383,7 +383,7 @@
+ 		return errRecursiveDeleteCancelled
+ 	}
+ 
+-	parentRoot, err := os.OpenRoot(filepath.Dir(path))
++	parentRoot, err := openFSRoot(filepath.Dir(path))
+ 	if err != nil {
+ 		return err
+ 	}
+--- a/agents/shared/agentcore/files_scan.go
++++ b/agents/shared/agentcore/files_scan.go
+@@ -188,7 +188,7 @@
+ 	}
+ }
+ 
+-func scanDirectoryNode(root *os.Root, relativePath, displayPath, name string, depth int, ctx *fileScanContext) *agentv1.FileScanNode {
++func scanDirectoryNode(root *fileRoot, relativePath, displayPath, name string, depth int, ctx *fileScanContext) *agentv1.FileScanNode {
+ 	node := &agentv1.FileScanNode{Path: displayPath, Name: name, IsDir: true, DirCount: 1}
+ 	visibleChildren := make([]*agentv1.FileScanNode, 0, ctx.limits.children)
+ 	if ctx.cancelled() || ctx.stop {
+@@ -413,7 +413,7 @@
+ 	}
+ 	defer m.unregisterCancellableOperation(request.GetRequestId())
+ 
+-	root, err := os.OpenRoot(path)
++	root, err := openFSRoot(path)
+ 	if err != nil {
+ 		result.Error = fileError("não foi possível abrir a raiz da varredura", err)
+ 		return result
+--- a/agents/shared/inventory/collector_windows.go
++++ b/agents/shared/inventory/collector_windows.go
+@@ -127,11 +127,11 @@
+ }
+ 
+ func readNetworkCounters(at time.Time) (networkCountersSample, error) {
+-	var table *windows.MibIfTable2
+-	if err := windows.GetIfTable2Ex(windows.MibIfTableNormal, &table); err != nil {
++	table, err := getIfTable2()
++	if err != nil {
+ 		return networkCountersSample{}, err
+ 	}
+-	defer windows.FreeMibTable(unsafe.Pointer(table))
++	defer freeMibTable(table)
+ 	sample := networkCountersSample{at: at}
+ 	if table.NumEntries == 0 {
+ 		return sample, nil
+--- a/agents/windows/cmd/dmc-agent/main.go
++++ b/agents/windows/cmd/dmc-agent/main.go
+@@ -5,7 +5,7 @@
+ 	"errors"
+ 	"flag"
+ 	"fmt"
+-	"log/slog"
++
+ 	"os"
+ 	"os/signal"
+ 	"runtime"
+@@ -140,7 +140,7 @@
+ }
+ 
+ func runAgent(ctx context.Context, configPath string) error {
+-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
++	logger := newJSONLogger(os.Stdout)
+ 	cfg, err := loadServiceConfig(configPath)
+ 	// Um agente sem configuração nenhuma não deve encerrar: se o processo morre,
+ 	// o Windows Installer interpreta a falha de start do serviço como fatal e

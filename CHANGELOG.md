@@ -4,6 +4,14 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Não lançado]
+
+### Adicionado
+
+- **Pacote do sabor legado do agente Windows** (`tools/legacy/`): build reproduzível do `dmc-agent` para NT 6.x (Windows Server 2012 R2, Windows 7–8.1) conforme ADR 0007 — `build-legacy-agent.ps1` cria um fork efêmero do monorepo, aplica `patches/legacy-agent.patch` + overlays de shims (`os.Root` → `fileRoot`, `slog` → `newJSONLogger`, `GetIfTable2Ex` → `GetIfTable2` via `iphlpapi.dll`, `max` → `maxInt64`) e compila com Go 1.20.14 e módulos pinados da era Go 1.20 (x/sys v0.17.0, x/crypto v0.19.0, protobuf v1.32.0, x/image v0.15.0). O agente legado declara `os_arch=x64-legacy` por injeção ldflags de `main.reportArch` (padrão `runtime.GOARCH`), alimentando o domínio de atualização separado. Binário gerado com PE `OSReq=6.1`, aceito pelo loader de NT 6.x.
+- **MSI do agente legado** (`packaging/windows/agent-legacy.wxs`): mesmo `UpgradeCode` do pacote moderno (migração entre sabores por upgrade majoritário), `LaunchCondition` reduzida a NT 6.1 e `ProductName` distinto ("Anducore DMC Agent (legado)").
+- **Integração do sabor legado no build de release**: `tools/build-windows-installers.ps1` invoca o fork-build quando o SDK Go 1.20.14 está presente (`%USERPROFILE%\sdk\go1.20.14`), produzindo `Anducore-DMC-Agent-<ver>-x64-legacy.msi` e o manifesto Ed25519 `windows/x64-legacy/agent-update.json` embutidos no MSI do servidor (`UpdatesX64LegacyFolder`/`LegacyUpdateFiles` no `server.wxs`). `-SkipLegacyAgent` ou ausência do SDK deixam o diretório vazio com aviso — o seletor de deploy falha explicitamente em alvos NT 6.x, sem regressão.
+
 ## [0.8.7] — 2026-12-28 — seleção automática de pacote por SO do alvo, término comercial da assinatura e console mais compacto
 
 ### Adicionado
