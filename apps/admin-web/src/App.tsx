@@ -282,7 +282,7 @@ export default function App() {
           id: "help",
           label: t("Ajuda"),
           items: [
-            { id: "support", label: t("Suporte"), href: "https://portal.anducore.com/#/suporte/solicitacao", active: false, icon: "help", external: true },
+            { id: "support", label: t("Suporte"), href: "https://portal.anducore.com/#/conta/suporte", active: false, icon: "help", external: true },
           ],
         },
       ]
