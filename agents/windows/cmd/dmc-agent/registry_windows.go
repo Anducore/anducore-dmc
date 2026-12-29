@@ -38,3 +38,10 @@ func clearRegistryEnrollment() {
 	defer key.Close()
 	_ = key.DeleteValue("EnrollmentCode")
 }
+
+// clearRegistryBootstrap remove a chave inteira de bootstrap do agente,
+// incluindo ServerUrl e demais valores gravados pelo instalador. Usada na
+// remoção de estado local quando o servidor revoga o dispositivo.
+func clearRegistryBootstrap() {
+	_ = registry.DeleteKey(registry.LOCAL_MACHINE, agentRegistryKey)
+}

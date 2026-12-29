@@ -19,7 +19,7 @@ var errUnsupportedPlatform = errors.New("plataforma sem suporte a desinstalaçã
 // um simples fork/setsid morreria junto antes de completar a remoção. Sem
 // systemd-run disponível, cai no disparo em sessão separada como contingência.
 func launchPlatformUninstaller() error {
-	uninstallCommand := "sleep 3; dpkg -r dmc-agent >/var/log/dmc-agent-uninstall.log 2>&1"
+	uninstallCommand := linuxRemoteUninstallScript
 	if systemdRun, err := exec.LookPath("systemd-run"); err == nil {
 		command := exec.Command(systemdRun, "--quiet", "--no-block", "--unit", "dmc-agent-remote-uninstall", "--collect",
 			"/bin/sh", "-c", uninstallCommand)

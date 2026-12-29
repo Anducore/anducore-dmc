@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -557,6 +558,9 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 	challenge := challengeEnvelope.GetAuthChallenge()
 	if challenge == nil || len(challenge.Nonce) == 0 {
 		if failure := challengeEnvelope.GetAuthResult(); failure != nil {
+			if failure.Code == "device_not_found" {
+				return ErrDeviceRemoved
+			}
 			return fmt.Errorf("autenticação recusada: %s", failure.Message)
 		}
 		return fmt.Errorf("desafio de autenticação ausente")
@@ -577,6 +581,9 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 		return fmt.Errorf("resultado de autenticação ausente")
 	}
 	if !result.Accepted {
+		if result.Code == "device_not_found" {
+			return ErrDeviceRemoved
+		}
 		return fmt.Errorf("autenticação recusada: %s", result.Message)
 	}
 	telemetryEnabled := atomic.Bool{}
@@ -604,6 +611,10 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					case telemetryNow <- struct{}{}:
 					default:
 					}
+				}
+				if notice.Code == "device_removed" {
+					readErrors <- ErrDeviceRemoved
+					return
 				}
 				continue
 			}
@@ -1095,6 +1106,9 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 		case err := <-readErrors:
 			if ctx.Err() != nil {
 				return nil
+			}
+			if errors.Is(err, ErrDeviceRemoved) {
+				return err
 			}
 			return fmt.Errorf("conexão com servidor encerrada: %w", err)
 		case <-telemetryNow:

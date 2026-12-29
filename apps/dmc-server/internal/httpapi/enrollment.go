@@ -428,6 +428,14 @@ func (s *Server) handleRenameDevice(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 	current, _ := currentAuth(r)
 	deviceID := chi.URLParam(r, "id")
+	// Avisa o agente online para que apague a identidade local e o estado da
+	// proteção de desinstalação, ficando inerte e desinstalável sem senha.
+	// Dispositivos offline fazem a mesma remoção na próxima tentativa de
+	// conexão, quando a autenticação retorna device_not_found. Agentes
+	// anteriores a este recurso ignoram o aviso e apenas perdem o acesso.
+	_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_Notice{
+		Notice: &agentv1.ServerNotice{Severity: "info", Code: "device_removed", Message: "dispositivo removido do servidor DMC"},
+	}})
 	updated, err := s.queries.DeleteDevice(r.Context(), deviceID)
 	if err != nil {
 		s.logger.Error("remover dispositivo", "device_id", deviceID, "error", err)

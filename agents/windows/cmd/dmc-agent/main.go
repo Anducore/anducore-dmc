@@ -223,6 +223,14 @@ func runAgent(ctx context.Context, configPath string) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if errors.Is(err, agentcore.ErrDeviceRemoved) {
+			logger.Warn("dispositivo removido no servidor; apagando identidade e estado local do agente")
+			if removeErr := agentcore.RemoveLocalState(configPath); removeErr != nil {
+				logger.Warn("falha ao apagar estado local do agente", "error", removeErr)
+			}
+			clearRegistryBootstrap()
+			return nil
+		}
 		logger.Warn("conexão perdida; nova tentativa em breve", "error", err)
 		select {
 		case <-ctx.Done():

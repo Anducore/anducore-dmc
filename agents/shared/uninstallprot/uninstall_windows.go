@@ -42,7 +42,8 @@ func findAgentProductCode() (string, error) {
 }
 
 // launchPlatformUninstaller dispara `msiexec /x` em linha de comando cmd
-// destacada e silenciosa com atraso curto. Processos filhos não morrem com a
+// destacada e silenciosa com atraso curto, seguida da remoção do estado
+// local (ver windowsRemoteUninstallArgs). Processos filhos não morrem com a
 // parada do serviço no Windows, então o cmd/miexec sobrevive ao encerramento
 // do próprio agente pelo MSI e conclui a remoção.
 func launchPlatformUninstaller() error {
@@ -55,8 +56,7 @@ func launchPlatformUninstaller() error {
 		systemRoot = `C:\Windows`
 	}
 	cmdPath := systemRoot + `\System32\cmd.exe`
-	args := []string{"/c", "timeout", "/t", "3", "/nobreak", ">nul", "&&", "msiexec.exe", "/x", productCode, "/qn", "/norestart"}
-	command := exec.Command(cmdPath, args...)
+	command := exec.Command(cmdPath, windowsRemoteUninstallArgs(productCode)...)
 	command.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: 0x00000008 | 0x00000200, // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 	}

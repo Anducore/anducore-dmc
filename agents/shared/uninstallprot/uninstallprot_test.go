@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
@@ -168,5 +169,34 @@ func TestClearStateDisablesProtection(t *testing.T) {
 	}
 	if code := RunUninstallGuard(nil); code != 0 {
 		t.Fatalf("após ClearState a guarda deve permitir a desinstalação, saiu %d", code)
+	}
+}
+
+func TestWindowsRemoteUninstallArgsPurgeLocalState(t *testing.T) {
+	args := windowsRemoteUninstallArgs("{PRODUCT-1}")
+	joined := " " + strings.Join(args, " ") + " "
+	for _, want := range []string{
+		" msiexec.exe /x {PRODUCT-1} ",
+		` reg delete HKLM\SOFTWARE\Anducore\DMC\Agent /f `,
+		` rmdir /s /q "%ProgramData%\Anducore\DMC\Agent" `,
+		` rmdir "%ProgramData%\Anducore\DMC" `,
+		` rmdir "%ProgramData%\Anducore" `,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("argumentos da desinstalação remota sem %q: %v", want, args)
+		}
+	}
+}
+
+func TestLinuxRemoteUninstallScriptPurgesState(t *testing.T) {
+	for _, want := range []string{
+		"dpkg -P dmc-agent",
+		"rm -f /etc/dmc/dmc-agent.json /etc/dmc/uninstall-protection.json",
+		"rmdir /etc/dmc",
+		"/opt/anducore/dmc-agent",
+	} {
+		if !strings.Contains(linuxRemoteUninstallScript, want) {
+			t.Fatalf("script de desinstalação remota sem %q: %s", want, linuxRemoteUninstallScript)
+		}
 	}
 }
