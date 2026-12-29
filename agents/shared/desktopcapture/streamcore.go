@@ -54,8 +54,9 @@ type streamParams struct {
 	Keyframe    bool `json:"keyframe,omitempty"`
 	Stop        bool `json:"stop,omitempty"`
 	// Monitor seleciona a região autorizada de captura/input no Windows:
-	// vazio/primary, all ou o DeviceName da topologia corrente. Nunca muda em
-	// uma sessão em andamento; troca de monitor exige encerrar e reiniciar.
+	// vazio/primary, all ou o DeviceName da topologia corrente. Pode mudar em
+	// sessão viva a partir da 0.8.10 — o helper recria o backend de captura
+	// com a nova região sem reiniciar o stream.
 	Monitor string `json:"monitor,omitempty"`
 	// Session seleciona a sessão interativa de Windows a capturar: vazio usa
 	// a escolha automática; senão é o ID de sessão WTS alvo. Somente consumido

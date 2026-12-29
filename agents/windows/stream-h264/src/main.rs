@@ -184,6 +184,20 @@ fn build_backend(
     Backend::Gdi(capture::GdiCapture::new(selection.clone()))
 }
 
+// rebuild_backend solta o backend antigo antes de construir o novo: abrir
+// uma segunda duplicação DXGI sobre a mesma saída enquanto a anterior ainda
+// está viva falha no Windows (DuplicateOutput 0x80070057) e condenaria o
+// backend novo a GDI permanente — observado na troca de monitor em sessão.
+fn rebuild_backend(
+    backend: &mut Backend,
+    selection: &capture::CaptureSelection,
+    input_desktop: &str,
+    dxgi_failed: &mut bool,
+) {
+    *backend = Backend::Gdi(capture::GdiCapture::new(selection.clone()));
+    *backend = build_backend(selection, input_desktop, dxgi_failed);
+}
+
 fn stream_loop() -> Result<(), String> {
     let stdin = std::io::stdin();
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>();
@@ -285,7 +299,7 @@ fn stream_loop() -> Result<(), String> {
             Err(mpsc::RecvTimeoutError::Disconnected) => return Err("canal de controle encerrado antes da configuração inicial".into()),
         }
     }
-    let selection = match capture::CaptureSelection::parse(monitor_value.as_deref()) {
+    let mut selection = match capture::CaptureSelection::parse(monitor_value.as_deref()) {
         Ok(selection) => selection,
         Err(e) => return Err(e),
     };
@@ -336,6 +350,7 @@ fn stream_loop() -> Result<(), String> {
         let mut stop = false;
         let mut disconnected = false;
         let mut keyframe_requested = false;
+        let mut pending_monitor: Option<String> = None;
         loop {
             match control_rx.try_recv() {
                 Ok(message) => {
@@ -365,6 +380,9 @@ fn stream_loop() -> Result<(), String> {
                     if message.keyframe == Some(true) {
                         keyframe_requested = true;
                     }
+                    if let Some(mon) = message.monitor {
+                        pending_monitor = Some(mon);
+                    }
                 }
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => {
@@ -375,6 +393,30 @@ fn stream_loop() -> Result<(), String> {
         }
         if stop || disconnected {
             return Ok(());
+        }
+
+        // Troca de monitor en vivo: la nueva selección recrea el backend
+        // completo (DXGI mono, compositor multi-output o GDI) y fuerza
+        // keyframe en el próximo quadro — el stream continúa sin cortes.
+        if let Some(mon) = pending_monitor.take() {
+            match capture::CaptureSelection::parse(Some(mon.as_str())) {
+                Ok(new_sel) if new_sel != selection => {
+                    match new_sel.resolve() {
+                        Ok(_) => {
+                            eprintln!("monitor → {mon} — recriando backend");
+                            selection = new_sel;
+                            dxgi_failed = false;
+                            input::clear_geometry(&geometry);
+                            encoder = None;
+                            keyframe_requested = true;
+                            rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
+                        }
+                        Err(e) => eprintln!("monitor '{mon}' não resolve: {e}"),
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("monitor '{mon}' inválido: {e}"),
+            }
         }
 
         // Reconcilia o desktop de input antes de cada aquisição: a anexação
@@ -392,7 +434,7 @@ fn stream_loop() -> Result<(), String> {
                 }
                 active_desktop = name;
                 input::clear_geometry(&geometry);
-                backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
+                rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
                 // IDR no primeiro quadro do novo desktop: o conteúdo muda por
                 // completo e o decodificador recebe referência válida de
                 // imediato em vez de deltas sobre o quadro do desktop anterior.
@@ -479,7 +521,7 @@ fn stream_loop() -> Result<(), String> {
                     } else if desktop::is_default_desktop(&now) {
                         dxgi_failed = true;
                     }
-                    backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
+                    rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
                     continue 'stream;
                 }
             }

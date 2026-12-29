@@ -1598,3 +1598,17 @@ Contexto: ensaio de hot-plug na estação dual-monitor (painel integrado + AOC e
 4. **`pnputil /disable-device` no monitor NÃO desanexa a saída**: o device node da classe Monitor não controla o pipeline de vídeo do GPU — a saída permanece anexada na enumeração e na área virtual. Porém a duplicação DXGI morre com INVALID_CALL — exercitou o caminho de óbito-órfão. O unplug físico real só é emulável trocando a topologia via `SetDisplayConfig`/CCDL ou desligando o conector no host (VM).
 
 5. **Resultado do ensaio final**: 6 transições consecutivas (internal → clone → external → extend → disable/enable monitor → extend) com zero fallback GDI — 3 reconstruções por mudança de assinatura, 3 por óbito com topologia estável; metas de stream transitaram 4480×1440 → 2560×1440 → 1920×1080 → 4480×1440 e os dois workers seguiram produzindo até o encerramento limpo.
+
+## 2026-12-28 — Troca de monitor em sessão viva e achados de campo do modo "todos os monitores"
+
+Contexto: teste de campo em estação Windows dual-monitor expôs três lacunas — dropdown sem monitores individuais, seleção travada durante a sessão e imagem de baixa resolução com faixas pretas no modo "todos os monitores". Soluções e causa-raiz:
+
+1. **Dropdown vazio tinha causa fora do agente**: os campos `device_name`/`position`/`dpi` do inventário de displays foram criados na 0.7.8 — inventário cacheado de agente anterior à atualização (ou não recebido) faz o console filtrar todos os displays e mostrar só "primário"/"todos". Correção estrutural: o agente passa a publicar a topologia viva (`DesktopMonitorInfo` no `DesktopStreamState` started) — o console faz merge por `deviceName` e o inventário velho deixa de ser ponto único de falha.
+
+2. **`max_width` default 1920 degradava o canvas multi-monitor**: o console nunca enviava `max_width`/`max_height` e o default do servidor comprimia o espaço virtual 4480×1440 para ~1920×618 (~1100px/monitor). O console agora envia as dimensões nativas da topologia (teto 4096/eixo) e escala o bitrate pela área.
+
+3. **Faixas pretas pós-rebuild vinham de entrega prematura do canvas**: após reconstrução de workers, o compositor entregava o quadro antes de cada slot acumular sua primeira região — zerado = preto. `capture()` passa a aguardar todos os slots produzirem antes de entregar.
+
+4. **Reconstrução de backend precisa soltar o anterior ANTES de criar o novo**: Rust avalia `backend = build_backend(...)` criando o novo com o antigo ainda vivo — duas `DuplicateOutput` na mesma saída coexistiam por um instante e a segunda falhava `E_INVALIDARG` (0x80070057), condenando a sessão a GDI na primeira troca de monitor ao vivo. `rebuild_backend` substitui por GDI (solta as duplicações) e só então constrói o novo backend — aplicado também nos caminhos de troca de desktop e recuperação de erro, onde o defeito era latente.
+
+5. **Hot-plug testado de verdade muda o desenho de erro**: `DisplaySwitch.exe` é no-op não-interativo — a alavanca correta é `SetDisplayConfig` (internal/clone/external/extend) via P/Invoke. E `pnputil /disable-device` no nó do monitor não desanexa a saída do pipeline de vídeo, apenas mata a duplicação DXGI — útil para exercitar óbito-órfão de worker, insuficiente para simular unplug físico de display.

@@ -157,11 +157,17 @@ func (s *DesktopStreamer) UpdateStream(request *agentv1.DesktopStreamUpdate) {
 	if active == nil || active.id != request.StreamId {
 		return
 	}
-	_ = active.control.send(streamParams{
+	update := streamParams{
 		FPS: int(request.TargetFps), Quality: int(request.JpegQuality),
 		MaxWidth: int(request.MaxWidth), MaxHeight: int(request.MaxHeight),
 		BitrateKbps: int(request.BitrateKbps), Keyframe: request.ForceKeyframe,
-	})
+	}
+	// Troca de monitor ao vivo: o campo optional evita reenviar a seleção em
+	// updates de qualidade; o helper Rust recria o backend e força keyframe.
+	if request.MonitorSelection != nil {
+		update.Monitor = request.GetMonitorSelection()
+	}
+	_ = active.control.send(update)
 }
 
 // SendInputEvent encaminha um evento de input remoto ao helper da sessão
@@ -317,7 +323,7 @@ func (s *DesktopStreamer) readTilesLoop(ctx context.Context, session *desktopStr
 			*started = true
 			sink.EmitStreamState(&agentv1.DesktopStreamState{
 				StreamId: session.id, State: "started", Mechanism: session.mechanism,
-				TimestampMs: time.Now().UnixMilli(),
+				TimestampMs: time.Now().UnixMilli(), Monitors: streamMonitorInfos(),
 			})
 		}
 		frame := &agentv1.DesktopStreamFrame{
@@ -356,7 +362,7 @@ func (s *DesktopStreamer) readH264Loop(ctx context.Context, session *desktopStre
 			*started = true
 			sink.EmitStreamState(&agentv1.DesktopStreamState{
 				StreamId: session.id, State: "started", Mechanism: session.mechanism,
-				TimestampMs: time.Now().UnixMilli(),
+				TimestampMs: time.Now().UnixMilli(), Monitors: streamMonitorInfos(),
 			})
 		}
 		*bytesSent += uint64(len(payload))

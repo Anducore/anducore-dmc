@@ -145,6 +145,10 @@ fn enumerate_outputs() -> Result<Vec<OutputDesc>, String> {
 struct OutputAccum {
     pixels: Vec<u8>,
     dirty_rows: Vec<bool>,
+    /// El worker ya escribió al menos un frame en este accum — tras una
+    /// reconstrucción el compositor espera esta señal antes de entregar el
+    /// canvas para no publicar regiones en negro.
+    produced: bool,
 }
 
 /// Estado compartilhado entre compositor e workers.
@@ -227,6 +231,7 @@ impl DxgiAllCapture {
             let accum = Arc::new(Mutex::new(OutputAccum {
                 pixels: vec![0u8; (desc.width * desc.height * 4) as usize],
                 dirty_rows: vec![true; desc.height as usize],
+                produced: false,
             }));
             self.slots.push(OutputSlot {
                 canvas_x: desc.x - origin_x,
@@ -340,9 +345,37 @@ impl DxgiAllCapture {
         if self.dirty_rows.len() != self.height as usize {
             self.dirty_rows = vec![true; self.height as usize];
         }
-        // Drena todas as saídas que produziram até agora e funde as linhas
-        // sujas de cada accum no canvas entregue — a única cópia por quadro
-        // é proporcional à área alterada, não à área total.
+        // Drena todas as saídas que produziram até agora y funde as linhas
+        // sujas de cada accum no canvas entregue.
+        self.merge_notified();
+        // Tras una reconstrucción, una salida aún no compuesta entregaría su
+        // región en negro: espera (acotado) la primera aportación de cada
+        // slot antes de entregar el canvas.
+        let mut extra_ms = (timeout_ms as u64).max(50);
+        while !self.all_produced() && extra_ms > 0 {
+            match self.notify_rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(_) => self.merge_notified(),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+            extra_ms = extra_ms.saturating_sub(100);
+        }
+        let pixels = std::mem::replace(&mut self.pixels, std::mem::take(&mut self.spare));
+        let dirty = std::mem::replace(&mut self.dirty_rows, vec![false; self.height as usize]);
+        // Frame entregue: as reconstruções por óbito estão saudáveis.
+        self.dead_rebuilds = 0;
+        Ok(Some(DxgiFrame {
+            pixels,
+            width: self.width as usize,
+            height: self.height as usize,
+            dirty_rows: Some(dirty),
+        }))
+    }
+
+    /// Drena los índices notificados y funde las líneas sucias de cada
+    /// accum en el canvas — la única copia por frame es proporcional al
+    /// área alterada, no al área total.
+    fn merge_notified(&mut self) {
         let mut notified: Vec<usize> = Vec::with_capacity(4);
         while let Ok(index) = self.notify_rx.try_recv() {
             notified.push(index);
@@ -359,7 +392,7 @@ impl DxgiAllCapture {
             };
             let start_row = slot.canvas_y.max(0) as usize;
             let span_len = (slot.width as usize) * 4;
-            let OutputAccum { pixels: acc_pixels, dirty_rows: acc_dirty } = &mut *accum;
+            let OutputAccum { pixels: acc_pixels, dirty_rows: acc_dirty, .. } = &mut *accum;
             for (row, dirty) in acc_dirty.iter_mut().enumerate() {
                 if !*dirty {
                     continue;
@@ -380,16 +413,14 @@ impl DxgiAllCapture {
                 }
             }
         }
-        let pixels = std::mem::replace(&mut self.pixels, std::mem::take(&mut self.spare));
-        let dirty = std::mem::replace(&mut self.dirty_rows, vec![false; self.height as usize]);
-        // Frame entregue: as reconstruções por óbito estão saudáveis.
-        self.dead_rebuilds = 0;
-        Ok(Some(DxgiFrame {
-            pixels,
-            width: self.width as usize,
-            height: self.height as usize,
-            dirty_rows: Some(dirty),
-        }))
+    }
+
+    /// True cuando todos los slots ya aportaron al menos un frame desde la
+    /// última construcción — el canvas entonces no tiene regiones en negro.
+    fn all_produced(&self) -> bool {
+        self.slots.iter().all(|s| {
+            s.accum.lock().map(|a| a.produced).unwrap_or(true)
+        })
     }
 
     /// Consome a lista de workers mortos desde a última verificação.
@@ -723,6 +754,7 @@ fn output_worker_run(
                         }
                     }
                 }
+                acc.produced = true;
             }
             context.Unmap(&staging_tex, 0);
             let _ = dup.ReleaseFrame();

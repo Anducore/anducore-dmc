@@ -384,6 +384,10 @@ message DesktopStreamUpdate {
   // parâmetros de qualidade não toquem no estado de controle; agentes
   // antigos ignoram o campo.
   optional bool control_enabled = 8;
+  // monitor_selection troca a seleção de captura ao vivo (primary, all ou
+  // nome de saída) sem reiniciar a sessão. Optional: updates de qualidade
+  // não tocam a seleção; agentes antigos ignoram o campo.
+  optional string monitor_selection = 9;
 }
 
 // DesktopStreamTile é uma região retangular alterada da imagem, codificada em
@@ -469,10 +473,24 @@ message DesktopCursorUpdate {
   uint32 desktop_height = 14;
 }
 
+// DesktopMonitorInfo descreve um monitor ativo no desktop remoto no momento
+// do estado — a topologia viva permite ao console oferecer seleção individual
+// mesmo quando o inventário do dispositivo está desatualizado ou indisponível.
+message DesktopMonitorInfo {
+  string device_name = 1;
+  string name = 2;
+  int32 x = 3;
+  int32 y = 4;
+  uint32 width = 5;
+  uint32 height = 6;
+  bool primary = 7;
+}
+
 // DesktopStreamState informa início, encerramento ou falha da sessão. States:
 // started, ended e failed. mechanism identifica a implementação real usada
 // (windows_gdi_stream_helper, linux_x11_stream_helper ou linux_portal_stream_helper).
 // frames_sent/bytes_sent acumulam estatísticas finais no encerramento.
+// monitors acompanha o estado started com a topologia viva de monitores.
 message DesktopStreamState {
   string stream_id = 1;
   string state = 2;
@@ -481,6 +499,7 @@ message DesktopStreamState {
   uint64 frames_sent = 5;
   uint64 bytes_sent = 6;
   int64 timestamp_ms = 7;
+  repeated DesktopMonitorInfo monitors = 8;
 }
 
 // DesktopInputEvent carrega um evento de input remoto do operador para

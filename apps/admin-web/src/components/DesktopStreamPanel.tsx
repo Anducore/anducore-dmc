@@ -44,6 +44,19 @@ interface FrameMeta {
   encode_ms: number;
 }
 
+// Monitor vivo reportado pelo agente no estado started da sessão — permite
+// oferecer seleção individual mesmo quando o inventário do dispositivo está
+// desatualizado (campos device_name/position chegaram só na 0.7.8).
+interface StreamMonitorInfo {
+  device_name?: string;
+  name?: string;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  primary?: boolean;
+}
+
 type StreamPhase = "idle" | "starting" | "started" | "ended" | "failed";
 
 function streamMechanismLabel(mechanism: string | undefined, t: (message: string) => string) {
@@ -360,6 +373,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   // session_selection a partir da 0.8.9; abaixo dela abriria a sessão
   // automática ignorando a escolha — o servidor também recusa com 409.
   const sessionCapable = windowsDevice && versionAtLeast(device.agent_version, 0, 8, 9);
+  const [liveMonitors, setLiveMonitors] = useState<DeviceDisplay[]>([]);
   const inventoriedDisplays = useMemo(() => {
     const displays = (inventory?.displays || []).filter((display) => display.deviceName);
     return [...displays].sort((left, right) => {
@@ -367,15 +381,64 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       return y !== 0 ? y : (left.positionX ?? 0) - (right.positionX ?? 0);
     });
   }, [inventory?.displays]);
+  // Topologia conhecida: inventário cacheado enriquecido com a lista viva
+  // que o agente publica no estado started da sessão (0.8.10+). O merge por
+  // deviceName cobre dispositivos cujo inventário é antigo ou está vazio.
+  const knownDisplays = useMemo(() => {
+    if (!liveMonitors.length) {
+      return inventoriedDisplays;
+    }
+    const merged = new Map<string, DeviceDisplay>();
+    inventoriedDisplays.forEach((display) => {
+      if (display.deviceName) {
+        merged.set(display.deviceName, display);
+      }
+    });
+    liveMonitors.forEach((display) => {
+      if (display.deviceName) {
+        merged.set(display.deviceName, display);
+      }
+    });
+    return [...merged.values()].sort((left, right) => {
+      const y = (left.positionY ?? 0) - (right.positionY ?? 0);
+      if (y !== 0) {
+        return y;
+      }
+      const x = (left.positionX ?? 0) - (right.positionX ?? 0);
+      return x !== 0 ? x : (left.deviceName ?? "").localeCompare(right.deviceName ?? "");
+    });
+  }, [inventoriedDisplays, liveMonitors]);
+  const applyLiveMonitors = useCallback((monitors: unknown) => {
+    if (!Array.isArray(monitors)) {
+      return;
+    }
+    const mapped = monitors
+      .map((monitor): DeviceDisplay | null => {
+        const row = monitor as StreamMonitorInfo;
+        if (!row?.device_name) {
+          return null;
+        }
+        return {
+          deviceName: row.device_name, name: row.name,
+          positionX: row.x ?? 0, positionY: row.y ?? 0,
+          resolutionWidth: row.width ?? 0, resolutionHeight: row.height ?? 0,
+          primary: !!row.primary, state: "connected",
+        };
+      })
+      .filter((display): display is DeviceDisplay => display !== null);
+    if (mapped.length) {
+      setLiveMonitors(mapped);
+    }
+  }, []);
   const monitorOptions = useMemo<MonitorOption[]>(() => {
-    const primary = inventoriedDisplays.find((display) => display.primary);
+    const primary = knownDisplays.find((display) => display.primary);
     const primaryDetails = primary ? [displayDimensions(primary), displayScale(primary)].filter(Boolean).join(" · ") : "";
     const options: MonitorOption[] = [{
       value: "primary",
       label: primaryDetails ? `${t("Monitor primário")} · ${primaryDetails}` : t("Monitor primário"),
       description: primary?.deviceName,
     }];
-    inventoriedDisplays.forEach((display, index) => {
+    knownDisplays.forEach((display, index) => {
       if (!display.deviceName) {
         return;
       }
@@ -388,15 +451,15 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     // O modo all não depende do inventário detalhado: a área virtual é
     // resolvida pelo próprio agente. Ele continua oferecido quando o
     // inventário ainda não chegou ou veio de antes da atualização do agente.
-    if (inventoriedDisplays.length !== 1) {
-      const bounds = monitorInventoryBounds(inventoriedDisplays);
+    if (knownDisplays.length !== 1) {
+      const bounds = monitorInventoryBounds(knownDisplays);
       options.push({
         value: "all",
         label: bounds ? `${t("Todos os monitores")} · ${bounds.width}×${bounds.height}` : t("Todos os monitores"),
       });
     }
     return options;
-  }, [inventoriedDisplays, t]);
+  }, [knownDisplays, t]);
 
   const sessionOptions = useMemo<MonitorOption[]>(() => {
     const options: MonitorOption[] = [{ value: "", label: t("Automática (console)") }];
@@ -433,13 +496,13 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   }, [sessionOptions, sessionSelection, selectSession]);
 
   useEffect(() => {
-    if (!inventory?.displays?.length || monitorSelection === "primary" || monitorSelection === "all") {
+    if (!knownDisplays.length || monitorSelection === "primary" || monitorSelection === "all") {
       return;
     }
     if (!monitorOptions.some((option) => option.value === monitorSelection)) {
       selectMonitor("primary");
     }
-  }, [inventory?.displays?.length, monitorOptions, monitorSelection, selectMonitor]);
+  }, [knownDisplays.length, monitorOptions, monitorSelection, selectMonitor]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -449,6 +512,17 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   const wsRef = useRef<WebSocket | null>(null);
   const codecRef = useRef<"jpeg-tiles" | "h264">("jpeg-tiles");
   const [codec, setCodec] = useState<"jpeg-tiles" | "h264">("jpeg-tiles");
+  // Troca de monitor em sessão viva: o helper h264 recria o backend a
+  // partir da 0.8.10; no codec jpeg-tiles a troca segue exigindo reinício.
+  const liveMonitorCapable = windowsDevice
+    && versionAtLeast(device.agent_version, 0, 8, 10)
+    && codec === "h264";
+  const selectMonitorLive = useCallback((value: string) => {
+    selectMonitor(value);
+    if (liveMonitorCapable && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "monitor", monitor_selection: value }));
+    }
+  }, [liveMonitorCapable, selectMonitor]);
   const streamRef = useRef<StreamSession | null>(null);
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<ArrayBuffer | null>(null);
@@ -759,6 +833,9 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
           if (message.mechanism) {
             setMechanism(message.mechanism);
           }
+          if (message.monitors) {
+            applyLiveMonitors(message.monitors);
+          }
           if (message.state === "started") {
             setPhase("started");
           } else if (message.state === "ended" || message.state === "failed") {
@@ -820,6 +897,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     if (!forceJpeg) {
       iceFallbackUsedRef.current = false;
       setStreamNotice("");
+      setLiveMonitors([]);
     }
     resetControl();
     setPhase("starting");
@@ -836,6 +914,23 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       const bitrateForQuality = (value: number) => (value >= 85 ? 4000 : value >= 70 ? 1500 : 600);
       const monitorPayload = monitorCapable ? { monitor_selection: monitorSelectionRef.current } : {};
       const sessionPayload = sessionCapable && sessionSelectionRef.current ? { session_selection: sessionSelectionRef.current } : {};
+      // Resolución entregada: el lienzo "todos los monitores" y cada monitor
+      // individual se piden en su dimensión nativa (hasta 4096 por eje) en
+      // vez del default 1920×1080 — un virtual de 4480×1440 comprimido a
+      // 1920×618 dejaba ~1100px por monitor. El bitrate escala con el área.
+      const pickedDisplay = knownDisplays.find((display) => display.deviceName === monitorSelectionRef.current);
+      const outBounds = monitorSelectionRef.current === "all"
+        ? monitorInventoryBounds(knownDisplays)
+        : pickedDisplay?.resolutionWidth && pickedDisplay?.resolutionHeight
+          ? { width: pickedDisplay.resolutionWidth, height: pickedDisplay.resolutionHeight }
+          : null;
+      const resPayload = outBounds
+        ? { max_width: Math.min(outBounds.width, 4096), max_height: Math.min(outBounds.height, 4096) }
+        : {};
+      const bitrateScale = outBounds
+        ? Math.min(3, Math.max(1, (outBounds.width * outBounds.height) / (1920 * 1080)))
+        : 1;
+      const bitrateKbps = Math.min(12000, Math.round(bitrateForQuality(quality) * bitrateScale));
 
       let stream: StreamSession | null = null;
       let usedCodec: "jpeg-tiles" | "h264" = "jpeg-tiles";
@@ -843,7 +938,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         try {
           const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
             method: "POST",
-            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateForQuality(quality), ...monitorPayload, ...sessionPayload },
+            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateKbps, ...monitorPayload, ...sessionPayload, ...resPayload },
           });
           stream = response.stream;
           usedCodec = "h264";
@@ -865,7 +960,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
           try {
             const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
               method: "POST",
-              body: { fps: fpsTarget, quality, method: "auto", ...monitorPayload, ...sessionPayload },
+              body: { fps: fpsTarget, quality, method: "auto", ...monitorPayload, ...sessionPayload, ...resPayload },
             });
             stream = response.stream;
           } catch (error) {
@@ -903,6 +998,9 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             if (message.type === "state") {
               if (message.mechanism) {
                 setMechanism(message.mechanism);
+              }
+              if (message.monitors) {
+                applyLiveMonitors(message.monitors);
               }
               if (message.state === "started") {
                 setPhase("started");
@@ -1175,7 +1273,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         {monitorCapable ? (
           <label
             className="flex items-center gap-1.5 text-xs text-slate-300"
-            title={active
+            title={active && !liveMonitorCapable
               ? t("Encerre a visualização para selecionar outro monitor. A seleção não muda no meio de uma sessão ativa.")
               : t("Seleciona qual monitor remoto será visualizado e controlado nesta sessão.")}
           >
@@ -1183,8 +1281,8 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             <select
               className="max-w-72 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs disabled:opacity-60"
               value={monitorSelection}
-              onChange={(event) => selectMonitor(event.target.value)}
-              disabled={active}
+              onChange={(event) => selectMonitorLive(event.target.value)}
+              disabled={active && !liveMonitorCapable}
             >
               {monitorOptions.map((option) => (
                 <option key={option.value} value={option.value} title={option.description || option.label}>

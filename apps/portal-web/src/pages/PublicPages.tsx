@@ -685,6 +685,50 @@ function SupportPage() {
           <FeatureCard icon="shield" title={t("Suporte de conta")} tone="white">{t("Acesso, confirmação de e-mail, recuperação de senha, MFA e segurança da conta comercial — sempre sem solicitar senha ou código TOTP.")}</FeatureCard>
         </div>
 
+        <div className="mt-10">
+          <SectionHeading
+            eyebrow={t("Compatibilidade")}
+            title={t("Requisitos mínimos e plataformas homologadas")}
+            description={t("Esta lista é intencionalmente conservadora: publicamos somente plataformas já validadas em operação real. As especificações podem sofrer revisão até o lançamento final do produto.")}
+          />
+          <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <ContentPanel eyebrow={t("Servidor DMC")} title={t("Plataformas e dimensionamento")}>
+              <CheckList items={[
+                t("Windows Server 2022 e 2025 x64 (MSI); Windows 11 Pro/Enterprise x64 apenas para laboratório ou pequenas instalações não críticas."),
+                t("Ubuntu Server 22.04 LTS e 24.04 LTS com systemd (DEB) — amd64 como plataforma principal e arm64 em suporte controlado para ambientes validados."),
+                t("Outras distribuições Linux podem funcionar, mas exigem validação própria antes de uso operacional."),
+                t("Referência para até 50 dispositivos e 2 sessões remotas simultâneas: 2 vCPU, 4 GB de RAM, 80 GB em SSD local e 10 Mbps simétricos."),
+                t("Até 250 dispositivos e 10 sessões: 4 vCPU, 8 GB, 200 GB SSD e 50 Mbps; até 1.000 e 25 sessões: 8 vCPU, 16 GB, 500 GB e 200 Mbps."),
+                t("Portas: TCP 8080 (console e API) e UDP 49999 (vídeo do desktop remoto); saída HTTPS ao portal de licenciamento e relógio sincronizado."),
+                t("Instalação sempre em disco local; nesta fase o serviço usa HTTP simples — mantenha-o em rede controlada ou atrás de reverse proxy com TLS."),
+              ]} />
+            </ContentPanel>
+            <ContentPanel eyebrow={t("Agente Windows")} title={t("Plataformas suportadas")}>
+              <CheckList items={[
+                t("Windows 11 x64 e Windows Server 2022/2025 x64 são as plataformas principais (MSI)."),
+                t("Windows 10 x64 apenas em edições LTSC/ESU ainda suportadas, como compatibilidade."),
+                t("Windows Server 2012 R2 e anteriores: somente pelo pacote do sabor legado, com conjunto reduzido de recursos — sem terminal remoto ConPTY — e ciclo de vida transitório."),
+                t("Windows ARM64: ainda sem pacote nativo; a emulação x64 pode funcionar, mas não é uma configuração homologada."),
+                t("Mínimo recomendado: 150 MB de RAM livre em repouso, 250 MB de disco, saída TCP ao servidor e relógio sincronizado."),
+              ]} />
+            </ContentPanel>
+            <ContentPanel eyebrow={t("Agente Linux")} title={t("Plataformas suportadas")}>
+              <CheckList items={[
+                t("Ubuntu 22.04/24.04 e Debian 12 com systemd, nas arquiteturas amd64 e arm64 (DEB)."),
+                t("Outras distribuições compatíveis com systemd podem funcionar, mas exigem validação antes de uso amplo."),
+                t("O agente executa como root nesta etapa — terminal, comandos e administração do sistema exigem privilégio."),
+                t("Desktop remoto em Linux: visualização em sessões X11 e captura estática em X11/Wayland de melhor esforço; controle de input e terminal em contexto de usuário permanecem exclusivos do Windows nesta fase."),
+                t("Atualização remota assinada disponível a partir do agente 0.1.41; versões anteriores exigem uma atualização manual inicial."),
+              ]} />
+            </ContentPanel>
+          </div>
+          <div className="mt-5">
+            <MiniCard title={t("Antes de dimensionar")}>
+              {t("Estas especificações refletem somente o que já foi homologado nesta fase e podem sofrer revisão até o lançamento final do produto. Novas plataformas entram na lista apenas após validação; para ambientes fora desta lista ou portes maiores, fale com o suporte antes de implantar.")}
+            </MiniCard>
+          </div>
+        </div>
+
         <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[1.05fr_0.95fr]">
           <ContentPanel eyebrow={t("Antes de abrir uma solicitação")} title={t("Checklist de diagnóstico inicial")}>
             <CheckList items={[

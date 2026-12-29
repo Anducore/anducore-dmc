@@ -44,6 +44,9 @@ const (
 	// injeção e RandR para geometria de monitores).
 	minimumLinuxDesktopControlAgentVersion       = "0.8.5"
 	minimumLinuxDesktopStreamMonitorAgentVersion = "0.8.5"
+	// Troca de monitor sem reiniciar a sessão existe no helper h264 desde a
+	// 0.8.10 — agentes anteriores ignorariam o campo silenciosamente.
+	minimumDesktopLiveMonitorAgentVersion = "0.8.10"
 
 	maxRunningDesktopStreamsGlobal = 4
 	desktopStreamStartTimeout      = 30 * time.Second
@@ -92,6 +95,11 @@ type desktopStreamSession struct {
 	error     string
 	mechanism string
 	codec     string
+
+	// monitors é a topologia viva reportada pelo agente no estado started —
+	// permite ao console oferecer seleção individual mesmo com inventário
+	// cacheado desatualizado.
+	monitors []*agentv1.DesktopMonitorInfo
 
 	// lastKeyframeRequestAt limita os pedidos de reparo de keyframe enviados
 	// ao agente quando frames são descartados no relé — cada descarte
@@ -317,8 +325,9 @@ type desktopStreamSnapshot struct {
 	BytesReceived    uint64 `json:"bytes_received"`
 	AgentFrames      uint64 `json:"agent_frames,omitempty"`
 	AgentBytes       uint64 `json:"agent_bytes,omitempty"`
-	ViewerAttached   bool   `json:"viewer_attached"`
-	CreatedAt        int64  `json:"created_at"`
+	ViewerAttached   bool                            `json:"viewer_attached"`
+	Monitors         []*agentv1.DesktopMonitorInfo   `json:"monitors,omitempty"`
+	CreatedAt        int64                           `json:"created_at"`
 	StartedAt        int64  `json:"started_at,omitempty"`
 	EndedAt          int64  `json:"ended_at,omitempty"`
 }
@@ -341,6 +350,7 @@ func snapshotDesktopStreamLocked(session *desktopStreamSession) desktopStreamSna
 		FramesDropped: manager.framesDropped, BytesReceived: manager.bytesReceived,
 		AgentFrames: manager.agentFrames, AgentBytes: manager.agentBytes,
 		ViewerAttached: manager.viewer != nil || manager.h264Viewer != nil, CreatedAt: manager.createdAt.UnixMilli(),
+		Monitors: manager.monitors,
 	}
 	if !manager.startedAt.IsZero() {
 		snap.StartedAt = manager.startedAt.UnixMilli()
@@ -376,11 +386,11 @@ func (s *Server) finishDesktopStream(sessionID, state, message string, agentStat
 	manager.mu.Unlock()
 
 	if viewer != nil {
-		viewer.notifyState(state, message, session.mechanism)
+		viewer.notifyState(state, message, session.mechanism, session.monitors)
 		viewer.close()
 	}
 	if rtcViewer != nil {
-		rtcViewer.notifyState(state, message, session.mechanism)
+		rtcViewer.notifyState(state, message, session.mechanism, session.monitors)
 	}
 	s.logger.Info("sessão de visualização remota encerrada", "stream_id", sessionID, "device_id", session.deviceID, "state", state, "reason", message, "frames_received", session.framesReceived)
 	s.auditDesktopStreamFinished(session)
@@ -509,14 +519,15 @@ func (s *Server) completeDesktopStreamState(deviceID string, state *agentv1.Desk
 			session.state = "started"
 			session.startedAt = time.Now()
 			session.mechanism = state.GetMechanism()
+			session.monitors = state.GetMonitors()
 			viewer := session.viewer
 			rtcViewer := session.h264Viewer
 			manager.mu.Unlock()
 			if viewer != nil {
-				viewer.notifyState("started", "", state.GetMechanism())
+				viewer.notifyState("started", "", state.GetMechanism(), state.GetMonitors())
 			}
 			if rtcViewer != nil {
-				rtcViewer.notifyState("started", "", state.GetMechanism())
+				rtcViewer.notifyState("started", "", state.GetMechanism(), state.GetMonitors())
 			}
 			return
 		}
@@ -571,13 +582,16 @@ func encodeDesktopStreamViewerFrame(frame *agentv1.DesktopStreamFrame) []byte {
 	return buffer
 }
 
-func (v *desktopStreamViewer) notifyState(state, message, mechanism string) {
+func (v *desktopStreamViewer) notifyState(state, message, mechanism string, monitors []*agentv1.DesktopMonitorInfo) {
 	notification := map[string]any{"type": "state", "state": state}
 	if message != "" {
 		notification["error"] = message
 	}
 	if mechanism != "" {
 		notification["mechanism"] = mechanism
+	}
+	if len(monitors) > 0 {
+		notification["monitors"] = monitors
 	}
 	data, err := json.Marshal(notification)
 	if err != nil {
@@ -1076,7 +1090,7 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 	// Notifica o estado atual imediatamente, para que um visualizador que
 	// conecta depois do started não fique esperando.
 	if session.state == "started" {
-		viewer.notifyState("started", "", session.mechanism)
+		viewer.notifyState("started", "", session.mechanism, session.monitors)
 	}
 
 	// Loop de leitura: estatísticas do navegador alimentam a adaptação de
@@ -1117,6 +1131,7 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 			Dropped     uint64         `json:"dropped,omitempty"`
 			Enabled     bool           `json:"enabled,omitempty"`
 			Input       *rtcInputEvent `json:"input,omitempty"`
+		MonitorSelection string   `json:"monitor_selection,omitempty"`
 		}
 		if err := conn.ReadJSON(&message); err != nil {
 			return
@@ -1214,6 +1229,39 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: session.inputSequence,
 				},
 			}})
+		case "monitor":
+			// Troca de monitor ao vivo: a seleção viaja ao helper pelo canal
+			// de controle e o backend de captura é recriado sem encerrar a
+			// sessão. Exige codec h264 (o pipeline jpeg-tiles não implementa
+			// a troca em andamento) e agente com o campo novo.
+			sel := strings.TrimSpace(message.MonitorSelection)
+			if !desktopStreamMonitorSelectionValid(sel) {
+				viewer.sendControlNotice("error", "seleção de monitor inválida", false)
+				continue
+			}
+			if session.codec != "h264" {
+				viewer.sendControlNotice("error", "troca de monitor ao vivo exige o codec h264 nesta etapa", false)
+				continue
+			}
+			comparison, cmpErr := updatemeta.CompareVersions(device.AgentVersion.String, minimumDesktopLiveMonitorAgentVersion)
+			if !device.AgentVersion.Valid || cmpErr != nil || comparison < 0 {
+				viewer.sendControlNotice("error", "troca de monitor ao vivo exige agente na versão "+minimumDesktopLiveMonitorAgentVersion+" ou superior", false)
+				continue
+			}
+			s.desktopStreams.mu.Lock()
+			previous := session.monitorSelection
+			session.monitorSelection = sel
+			s.desktopStreams.mu.Unlock()
+			if previous != sel {
+				s.audit(context.Background(), sql.NullString{String: current.User.ID, Valid: true}, "device.desktop_stream_monitor_changed", "device", deviceID, map[string]any{
+					"stream_id": session.id, "monitor_selection": sel, "previous": previous,
+				}, "")
+				monitorSel := sel
+				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, MonitorSelection: &monitorSel},
+				}})
+			}
+			viewer.sendControlNotice("monitor", sel, true)
 		case "set_params":
 			fps := message.FPS
 			quality := message.Quality

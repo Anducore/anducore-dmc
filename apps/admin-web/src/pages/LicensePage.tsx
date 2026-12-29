@@ -108,9 +108,9 @@ export default function LicensePage() {
     try {
       const response = await api<LicenseStatusResponse>("/license/renew", { method: "POST" });
       setLicense(response.license_status);
-      setNotice("Licença renovada com sucesso.");
+      setNotice("Licença atualizada com sucesso.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Não foi possível renovar a licença."));
+      setError(cause instanceof Error ? cause.message : t("Não foi possível baixar a licença atualizada."));
       await load(false);
     } finally {
       setRenewing(false);
@@ -147,7 +147,7 @@ export default function LicensePage() {
         description={t("Ative esta instalação no portal comercial e acompanhe validade, renovação e capacidade licenciada.")}
         actions={license && !license.activation_required ? (
           <Button variant="secondary" loading={renewing} onClick={() => void renew()}>
-            {t("Renovar agora")}
+            {t("Baixar licença atualizada")}
           </Button>
         ) : undefined}
       />
@@ -203,7 +203,7 @@ export default function LicensePage() {
             </Alert>
           ) : null}
           {license.renewal_due && license.status === "valid" ? (
-            <Alert variant="info">{t("A renovação periódica está pendente. O servidor tentará renovar automaticamente; você também pode renovar manualmente.")}</Alert>
+            <Alert variant="info">{t("A atualização periódica da licença está pendente. O servidor tentará baixar a licença atualizada automaticamente; você também pode baixá-la agora.")}</Alert>
           ) : null}
           {license.last_error ? <Alert variant="error">{license.last_error}</Alert> : null}
 
@@ -211,7 +211,7 @@ export default function LicensePage() {
             <StatCard
               label={t("Estado da licença")}
               value={<StatusBadge tone={statusTone(license.status)}>{statusLabel(license.status, t)}</StatusBadge>}
-              hint={license.renewal_due ? t("Renovação pendente") : t("Renovação em dia")}
+              hint={license.renewal_due ? t("Atualização pendente") : t("Atualização em dia")}
               tone={statusTone(license.status)}
             />
             <StatCard

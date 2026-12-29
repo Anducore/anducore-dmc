@@ -2,6 +2,14 @@
 
 Este arquivo registra os marcos que já foram concluídos e validados no projeto. Ele deve conter apenas avanços efetivamente alcançados; falhas, problemas e contornos ficam em `docs/decisions/problemas-e-solucoes.md`.
 
+## 2026-12-28 — Versão 0.8.10: troca de monitor em sessão viva, topologia publicada pela sessão e compositor DXGI validado sob hot-plug real
+
+- A seleção de monitor da visualização remota deixou de exigir reiniciar o stream: em agentes 0.8.10 com codec h264/WebRTC o seletor do console permanece habilitado durante a sessão e a troca viaja por `DesktopStreamUpdate.monitor_selection` (proto novo) até o helper, que recria o backend de captura em voo — validado no helper com transições `all → \\.\DISPLAYn → primary → all` sem fallback GDI.
+- O agente passa a publicar a topologia viva de monitores no estado `started` (`DesktopMonitorInfo`, `EnumerateDisplays` no Windows, conectores DRM no Linux); o servidor a repassa aos viewers e ao snapshot REST, e o console faz merge com o inventário — fecha o caso de campo do dropdown sem monitores individuais por inventário pré-0.7.8.
+- O console passa a pedir resolução de entrega proporcional à topologia (espaço virtual no modo "todos", resolução nativa por monitor, teto 4096/eixo) e bitrate escalado pela área — elimina o canvas 4480×1440 comprimido a ~1920×618 do default do servidor.
+- Hot-plug real no Windows validado: 6 transições `SetDisplayConfig` + `pnputil` no monitor com zero fallback GDI no compositor — morte de worker por `INVALID_CALL` passou a ser arbitrada pela reenumeração de topologia (janela de assentamento + rebuild sobre assinatura estável com cota), e o canvas só é entregue depois que todos os workers produzem.
+- Correções derivadas do ensaio: `rebuild_backend` solta o backend anterior antes de criar o novo (duas `DuplicateOutput` na mesma saída falhavam a reconstrução) e a resolução Linux aceita nomes divergentes DRM×RandR do vmwgfx por comparação normalizada.
+
 ## 2026-12-28 — 0.8.6: papel local `manager` — administração completa sem gestão de usuários
 
 - Novo papel de usuário local `manager`: tem todos os poderes administrativos de `admin` sobre dispositivos e a instalação — aprovação/remoção, grupos, políticas de consentimento e de arquivos, concessões e exceções RBAC, licenciamento, backup, auditoria, implantação remota, atualizações e configurações — mas não cria/edita usuários locais nem redefine senha ou MFA de outras contas; as quatro mutações de administração de usuários seguem exclusivas de `admin`.

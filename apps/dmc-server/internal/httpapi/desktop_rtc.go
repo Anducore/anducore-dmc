@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -108,8 +109,10 @@ type rtcSignalMessage struct {
 	DecodeMS    float64         `json:"decode_ms,omitempty"`
 	// Controle remoto: set_control carrega Enabled; control devolve o estado
 	// efetivo ao operador; input carrega um evento de input a injetar.
-	Enabled     bool               `json:"enabled,omitempty"`
-	Input       *rtcInputEvent     `json:"input,omitempty"`
+	// monitor carrega a troca de monitor em sessão viva (0.8.10+).
+	Enabled          bool           `json:"enabled,omitempty"`
+	Input            *rtcInputEvent `json:"input,omitempty"`
+	MonitorSelection string         `json:"monitor_selection,omitempty"`
 }
 
 // rtcInputEvent é o evento de input remoto vindo do navegador, espelhando
@@ -151,13 +154,16 @@ func (v *rtcViewer) writeSignal(message rtcSignalMessage) {
 
 // notifyState espelha os eventos de estado da sessão no canal de sinalização,
 // mesmo vocabulário do visualizador de tiles.
-func (v *rtcViewer) notifyState(state, message, mechanism string) {
+func (v *rtcViewer) notifyState(state, message, mechanism string, monitors []*agentv1.DesktopMonitorInfo) {
 	payload := map[string]any{"type": "state", "state": state}
 	if message != "" {
 		payload["error"] = message
 	}
 	if mechanism != "" {
 		payload["mechanism"] = mechanism
+	}
+	if len(monitors) > 0 {
+		payload["monitors"] = monitors
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -310,7 +316,7 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 	// Visualizador que conecta depois do started precisa do estado imediato,
 	// mesmo desenho do pipeline de tiles.
 	if alreadyStarted {
-		viewer.notifyState("started", "", session.mechanism)
+		viewer.notifyState("started", "", session.mechanism, session.monitors)
 	}
 
 	defer func() {
@@ -432,6 +438,34 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 				}})
 			}
 			viewer.writeSignal(rtcSignalMessage{Type: "control", Enabled: message.Enabled})
+		case "monitor":
+			// Troca de monitor em sessão viva: mesmo gate da variante de tiles —
+			// a seleção é validada contra o vocabulário e o agente precisa da
+			// 0.8.10, quando o helper aprendeu a reconstruir o backend em voo.
+			sel := strings.TrimSpace(message.MonitorSelection)
+			if !desktopStreamMonitorSelectionValid(sel) {
+				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: "seleção de monitor inválida"})
+				continue
+			}
+			comparison, cmpErr := updatemeta.CompareVersions(device.AgentVersion.String, minimumDesktopLiveMonitorAgentVersion)
+			if !device.AgentVersion.Valid || cmpErr != nil || comparison < 0 {
+				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: "troca de monitor ao vivo exige agente na versão " + minimumDesktopLiveMonitorAgentVersion + " ou superior"})
+				continue
+			}
+			s.desktopStreams.mu.Lock()
+			previous := session.monitorSelection
+			session.monitorSelection = sel
+			s.desktopStreams.mu.Unlock()
+			if previous != sel {
+				s.audit(context.Background(), sql.NullString{String: user.ID, Valid: true}, "device.desktop_stream_monitor_changed", "device", deviceID, map[string]any{
+					"stream_id": session.id, "monitor_selection": sel, "previous": previous,
+				}, "")
+				monitorSel := sel
+				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, MonitorSelection: &monitorSel},
+				}})
+			}
+			viewer.writeSignal(rtcSignalMessage{Type: "monitor", Error: sel})
 		case "input":
 			if message.Input == nil {
 				continue

@@ -506,7 +506,7 @@ PORTAL_PADDLE_PRICE_UNLIMITED_ANNUAL=pri_...
 
 O checkout só é reportado como disponível quando a API key, o segredo do webhook, o token client-side e todos os price IDs estiverem configurados. Quando `PORTAL_PADDLE_ENVIRONMENT` é `sandbox` ou `production`, o portal-api falha na inicialização se algum desses itens estiver ausente, evitando operar parcialmente configurado. O token client-side pode circular no navegador; a API key e o segredo de webhook são montados como Docker secrets. A criação da transação usa `custom_data` interno, price ID e quantidade iniciais. Como uma transação não pode ser marcada como `billed` antes de possuir cliente/endereço completos, o overlay Paddle pode permitir ajuste de quantidade antes do pagamento; o portal reconcilia pedido e assinatura com a quantidade real informada pelos webhooks, nunca com a conclusão visual do navegador. A concessão de capacidade depende exclusivamente de webhooks assinados e processados com sucesso.
 
-Em sandbox, o fluxo de validação é criar o checkout em **Assinaturas**, abrir o link, pagar com cartão de teste do Paddle, confirmar `transaction.completed`/`subscription.created` nos logs e na auditoria, ver a assinatura ativa no portal e usar **Renovar agora** no servidor DMC para observar o novo `device_limit`. Em produção, repita inicialmente com uma compra real controlada de baixo valor somente depois da aprovação contratual do Paddle e da revisão jurídica/fiscal.
+Em sandbox, o fluxo de validação é criar o checkout em **Assinaturas**, abrir o link, pagar com cartão de teste do Paddle, confirmar `transaction.completed`/`subscription.created` nos logs e na auditoria, ver a assinatura ativa no portal e usar **Baixar licença atualizada** no servidor DMC para observar o novo `device_limit`. Em produção, repita inicialmente com uma compra real controlada de baixo valor somente depois da aprovação contratual do Paddle e da revisão jurídica/fiscal.
 
 ### 6.7 Publicar artefatos de download
 
@@ -1709,11 +1709,11 @@ Com interface web:
 5. Em **Códigos**, gere um código de ativação e copie o valor exibido uma única vez.
 6. No console administrativo do servidor DMC, abra **Licenciamento**, cole o código e ative a instalação.
 7. Verifique no servidor estado `valid`, plano `free`, capacidade `5` e datas de emissão/expiração.
-8. Use **Renovar agora** e confirme incremento de `license_version`.
+8. Use **Baixar licença atualizada** e confirme incremento de `license_version`.
 9. Em **Instalações** no portal, confirme nome, fingerprint, versão do servidor, último contato, plano, limite e versão/status da licença mais recente.
 10. Aprove dispositivos até a capacidade e confirme que a aprovação excedente retorna `license_capacity_exceeded`.
 11. Com Paddle sandbox configurado, em **Assinaturas** selecione instalação, produto, ciclo e quantidade; crie o checkout, conclua o pagamento de teste em `/checkout`, aguarde os webhooks e confirme assinatura ativa, pedido concluído e e-mail de ativação.
-12. Use **Renovar agora** no servidor DMC e confirme que o `device_limit` passou a somar franquia gratuita e capacidade comercial. Sem renovação manual, a renovação automática continua ocorrendo no ciclo normal de até 24 horas.
+12. Use **Baixar licença atualizada** no servidor DMC e confirme que o `device_limit` passou a somar franquia gratuita e capacidade comercial. Sem renovação manual, a renovação automática continua ocorrendo no ciclo normal de até 24 horas.
 13. Simule ou aguarde um evento `subscription.past_due` e confirme que a capacidade permanece durante a tolerância de até sete dias, mas deixa de entrar nos próximos tokens depois dela.
 14. Cancele a renovação em **Assinaturas** com novo código MFA e confirme `cancel_at_period_end`; a capacidade deve permanecer somente até o fim do período já pago.
 15. Para testar recuperação de senha, use **Esqueci minha senha**, abra o link recebido e confirme que as sessões antigas são invalidadas.
