@@ -4,6 +4,12 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [Não lançado]
+
+### Corrigido
+
+- **Instalação do agente sobre estado órfão de instalações anteriores**: o CMD pré-configurado e a implantação remota Windows (WinRM e SMB/RPC) passam a limpar os restos de instalações anteriores antes do `msiexec` — encerram o serviço `DMCAgent` e processos remanescentes, removem `%ProgramData%\Anducore\DMC\Agent` e a chave `HKLM:\SOFTWARE\Anducore\DMC\Agent`. A identidade só é preservada quando o agente existente já aponta para o mesmo servidor (serviço presente + `dmc-agent.json` íntegro com `device_id` e `server_url` correspondente), evitando re-registro desnecessário em máquinas saudáveis — o CMD admite até 10.000 usos e pode rodar em frotas. Corrige a falha observada em campo em que um `dmc-agent.json` residual com `server_url` de instalação anterior (p.ex. `localhost`) fazia o agente recém-instalado ignorar o `SERVERURL` do bootstrap e nunca aparecer para aprovação — o estado do registro só preenche campos ausentes do JSON, que tem precedência.
+
 ## [0.8.10] — 2026-12-28 — troca de monitor em sessão viva, topologia viva de monitores e compositor DXGI sob hot-plug real
 
 ### Adicionado

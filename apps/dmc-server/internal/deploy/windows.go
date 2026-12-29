@@ -164,9 +164,42 @@ func windowsInstallScript(remoteMSI, remoteLog string, opts Options) string {
 		psSingleQuoted("ALLOWINSECUREHTTP=" + allowInsecure),
 		psSingleQuoted("/l*v"), psSingleQuoted(remoteLog),
 	}, ", ")
-	return fmt.Sprintf(`$arguments = @(%s)
+	return fmt.Sprintf(`$serverUrl = %s
+%s
+$arguments = @(%s)
 $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru
-exit $process.ExitCode`, arguments)
+exit $process.ExitCode`, psSingleQuoted(opts.ServerURL), WindowsAgentCleanupScript(), arguments)
+}
+
+// windowsAgentCleanupStatements descreve a pré-limpeza de estado órfão de
+// instalações anteriores do agente, executada antes do msiexec. A identidade
+// só é preservada quando já existe um agente funcional apontando para ESTE
+// servidor — serviço presente e dmc-agent.json íntegro com device_id e o
+// mesmo server_url. Em qualquer outro caso (JSON de outro servidor ou de
+// instalação já removida, arquivo corrompido, restos de desinstalação) o
+// serviço e os processos remanescentes são encerrados e o estado em
+// ProgramData e no registro é apagado, permitindo que o autorregistro ocorra
+// do zero. O chamador precisa definir a variável $serverUrl antes do trecho.
+func windowsAgentCleanupStatements() []string {
+	return []string{
+		`$stateDir = Join-Path $env:ProgramData 'Anducore\DMC\Agent'`,
+		`$jsonPath = Join-Path $stateDir 'dmc-agent.json'`,
+		`$keepIdentity = $false`,
+		`if ((Test-Path -LiteralPath $jsonPath) -and (Get-Service -Name DMCAgent -ErrorAction SilentlyContinue)) { try { $previous = Get-Content -LiteralPath $jsonPath -Raw | ConvertFrom-Json; $keepIdentity = ($previous.device_id -and ([string]$previous.server_url).TrimEnd('/') -eq $serverUrl.TrimEnd('/')) } catch { $keepIdentity = $false } }`,
+		`if ($keepIdentity) { Write-Output 'agente existente apontando para este servidor; identidade preservada' } else { $service = Get-Service -Name DMCAgent -ErrorAction SilentlyContinue; if ($null -ne $service -and $service.Status -ne 'Stopped') { Stop-Service -Name DMCAgent -Force -ErrorAction SilentlyContinue }; Get-Process -Name 'dmc-agent','dmc-stream-h264' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $stateDir) { Remove-Item -Recurse -Force -LiteralPath $stateDir -ErrorAction SilentlyContinue; Write-Output 'estado de instalacao anterior removido' }; Remove-Item -Recurse -Force -LiteralPath 'HKLM:\SOFTWARE\Anducore\DMC\Agent' -ErrorAction SilentlyContinue }`,
+	}
+}
+
+// WindowsAgentCleanupScript retorna a pré-limpeza em formato de script
+// multilinha, para embutir em sessões PowerShell remotas.
+func WindowsAgentCleanupScript() string {
+	return strings.Join(windowsAgentCleanupStatements(), "\n")
+}
+
+// WindowsAgentCleanupLine retorna a mesma pré-limpeza em linha única, para
+// embutir em "powershell -Command" ou arquivos .cmd.
+func WindowsAgentCleanupLine() string {
+	return strings.Join(windowsAgentCleanupStatements(), "; ") + ";"
 }
 
 // windowsPackage é o MSI selecionado para o alvo conforme a versão de NT

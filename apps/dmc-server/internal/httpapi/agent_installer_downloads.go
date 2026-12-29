@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/deploy"
 	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
@@ -45,17 +46,17 @@ set "DMC_ALLOW_INSECURE=%s"
 set "DMC_AGENT_VERSION=%s"
 
 echo Baixando e validando o agente Anducore DMC %s...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $ErrorActionPreference = 'Stop'; $serverUrl = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:DMC_SERVER_URL_B64)); $msi = Join-Path $env:TEMP ('Anducore-DMC-Agent-' + $env:DMC_AGENT_VERSION + '-x64.msi'); [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri ($serverUrl.TrimEnd('/') + '/api/v1/agent-updates/windows/x64/download') -OutFile $msi; $actual = (Get-FileHash -Algorithm SHA256 $msi).Hash.ToLowerInvariant(); if ($actual -ne $env:DMC_EXPECTED_SHA256.ToLowerInvariant()) { Remove-Item -Force $msi -ErrorAction SilentlyContinue; throw ('SHA-256 divergente: ' + $actual) }; $logPath = Join-Path $env:TEMP 'dmc-agent-install.log'; $quote = [char]34; $quotedMsi = $quote + $msi + $quote; $quotedLog = $quote + $logPath + $quote; $arguments = '/i ' + $quotedMsi + ' /qn /norestart SERVERURL=' + $serverUrl + ' ENROLLMENTCODE=' + $env:DMC_ENROLLMENT_CODE + ' ALLOWINSECUREHTTP=' + $env:DMC_ALLOW_INSECURE + ' /l*v ' + $quotedLog; $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru; if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) { throw ('msiexec retornou codigo ' + $process.ExitCode) }; Remove-Item -Force $msi -ErrorAction SilentlyContinue }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $ErrorActionPreference = 'Stop'; $serverUrl = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:DMC_SERVER_URL_B64)); %s $msi = Join-Path $env:TEMP ('Anducore-DMC-Agent-' + $env:DMC_AGENT_VERSION + '-x64.msi'); [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri ($serverUrl.TrimEnd('/') + '/api/v1/agent-updates/windows/x64/download') -OutFile $msi; $actual = (Get-FileHash -Algorithm SHA256 $msi).Hash.ToLowerInvariant(); if ($actual -ne $env:DMC_EXPECTED_SHA256.ToLowerInvariant()) { Remove-Item -Force $msi -ErrorAction SilentlyContinue; throw ('SHA-256 divergente: ' + $actual) }; $logPath = Join-Path $env:TEMP 'dmc-agent-install.log'; $quote = [char]34; $quotedMsi = $quote + $msi + $quote; $quotedLog = $quote + $logPath + $quote; $arguments = '/i ' + $quotedMsi + ' /qn /norestart SERVERURL=' + $serverUrl + ' ENROLLMENTCODE=' + $env:DMC_ENROLLMENT_CODE + ' ALLOWINSECUREHTTP=' + $env:DMC_ALLOW_INSECURE + ' /l*v ' + $quotedLog; $process = Start-Process -FilePath msiexec.exe -ArgumentList $arguments -Wait -PassThru; if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) { throw ('msiexec retornou codigo ' + $process.ExitCode) }; Remove-Item -Force $msi -ErrorAction SilentlyContinue }"
 if errorlevel 1 goto failed
 
-echo Agente instalado e autorregistro enviado. Aprove o dispositivo no console DMC.
+echo Agente instalado. Dispositivos novos aparecem para aprovacao no console DMC; instalacoes existentes mantem o registro atual.
 exit /b 0
 
 :failed
 echo.
 echo Falha na instalacao do agente. Verifique conectividade com o servidor, permissao de administrador e o log %%TEMP%%\dmc-agent-install.log.
 exit /b 1
-`, serverURLB64, enrollmentCode, sha256, allowInsecure, version, version)
+`, serverURLB64, enrollmentCode, sha256, allowInsecure, version, version, deploy.WindowsAgentCleanupLine())
 	return []byte(strings.ReplaceAll(script, "\n", "\r\n"))
 }
 

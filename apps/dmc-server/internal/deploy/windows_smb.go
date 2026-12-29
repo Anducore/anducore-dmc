@@ -80,6 +80,8 @@ func installWindowsSMB(ctx context.Context, target Target, opts Options, progres
 		allowInsecure = "1"
 	}
 	installScript := "@echo off\r\n" +
+		`set "DMC_SRV_URL=` + opts.ServerURL + `"` + "\r\n" +
+		`powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $serverUrl = $env:DMC_SRV_URL; ` + WindowsAgentCleanupLine() + ` }"` + "\r\n" +
 		`msiexec /i "C:\Windows\Temp\dmc-deploy\` + msiName + `" /qn /norestart` +
 		` SERVERURL="` + opts.ServerURL + `"` +
 		` ENROLLMENTCODE="` + opts.EnrollmentCode + `"` +
