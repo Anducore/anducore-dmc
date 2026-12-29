@@ -180,7 +180,7 @@ Poderão ser implementados progressivamente:
 
 Escopo futuro, sem compromisso de inclusão nas primeiras versões:
 
-- Companion app desktop opcional para recursos não suportados adequadamente pelo navegador.
+- Companion app desktop opcional para recursos não suportados adequadamente pelo navegador — antecipado por decisão do mantenedor (2026-12-29) para o item final da release 0.9.x; priorização em `docs/project/roadmap-executivo.md`.
 - Melhor suporte a gamepad e streaming interativo.
 - Arquitetura opcional de relay/NAT traversal.
 - Alta disponibilidade e escalabilidade horizontal avançada.

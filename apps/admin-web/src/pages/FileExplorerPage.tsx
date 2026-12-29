@@ -1562,7 +1562,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
     const diskCompatible = diskScanCompatible(device);
     const selected = pane.selectedEntry;
     const selectedFiles = selectedFileEntries(pane);
-    const files = pane.entries.filter((entry) => !entry.is_dir);
+    const listingEntries = [...pane.entries].sort((left, right) => Number(right.is_dir) - Number(left.is_dir));
     const rootPath = defaultPathForOS(device?.os_type);
     const paneDeviceOptions = deviceOptionsForPane(pane);
     const isWindowsDevice = Boolean(device && device.os_type?.toLowerCase() !== "linux");
@@ -1687,32 +1687,38 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
 
             <div className="max-h-[31rem] overflow-auto rounded-md border border-slate-800">
               <div className="divide-y divide-slate-800/70 md:hidden">
-                {files.map((entry) => {
-                  const isSelected = pane.fileSelection.paths.includes(entry.path);
-                  const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: false };
+                {listingEntries.map((entry) => {
+                  const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: entry.is_dir };
+                  const isSelected = entry.is_dir
+                    ? Boolean(pane.selectedEntry?.isDir && sameRemotePath(pane.selectedEntry.path, entry.path, device?.os_type))
+                    : pane.fileSelection.paths.includes(entry.path);
                   return (
                     <div key={entry.path} className={`flex items-center gap-2 px-3 py-2 ${isSelected ? "bg-cyan-500/10" : ""}`}>
                       <button
                         type="button"
                         title={entry.path}
                         className="flex min-w-0 flex-1 select-none items-center gap-2.5 rounded py-1 text-left"
-                        onClick={(event) => selectFile(side, selection, event)}
+                        onClick={(event) => entry.is_dir ? navigateTo(side, entry.path, selection) : selectFile(side, selection, event)}
                       >
-                        <span
-                          className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] leading-none transition-colors ${isSelected ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent hover:border-cyan-500/60"}`}
-                          title={t("Alternar seleção")}
-                          aria-hidden="true"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            selectFile(side, selection, { ctrlKey: true });
-                          }}
-                        >
-                          ✓
-                        </span>
+                        {entry.is_dir ? (
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-cyan-300" aria-hidden="true">▣</span>
+                        ) : (
+                          <span
+                            className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] leading-none transition-colors ${isSelected ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent hover:border-cyan-500/60"}`}
+                            title={t("Alternar seleção")}
+                            aria-hidden="true"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              selectFile(side, selection, { ctrlKey: true });
+                            }}
+                          >
+                            ✓
+                          </span>
+                        )}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm text-slate-200">{entry.name}</span>
                           <span className="mt-0.5 block text-[11px] text-slate-500">
-                            {formatBytes(entry.size_bytes)} • {formatTimestamp(entry.modified_at_ms)}
+                            {entry.is_dir ? t("Pasta") : formatBytes(entry.size_bytes)} • {formatTimestamp(entry.modified_at_ms)}
                           </span>
                         </span>
                         {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
@@ -1722,7 +1728,7 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                 })}
               </div>
               <div className="hidden md:block">
-              <DataTable minWidth="34rem">
+              <DataTable minWidth="34rem" tableClassName="table-fixed">
                 <TableHead>
                   <tr>
                     <Th>{t("Nome")}</Th>
@@ -1731,9 +1737,11 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                   </tr>
                 </TableHead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {files.map((entry) => {
-                    const isSelected = pane.fileSelection.paths.includes(entry.path);
-                    const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: false };
+                  {listingEntries.map((entry) => {
+                    const selection: SelectedPaneEntry = { path: entry.path, name: entry.name, isDir: entry.is_dir };
+                    const isSelected = entry.is_dir
+                      ? Boolean(pane.selectedEntry?.isDir && sameRemotePath(pane.selectedEntry.path, entry.path, device?.os_type))
+                      : pane.fileSelection.paths.includes(entry.path);
                     return (
                       <TableRow
                         key={entry.path}
@@ -1741,14 +1749,33 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                         draggable
                         tabIndex={0}
                         aria-selected={isSelected}
-                        onClick={(event) => selectFile(side, selection, event)}
+                        onClick={(event) => entry.is_dir ? selectDirectory(side, selection) : selectFile(side, selection, event)}
+                        onDoubleClick={() => {
+                          if (entry.is_dir) {
+                            navigateTo(side, entry.path, selection);
+                          }
+                        }}
                         onKeyDown={(event) => {
                           if (event.key === "Enter" || event.key === " ") {
                             event.preventDefault();
-                            selectFile(side, selection, event);
+                            if (entry.is_dir) {
+                              if (event.key === "Enter") {
+                                navigateTo(side, entry.path, selection);
+                              } else {
+                                selectDirectory(side, selection);
+                              }
+                            } else {
+                              selectFile(side, selection, event);
+                            }
                           }
                         }}
                         onDragStart={(event) => {
+                          if (entry.is_dir) {
+                            selectDirectory(side, selection);
+                            event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path: entry.path, name: entry.name, isDir: true }));
+                            event.dataTransfer.effectAllowed = "copy";
+                            return;
+                          }
                           const currentPane = panesRef.current[side];
                           const currentSelection = selectedFileEntries(currentPane);
                           const isPartOfSelection = currentSelection.some((item) => item.path === entry.path);
@@ -1759,26 +1786,32 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                           event.dataTransfer.setData(dmcFileDragType, JSON.stringify({ sourceSide: side, path: entry.path, name: entry.name, isDir: false, entries }));
                           event.dataTransfer.effectAllowed = "copy";
                         }}
+                        onDragOver={entry.is_dir ? allowInternalDrop : undefined}
+                        onDrop={entry.is_dir ? (event) => handleTreeDirectoryDrop(side, entry.path, event) : undefined}
                       >
                         <Td>
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              role="checkbox"
-                              aria-checked={isSelected}
-                              className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] leading-none transition-colors ${isSelected ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent hover:border-cyan-500/60"}`}
-                              title={t("Alternar seleção")}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                selectFile(side, selection, { ctrlKey: true });
-                              }}
-                            >
-                              ✓
-                            </span>
+                            {entry.is_dir ? (
+                              <span className="flex h-4 w-4 shrink-0 items-center justify-center text-cyan-300" aria-hidden="true">▣</span>
+                            ) : (
+                              <span
+                                role="checkbox"
+                                aria-checked={isSelected}
+                                className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border text-[10px] leading-none transition-colors ${isSelected ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent hover:border-cyan-500/60"}`}
+                                title={t("Alternar seleção")}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  selectFile(side, selection, { ctrlKey: true });
+                                }}
+                              >
+                                ✓
+                              </span>
+                            )}
                             <span className="min-w-0 truncate text-slate-200" title={entry.path}>{entry.name}</span>
                             {entry.is_symlink ? <span className="rounded border border-amber-500/30 px-1 text-[10px] text-amber-300">link</span> : null}
                           </div>
                         </Td>
-                        <Td className="text-slate-400">{formatBytes(entry.size_bytes)}</Td>
+                        <Td className="text-slate-400">{entry.is_dir ? "—" : formatBytes(entry.size_bytes)}</Td>
                         <Td className="text-xs text-slate-500">{formatTimestamp(entry.modified_at_ms)}</Td>
                       </TableRow>
                     );
@@ -1786,8 +1819,8 @@ export default function FileExplorerPage({ initialDeviceId, canManageFileAccess 
                 </tbody>
               </DataTable>
               </div>
-              {!pane.loading && files.length === 0 && pane.deviceId && compatible && !pane.error ? (
-                <EmptyState title={t("Nenhum arquivo nesta pasta")} description={t("A pasta selecionada não contém arquivos visíveis; as subpastas aparecem na árvore à esquerda.")} />
+              {!pane.loading && listingEntries.length === 0 && pane.deviceId && compatible && !pane.error ? (
+                <EmptyState title={t("Nenhum item nesta pasta")} description={t("A pasta selecionada não contém arquivos ou pastas visíveis.")} />
               ) : null}
               {pane.loading ? <div className="px-4 py-8 text-center text-sm text-slate-400">{t("Carregando diretório...")}</div> : null}
             </div>

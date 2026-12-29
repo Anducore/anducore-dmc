@@ -1353,7 +1353,7 @@ Deploy de `portal-api` + `caddy` (commit `fbfa9cd`) com duas mudanças operacion
 
 A biblioteca de guias deixou de ser seção da página de ajuda e virou área dedicada em formato de documentação (commit `60039f1`, só `apps/portal-web`): painel esquerdo lista os nove guias planejados — com selo "Em elaboração" nos incompletos — e a direita renderiza o selecionado. `#/guias` abre direto o primeiro item (início rápido, promovido a "guia 0"). Guias completos: **início rápido, conta comercial, servidor local e ativação/licenciamento** — o caminho mínimo do convidado do beta até o servidor ativado.
 
-- conteúdo bilíngue como dados estruturados em `apps/portal-web/src/pages/guides-data.ts` (blocos `h2`/`p`/`list`/`commands`/`note`/`cta`, pt+en por bloco) — texto editorial longo fora do dicionário `translations-en.ts`, que continua cobrindo só o chrome da interface;
+- conteúdo bilíngue como dados estruturados em `apps/portal-web/src/pages/guides-data.ts` (blocos `h2`/`p`/`list`/`commands`/`note`/`cta`, pt+en por bloco) — texto editorial longo fora do dicionário `translations-en.ts`, que continua cobrindo só o chrome da interface; o mesmo modelo vale para as notas de versão em `apps/portal-web/src/pages/changelog-data.ts` (pt+en por entrada, `en` obrigatório);
 - roteamento: `parsePortalRoute` aceita `#/guias/{slug}` (slug desconhecido cai no início rápido via `guideBySlug`); `canonicalHashForRoute` devolve o permalink do guia;
 - deploy enxuto: `docker compose build caddy` + `up -d caddy` — nenhuma mudança de backend; validado visualmente em PT e EN (sidebar, badges, conteúdo e placeholders);
 - próximos guias (4–8) já têm slug e escopo definidos nos dados — completá-los é editar `blocks` e virar `available: true`, sem mexer em layout.

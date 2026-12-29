@@ -1,6 +1,6 @@
 # Roadmap executivo — Anducore DMC
 
-**Versão 0.4 — sincronizado com a linha de base 0.7.8 de 2026-12-22**
+**Versão 0.5 — sincronizado com a linha de base 0.8.5 de 2026-12-28**
 
 Este documento transforma a fila conceitual de recursos em uma proposta de releases priorizadas. Ele é o ponto de consulta rápido para decidir **o que vem primeiro**, **qual problema cada release resolve** e **quais dependências precisam ser respeitadas**.
 
@@ -61,12 +61,12 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 | **0.2.x — Operação diária** | Conta local, implantação, arquivos, diagnóstico, administração inicial e RBAC | R0/R1 | **Concluída funcionalmente**; refinamentos pontuais entram como backlog, não como nova grande frente. |
 | **0.4.x–0.7.x — Fundação do desktop remoto** | Streaming, controle Windows, consentimento, estabilidade e proteção do agente | R2/R0 | **Em curso/parcialmente entregue**; a base funciona, mas ainda não satisfaz todos os critérios de conclusão. |
 | **0.8.x — Conclusão do desktop remoto** | Multi-monitor, paridade H.264, indicação local, unattended, controle Linux e Wayland | R0/R2 | Transformar o desktop remoto de beta utilizável em recurso completo e consistente nas plataformas suportadas. |
-| **0.9.x — Controles avançados de sessão remota** | Multissessão, input local, áudio, tela cheia/teclas especiais, cortina de privacidade e RDP | R2 | Tornar o desktop remoto adequado a cenários reais de suporte, privacidade e multissessão. |
+| **0.9.x — Controles avançados de sessão remota** | Multissessão, input local, áudio, tela cheia/teclas especiais, cortina de privacidade, RDP e companion app desktop | R2 | Tornar o desktop remoto adequado a cenários reais de suporte, privacidade e multissessão, encerrando com o console nativo do operador. |
 | **0.10.x — Migração assistida entre servidores** | Transferência controlada de dispositivos/grupos/frota sem reinstalação manual | R2 | Permitir mudança de servidor/endereço com segurança, licenciamento correto e reconciliação. |
 | **0.11.x — Colaboração e monitoramento visual** | Chat, chamadas e mosaico de telas | R2 | Ampliar comunicação técnico–usuário e acompanhamento visual de múltiplos dispositivos. |
 | **0.12.x — Estabilização e produção-candidata** | Defeitos, desempenho, segurança, compatibilidade, backup/upgrade e documentação | Gate técnico | Transformar o conjunto entregue em versão sustentável e candidata a produção. |
 | **1.0.0 — Produção formal** | Endurecimento final, operação comercial e requisitos bloqueadores | Gate obrigatório | Fechar versão formalmente sustentável para clientes em produção. |
-| **1.x+ — Expansões futuras** | Relay, companion app, anti-roubo avançado, HA, integrações, Windows ARM64 (agente e servidor) e mobile | R3 | Evoluir sem comprometer as frentes anteriores. |
+| **1.x+ — Expansões futuras** | Relay, anti-roubo avançado, HA, integrações, Windows ARM64 (agente e servidor) e mobile | R3 | Evoluir sem comprometer as frentes anteriores. |
 | **Portal — trilha paralela** | EULA, suporte, backup manual, chaves promocionais, i18n, KMS/HSM e produção comercial | R0/R1 | Avança independentemente do agente; alguns itens bloqueiam beta externo/produção. |
 
 ## 5. Trilhas concluídas que não devem ser reabertas sem regressão ou decisão nova
@@ -114,7 +114,7 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 
 ## 7. Release 0.9.x — Controles avançados de sessão remota
 
-**Objetivo executivo:** depois da conclusão do desktop remoto, tornar as sessões adequadas a cenários reais de suporte, multissessão e privacidade.
+**Objetivo executivo:** depois da conclusão do desktop remoto, tornar as sessões adequadas a cenários reais de suporte, multissessão e privacidade, encerrando a etapa com o companion app desktop — console nativo opcional do operador que cobre limitações do navegador.
 
 ### 7.1 Escopo sugerido
 
@@ -123,10 +123,11 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 | Seleção de sessão em dispositivos multissessão | R2 | Windows Terminal Server/RDS é o cenário prioritário. Enumerar sessões por APIs legítimas e oferecer seleção da sessão visualizada/controlada, impedindo vazamento de input para outra sessão. Linux fica condicionado às capacidades da plataforma. |
 | Criação de nova sessão em dispositivos multissessão | R2 | Em sistemas que permitem múltiplas sessões simultâneas, oferecer na tela de controle remoto a opção de criar uma nova sessão para se conectar, além da opção de se conectar a uma sessão já existente. Somente por mecanismos legítimos da plataforma, com as mesmas regras de autorização, indicação e auditoria da seleção de sessão existente. |
 | Bloqueio temporário de input local | R2 | Depende de APIs de plataforma; exige timeout/failsafe, desbloqueio ao encerrar sessão, indicação local quando viável e auditoria. Destinado a impedir interferência do usuário em situações críticas, não a controle absoluto contra administrador local. |
-| Tela cheia com captura de teclas especiais | R2 | Usar Fullscreen API/Keyboard Lock onde disponível para encaminhar teclas e combinações especiais ao remoto. Atalhos protegidos pelo navegador/SO local continuam não garantidos e exigem botões explícitos ou companion futuro. |
+| Tela cheia com captura de teclas especiais | R2 | Usar Fullscreen API/Keyboard Lock onde disponível para encaminhar teclas e combinações especiais ao remoto. Atalhos protegidos pelo navegador/SO local continuam não garantidos e exigem botões explícitos ou o companion app desta release. |
 | Cortina opaca de privacidade em tela inteira | R2 | Oculta conteúdo local durante manipulação de credenciais/dados sensíveis, com mensagem persistente quando suportada; não é garantia contra administrador local. |
 | Áudio do sistema remoto | R2 | Captura opt-in do som reproduzido pelo dispositivo controlado, usando WebRTC/Opus quando viável. É distinto de chamada de voz técnico–usuário e não deve capturar microfone implicitamente. |
-| Integração alternativa RDP | R2 | Inicialmente por `.rdp`, protocolo registrado ou companion futuro; navegador não executa RDP nativamente. Quando viável, pode servir como método de conexão alternativo tanto para sessões já existentes quanto para novas sessões criadas pelo fluxo multissessão. Não deve contornar credenciais/NLA nem incentivar exposição insegura. |
+| Integração alternativa RDP | R2 | Inicialmente por `.rdp`, protocolo registrado ou o companion app desta release; navegador não executa RDP nativamente. Quando viável, pode servir como método de conexão alternativo tanto para sessões já existentes quanto para novas sessões criadas pelo fluxo multissessão. Não deve contornar credenciais/NLA nem incentivar exposição insegura. |
+| Companion app desktop | R2 | **Antecipado de 1.x+ para item final desta release por decisão do mantenedor (2026-12-29)** — console nativo opcional do operador, preferencialmente Tauri reutilizando a interface web (ver seção 13.5 da especificação técnica). Autentica o servidor pela identidade Ed25519 — fingerprint embarcado no pacote/bundle de instalação ou conferido no primeiro acesso — sobre TLS 1.3, dispensando certificado válido por CA e atendendo redes internas sem domínio/certificado público. Escopo mínimo da etapa: login/MFA, lista de dispositivos, sessão de desktop remoto e handlers locais que o navegador não alcança (protocolo registrado, `.rdp`, teclas especiais). Não substitui o console web e não consome licença quando usado apenas como console do operador. |
 
 ### 7.2 Critérios de saída
 
@@ -138,6 +139,9 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 - Cortina de privacidade cobre a tela de forma eficaz contra observação casual onde implementada.
 - Áudio remoto é opt-in, encerrado com a sessão e nunca confundido com captura de microfone/chamada.
 - Ação RDP é auditada e documentada com implicações de rede/segurança.
+- O companion app autentica o servidor pela identidade Ed25519 (fingerprint) sobre TLS 1.3, sem exigir certificado válido por CA, e conecta em rede interna com certificado autoassinado.
+- O companion usado apenas como console do operador não consome licença e opera com as permissões do usuário operador, sem contornar a segurança do sistema operacional.
+- Handlers locais do companion (protocolo registrado, `.rdp`, captura de teclas especiais) cobrem o que o navegador não alcança, com autorização e auditoria equivalentes às do console web.
 
 ## 8. Release 0.10.x — Migração assistida de dispositivos entre servidores
 
@@ -258,7 +262,6 @@ Não devem competir com as releases anteriores:
 
 - contenção avançada para perda/roubo, integrada a MDM/plataformas legítimas;
 - relay/NAT traversal dedicado para elevada fluidez também fora de LAN/VPN;
-- companion app desktop;
 - alta disponibilidade/escalabilidade horizontal;
 - gamepad/streaming avançado;
 - integrações OIDC/SAML/LDAP;
@@ -274,7 +277,7 @@ Não devem competir com as releases anteriores:
 - Administrador local determinado pode remover o software fora do fluxo normal; a proteção contra desinstalação barre fluxo padrão, uso casual e acidentes, não um adversário com controle total persistente da máquina.
 - Bloqueio/desbloqueio básico do dispositivo não deve ser vendido como solução anti-roubo completa.
 - Códigos de ativação já gravados apenas como hash não poderão ser exibidos retroativamente.
-- O navegador não executa RDP nativamente; a integração inicial deve ser por artefato `.rdp`, protocolo registrado ou companion app futuro.
+- O navegador não executa RDP nativamente; a integração inicial deve ser por artefato `.rdp`, protocolo registrado ou o companion app planejado na 0.9.x.
 - A detecção automática de idioma usa preferências do navegador, não o idioma interno do sistema operacional.
 - Chat/áudio/vídeo não se aplicam da mesma forma a dispositivos unattended sem usuário local.
 - Recursos dependentes de hardware, como GPU/NPU, inventário de periféricos e sensores, devem mostrar “indisponível” quando a plataforma não expuser dados confiáveis.
@@ -282,7 +285,7 @@ Não devem competir com as releases anteriores:
 - O autologon planejado para a guia Configurações do Dispositivo reduz a barreira de acesso local — qualquer pessoa que ligue o dispositivo entra diretamente na sessão configurada — e deve ser oferecido somente com permissão granular, auditoria da alteração, reversão simples e documentação clara das implicações de segurança, incluindo a forma de armazenamento/configuração da credencial e a indicação de “indisponível” em plataformas ou ambientes que não ofereçam mecanismo legítimo adequado.
 - O agente e o servidor Windows ARM64 são expansão futura de plataforma e não devem ser tratados como suporte implícito dos artefatos Windows x64 atuais; emulação x64 em Windows ARM64, se utilizável em algum cenário, não substituirá build, pacote, atualização e validação nativos.
 - A semântica lógica dos botões do mouse segue o computador do operador/navegador; a inversão destro/canhoto do sistema remoto deve ser compensada na injeção ou declarada como limitação, nunca ignorada silenciosamente.
-- Teclas especiais em tela cheia dependem de Fullscreen/Keyboard Lock e das concessões do navegador/sistema operacional local; atalhos protegidos não capturáveis exigem botões explícitos ou companion futuro.
+- Teclas especiais em tela cheia dependem de Fullscreen/Keyboard Lock e das concessões do navegador/sistema operacional local; atalhos protegidos não capturáveis exigem botões explícitos ou o companion app planejado na 0.9.x.
 - Chaves promocionais de licenciamento são resgatadas na conta comercial, não diretamente no servidor self-hosted; o servidor recebe somente a capacidade resultante no token de licença.
 - A migração assistida entre servidores não dispensa aprovação manual no destino, não cria capacidade licenciada e não deve permitir redirecionamento irreversível sem confirmação, validação de identidade/fingerprint, auditoria e fallback documentado.
 - O EULA da fase Beta deve refletir o limite real de dados: o portal comercial não recebe telas, comandos, conteúdo de arquivos ou credenciais pelo funcionamento normal do produto; exceções voluntárias de suporte/anexos devem permanecer transparentes.

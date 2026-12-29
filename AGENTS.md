@@ -359,7 +359,7 @@ Regras estruturais:
 - O desenvolvimento deve ser progressivo por etapas; não assumir que todos os recursos descritos estarão na primeira versão.
 - O MVP prioriza agentes Windows e Linux; macOS e mobile são etapas posteriores.
 - Não haverá relay/NAT traversal dedicado na primeira versão.
-- A interface principal será web; um companion app desktop é uma possibilidade futura e opcional.
+- A interface principal será web; o companion app desktop (console nativo opcional do operador, preferencialmente Tauri) foi antecipado por decisão do mantenedor (2026-12-29) para o item final da release 0.9.x — ver `docs/project/roadmap-executivo.md`; usado apenas como console, não consome licença.
 - Agentes devem usar serviços/APIs nativos de cada sistema operacional e respeitar suas restrições.
 - O modelo de segurança deve seguir privilégio mínimo com elevação controlada e auditável.
 - Toda instalação exige ativação online; a franquia gratuita é ativada e atribuída pela conta comercial.

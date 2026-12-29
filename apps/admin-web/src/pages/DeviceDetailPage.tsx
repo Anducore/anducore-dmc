@@ -10,7 +10,7 @@ import { Alert, Card, StatusBadge } from "../components/ui";
 import { api } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import { defaultShellForOS, shellOptionsForOS, supportsRemoteOperationsOS, type ShellName } from "../lib/shells";
-import type { Device, DeviceDetailResponse, DeviceRemoteAccessResponse, User } from "../types";
+import type { DesktopCaptureCapabilitiesResponse, Device, DeviceDetailResponse, DeviceRemoteAccessResponse, User } from "../types";
 import FileExplorerPage from "./FileExplorerPage";
 import { TerminalWorkspace, type TerminalWorkspaceHandlers } from "./RemoteTerminalPage";
 
@@ -160,6 +160,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
   const [error, setError] = useState("");
   const [openTabs, setOpenTabs] = useState<OpenableDeviceResource[]>(["monitor"]);
   const [activeTab, setActiveTab] = useState<OpenableDeviceResource | undefined>("monitor");
+  const [desktopHeadless, setDesktopHeadless] = useState(false);
 
   async function loadData(showLoading = false) {
     if (showLoading) {
@@ -210,6 +211,54 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
     document.title = device?.name ? `${device.name} - Anducore DMC` : "Dispositivo - Anducore DMC";
   }, [device?.name]);
 
+  // Sondagem periódica das capacidades de captura: quando o agente confirma
+  // ausência de sessão gráfica (session_type "none", típico de servidores
+  // headless), o recurso de área de trabalho remota some da página em vez de
+  // oferecer uma ação fadada a falhar. Sondagens indisponíveis — agente
+  // anterior a 0.2.27, offline ou falha do probe — mantêm o recurso visível,
+  // preservando o comportamento anterior.
+  const desktopProbeEligible = Boolean(
+    device && device.status === "online" &&
+    supportsRemoteOperationsOS(device.os_type) &&
+    remoteAccess?.desktop.allowed,
+  );
+
+  useEffect(() => {
+    if (!device || !desktopProbeEligible) {
+      setDesktopHeadless(false);
+      return;
+    }
+    const deviceID = device.id;
+    let cancelled = false;
+    async function probe() {
+      try {
+        const response = await api<DesktopCaptureCapabilitiesResponse>(`/devices/${encodeURIComponent(deviceID)}/desktop-capture-capabilities`);
+        if (!cancelled) {
+          setDesktopHeadless(response.capabilities.state === "ok" && response.capabilities.session_type === "none");
+        }
+      } catch {
+        // Melhor esforço — sem resposta confiável o recurso permanece visível.
+      }
+    }
+    void probe();
+    const interval = window.setInterval(() => void probe(), 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [device?.id, desktopProbeEligible]);
+
+  useEffect(() => {
+    if (!desktopHeadless || !openTabs.includes("remote-control")) {
+      return;
+    }
+    const next = openTabs.filter((tab) => tab !== "remote-control");
+    setOpenTabs(next);
+    if (activeTab === "remote-control") {
+      setActiveTab(next[next.length - 1]);
+    }
+  }, [desktopHeadless, openTabs, activeTab]);
+
   const resources = useMemo<ResourceDefinition[]>(() => {
     const remoteOperationsSupported = device ? supportsRemoteOperations(device) : false;
     const remoteOperationsPlatform = device ? supportsRemoteOperationsOS(device.os_type) : false;
@@ -217,7 +266,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
     const filesSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 1, 39));
     const terminalAllowed = Boolean(remoteAccess?.terminal.allowed) && remoteAccess?.terminal.supported !== false;
     const commandAllowed = Boolean(remoteAccess?.command.allowed);
-    const desktopAllowed = Boolean(remoteAccess?.desktop.allowed);
+    const desktopAllowed = Boolean(remoteAccess?.desktop.allowed) && !desktopHeadless;
     const desktopSupported = Boolean(device && remoteOperationsPlatform && versionAtLeast(device.agent_version, 0, 2, 26));
     return [
       {
@@ -284,7 +333,7 @@ export default function DeviceDetailPage({ deviceId, isAdmin = false, currentUse
         disabledReason: t("Disponível quando o dispositivo estiver carregado."),
       }] : []),
     ];
-  }, [device, remoteAccess, isAdmin, t]);
+  }, [device, remoteAccess, isAdmin, desktopHeadless, t]);
 
   function openResource(resource: ResourceDefinition) {
     if (resource.disabled) {

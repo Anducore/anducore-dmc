@@ -168,7 +168,6 @@ export const englishTranslations: Record<string, string> = {
   "Evolução do produto": "Product changelog",
   "Acompanhe o que muda a cada versão.": "Follow what changes in each version.",
   "Uma linha do tempo pública para release notes, melhorias, correções e mudanças operacionais relevantes do Anducore DMC.": "A public timeline for release notes, improvements, fixes, and relevant operational changes to Anducore DMC.",
-  "As notas de versão são publicadas em português, idioma de origem do produto.": "Release notes are published in Portuguese, the product's original language.",
   "registro de versão": "release record",
   "As próximas versões serão publicadas nesta linha do tempo com foco nas mudanças relevantes para clientes, administradores e operação da plataforma.": "Upcoming versions will be published on this timeline, focusing on changes relevant to customers, administrators, and platform operations.",
 

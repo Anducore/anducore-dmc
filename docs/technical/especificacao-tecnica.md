@@ -81,7 +81,7 @@ As tecnologias abaixo são as decisões de implementação da primeira versão. 
 | Componentes iOS/iPadOS futuros | **Swift** | Integração legítima com APIs Apple e MDM |
 | Portal comercial | **Go + TypeScript/React + PostgreSQL** | Reutilizar stack principal e separar corretamente o serviço comercial do servidor self-hosted |
 | Infraestrutura inicial do portal | **VPS Oracle Cloud ARM64 controlada pela Anducore**, com Ubuntu 24.04, Docker Compose e Caddy; Ansible como automação pendente | Evitar limitações de entrada da rede residencial e reduzir custo inicial sem impedir migração futura para AWS/cloud gerenciada quando houver maturidade e escala |
-| Companion app futuro | Preferencialmente **Tauri** | Reutilizar interface web, produzir instaladores pequenos e acessar APIs locais quando necessário |
+| Companion app (planejado na 0.9.x) | Preferencialmente **Tauri** | Reutilizar interface web, produzir instaladores pequenos e acessar APIs locais quando necessário |
 
 ### 2.2 Backend do servidor DMC
 
@@ -268,7 +268,7 @@ Incrementos planejados de consolidação da base, sem depender do desktop remoto
 
 ### Fase 6 — Expansões
 
-- Companion app desktop opcional.
+- Companion app desktop opcional — antecipado por decisão do mantenedor (2026-12-29) para o item final da release 0.9.x do roadmap executivo; ver seção 13.5.
 - Gamepad/streaming avançado.
 - Relay/NAT traversal.
 - Alta disponibilidade.
@@ -1247,9 +1247,9 @@ Gamepad não faz parte da versão inicial. Quando implementado:
 - no Linux pode ser possível usar uinput/evdev;
 - suporte macOS/mobile será avaliado separadamente.
 
-### 13.5 Companion app futuro
+### 13.5 Companion app
 
-Um companion app desktop opcional poderá ser criado quando o navegador não oferecer capacidade adequada, por exemplo:
+Um companion app desktop opcional está planejado como item final da release 0.9.x do roadmap executivo (antecipado de 1.x+ por decisão do mantenedor em 2026-12-29), para cenários em que o navegador não oferecer capacidade adequada, por exemplo:
 
 - captura completa de atalhos;
 - integração avançada de clipboard;
@@ -1258,6 +1258,8 @@ Um companion app desktop opcional poderá ser criado quando o navegador não ofe
 - multi-monitor avançado;
 - impressão ou dispositivos USB redirecionados;
 - experiência nativa de janelas.
+
+O companion autentica o servidor pela identidade **Ed25519** — fingerprint embarcado no pacote/bundle de instalação ou conferido no primeiro acesso, no mesmo modelo do enrollment de agentes — sobre TLS 1.3, dispensando certificado válido por CA e atendendo redes internas sem domínio/certificado público.
 
 Quando atuar apenas como console do operador, o companion app não será tratado como dispositivo administrado e não consumirá licença por si só. Se o mesmo computador também tiver agente cadastrado para administração ou uso como endpoint permanente de transferência, contará normalmente como dispositivo. As capacidades locais do companion deverão operar no contexto e com as permissões do usuário operador, sem contornar a segurança do sistema operacional.
 
@@ -1276,7 +1278,7 @@ Esses recursos são de comunicação entre pessoas e não devem ser confundidos 
 A integração RDP será alternativa complementar, não substituta do desktop remoto WebRTC. Requisitos planejados:
 
 - detectar e exibir quando o dispositivo Windows/edition/configuração suportar RDP de forma utilizável; suporte a outras implementações RDP será avaliado separadamente;
-- oferecer geração de arquivo `.rdp`, uso de esquema/protocolo registrado ou integração futura com companion app; o navegador não executa RDP nativamente;
+- oferecer geração de arquivo `.rdp`, uso de esquema/protocolo registrado ou integração com o companion app (planejado na 0.9.x); o navegador não executa RDP nativamente;
 - não armazenar senha do usuário Windows nem contornar NLA/credenciais locais na primeira versão;
 - registrar abertura da ação no DMC e exigir permissão apropriada;
 - documentar portas, exposição de rede e implicações de segurança, evitando incentivar exposição direta insegura de RDP à internet;

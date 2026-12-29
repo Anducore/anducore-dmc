@@ -413,10 +413,10 @@ export function EmptyState({ title, description, action }: { title: string; desc
 /* Table primitives                                                    */
 /* ------------------------------------------------------------------ */
 
-export function DataTable({ children, minWidth = "44rem" }: { children: ReactNode; minWidth?: string }) {
+export function DataTable({ children, minWidth = "44rem", tableClassName = "" }: { children: ReactNode; minWidth?: string; tableClassName?: string }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm" style={{ minWidth }}>
+      <table className={`w-full text-left text-sm ${tableClassName}`.trim()} style={{ minWidth }}>
         {children}
       </table>
     </div>
