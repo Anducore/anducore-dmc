@@ -57,8 +57,8 @@ gitleaks git . --verbose --report-path gitleaks-report.json
 <IP-VPS-Oracle-antiga>==>VPS-LEGACY
 <IP-laboratorio-local>==>198.51.100.10
 test_<token-paddle-sandbox>==>PADDLE-SANDBOX-TOKEN
-chave-deploy-portal==>chave-deploy-portal
-chave-deploy-portal==>chave-deploy-portal
+<nome-da-chave-ssh-de-deploy>==>chave-deploy-portal
+<nome-do-par-ed25519-de-deploy>==>chave-deploy-portal
 ```
 
 (Preencher com os valores reais localizados em `docs/decisions/problemas-e-solucoes.md`, `docs/runbooks/portal-api-desenvolvimento.md`, `docs/runbooks/portal-disaster-recovery.md`, `docs/runbooks/instalacao-windows-lab.md`, `docs/project/marcos-alcancados.md`, `agents/shared/inventory/collector_linux_test.go`, `tools/instalar-agente-lab.cmd`, `infra/portal/ansible/group_vars/all/vars.yml`, `infra/portal/ansible/inventory.example.ini`.)

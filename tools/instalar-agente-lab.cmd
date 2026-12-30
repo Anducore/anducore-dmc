@@ -8,7 +8,7 @@ rem Uso silencioso/GPO: instalar-agente-lab.cmd CODIGO /qn
 rem Alternativa para GPO: preencher DEPLOYMENT_ENROLLMENTCODE abaixo ou definir DMC_ENROLLMENT_CODE.
 
 set "AGENT_VERSION=0.1.10"
-set "SERVERURL=http://198.51.100.10:8080"
+set "SERVERURL=http://SEU-SERVIDOR-DMC:8080"
 set "ALLOWINSECUREHTTP=1"
 set "DEPLOYMENT_ENROLLMENTCODE="
 set "MSI=%~dp0Anducore-DMC-Agent-%AGENT_VERSION%-x64.msi"

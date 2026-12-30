@@ -992,7 +992,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 
 ## 2026-12-12 — Domínio raiz e www redirecionados com HTTPS para o portal canônico
 
-- O DNS de `anducore.com` foi consolidado exclusivamente na VPS Oracle `VPS-LEGACY`; `www.anducore.com` permaneceu como alias/CNAME do domínio raiz.
+- O DNS de `anducore.com` foi consolidado exclusivamente na VPS Oracle `<IP-da-VPS-antiga>`; `www.anducore.com` permaneceu como alias/CNAME do domínio raiz.
 - O Caddy passou a atender `portal.anducore.com`, `anducore.com` e `www.anducore.com`, mantendo `https://portal.anducore.com` como host canônico da aplicação.
 - Certificados Let's Encrypt válidos foram emitidos automaticamente para o domínio raiz e para `www`; o certificado do subdomínio canônico já existente continuou operando.
 - Acessos HTTP/HTTPS a `anducore.com` e `www.anducore.com` passaram a redirecionar permanentemente para `https://portal.anducore.com`, terminando em HTTP 200 na aplicação.

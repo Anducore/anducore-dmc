@@ -199,7 +199,7 @@ msiexec /i Anducore-DMC-Agent-0.1.41-x64.msi /qn `
   /l*v dmc-agent-install.log
 ```
 
-Para evitar redigitar as propriedades no laboratório atual, use `dist\instalar-agente-lab.cmd`, copiado automaticamente pelo build para a mesma pasta dos MSIs. O script solicita elevação quando necessário, usa `http://198.51.100.10:8080` como servidor e pergunta o código de ativação quando ele não é informado. Também é possível passar o código como primeiro argumento:
+Para evitar redigitar as propriedades no laboratório atual, use `dist\instalar-agente-lab.cmd`, copiado automaticamente pelo build para a mesma pasta dos MSIs. O script solicita elevação quando necessário, usa `http://<IP-externo-do-laboratório>:8080` como servidor e pergunta o código de ativação quando ele não é informado. Também é possível passar o código como primeiro argumento:
 
 ```cmd
 instalar-agente-lab.cmd COLE-O-CODIGO-AQUI
