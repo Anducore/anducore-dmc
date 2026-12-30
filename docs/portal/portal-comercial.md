@@ -1,6 +1,8 @@
 # PORTAL COMERCIAL E SERVIÇO DE LICENCIAMENTO
 **Versão 0.6 — Baseline técnica/comercial para revisão e aprovação**
 
+> **Status: documento histórico (era proprietária).** O portal comercial foi descomissionado como serviço pelo ADR `docs/adr/0008-transicao-para-codigo-aberto-agpl.md` (2026-12-30): atualizações migraram para GitHub Releases + manifesto estático em GitHub Pages, suporte para Issues/Discussions, e `anducore.com` tornou-se site institucional. O código `apps/portal-api`/`apps/portal-web` permanece no repositório sob AGPL-3.0 como referência e eventual base de serviço futuro. O conteúdo abaixo descreve o sistema como ele existiu; nada aqui é requisito do modelo vigente.
+
 Este documento define o site comercial oficial em **www.anducore.com**, a conta do cliente, aquisição de licenças, integração com pagamentos e os serviços de ativação/licenciamento usados pelos servidores self-hosted do DMC.
 
 Na implementação operacional atual, `https://portal.anducore.com` é o host canônico da aplicação e dos links emitidos pelo sistema; `anducore.com` e `www.anducore.com` apontam para a mesma infraestrutura e redirecionam permanentemente para o host canônico.

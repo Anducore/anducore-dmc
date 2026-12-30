@@ -2,6 +2,8 @@
 
 **Versão 0.5 — sincronizado com a linha de base 0.8.5 de 2026-12-28**
 
+> **Nota (ADR 0008, 2026-12-30):** o produto transitou para open source AGPL-3.0. A "trilha paralela do portal comercial" (§11) e as menções a licenciamento pago, franquia, capacidade comercial e beta fechado são históricas — o portal foi descomissionado e não há mais trilha comercial. Releases passam a ser publicadas como GitHub Releases com manifesto estático de atualizações.
+
 Este documento transforma a fila conceitual de recursos em uma proposta de releases priorizadas. Ele é o ponto de consulta rápido para decidir **o que vem primeiro**, **qual problema cada release resolve** e **quais dependências precisam ser respeitadas**.
 
 ## 1. Regras de leitura
@@ -67,7 +69,7 @@ Os códigos abaixo são prioridades de release (`R`), independentes dos códigos
 | **0.12.x — Estabilização e produção-candidata** | Defeitos, desempenho, segurança, compatibilidade, backup/upgrade e documentação | Gate técnico | Transformar o conjunto entregue em versão sustentável e candidata a produção. |
 | **1.0.0 — Produção formal** | Endurecimento final, operação comercial e requisitos bloqueadores | Gate obrigatório | Fechar versão formalmente sustentável para clientes em produção. |
 | **1.x+ — Expansões futuras** | Relay, anti-roubo avançado, HA, integrações, Windows ARM64 (agente e servidor) e mobile | R3 | Evoluir sem comprometer as frentes anteriores. |
-| **Portal — trilha paralela** | EULA, suporte, backup manual, chaves promocionais, i18n, KMS/HSM e produção comercial | R0/R1 | Avança independentemente do agente; alguns itens bloqueiam beta externo/produção. |
+| **Portal — trilha paralela** (histórica, ADR 0008) | EULA, suporte, backup manual, chaves promocionais, i18n, KMS/HSM e produção comercial | R0/R1 | Trilha encerrada pela transição open source; itens concluídos permanecem como histórico. |
 
 ## 5. Trilhas concluídas que não devem ser reabertas sem regressão ou decisão nova
 
@@ -207,9 +209,9 @@ Refinamentos que permanecem como backlog oportunista, sem alterar a ordem execut
 - Métricas de desempenho estão dentro das metas ou as exceções estão documentadas com plano de correção.
 - Documentação, interface e changelog não prometem recursos indisponíveis.
 
-## 11. Trilha paralela do portal comercial
+## 11. Trilha paralela do portal comercial (histórica — encerrada pelo ADR 0008)
 
-A trilha do portal avança sem esperar o desktop remoto, porque ativação, cobrança, contratos e administração comercial são independentes do agente.
+A trilha do portal avançava sem esperar o desktop remoto, porque ativação, cobrança, contratos e administração comercial eram independentes do agente. Com a transição open source, esta trilha foi encerrada; o conteúdo abaixo permanece como registro do que foi executado.
 
 ### 11.1 Já consolidado
 

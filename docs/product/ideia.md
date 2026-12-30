@@ -6,8 +6,10 @@
 **Significado:** DMC — Device Management Center<br>
 **Nome interno do projeto:** DMC / Device Management Center<br>
 **Site oficial:** www.anducore.com<br>
-**Modelo:** Self-hosted / Software proprietário<br>
+**Modelo:** Self-hosted / Open source AGPL-3.0<br>
 **Público-alvo principal:** Profissionais de TI, equipes de suporte e administradores de dispositivos empresariais
+
+> **Nota (ADR 0008, 2026-12-30):** o produto transitou para código aberto sob AGPL-3.0. Trechos deste documento que mencionam licenciamento comercial, portal comercial, ativação e capacidade licenciada descrevem a era proprietária ou o mecanismo opt-in preservado; o modelo vigente está em §17.
 
 ---
 
@@ -40,14 +42,14 @@ O projeto deverá priorizar:
 
 ## 2. Características gerais
 
-- Software proprietário e comercial, sem modelo Open Core.
+- Software livre e de código aberto sob **AGPL-3.0** (transição registrada no ADR `docs/adr/0008-transicao-para-codigo-aberto-agpl.md`).
 - Instalação e administração em servidor próprio do cliente (self-hosted).
 - Interface de gerenciamento acessível pelo navegador.
 - Agente instalado em cada dispositivo administrado.
 - Cada servidor será single-tenant: uma instalação atenderá uma única organização/cliente operacional.
 - Suporte progressivo a Windows, Linux, macOS, Android e iOS, respeitando as limitações de cada sistema operacional.
 - O agente de cada plataforma será nativo ou utilizará componentes nativos apropriados para trabalhar segundo as regras, APIs e mecanismos de segurança do respectivo sistema operacional.
-- Nas primeiras versões, a conexão com a internet será obrigatória para ativação, renovação e manutenção das licenças, incluindo a licença gratuita.
+- Nenhuma conexão externa é obrigatória para operar: não há ativação, conta ou licença. A única comunicação embutida por padrão é a consulta opcional ao manifesto de atualizações, desativável por configuração.
 - O cliente poderá administrar sua infraestrutura, usuários, dispositivos e dados operacionais em seu próprio servidor.
 - A arquitetura deverá permitir administrar desde pequenos ambientes até infraestruturas maiores, com evolução progressiva de escalabilidade.
 
@@ -86,7 +88,7 @@ Escopo previsto:
 - Backup completo e criptografado do servidor.
 - Atualização do servidor e dos agentes com pacotes assinados.
 
-Dependência de transição aprovada: antes de iniciar a implementação da Etapa 2, o portal comercial deve implementar o licenciamento pago de dispositivos adicionais, permitindo contratar capacidade além da franquia gratuita e refletir essa capacidade nos tokens de licença emitidos para as instalações.
+Dependência de transição (histórica — era proprietária): antes de iniciar a implementação da Etapa 2, o portal comercial deveria implementar o licenciamento pago de dispositivos adicionais. Superada pela transição open source do ADR 0008: não há mais trilha comercial bloqueante.
 
 ### Etapa 2 — Operação remota avançada
 
@@ -258,7 +260,7 @@ Foram implementados na versão 0.2.0 os itens de perfil/e-mail/alteração e rec
 | Chamada de vídeo técnico–usuário | Depois do áudio, adicionar vídeo bidirecional quando câmera, permissões de sistema e sessão do usuário permitirem; não depender de captura de câmera por serviço em segundo plano. |
 | Mosaico de telas | Na mesma frente posterior de colaboração/monitoramento visual, oferecer grade quadrada de 4, 9, 16 ou 25 miniaturas com dispositivos escolhidos pelo operador, usando capturas/atualizações periódicas configuráveis em vez de exigir streaming em tempo real de todos os dispositivos. |
 
-#### Portal comercial — trilha paralela de operação
+#### Portal comercial — trilha paralela de operação (histórica — descomissionada pelo ADR 0008; mantida para referência)
 
 | Recurso | Planejamento de produto |
 |---|---|
@@ -606,20 +608,17 @@ Como cada servidor será single-tenant, não haverá necessidade de isolamento m
 
 Implementação inicial das versões 0.2.20/0.2.21 e expansões das versões 0.2.24/0.2.26: já existem grupos manuais de dispositivos com associação many-to-many, administração restrita a administradores, exibição/filtro na lista de dispositivos e auditoria. Desde a versão 0.2.21, esses grupos também são escopo de exceções de acesso ao módulo de arquivos por usuário/técnico, junto com exceções por dispositivo individual e a política base por papel; a precedência é individual > grupo > papel. Desde a versão 0.2.24, a mesma precedência cobre terminal remoto e execução de comandos como permissões independentes; desde a 0.2.26 também cobre visualização estática da área de trabalho pela permissão `desktop`, com exceções `deny`/`allow` por usuário e concessão base por dispositivo para `operator`. Nesta etapa conservadora, `viewer` não pode receber terminal, comandos ou visualização remota da área de trabalho. Grupos não substituem a fila temporária de aprovação nem o grupo operacional legado `DEFAULT`: dispositivos pendentes continuam aguardando autorização e só passam a consumir licença quando aprovados. Grupos dinâmicos, grupos de usuários, papéis customizados, separação futura entre visualização/controlar desktop e expansão do RBAC para demais ações sensíveis continuam planejados.
 
-## 17. Licenciamento e modelo comercial
+## 17. Licenciamento e modelo de distribuição
 
-O licenciamento está detalhado em `docs/licensing/licenciamento.md`, sua implementação técnica está detalhada em `docs/technical/especificacao-tecnica.md` e o site de contas, compras e assinaturas está especificado em `docs/portal/portal-comercial.md`.
+O DMC é distribuído como software livre sob **AGPL-3.0** (ADR `docs/adr/0008-transicao-para-codigo-aberto-agpl.md`). A marca **Anducore DMC** é reservada ao projeto oficial (ver `TRADEMARK.md`).
 
 Princípios principais:
 
-- Toda instalação exige ativação online. A franquia gratuita de cinco dispositivos será concedida uma vez por conta comercial e atribuída a uma única instalação por vez.
-- Cada dispositivo aprovado como administrado conta para a capacidade licenciada, estando online ou offline.
-- Dispositivos em grupo temporário de autorização não contam para a capacidade licenciada enquanto aguardam aprovação.
-- O administrador pode adicionar ou remover dispositivos a qualquer momento.
-- A remoção de um dispositivo libera capacidade.
-- Um dispositivo pode ser marcado para reinstalação e o novo agente poderá reutilizar sua posição sem criar um segundo dispositivo.
-- A indisponibilidade temporária da internet não interrompe imediatamente a operação; a tolerância inicial definida é de até 30 dias contados da última validação online bem-sucedida.
-- A fase Beta terá um EULA completo e versionado, revisado juridicamente, explicando responsabilidades da Anducore e do cliente e deixando claro que dados operacionais sensíveis dos dispositivos administrados permanecem no servidor self-hosted do cliente; o portal comercial mantém dados da conta comercial e somente os identificadores/contadores técnicos mínimos necessários ao licenciamento. Cada nova versão do contrato exigirá nova versão coordenada do produto, mesmo sem alteração funcional, e atualizações/instalações deverão apresentar link e confirmação de aceite conforme a plataforma.
+- Nenhuma instalação exige ativação, conta comercial ou licença: uso ilimitado nos termos da AGPL-3.0.
+- O mecanismo de licenciamento comercial desenvolvido na era proprietária permanece no código como **opt-in desativado por padrão** (`licensing.enabled=false`), preservado para eventual serviço futuro — modelo completo em `docs/licensing/licenciamento.md` (histórico).
+- Atualizações do servidor são anunciadas por manifesto estático assinado publicado nos canais oficiais (GitHub Pages/Releases), consultado sem credencial; pacotes mantêm verificação Ed25519, SHA-256 e anti-rollback.
+- O EULA distribuído com os artefatos (`contracts/legal`, versão `agpl-1` em diante) complementa a AGPL-3.0 com termos de marca e canais oficiais, sem restringi-la.
+- Dados operacionais sensíveis permanecem no servidor self-hosted do usuário; o software não envia dados operacionais ao projeto.
 
 ## 18. Backup, restauração e migração
 
@@ -669,9 +668,9 @@ Toda decisão técnica relevante deverá considerar:
 3. Estabilidade.
 4. Compatibilidade.
 5. Facilidade de manutenção.
-6. Licenciamento das dependências.
+6. Licenciamento das dependências (compatível com AGPL-3.0).
 7. Capacidade de expansão.
-8. Proteção da propriedade intelectual e do licenciamento comercial.
+8. Proteção da marca Anducore e da integridade dos canais oficiais de distribuição.
 
 Mudanças que alterem funcionalidades, requisitos ou características fundamentais do DMC deverão ser submetidas à aprovação.
 

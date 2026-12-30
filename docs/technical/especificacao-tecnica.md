@@ -1,6 +1,8 @@
 # DEVICE MANAGEMENT CENTER (DMC) — ESPECIFICAÇÃO TÉCNICA DETALHADA
 **Versão 0.7 — Baseline técnica para revisão e aprovação**
 
+> **Nota de transição (ADR 0008, 2026-12-30):** o DMC é open source sob AGPL-3.0. As seções sobre licenciamento comercial (em especial §14) e o componente "Portal comercial" descrevem o mecanismo opt-in preservado no código e o sistema descomissionado — não o modelo vigente. No modelo atual: licenciamento desativado por padrão (`licensing.enabled=false`), atualizações via manifesto estático assinado (`update_manifest_url`), sem ativação, conta comercial ou credencial de instalação.
+
 Este documento consolida as decisões técnicas do Device Management Center (DMC). Ele complementa `docs/product/ideia.md` e `docs/licensing/licenciamento.md`. Nada aqui deve ser interpretado como implementação final antes da revisão e aprovação.
 
 **Convenção de nomenclatura:** o nome comercial completo do produto é **Anducore DMC**, mas este documento técnico e os artefatos internos do projeto devem usar apenas **DMC** ou **Device Management Center**. A marca **Anducore** fica reservada ao nome comercial do produto e ao site oficial **www.anducore.com**.
@@ -39,7 +41,7 @@ O DMC será composto por:
    - Módulo de atualização.
    - Módulos futuros de desktop remoto e plataforma mobile.
 
-3. **Portal comercial e serviço de licenciamento**
+3. **Portal comercial e serviço de licenciamento** (histórico — descomissionado pelo ADR 0008; código preservado sob AGPL-3.0)
    - Contas comerciais.
    - Pagamentos e assinaturas.
    - Ativação de instalações.
@@ -1313,6 +1315,8 @@ O modo de tela cheia deverá evoluir para reduzir a interceptação local de tec
 A semântica padrão de mouse deve seguir o computador do operador, não a configuração destro/canhoto do computador remoto. Eventos web modernos já representam `button=0` como botão lógico principal e `button=2` como secundário, mesmo quando o usuário local inverteu os botões físicos; o console deve transmitir essas ações lógicas sem tentar inferir o lado físico do mouse. O agente remoto, por sua vez, deve injetar o resultado lógico pretendido independentemente da inversão configurada no sistema remoto. No Windows, isso exige considerar o estado de troca de botões — por exemplo `SM_SWAPBUTTON` e o comportamento de `SendInput` — ao escolher os flags de injeção; em Linux dependerá de X11/Wayland/compositor e do mecanismo de input. O requisito deve ser validado em matriz destro/canhoto local × destro/canhoto remoto. Se uma plataforma não permitir determinar/compensar essa inversão de forma confiável, a limitação deverá ser explícita em vez de produzir cliques invertidos silenciosamente.
 
 ## 14. Licenciamento técnico
+
+> **Estado:** mecanismo opt-in, desativado por padrão (`licensing.enabled=false`, ADR 0008). No modo padrão não há ativação, renovação nem portão de aprovação por capacidade; o servidor reporta status `unmanaged` e as operações de licenciamento retornam `licensing_disabled`. A seção descreve o mecanismo preservado para eventual serviço futuro.
 
 As regras estão em `docs/licensing/licenciamento.md`. Esta seção resume implicações de implementação.
 

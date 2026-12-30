@@ -1,6 +1,8 @@
 # MODELO DE LICENCIAMENTO E POLÍTICA COMERCIAL DO DMC
 **Versão 2.4 — Baseline comercial/técnica para revisão e aprovação**
 
+> **Status: documento histórico (era proprietária).** Desde o ADR `docs/adr/0008-transicao-para-codigo-aberto-agpl.md` (2026-12-30), o DMC é distribuído como software livre sob **AGPL-3.0**, sem ativação obrigatória, conta comercial ou limite de capacidade. Este documento descreve o mecanismo de licenciamento comercial que permanece no código como opt-in desativado por padrão (`licensing.enabled=false`) — útil para entender o código preservado e para eventual modelo de serviço futuro. O modelo vigente é definido pelo `LICENSE`, `TRADEMARK.md` e o EULA `agpl-1` em `contracts/legal/`.
+
 ---
 
 > **Nomenclatura:** este documento usa **DMC** como nome interno do Device Management Center. O nome comercial completo do produto é **Anducore DMC**; a marca **Anducore** é reservada ao nome comercial do produto e ao site oficial **www.anducore.com**.
