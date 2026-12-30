@@ -36,6 +36,8 @@ func newServerUpdateTestServer(t *testing.T, portalURL, updatePublicKey, version
 	}
 	seedTestLicense(t, db, 5)
 	cfg := config.Default()
+	cfg.LicensingEnabled = true
+	cfg.UpdateManifestURL = ""
 	cfg.LicensePortalURL = portalURL
 	cfg.UpdatePublicKey = updatePublicKey
 	licensePublicKey, _ := testLicenseKeys(t)
@@ -50,6 +52,11 @@ func signedServerUpdateForTest(t *testing.T, version string) (serverUpdateInfo, 
 	if err != nil {
 		t.Fatalf("gerar chave de atualização: %v", err)
 	}
+	return signedServerUpdateWithKey(t, privateKey, version), base64.RawURLEncoding.EncodeToString(publicKey)
+}
+
+func signedServerUpdateWithKey(t *testing.T, privateKey ed25519.PrivateKey, version string) serverUpdateInfo {
+	t.Helper()
 	osType, arch := serverupdate.PortalPlatform()
 	contentHash := sha256.Sum256([]byte("pacote de teste"))
 	fileName := "Anducore-DMC-Server-" + version + "-x64.msi"
@@ -79,7 +86,7 @@ func signedServerUpdateForTest(t *testing.T, version string) (serverUpdateInfo, 
 		SHA256:       manifest.SHA256,
 		Signature:    manifest.Signature,
 		DownloadPath: "/api/v1/server-updates/artifacts/" + artifactID + "/download",
-	}, base64.RawURLEncoding.EncodeToString(publicKey)
+	}
 }
 
 func TestPerformServerUpdateCheckAcceptsSignedNewerVersion(t *testing.T) {
@@ -345,7 +352,90 @@ func TestPerformServerUpdateCheckRejectsContractURLOutsidePortal(t *testing.T) {
 	defer portal.Close()
 
 	server := newServerUpdateTestServer(t, portal.URL, publicKey, "0.1.28")
-	if _, err := server.performServerUpdateCheck(t.Context()); err == nil || !strings.Contains(err.Error(), "portal de licenciamento") {
+	if _, err := server.performServerUpdateCheck(t.Context()); err == nil || !strings.Contains(err.Error(), "origem de licenciamento") {
 		t.Fatalf("URL contratual fora do portal deveria ser rejeitada: %v", err)
+	}
+}
+
+func newManifestUpdateTestServer(t *testing.T, manifestURL, updatePublicKey, version string) *Server {
+	t.Helper()
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatalf("abrir banco em memória: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(t.Context(), db); err != nil {
+		t.Fatalf("aplicar migrações: %v", err)
+	}
+	cfg := config.Default()
+	cfg.UpdateManifestURL = manifestURL
+	cfg.UpdatePublicKey = updatePublicKey
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	return NewServer(cfg, logger, db, storegen.New(db), version)
+}
+
+func TestPerformServerUpdateCheckUsesStaticManifestWithoutCredential(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	update, publicKey := signedServerUpdateForTest(t, "0.1.29")
+	update.DownloadPath = "https://releases.example/artifacts/dmc-server-0.1.29.msi"
+	authorizationSeen := "unset"
+	manifest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorizationSeen = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema":    "dmc.server-update-catalog/v1",
+			"artifacts": []serverUpdateInfo{update},
+		})
+	}))
+	defer manifest.Close()
+
+	server := newManifestUpdateTestServer(t, manifest.URL, publicKey, "0.1.28")
+	state, err := server.performServerUpdateCheck(t.Context())
+	if err != nil {
+		t.Fatalf("verificar atualização por manifesto: %v", err)
+	}
+	if authorizationSeen != "" {
+		t.Fatalf("manifesto não deveria receber credencial, authorization=%q", authorizationSeen)
+	}
+	if state.Status != "available" || state.Update == nil || state.Update.Version != "0.1.29" {
+		t.Fatalf("estado inválido: %#v", state)
+	}
+}
+
+func TestPerformServerUpdateCheckManifestPicksNewestMatchingArtifact(t *testing.T) {
+	if !serverupdate.Supported() {
+		t.Skip("autoatualização do servidor disponível apenas em Windows x64")
+	}
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("gerar chave de atualização: %v", err)
+	}
+	older := signedServerUpdateWithKey(t, privateKey, "0.1.28")
+	newer := signedServerUpdateWithKey(t, privateKey, "0.1.29")
+	publicKey := base64.RawURLEncoding.EncodeToString(privateKey.Public().(ed25519.PublicKey))
+	otherOS := older
+	if otherOS.OSType == "windows" {
+		otherOS.OSType = "linux"
+	} else {
+		otherOS.OSType = "windows"
+	}
+	manifest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema":    "dmc.server-update-catalog/v1",
+			"artifacts": []serverUpdateInfo{older, newer, otherOS},
+		})
+	}))
+	defer manifest.Close()
+
+	server := newManifestUpdateTestServer(t, manifest.URL, publicKey, "0.1.27")
+	state, err := server.performServerUpdateCheck(t.Context())
+	if err != nil {
+		t.Fatalf("verificar atualização por manifesto: %v", err)
+	}
+	if state.Status != "available" || state.Update == nil || state.Update.Version != "0.1.29" {
+		t.Fatalf("deveria escolher o artefato mais novo da plataforma: %#v", state)
 	}
 }

@@ -75,6 +75,14 @@ type portalServerUpdateResponse struct {
 	Update    *serverUpdateInfo `json:"update"`
 }
 
+// serverUpdateCatalog é o manifesto estático publicado fora do portal
+// (ex.: GitHub Pages/Releases) listando todos os artefatos disponíveis;
+// o servidor filtra localmente por OS/arquitetura e versão.
+type serverUpdateCatalog struct {
+	Schema    string             `json:"schema"`
+	Artifacts []serverUpdateInfo `json:"artifacts"`
+}
+
 // bundledContractVersion é a versão contratual do EULA embutida no build
 // (ldflags -X main.contractVersion), usada como versão aceita inicial —
 // o instalador exibiu essa versão e a execução da instalação constitui o
@@ -221,11 +229,40 @@ func serverUpdateManifest(info serverUpdateInfo) updatemeta.Manifest {
 // recebido do portal (ex.: "beta-1").
 var contractVersionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
+// serverUpdateCatalogResponse converte o manifesto estático na resposta
+// equivalente do portal: escolhe o artefato mais novo da plataforma atual.
+func serverUpdateCatalogResponse(catalog *serverUpdateCatalog, osType, arch string) portalServerUpdateResponse {
+	var best *serverUpdateInfo
+	for i := range catalog.Artifacts {
+		artifact := &catalog.Artifacts[i]
+		if !strings.EqualFold(artifact.OSType, osType) || !strings.EqualFold(artifact.Arch, arch) {
+			continue
+		}
+		if best == nil || updatemeta.IsNewer(artifact.Version, best.Version) {
+			best = artifact
+		}
+	}
+	if best == nil {
+		return portalServerUpdateResponse{Supported: false}
+	}
+	return portalServerUpdateResponse{Supported: true, Update: best}
+}
+
+// isServerUpdateDownloadURL reconhece tanto o caminho relativo legado do
+// portal quanto URLs absolutas https (manifesto estático, GitHub Releases).
+func isServerUpdateDownloadURL(path string) bool {
+	if strings.HasPrefix(path, "/api/v1/server-updates/artifacts/") && strings.HasSuffix(path, "/download") && !strings.ContainsAny(path, "\\?#") {
+		return true
+	}
+	parsed, err := url.Parse(path)
+	return err == nil && parsed.Scheme == "https" && parsed.Host != ""
+}
+
 func (s *Server) validateServerUpdateInfo(info serverUpdateInfo) error {
 	if info.ArtifactID == "" || info.DownloadPath == "" {
 		return errors.New("metadados de atualização incompletos")
 	}
-	if !strings.HasPrefix(info.DownloadPath, "/api/v1/server-updates/artifacts/") || !strings.HasSuffix(info.DownloadPath, "/download") || strings.ContainsAny(info.DownloadPath, "\\?#") {
+	if !isServerUpdateDownloadURL(info.DownloadPath) {
 		return errors.New("caminho de download da atualização inválido")
 	}
 	platformOS, platformArch := serverupdate.PortalPlatform()
@@ -262,9 +299,16 @@ func (s *Server) validateContractMetadata(info serverUpdateInfo) error {
 	if err != nil || contractURL.Host == "" || (contractURL.Scheme != "https" && contractURL.Scheme != "http") {
 		return errors.New("URL contratual inválida nos metadados de atualização")
 	}
-	portalURL, err := url.Parse(strings.TrimRight(s.cfg.LicensePortalURL, "/"))
-	if err != nil || !strings.EqualFold(contractURL.Host, portalURL.Host) || contractURL.Scheme != portalURL.Scheme {
-		return errors.New("URL contratual fora do portal de licenciamento configurado")
+	allowed := false
+	for _, base := range []string{s.cfg.LicensePortalURL, s.cfg.UpdateManifestURL} {
+		baseURL, err := url.Parse(strings.TrimRight(strings.TrimSpace(base), "/"))
+		if err == nil && baseURL.Host != "" && strings.EqualFold(contractURL.Host, baseURL.Host) && contractURL.Scheme == baseURL.Scheme {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return errors.New("URL contratual fora da origem de licenciamento/atualização configurada")
 	}
 	if !strings.HasPrefix(contractURL.Fragment, "/contrato/v/") {
 		return errors.New("URL contratual não aponta para uma versão do contrato")
@@ -273,7 +317,11 @@ func (s *Server) validateContractMetadata(info serverUpdateInfo) error {
 }
 
 func (s *Server) getPortalJSON(ctx context.Context, path, bearer string, target any) (int, string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.licensePortalURL(path), nil)
+	return s.getAbsoluteJSON(ctx, s.licensePortalURL(path), bearer, target)
+}
+
+func (s *Server) getAbsoluteJSON(ctx context.Context, endpoint, bearer string, target any) (int, string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return 0, "", err
 	}
@@ -350,17 +398,30 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 		s.writeServerUpdateState(ctx, state)
 		return state, errors.New(state.LastError)
 	}
-	credential, err := s.installationCredentialForUpdates(ctx)
-	if err != nil {
-		state.LastError = err.Error()
-		s.writeServerUpdateState(ctx, state)
-		return state, err
-	}
 	osType, arch := serverupdate.PortalPlatform()
-	path := fmt.Sprintf("/api/v1/server-updates/latest?os=%s&arch=%s&current_version=%s", url.QueryEscape(osType), url.QueryEscape(arch), url.QueryEscape(s.version))
 	var portalResponse portalServerUpdateResponse
-	status, portalMessage, err := s.getPortalJSON(ctx, path, credential, &portalResponse)
-	if err != nil {
+	var fetchErr error
+	var portalMessage string
+	var status int
+	if manifestURL := strings.TrimSpace(s.cfg.UpdateManifestURL); manifestURL != "" {
+		// Fluxo de código aberto: manifesto estático único, sem credencial
+		// de instalação; o servidor filtra os artefatos localmente.
+		var catalog serverUpdateCatalog
+		status, portalMessage, fetchErr = s.getAbsoluteJSON(ctx, manifestURL, "", &catalog)
+		if fetchErr == nil {
+			portalResponse = serverUpdateCatalogResponse(&catalog, osType, arch)
+		}
+	} else {
+		credential, credErr := s.installationCredentialForUpdates(ctx)
+		if credErr != nil {
+			state.LastError = credErr.Error()
+			s.writeServerUpdateState(ctx, state)
+			return state, credErr
+		}
+		path := fmt.Sprintf("/api/v1/server-updates/latest?os=%s&arch=%s&current_version=%s", url.QueryEscape(osType), url.QueryEscape(arch), url.QueryEscape(s.version))
+		status, portalMessage, fetchErr = s.getPortalJSON(ctx, path, credential, &portalResponse)
+	}
+	if fetchErr != nil {
 		message := "falha de comunicação com o portal de atualizações"
 		if portalMessage != "" {
 			message = portalMessage
@@ -470,12 +531,19 @@ func (s *Server) downloadServerUpdatePackage(ctx context.Context, info serverUpd
 	if err := updatemeta.VerifyServer(serverUpdateManifest(info), s.cfg.UpdatePublicKey); err != nil {
 		return "", err
 	}
-	endpoint := s.licensePortalURL(info.DownloadPath)
+	endpoint := info.DownloadPath
+	parsed, parseErr := url.Parse(endpoint)
+	isAbsolute := parseErr == nil && parsed.Scheme == "https" && parsed.Host != ""
+	if !isAbsolute {
+		endpoint = s.licensePortalURL(info.DownloadPath)
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("Authorization", "Bearer "+credential)
+	if credential != "" && !isAbsolute {
+		request.Header.Set("Authorization", "Bearer "+credential)
+	}
 	client := &http.Client{Timeout: 15 * time.Minute}
 	response, err := client.Do(request)
 	if err != nil {
@@ -621,10 +689,16 @@ func (s *Server) startServerUpdate(ctx context.Context, requestedVersion, accept
 		s.serverUpdateMu.Unlock()
 		return state, fmt.Errorf("a atualização está vinculada à versão contratual %s do EULA — confirme o aceite no aviso contratual para prosseguir", info.ContractVersion)
 	}
-	credential, err := s.installationCredentialForUpdates(ctx)
-	if err != nil {
-		s.serverUpdateMu.Unlock()
-		return state, err
+	// Credencial de instalação só é exigida para downloads relativos ao
+	// portal legado; URLs absolutas (manifesto estático) são públicas.
+	credential := ""
+	if parsed, parseErr := url.Parse(info.DownloadPath); parseErr != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		var credErr error
+		credential, credErr = s.installationCredentialForUpdates(ctx)
+		if credErr != nil {
+			s.serverUpdateMu.Unlock()
+			return state, credErr
+		}
 	}
 	workDir := s.serverUpdateWorkDir()
 	now := time.Now().UnixMilli()

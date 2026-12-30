@@ -9,6 +9,8 @@
   "update_root": "/opt/anducore/dmc-server/updates",
   "license_portal_url": "https://portal.anducore.com",
   "license_public_key": "",
+  "licensing_enabled": false,
+  "update_manifest_url": "https://superard.github.io/anducore-dmc/updates/server-updates.json",
   "update_public_key": "",
   "email_delivery": "disabled",
   "email_from": "no-reply@localhost",
