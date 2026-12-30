@@ -2,15 +2,23 @@
   "contracts": {
     "eula": {
       "route": "contrato",
-      "current": "beta-1",
+      "current": "agpl-1",
       "versions": [
         {
-          "version": "beta-1",
+          "version": "agpl-1",
           "status": "current",
+          "effective_date": "2026-12-30",
+          "languages": ["pt-BR", "en"],
+          "supersedes": "beta-1",
+          "note": "Primeira versão contratual da era de código aberto: o produto passa a ser distribuído sob AGPL-3.0, sem ativação obrigatória, conta comercial ou limite de dispositivos. O texto complementa a AGPL-3.0 com termos de marca, canais oficiais e atualizações, sem restringi-la."
+        },
+        {
+          "version": "beta-1",
+          "status": "superseded",
           "effective_date": "2026-12-23",
           "languages": ["pt-BR", "en"],
           "supersedes": "",
-          "note": "Publicada aguardando revisão jurídica externa (decisão do mantenedor em 2026-12-23): o aviso de revisão pendente permanece no próprio documento e alterações são esperadas — a versão revisada substituirá esta como nova versão contratual, nunca por edição desta."
+          "note": "Versão contratual do beta fechado proprietário (aguardando revisão jurídica externa). Substituída por agpl-1 na transição para código aberto; permanece publicada para histórico e para artefatos que a referenciam."
         }
       ]
     }

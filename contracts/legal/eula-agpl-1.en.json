@@ -1,0 +1,91 @@
+{
+  "contract": "eula",
+  "version": "agpl-1",
+  "status": "current",
+  "effective_date": "2026-12-30",
+  "language": "en",
+  "prevailing_language": "pt-BR",
+  "supersedes": "beta-1",
+  "title": "End User License Agreement — Anducore DMC — Open Source (AGPL-3.0)",
+  "notice": "COURTESY TRANSLATION — this English text is provided for convenience only; the Brazilian Portuguese version is the legally prevailing text of this agreement.",
+  "preamble": [
+    "This End User License Agreement (\"EULA\") governs the use of the Anducore DMC product (\"Software\"), free and open-source software for centralized device management, distributed by Anducore (\"Rights Holder\") under the GNU Affero General Public License, version 3 (\"AGPL-3.0\").",
+    "The Software is distributed under a self-hosted, single-tenant model: each DMC server installation is provisioned and operated by the user, on infrastructure under their control, and exclusively serves the organization that owns the installation.",
+    "This EULA neither replaces nor restricts the AGPL-3.0. It supplements the license with terms on trademark, official distribution channels and updates, and restates the absence of warranty. In case of conflict between this EULA and the AGPL-3.0, the AGPL-3.0 prevails regarding the source code.",
+    "By installing or using the Software, the user declares having read and understood the AGPL-3.0 and this EULA. If the user does not agree with any provision, they must not install or use the Software."
+  ],
+  "sections": [
+    {
+      "number": "1",
+      "title": "Purpose and contractual version",
+      "blocks": [
+        { "type": "paragraph", "text": "This EULA accompanies the distribution of Anducore DMC, composed of the DMC server (including the web administrative interface), the agents installed on managed devices, and the auxiliary components distributed with them." },
+        { "type": "paragraph", "text": "Each artifact distributed through official channels is bound to a contractual version identified by its own code (for example, agpl-1) and published at an immutable address. The applicable contractual version is the one associated with the artifact at the time of its installation or update. Earlier contractual versions remain published in an immutable history for reference." }
+      ]
+    },
+    {
+      "number": "2",
+      "title": "Source code and binary licensing",
+      "blocks": [
+        { "type": "paragraph", "text": "The Software's source code is licensed under the AGPL-3.0, whose full text accompanies the repository in the LICENSE file. Under the AGPL-3.0, the user may use, study, modify and redistribute the Software, including commercially, provided the license terms are met — in particular making the corresponding source code available to users who interact with the Software over a network." },
+        { "type": "paragraph", "text": "Binaries and installers published on official channels are a distribution convenience for the same AGPL-3.0 code. Nothing in this EULA grants additional rights over the source code nor removes rights guaranteed by the AGPL-3.0." },
+        { "type": "paragraph", "text": "There is no mandatory activation, commercial account, license key or device limit imposed by this EULA. The Software may contain commercial licensing mechanisms disabled by default, preserved for optional future use; enabling them is not a condition of use." }
+      ]
+    },
+    {
+      "number": "3",
+      "title": "Trademark and identity",
+      "blocks": [
+        { "type": "paragraph", "text": "The AGPL-3.0 licenses the code, not the brand. \"Anducore\" and \"Anducore DMC\" are trademarks of the Rights Holder and are not licensed by this EULA or by the AGPL-3.0." },
+        { "type": "list", "ordered": false, "items": [
+          "Modified or redistributed versions may not be presented as the official Anducore product nor suggest endorsement by the Rights Holder.",
+          "Forks and derivative distributions must use a distinct name and visual identity, without exploiting similarity to the Anducore brand in a way that causes confusion.",
+          "Factual, nominative references (for example, \"based on Anducore DMC\", \"compatible with Anducore DMC\") are permitted as long as they do not imply affiliation or endorsement."
+        ] }
+      ]
+    },
+    {
+      "number": "4",
+      "title": "Official channels and updates",
+      "blocks": [
+        { "type": "paragraph", "text": "Official distribution channels are the project's public repository and its publications (releases, the update manifest and associated pages). Artifacts obtained from third parties are not covered by this EULA nor verified by the Rights Holder." },
+        { "type": "paragraph", "text": "The DMC server may periodically query an update manifest hosted on official channels to report the availability of new versions. This query requires no account, credential or activation, and transmits only the technical metadata needed to select the artifact (operating system, architecture and current version). The query can be disabled or redirected through the server configuration." },
+        { "type": "paragraph", "text": "Update packages are cryptographically signed by the Rights Holder; the server verifies signature and integrity before applying any update." }
+      ]
+    },
+    {
+      "number": "5",
+      "title": "Privacy and data",
+      "blocks": [
+        { "type": "paragraph", "text": "The self-hosted model keeps operational data — devices, users, logs and managed content — under the exclusive control of the installation owner. The Software does not send operational data to services of the Rights Holder." },
+        { "type": "paragraph", "text": "The only external communication enabled by default is the periodic query to the update manifest described in section 4, which does not transmit personal data of users or managed devices." },
+        { "type": "paragraph", "text": "The installation owner is responsible for the processing of personal data performed through the Software, including legal basis, security, retention and response to data subject rights, under applicable law." }
+      ]
+    },
+    {
+      "number": "6",
+      "title": "Absence of warranty",
+      "blocks": [
+        { "type": "paragraph", "text": "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING, WITHOUT LIMITATION, WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT, under sections 15 and 16 of the AGPL-3.0." },
+        { "type": "paragraph", "text": "The Rights Holder does not guarantee continuous availability of official channels, the update manifest or any associated service, and no service level agreement applies to this free distribution." }
+      ]
+    },
+    {
+      "number": "7",
+      "title": "Limitation of liability",
+      "blocks": [
+        { "type": "paragraph", "text": "TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE RIGHTS HOLDER BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR LOSS OF DATA, LOST PROFITS OR BUSINESS INTERRUPTION, ARISING FROM THE USE OR INABILITY TO USE THE SOFTWARE." },
+        { "type": "paragraph", "text": "The user is solely responsible for the operation, security, backup and compliance of their installation, including evaluating and testing updates before applying them to production environments." }
+      ]
+    },
+    {
+      "number": "8",
+      "title": "General provisions",
+      "blocks": [
+        { "type": "paragraph", "text": "This EULA is governed by the laws of the Federative Republic of Brazil, without prejudice to the prerogatives granted to the user by the AGPL-3.0 and to rights that local law does not allow to be waived." },
+        { "type": "paragraph", "text": "Changes to this EULA are published as a new contractual version, bound to artifacts distributed thereafter; the previous version remains available in immutable history for reference." },
+        { "type": "paragraph", "text": "If any provision of this EULA is held invalid or unenforceable, the remaining provisions stay in effect." }
+      ]
+    }
+  ]
+}

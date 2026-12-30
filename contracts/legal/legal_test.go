@@ -13,7 +13,7 @@ func TestIndexLoadsEula(t *testing.T) {
 	if idx.Route != "contrato" {
 		t.Fatalf("route=%q", idx.Route)
 	}
-	if len(idx.Versions) != 1 || idx.Versions[0].Version != "beta-1" {
+	if len(idx.Versions) != 2 || idx.Versions[0].Version != "agpl-1" || idx.Current != "agpl-1" {
 		t.Fatalf("versions=%+v", idx.Versions)
 	}
 }
@@ -25,7 +25,7 @@ func TestIndexRejectsUnknownContract(t *testing.T) {
 }
 
 func TestDocumentForReturnsCurrent(t *testing.T) {
-	doc, err := DocumentFor("eula", "beta-1", "")
+	doc, err := DocumentFor("eula", "agpl-1", "")
 	if err != nil {
 		t.Fatalf("DocumentFor: %v", err)
 	}
@@ -37,8 +37,18 @@ func TestDocumentForReturnsCurrent(t *testing.T) {
 	}
 }
 
+func TestDocumentForReturnsSuperseded(t *testing.T) {
+	doc, err := DocumentFor("eula", "beta-1", "")
+	if err != nil {
+		t.Fatalf("DocumentFor: %v", err)
+	}
+	if doc.Status != StatusSuperseded || doc.Language != "pt-BR" {
+		t.Fatalf("doc=%+v", doc)
+	}
+}
+
 func TestDocumentForReturnsEnglishTranslation(t *testing.T) {
-	doc, err := DocumentFor("eula", "beta-1", "en")
+	doc, err := DocumentFor("eula", "agpl-1", "en")
 	if err != nil {
 		t.Fatalf("DocumentFor: %v", err)
 	}

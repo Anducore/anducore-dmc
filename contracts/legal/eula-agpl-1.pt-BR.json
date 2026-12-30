@@ -1,0 +1,91 @@
+{
+  "contract": "eula",
+  "version": "agpl-1",
+  "status": "current",
+  "effective_date": "2026-12-30",
+  "language": "pt-BR",
+  "prevailing_language": "pt-BR",
+  "supersedes": "beta-1",
+  "title": "Contrato de Licença de Uso de Software — Anducore DMC — Código Aberto (AGPL-3.0)",
+  "notice": "",
+  "preamble": [
+    "Este Contrato de Licença de Uso de Software (\"EULA\") regula o uso do produto Anducore DMC (\"Software\"), software livre e de código aberto para gerenciamento centralizado de dispositivos, distribuído pela Anducore (\"Detentora dos Direitos\") sob a licença GNU Affero General Public License, versão 3 (\"AGPL-3.0\").",
+    "O Software é distribuído no modelo self-hosted e single-tenant: cada instalação do servidor DMC é provisionada e operada pelo próprio usuário, em infraestrutura sob seu controle, e atende exclusivamente à organização titular da instalação.",
+    "Este EULA não substitui nem restringe a AGPL-3.0. Ele complementa a licença com termos sobre marca, canais oficiais de distribuição e atualizações, e reafirma a ausência de garantia. Em caso de conflito entre este EULA e a AGPL-3.0, prevalece a AGPL-3.0 quanto ao código-fonte.",
+    "Ao instalar ou utilizar o Software, o usuário declara ter lido e compreendido a AGPL-3.0 e este EULA. Caso não concorde com qualquer disposição, não deve instalar ou utilizar o Software."
+  ],
+  "sections": [
+    {
+      "number": "1",
+      "title": "Objeto e versão contratual",
+      "blocks": [
+        { "type": "paragraph", "text": "Este EULA acompanha a distribuição do Anducore DMC, composto pelo servidor DMC (incluindo interface administrativa web), pelos agentes instalados nos dispositivos administrados e pelos componentes auxiliares distribuídos junto a eles." },
+        { "type": "paragraph", "text": "Cada artefato distribuído pelos canais oficiais é vinculado a uma versão contratual identificada por código próprio (por exemplo, agpl-1) e publicada em endereço imutável. A versão contratual aplicável é aquela associada ao artefato no momento de sua instalação ou atualização. Versões contratuais anteriores permanecem publicadas em histórico imutável para consulta." }
+      ]
+    },
+    {
+      "number": "2",
+      "title": "Licença do código e dos binários",
+      "blocks": [
+        { "type": "paragraph", "text": "O código-fonte do Software é licenciado sob a AGPL-3.0, cujo texto integral acompanha o repositório no arquivo LICENSE. Sob a AGPL-3.0, o usuário pode usar, estudar, modificar e redistribuir o Software, inclusive comercialmente, desde que cumpridos os termos da licença — em particular a disponibilização do código-fonte correspondente a usuários que interajam com o Software por rede." },
+        { "type": "paragraph", "text": "Os binários e instaladores publicados nos canais oficiais são uma conveniência de distribuição do mesmo código sob AGPL-3.0. Nada neste EULA concede direitos adicionais sobre o código-fonte nem retira direitos garantidos pela AGPL-3.0." },
+        { "type": "paragraph", "text": "Não há ativação obrigatória, conta comercial, chave de licença ou limite de dispositivos imposto por este EULA. O Software pode conter mecanismos de licenciamento comercial desativados por padrão, preservados para uso opcional futuro; sua ativação não é requisito de uso." }
+      ]
+    },
+    {
+      "number": "3",
+      "title": "Marca e identidade",
+      "blocks": [
+        { "type": "paragraph", "text": "A AGPL-3.0 licencia o código, não a marca. \"Anducore\" e \"Anducore DMC\" são marcas da Detentora dos Direitos e não são licenciadas por este EULA nem pela AGPL-3.0." },
+        { "type": "list", "ordered": false, "items": [
+          "Versões modificadas ou redistribuídas não podem ser apresentadas como produto oficial da Anducore nem sugerir endosso da Detentora dos Direitos.",
+          "Forks e distribuições derivadas devem usar nome e identidade visual distintos, sem explorar a semelhança com a marca Anducore de modo a induzir confusão.",
+          "Referências factuais e nominativas (por exemplo, \"baseado em Anducore DMC\", \"compatível com Anducore DMC\") são permitidas desde que não sugiram afiliação ou endosso."
+        ] }
+      ]
+    },
+    {
+      "number": "4",
+      "title": "Canais oficiais e atualizações",
+      "blocks": [
+        { "type": "paragraph", "text": "Os canais oficiais de distribuição são o repositório público do projeto e suas publicações (releases, manifesto de atualizações e páginas associadas). Artefatos obtidos de terceiros não são cobertos por este EULA nem verificados pela Detentora dos Direitos." },
+        { "type": "paragraph", "text": "O servidor DMC pode consultar periodicamente um manifesto de atualizações hospedado nos canais oficiais para informar a disponibilidade de novas versões. Essa consulta não exige conta, credencial ou ativação, e transmite apenas os metadados técnicos necessários à seleção do artefato (sistema operacional, arquitetura e versão corrente). A consulta pode ser desativada ou redirecionada pela configuração do servidor." },
+        { "type": "paragraph", "text": "Pacotes de atualização são assinados criptograficamente pela Detentora dos Direitos; o servidor verifica assinatura e integridade antes de aplicar qualquer atualização." }
+      ]
+    },
+    {
+      "number": "5",
+      "title": "Privacidade e dados",
+      "blocks": [
+        { "type": "paragraph", "text": "O modelo self-hosted mantém os dados operacionais — dispositivos, usuários, logs e conteúdo administrado — sob controle exclusivo do titular da instalação. O Software não envia dados operacionais a serviços da Detentora dos Direitos." },
+        { "type": "paragraph", "text": "A única comunicação externa embutida por padrão é a consulta periódica ao manifesto de atualizações descrita na seção 4, que não envia dados pessoais dos usuários ou dos dispositivos administrados." },
+        { "type": "paragraph", "text": "O titular da instalação é responsável pelo tratamento dos dados pessoais que processar por meio do Software, incluindo base legal, segurança, retenção e atendimento aos direitos dos titulares, conforme a legislação aplicável." }
+      ]
+    },
+    {
+      "number": "6",
+      "title": "Ausência de garantia",
+      "blocks": [
+        { "type": "paragraph", "text": "O SOFTWARE É FORNECIDO \"NO ESTADO EM QUE SE ENCONTRA\", SEM GARANTIA DE QUALQUER ESPÉCIE, EXPRESSA OU IMPLÍCITA, INCLUINDO, SEM LIMITAÇÃO, GARANTIAS DE COMERCIALIZAÇÃO, ADEQUAÇÃO A UM PROPÓSITO ESPECÍFICO E NÃO VIOLAÇÃO, nos termos das seções 15 e 16 da AGPL-3.0." },
+        { "type": "paragraph", "text": "A Detentora dos Direitos não garante disponibilidade contínua dos canais oficiais, do manifesto de atualizações ou de qualquer serviço associado, e nenhum acordo de nível de serviço se aplica a esta distribuição gratuita." }
+      ]
+    },
+    {
+      "number": "7",
+      "title": "Limitação de responsabilidade",
+      "blocks": [
+        { "type": "paragraph", "text": "NA MÁXIMA EXTENSÃO PERMITIDA PELA LEI APLICÁVEL, EM NENHUMA HIPÓTESE A DETENTORA DOS DIREITOS SERÁ RESPONSÁVEL POR DANOS INDIRETOS, INCIDENTAIS, ESPECIAIS, CONSEQUENCIAIS OU PUNITIVOS, OU POR PERDA DE DADOS, LUCROS CESSANTES OU INTERRUPÇÃO DE NEGÓCIOS, DECORRENTES DO USO OU DA IMPOSSIBILIDADE DE USO DO SOFTWARE." },
+        { "type": "paragraph", "text": "O usuário é o único responsável pela operação, segurança, backup e conformidade de sua instalação, incluindo a avaliação e o teste de atualizações antes de sua aplicação em ambientes de produção." }
+      ]
+    },
+    {
+      "number": "8",
+      "title": "Disposições gerais",
+      "blocks": [
+        { "type": "paragraph", "text": "Este EULA é regido pelas leis da República Federativa do Brasil, sem prejuízo das prerrogativas conferidas pela AGPL-3.0 ao usuário e dos direitos que a legislação local não permita afastar." },
+        { "type": "paragraph", "text": "Alterações deste EULA são publicadas como nova versão contratual, associada a artefatos distribuídos a partir de então; a versão anterior permanece disponível em histórico imutável para consulta." },
+        { "type": "paragraph", "text": "Se qualquer disposição deste EULA for considerada inválida ou inexequível, as demais permanecem em vigor." }
+      ]
+    }
+  ]
+}

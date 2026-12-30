@@ -36,15 +36,19 @@ func TestContractIndexListsVersionsWithImmutableURLs(t *testing.T) {
 		t.Fatalf("contract=%v", decoded["contract"])
 	}
 	versions, ok := decoded["versions"].([]any)
-	if !ok || len(versions) != 1 {
+	if !ok || len(versions) != 2 {
 		t.Fatalf("versions=%#v", decoded["versions"])
 	}
 	entry := versions[0].(map[string]any)
-	if entry["version"] != "beta-1" || entry["status"] != "current" {
+	if entry["version"] != "agpl-1" || entry["status"] != "current" {
 		t.Fatalf("entry=%#v", entry)
 	}
-	if entry["url"] != "https://portal.exemplo.com/#/contrato/v/beta-1" {
+	if entry["url"] != "https://portal.exemplo.com/#/contrato/v/agpl-1" {
 		t.Fatalf("url=%v", entry["url"])
+	}
+	legacy := versions[1].(map[string]any)
+	if legacy["version"] != "beta-1" || legacy["status"] != "superseded" {
+		t.Fatalf("legacy=%#v", legacy)
 	}
 }
 
