@@ -128,6 +128,11 @@ func (s *Server) currentLicenseStatus(ctx context.Context) licenseStatusResponse
 	} else {
 		s.logger.Error("contar dispositivos licenciados", "error", err)
 	}
+	if !s.cfg.LicensingEnabled {
+		response.Status = "unmanaged"
+		response.ActivationRequired = false
+		return response
+	}
 
 	state, err := s.queries.GetLicenseState(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -269,6 +274,10 @@ func (s *Server) postPortalJSON(ctx context.Context, path string, payload any, b
 }
 
 func (s *Server) handleActivateLicense(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.LicensingEnabled {
+		writeError(w, http.StatusBadRequest, "licensing_disabled", "o licenciamento comercial está desativado nesta instalação")
+		return
+	}
 	var request activateLicenseRequest
 	if !decodeJSON(w, r, &request) {
 		return
@@ -493,6 +502,10 @@ func (s *Server) handleGetLicenseStatus(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleRenewLicense(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.LicensingEnabled {
+		writeError(w, http.StatusBadRequest, "licensing_disabled", "o licenciamento comercial está desativado nesta instalação")
+		return
+	}
 	current, _ := currentAuth(r)
 	status, renewalErr := s.performLicenseRenewal(r.Context(), nullString(current.User.ID), requestIP(r), false)
 	if renewalErr != nil {
@@ -503,6 +516,9 @@ func (s *Server) handleRenewLicense(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) LicenseRenewalLoop(ctx context.Context) {
+	if !s.cfg.LicensingEnabled {
+		return
+	}
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
@@ -521,6 +537,9 @@ func (s *Server) LicenseRenewalLoop(ctx context.Context) {
 }
 
 func (s *Server) ensureLicenseAllowsApproval(ctx context.Context, queries *storegen.Queries) *licenseAPIError {
+	if !s.cfg.LicensingEnabled {
+		return nil
+	}
 	state, err := queries.GetLicenseState(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return newLicenseError(http.StatusPreconditionFailed, "license_activation_required", "ative a licença da instalação antes de aprovar dispositivos")

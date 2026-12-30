@@ -24,7 +24,16 @@ type Config struct {
 	UpdateRoot       string `json:"update_root"`
 	LicensePortalURL string `json:"license_portal_url"`
 	LicensePublicKey string `json:"license_public_key"`
-	UpdatePublicKey  string `json:"update_public_key"`
+	// LicensingEnabled ativa o licenciamento comercial (ativação online,
+	// contagem de dispositivos e renovação periódica). Desligado por padrão:
+	// o servidor opera sem exigir licença.
+	LicensingEnabled bool `json:"licensing_enabled"`
+	// UpdateManifestURL aponta para o manifesto estático de atualizações do
+	// servidor. Quando definido, a verificação de atualização não exige
+	// credencial de instalação nem portal de licenciamento. Vazio usa o
+	// fluxo legado do portal comercial.
+	UpdateManifestURL string `json:"update_manifest_url"`
+	UpdatePublicKey   string `json:"update_public_key"`
 	EmailDelivery    string `json:"email_delivery"`
 	EmailFrom        string `json:"email_from"`
 	SMTPHost         string `json:"smtp_host"`
@@ -50,9 +59,11 @@ func Default() Config {
 		SecureCookies:    false,
 		WebRoot:          "apps/admin-web/dist",
 		UpdateRoot:       "",
-		LicensePortalURL: "https://portal.anducore.com",
-		LicensePublicKey: "",
-		UpdatePublicKey:  "",
+		LicensePortalURL:  "https://portal.anducore.com",
+		LicensePublicKey:  "",
+		LicensingEnabled:  false,
+		UpdateManifestURL: "https://superard.github.io/anducore-dmc/updates/server-updates.json",
+		UpdatePublicKey:   "",
 		EmailDelivery:    "disabled",
 		EmailFrom:        "no-reply@localhost",
 		SMTPPort:         587,
@@ -101,7 +112,13 @@ func applyEnv(cfg *Config) {
 	setString(&cfg.UpdateRoot, "DMC_UPDATE_ROOT")
 	setString(&cfg.LicensePortalURL, "DMC_LICENSE_PORTAL_URL")
 	setString(&cfg.LicensePublicKey, "DMC_LICENSE_PUBLIC_KEY")
+	setString(&cfg.UpdateManifestURL, "DMC_UPDATE_MANIFEST_URL")
 	setString(&cfg.UpdatePublicKey, "DMC_UPDATE_PUBLIC_KEY")
+	if value := os.Getenv("DMC_LICENSING_ENABLED"); value != "" {
+		if parsed, err := strconv.ParseBool(value); err == nil {
+			cfg.LicensingEnabled = parsed
+		}
+	}
 	setString(&cfg.EmailDelivery, "DMC_EMAIL_DELIVERY")
 	setString(&cfg.EmailFrom, "DMC_EMAIL_FROM")
 	setString(&cfg.SMTPHost, "DMC_SMTP_HOST")

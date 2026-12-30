@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -177,6 +178,7 @@ func newLicensingTestHandler(t *testing.T) (http.Handler, *fakeLicensePortal) {
 		t.Fatalf("aplicar migrações: %v", err)
 	}
 	cfg := config.Default()
+	cfg.LicensingEnabled = true
 	cfg.LicensePortalURL = portal.server.URL
 	cfg.LicensePublicKey = portal.encodedPublicKey
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
@@ -313,8 +315,28 @@ func TestUnactivatedLicenseStatusDoesNotReportNegativeCapacity(t *testing.T) {
 	}
 }
 
+// newLicensedTestHandler monta um servidor de teste com o licenciamento
+// comercial habilitado explicitamente (o padrão do produto é desligado).
+func newLicensedTestHandler(t *testing.T) (http.Handler, *sql.DB) {
+	t.Helper()
+	db, err := database.Open(":memory:")
+	if err != nil {
+		t.Fatalf("abrir banco em memória: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := database.Migrate(t.Context(), db); err != nil {
+		t.Fatalf("aplicar migrações: %v", err)
+	}
+	cfg := config.Default()
+	cfg.LicensingEnabled = true
+	licensePublicKey, _ := testLicenseKeys(t)
+	cfg.LicensePublicKey = licensePublicKey
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	return NewServer(cfg, logger, db, storegen.New(db), "test-version").Handler(), db
+}
+
 func TestLicenseCapacityBlocksApprovalWhenLimitReached(t *testing.T) {
-	handler, db := newTestHandlerWithoutLicense(t)
+	handler, db := newLicensedTestHandler(t)
 	seedTestLicense(t, db, 1)
 	cookie := createVerifiedAdminSession(t, handler)
 	firstID := enrollPendingDeviceForLicenseTest(t, handler, cookie, "primeiro")
@@ -337,5 +359,34 @@ func TestLicenseCapacityBlocksApprovalWhenLimitReached(t *testing.T) {
 	}
 	if auditCount != 1 {
 		t.Fatalf("bloqueio por capacidade não foi auditado, count=%d", auditCount)
+	}
+}
+
+func TestLicensingDisabledOperatesWithoutActivation(t *testing.T) {
+	handler, _ := newTestHandlerWithoutLicense(t)
+	cookie := createVerifiedAdminSession(t, handler)
+
+	response := performJSONRequest(t, handler, http.MethodGet, "/api/v1/license", nil, cookie, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status com licenciamento desligado status=%d body=%s", response.Code, response.Body.String())
+	}
+	status := decodeResponse(t, response)["license_status"].(map[string]any)
+	if status["status"] != "unmanaged" || status["activation_required"] != false {
+		t.Fatalf("estado unmanaged inesperado: %#v", status)
+	}
+
+	deviceID := enrollPendingDeviceForLicenseTest(t, handler, cookie, "dispositivo-livre")
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/devices/"+deviceID+"/approve", nil, cookie, true)
+	if response.Code != http.StatusOK {
+		t.Fatalf("aprovação sem licença status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/license/activate", []byte(`{"activation_code":"codigo"}`), cookie, true)
+	if response.Code != http.StatusBadRequest || decodeResponse(t, response)["error"].(map[string]any)["code"] != "licensing_disabled" {
+		t.Fatalf("ativação desligada status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = performJSONRequest(t, handler, http.MethodPost, "/api/v1/license/renew", nil, cookie, true)
+	if response.Code != http.StatusBadRequest || decodeResponse(t, response)["error"].(map[string]any)["code"] != "licensing_disabled" {
+		t.Fatalf("renovação desligada status=%d body=%s", response.Code, response.Body.String())
 	}
 }
