@@ -4,6 +4,27 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.9.0] — 2026-12-30 — transição para código aberto sob AGPL-3.0
+
+### Alterado
+
+- **O Anducore DMC passa a ser software livre e de código aberto sob AGPL-3.0** (ADR `docs/adr/0008-transicao-para-codigo-aberto-agpl.md`): código integralmente público, sem ativação obrigatória, conta comercial ou limite de dispositivos. A marca Anducore/Anducore DMC permanece reservada ao projeto oficial (`TRADEMARK.md`).
+- **Licenciamento comercial torna-se opt-in, desativado por padrão**: a nova configuração `licensing.enabled` (padrão `false`) desativa ativação, renovação e o portão de aprovação por capacidade; o status reportado é `unmanaged` e as operações de licenciamento respondem `licensing_disabled`. O mecanismo completo permanece no código para eventual serviço futuro — documento de referência: `docs/licensing/licenciamento.md` (histórico).
+- **Verificação de atualizações sem credencial**: o servidor consulta um manifesto estático assinado publicado nos canais oficiais (`update_manifest_url`, padrão GitHub Pages do projeto), filtrando localmente por plataforma/versão; a credencial de instalação e o endpoint com query params do portal deixam de ser necessários. O fluxo legado via portal permanece como fallback quando `update_manifest_url` está vazio.
+- **Console adaptado ao modo sem licenciamento**: o item de menu **Licenciamento**, o atalho do dashboard e a página dedicada exibem o estado "licenciamento desativado" quando o servidor reporta `unmanaged`.
+- **EULA renovado para a era open source**: a versão contratual `agpl-1` torna-se `current` em `contracts/legal`, complementando a AGPL-3.0 com termos de marca e canais oficiais; `beta-1` passa a `superseded`, preservada para histórico.
+- **Portal comercial descomissionado** (`apps/portal-api`/`apps/portal-web` permanecem no repositório sob AGPL, sem implantação): distribuição e updates migram para GitHub Releases + manifesto estático; suporte migra para Issues/Discussions; `anducore.com` torna-se site institucional.
+
+### Adicionado
+
+- **`tools/release/cmd/dmc-update-catalog`**: gerador do catálogo estático de atualizações do servidor — assina cada artefato com a chave Ed25519 de release (mesmo domínio `dmc.server.update/v1`), emite `server-updates.json` e suporta `-merge` para acumular releases.
+- **`tools/release/publish-update-manifest.ps1`**: monta o catálogo a partir dos artefatos versionados de `dist/` e o publica no branch `gh-pages` via worktree dedicado.
+- Arquivos de comunidade: `LICENSE` (AGPL-3.0), `CONTRIBUTING.md` (contribuições via DCO `Signed-off-by`), `SECURITY.md` (reporte privado de vulnerabilidades), `TRADEMARK.md` e `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1); README público em inglês.
+
+### Infraestrutura do repositório
+
+- O histórico Git foi reescrito antes da abertura pública: `infra/` removida de todos os commits (conteúdo preservado no repositório privado `anducore-dmc-infra`) e literais sensíveis substituídos (IPs de VPS/laboratório, caminhos de chaves SSH, token sandbox do Paddle); varredura com gitleaks limpa após a reescrita.
+
 ## [0.8.11] — 2026-12-29 — revogação de identidade na remoção de dispositivo, desinstalação sem resíduos e pastas na lista do explorador
 
 ### Alterado
