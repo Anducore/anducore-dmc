@@ -22,7 +22,7 @@ import LoginPage from "./pages/LoginPage";
 import MfaPage from "./pages/MfaPage";
 import RemoteTerminalPage from "./pages/RemoteTerminalPage";
 import SettingsPage, { settingsSectionFromPath, type SettingsSection } from "./pages/SettingsPage";
-import type { BootstrapStatus, HealthResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
+import type { BootstrapStatus, HealthResponse, LicenseStatusResponse, SessionResponse, User, UserInterfacePreferencesResponse } from "./types";
 
 type View = "loading" | "startup-error" | "bootstrap" | "login" | "mfa" | "dashboard";
 type AppPage = "overview" | "devices" | "groups" | "file-permissions" | "device-detail" | "remote-terminal" | "codes" | "deploy" | "license" | "advanced" | "audit" | "settings" | "local-users";
@@ -246,6 +246,28 @@ export default function App() {
   const isAdmin = user?.role === "admin";
   const hasFullAccess = isAdmin || user?.role === "manager";
 
+  const [licensingManaged, setLicensingManaged] = useState(false);
+  useEffect(() => {
+    if (!hasFullAccess || view !== "dashboard") {
+      return;
+    }
+    let cancelled = false;
+    api<LicenseStatusResponse>("/license")
+      .then((response) => {
+        if (!cancelled) {
+          setLicensingManaged(response.license_status?.status !== "unmanaged");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLicensingManaged(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasFullAccess, view]);
+
   const navigationGroups: NavigationGroup[] = view === "dashboard"
     ? [
         {
@@ -270,7 +292,7 @@ export default function App() {
           id: "system",
           label: t("Sistema"),
           items: [
-            ...(hasFullAccess ? [{ id: "license", label: t("Licenciamento"), href: pageHashes.license, active: currentPage === "license", icon: "license" as const }] : []),
+            ...(hasFullAccess && licensingManaged ? [{ id: "license", label: t("Licenciamento"), href: pageHashes.license, active: currentPage === "license", icon: "license" as const }] : []),
             ...(hasFullAccess ? [
               { id: "audit", label: t("Auditoria"), href: pageHashes.audit, active: currentPage === "audit", icon: "audit" as const },
               { id: "advanced", label: t("Backup e restauração"), href: pageHashes.advanced, active: currentPage === "advanced", icon: "backup" as const },
@@ -355,7 +377,7 @@ export default function App() {
         ) : currentPage === "settings" ? (
           <SettingsPage isAdmin={hasFullAccess} currentUserId={user.id} section={currentRoute.settingsSection} />
         ) : (
-          <DashboardPage user={user} />
+          <DashboardPage user={user} licensingManaged={licensingManaged} />
         )
       ) : null;
       break;

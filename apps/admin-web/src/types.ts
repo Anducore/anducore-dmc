@@ -81,7 +81,7 @@ export interface ServerUpdateResponse {
 }
 
 export interface LicenseStatus {
-  status: "unactivated" | "valid" | "grace" | "expired" | "revoked";
+  status: "unactivated" | "valid" | "grace" | "expired" | "revoked" | "unmanaged";
   activation_required: boolean;
   renewal_due: boolean;
   grace_ends_at?: number;

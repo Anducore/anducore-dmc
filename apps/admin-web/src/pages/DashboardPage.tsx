@@ -9,6 +9,7 @@ const serverChangelogUrl = "https://portal.anducore.com/#/evolucao";
 
 interface DashboardPageProps {
   user: User;
+  licensingManaged?: boolean;
 }
 
 function ShortcutCard({ href, icon, title, description }: { href: string; icon: IconName; title: string; description: string }) {
@@ -56,7 +57,7 @@ const shortcutCatalog: ShortcutDefinition[] = [
 // Sem preferência gravada, o painel mostra os quatro atalhos originais.
 const defaultShortcutIDs = ["devices", "codes", "audit", "backup"];
 
-export default function DashboardPage({ user }: DashboardPageProps) {
+export default function DashboardPage({ user, licensingManaged = true }: DashboardPageProps) {
   const { preferences, setPreferences, t } = usePreferences();
   const [shortcutsEditorOpen, setShortcutsEditorOpen] = useState(false);
   const [shortcutSelection, setShortcutSelection] = useState<string[]>([]);
@@ -143,8 +144,8 @@ export default function DashboardPage({ user }: DashboardPageProps) {
   const isAdmin = user.role === "admin";
   const hasFullAccess = isAdmin || user.role === "manager";
   const visibleCatalog = useMemo(
-    () => shortcutCatalog.filter((entry) => (!entry.adminOnly || hasFullAccess) && (entry.id !== "local-users" || isAdmin)),
-    [hasFullAccess, isAdmin],
+    () => shortcutCatalog.filter((entry) => (!entry.adminOnly || hasFullAccess) && (entry.id !== "local-users" || isAdmin) && (entry.id !== "license" || licensingManaged)),
+    [hasFullAccess, isAdmin, licensingManaged],
   );
   const activeShortcutIDs = useMemo(() => {
     const configured = preferences.dashboard_shortcuts;

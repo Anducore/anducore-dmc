@@ -29,6 +29,8 @@ function statusLabel(status: LicenseStatus["status"] | undefined, t: (message: s
       return t("Vencida");
     case "revoked":
       return t("Revogada");
+    case "unmanaged":
+      return t("Sem licenciamento");
     default:
       return t("Não ativada");
   }
@@ -158,6 +160,15 @@ export default function LicensePage() {
       {loading && !license ? (
         <Panel title={t("Licença da instalação")}>
           <p className="text-sm text-slate-400">{t("Carregando estado da licença...")}</p>
+        </Panel>
+      ) : license?.status === "unmanaged" ? (
+        <Panel title={t("Licenciamento comercial desativado")}>
+          <p className="text-sm text-slate-400">
+            {t("Esta instalação opera sem licenciamento comercial: não há ativação obrigatória nem limite de capacidade licenciada.")}
+          </p>
+          <p className="mt-2 text-sm text-slate-400">
+            {t("Dispositivos administrados em uso")}: {license.devices_used}
+          </p>
         </Panel>
       ) : license?.activation_required ? (
         <Panel
