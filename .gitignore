@@ -74,3 +74,8 @@ tmp/
 *.db
 resource.syso
 versioninfo.build.json
+
+# Ferramentas de transição/auditoria local (nunca commitar)
+*.bundle
+/replace-secrets.txt
+/gitleaks-report.json
