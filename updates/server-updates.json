@@ -90,6 +90,51 @@
       "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_arm64.deb",
       "contract_version": "agpl-1",
       "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+    },
+    {
+      "schema": "dmc.server.update/v1",
+      "artifact_id": "server-windows-x64-0-9-2",
+      "os_type": "windows",
+      "arch": "x64",
+      "version": "0.9.2",
+      "file_name": "Anducore-DMC-Server-0.9.2-x64.msi",
+      "size_bytes": 47824896,
+      "sha256": "80966a7edad1a3fbec3f01afb3280260cff99c84c780d371e56a0688554ad76f",
+      "signature": "XnBGr5TMtTyfpamuknB46UA-cX8F3aKgr4ChASRIzhZJyIXVFbrqbs_0ddkOc3BKPbSUgDoBGfWbgKMllUAcAg",
+      "released_at": "2026-12-31T23:01:58Z",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.2/Anducore-DMC-Server-0.9.2-x64.msi",
+      "contract_version": "agpl-1",
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+    },
+    {
+      "schema": "dmc.server.update/v1",
+      "artifact_id": "server-linux-amd64-0-9-2",
+      "os_type": "linux",
+      "arch": "amd64",
+      "version": "0.9.2",
+      "file_name": "dmc-server_0.9.2_amd64.deb",
+      "size_bytes": 37742268,
+      "sha256": "4c0735b9fa0da090aef39b9b396ce0a229438f28e8355d755fce8295e40839a4",
+      "signature": "DbAFY3iTX08mT0D2AdLvmFQ-x3_X-4HPgEgxsqiHtSEdOZxbY88mvAEOeCoivrwmeIKN_8VN7JVwf1xsCm1LCA",
+      "released_at": "2026-12-31T23:01:58Z",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.2/dmc-server_0.9.2_amd64.deb",
+      "contract_version": "agpl-1",
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+    },
+    {
+      "schema": "dmc.server.update/v1",
+      "artifact_id": "server-linux-arm64-0-9-2",
+      "os_type": "linux",
+      "arch": "arm64",
+      "version": "0.9.2",
+      "file_name": "dmc-server_0.9.2_arm64.deb",
+      "size_bytes": 36757658,
+      "sha256": "95e3f91ab2f9d0b8cebeb7d7ff14383b1c0f36a111e14f6a7e864aace14fd72e",
+      "signature": "LSy0V_r28yw1EPsD_XXUDgNuFPsPElD7HoQtNkvqdSVjU6nEeQspgCNePywsRasxQw5cvKlhPgkkXZSQtoDKBA",
+      "released_at": "2026-12-31T23:01:58Z",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.2/dmc-server_0.9.2_arm64.deb",
+      "contract_version": "agpl-1",
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     }
   ]
 }
