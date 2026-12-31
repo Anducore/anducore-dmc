@@ -69,6 +69,9 @@ if ($ContractVersion -ne "") {
     if ($contractEntry.status -eq "draft") {
         throw "contract_version '$ContractVersion' ainda é minuta (draft) e não pode ser vinculada a artefatos"
     }
+    if ($ContractUrl -eq "") {
+        throw "contract_version '$ContractVersion' exige -ContractUrl: o servidor rejeita metadados com versão contratual e sem URL ('URL contratual inválida nos metadados de atualização'). Aponte para a página do contrato no GitHub Pages, ex.: https://superard.github.io/anducore-dmc/legal/eula-$ContractVersion.html#/contrato/v/$ContractVersion"
+    }
 }
 
 $serverMsi = Join-Path $distRoot "Anducore-DMC-Server-$Version-x64.msi"
