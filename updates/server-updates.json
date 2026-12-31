@@ -11,9 +11,10 @@
       "size_bytes": 47316992,
       "sha256": "1727f0691b0a04a533a5a0df8faf8145e6bd2fecad5ea1c36c6091c5411ff0f6",
       "signature": "YNkMpKNWpfCvKXmqd0viZtgIpo9RQfJJBUatCLHsm-WIOUWu6egDk6zCCnc_tOi8BfFVK2eK7PaQAX8DoIeDAQ",
-      "released_at": "2026-12-31T00:36:44Z",
+      "released_at": "2026-12-31T01:16:30Z",
       "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.0/Anducore-DMC-Server-0.9.0-x64.msi",
-      "contract_version": "agpl-1"
+      "contract_version": "agpl-1",
+      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -25,9 +26,10 @@
       "size_bytes": 37261482,
       "sha256": "eaae3c70147906d883b698cd7a9f6d6709ed2fa2ce79fee19ba01860eca2cae9",
       "signature": "uICl4nMSFCsOZqQNmrnWIICB0oo9VrAdWtVcFBQNorz7uGeL3PUxLvXmG7T9RBCQakw72A4Ea1TwolXL56u4Bg",
-      "released_at": "2026-12-31T00:36:44Z",
+      "released_at": "2026-12-31T01:16:30Z",
       "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.0/dmc-server_0.9.0_amd64.deb",
-      "contract_version": "agpl-1"
+      "contract_version": "agpl-1",
+      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -39,9 +41,10 @@
       "size_bytes": 36282438,
       "sha256": "89000d2bb376350fe6aa9f5c1260cd030e3865a5e6107e48be32491a46a9bcd0",
       "signature": "SfqLNY1hq8c5GUUjwPORpe1DTqfbDzVXxeJtXJAWjEQpSKJGUkN79NIa__ZZhgo5nUUhaFBrFuxLPj0-ET5oAw",
-      "released_at": "2026-12-31T00:36:44Z",
+      "released_at": "2026-12-31T01:16:30Z",
       "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.0/dmc-server_0.9.0_arm64.deb",
-      "contract_version": "agpl-1"
+      "contract_version": "agpl-1",
+      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     }
   ]
 }
