@@ -4,6 +4,28 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.9.2] — 2026-01-02 — desktop remoto multi-visualizador e multi-sessão
+
+### Adicionado
+
+- **Múltiplos observadores na mesma sessão de visualização** (gate de agente 0.9.2): uma sessão de desktop remoto passa a aceitar N visualizadores simultâneos — o servidor retransmite frames, cursor e áudio para cada conexão (WebSocket jpeg-tiles e sinalização RTC) em vez de derrubar o anterior. O console lista as sessões em andamento do dispositivo com botão "Acompanhar", e a tentativa de criar sessão duplicada no mesmo alvo (monitor + sessão interativa) agora entra automaticamente como observador em vez de falhar.
+- **Múltiplas sessões simultâneas por dispositivo** (gate de agente 0.9.2): o agente mantém até 4 capturas concorrentes (`DesktopStreamer` deixa o campo único `active` por um mapa de sessões por `stream_id`) e o servidor permite sessões distintas — monitores ou sessões WTS diferentes — no mesmo dispositivo, mantendo o conflito apenas para alvos idênticos. Agentes anteriores a 0.9.2 seguem limitados a uma sessão por dispositivo.
+- **Arbitragem de controle configurável por sessão** (`control_mode` na criação): modo `shared` (padrão, todo observador que habilita controle injeta input, preservando o comportamento anterior) e modo `exclusive` — um único controlador por vez; quando outro operador habilita o controle, um pedido de cessão é enviado a quem está operando (`control_request`), que pode ceder na hora (`control_handoff` aceito), recusar (solicitante recebe `control_denied`) ou deixar expirar. O console mostra o estado de "aguardando cessão", o banner de pedido recebido e marca quem detém o controle.
+- **Roster de observadores**: o servidor distribui `viewers` (nomes deduplicados por usuário, marcador de quem controla e de si mesmo) a cada mudança de participação; o console exibe a contagem e os nomes no painel, e os controles de sessão (bloqueio de input, cortina, áudio, monitor) passam a ser difundidos a todos os visualizadores para manter as interfaces sincronizadas.
+- **Saída individual sem encerrar a sessão**: operadores que não criaram a sessão (e não são admin) encerram apenas a própria visualização ao fechar — a captura e os demais observadores continuam ativos; o watchdog de sessão órfã só desarma o stream quando o último visualizador sai.
+
+### Técnico
+
+- `desktopStreamSession` trocou os ponteiros únicos `viewer`/`h264Viewer` por mapas indexados por ID de visualizador (`viewers`, `h264Viewers`), com `sendJSON`/`close` por conexão e fanout dedicado para frames, cursor e áudio; cada visualizador RTC mantém seu próprio gate de keyframe.
+- Novos tipos de mensagem do protocolo de visualizador: `viewers` (roster), `control_request` (ao controlador), `control_pending` (ao solicitante), `control_denied`, `control_request_cancelled` e `control_handoff` (resposta bidirecional); o aviso `control` agora carrega `mode`/`controller_name` e o `input` é filtrado por visualizador conforme a posse do controle.
+- Encerrar a sessão (`DELETE`) permanece reservado ao dono e a administradores; pedidos de cessão são auditados (`device.control_request`/`control_handoff`) e expiram sozinhos.
+- Limite global de sessões vivas mantido (4); sessões órfãs sem nenhum visualizador continuam sendo deslocadas por novas criações como antes.
+
+### Validação
+
+- Suíte Go completa verde (`apps/dmc-server` e `agents/shared/desktopcapture`), incluindo novos testes de fanout multi-visualizador, multi-sessão por dispositivo e fluxo completo de cessão exclusiva.
+- `tsc --noEmit`, testes do admin-web (59) e build de produção limpos.
+
 ## [0.9.1] — 2026-12-31 — controles avançados de sessão remota
 
 ### Adicionado

@@ -2,6 +2,7 @@ package desktopcapture
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -73,48 +74,90 @@ func startFakeStream(t *testing.T, streamer *DesktopStreamer, id string) error {
 	}, fakeStreamSink{})
 }
 
-// A substituição de sessão pelo servidor envia stop e start ordenados no
-// mesmo canal; o start não pode ser recusado pela agonia da sessão anterior
-// — regressão da corrida observada em campo no fallback ICE→jpeg-tiles.
-func TestStartStreamAguardaTeardownDaSessaoEmEncerramento(t *testing.T) {
-	installFakeSpawn(t, 80*time.Millisecond)
+// Sessões concorrentes de alvos distintos são aceitas até o limite — o caso
+// multi-operador em que técnicos acompanham sessões gráficas diferentes do
+// mesmo dispositivo. O identificador continua único.
+func TestStartStreamAceitaSessoesConcorrentesAteOLimite(t *testing.T) {
+	installFakeSpawn(t, 0)
 	streamer := NewDesktopStreamer()
 
-	if err := startFakeStream(t, streamer, "sessao-1"); err != nil {
-		t.Fatalf("primeira sessão deveria iniciar: %v", err)
+	for index := 1; index <= maxConcurrentDesktopStreams; index++ {
+		id := fmt.Sprintf("sessao-%d", index)
+		if err := startFakeStream(t, streamer, id); err != nil {
+			t.Fatalf("sessão %s deveria iniciar: %v", id, err)
+		}
 	}
-
-	// Sem stop, a segunda sessão é recusada imediatamente.
-	if err := startFakeStream(t, streamer, "sessao-2"); err == nil || !strings.Contains(err.Error(), "já existe") {
-		t.Fatalf("sessão concorrente sem stop deveria ser recusada, veio: %v", err)
+	// Além do limite a sessão nova é recusada imediatamente.
+	start := time.Now()
+	err := startFakeStream(t, streamer, "sessao-extra")
+	if err == nil || !strings.Contains(err.Error(), "limite") {
+		t.Fatalf("sessão acima do limite deveria ser recusada, veio: %v", err)
 	}
-
-	// Com o stop processado, o start seguinte aguarda o teardown e inicia —
-	// antes da correção era recusado com "já existe uma sessão de streaming
-	// ativa neste agente", matando a sessão nova no nascimento.
-	streamer.StopStream("sessao-1", "substituída")
-	if err := startFakeStream(t, streamer, "sessao-3"); err != nil {
-		t.Fatalf("start na esteira do stop deveria aguardar o teardown e iniciar: %v", err)
+	if time.Since(start) > time.Second {
+		t.Fatalf("a recusa deveria ser imediata, levou %v", time.Since(start))
 	}
-
+	// Mesmo identificador não é aceito duas vezes.
+	if err := startFakeStream(t, streamer, "sessao-1"); err == nil {
+		t.Fatal("stream_id duplicado deveria ser recusado")
+	}
 	streamer.StopAll()
 }
 
-// Sessão saudável (sem stop) nunca é deslocada por um start concorrente.
-func TestStartStreamRecusaQuandoSessaoNaoEstaParando(t *testing.T) {
+// Um stop libera a vaga: depois que a sessão encerrada termina o teardown,
+// uma sessão nova pode ocupar seu lugar — mesmo comportamento da
+// substituição ordenada stop→start que o servidor envia no mesmo canal.
+func TestStartStreamLiberaVagaAposTeardownDoStop(t *testing.T) {
+	installFakeSpawn(t, 80*time.Millisecond)
+	streamer := NewDesktopStreamer()
+
+	for index := 1; index <= maxConcurrentDesktopStreams; index++ {
+		if err := startFakeStream(t, streamer, fmt.Sprintf("sessao-%d", index)); err != nil {
+			t.Fatalf("sessão %d deveria iniciar: %v", index, err)
+		}
+	}
+	streamer.StopStream("sessao-1", "substituída")
+
+	// A vaga só volta quando a goroutine da sessão conclui o teardown —
+	// com o processo fake isso leva alguns milissegundos.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if err := startFakeStream(t, streamer, "sessao-nova"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a vaga da sessão encerrada não foi liberada a tempo")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	streamer.StopAll()
+}
+
+// StopStream com identificador encerra somente a sessão-alvo, deixando as
+// demais vivas — a base da multi-sessão por dispositivo.
+func TestStopStreamEncerraApenasASessaoAlvo(t *testing.T) {
 	installFakeSpawn(t, 0)
 	streamer := NewDesktopStreamer()
 
 	if err := startFakeStream(t, streamer, "sessao-1"); err != nil {
 		t.Fatalf("primeira sessão deveria iniciar: %v", err)
 	}
-	start := time.Now()
-	err := startFakeStream(t, streamer, "sessao-2")
-	if err == nil {
-		t.Fatal("segunda sessão deveria ser recusada enquanto a primeira está ativa")
+	if err := startFakeStream(t, streamer, "sessao-2"); err != nil {
+		t.Fatalf("segunda sessão deveria iniciar: %v", err)
 	}
-	if time.Since(start) > time.Second {
-		t.Fatalf("a recusa deveria ser imediata, levou %v", time.Since(start))
+	streamer.StopStream("sessao-1", "teste")
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		streamer.mu.Lock()
+		_, gone := streamer.sessions["sessao-1"]
+		_, alive := streamer.sessions["sessao-2"]
+		streamer.mu.Unlock()
+		if !gone && alive {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("esperava sessao-1 encerrada e sessao-2 viva, got gone=%v alive=%v", gone, alive)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	streamer.StopAll()
 }

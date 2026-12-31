@@ -1,9 +1,11 @@
 package desktopcapture
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 	"time"
 
@@ -36,6 +38,7 @@ type desktopStreamSession struct {
 	mechanism string
 	codec     string
 	monitor   string
+	spawnedAt time.Time
 	process   *desktopStreamProcess
 	control   *streamControlWriter
 	cancel    context.CancelFunc
@@ -49,13 +52,19 @@ type desktopStreamSession struct {
 	sink     DesktopStreamSink
 }
 
-// DesktopStreamer gerencia a única sessão de streaming ativa do agente. O
-// limite de uma sessão por agente é deliberado nesta etapa: múltiplos
-// visualizadores do mesmo dispositivo serão servidos pelo servidor replicando
-// o mesmo fluxo, sem custo adicional no dispositivo.
+// maxConcurrentDesktopStreams limita as sessões de streaming simultâneas do
+// agente. Múltiplas sessões existem para operadores acompanhando sessões
+// gráficas DISTINTAS do mesmo dispositivo (hosts multi-sessão/RDS, monitores
+// separados) — cada uma custa um helper de captura inteiro no dispositivo.
+// Múltiplos observadores da MESMA tela não custam sessão aqui: o servidor
+// replica o fluxo para os visualizadores de uma única captura.
+const maxConcurrentDesktopStreams = 4
+
+// DesktopStreamer gerencia as sessões de streaming ativas do agente,
+// indexadas pelo stream_id do protocolo.
 type DesktopStreamer struct {
-	mu     sync.Mutex
-	active *desktopStreamSession
+	mu       sync.Mutex
+	sessions map[string]*desktopStreamSession
 }
 
 func NewDesktopStreamer() *DesktopStreamer {
@@ -80,28 +89,19 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 		return fmt.Errorf("pedido de streaming inválido")
 	}
 	s.mu.Lock()
-	active := s.active
-	s.mu.Unlock()
-	if active != nil {
-		// Se a sessão vigente já está em encerramento (stop recebido do
-		// servidor), o start novo é a continuação legítima do operador — o
-		// servidor envia stop e start ordenados no mesmo canal ao substituir
-		// uma sessão. Aguardar a limpeza concluir em vez de recusar: o
-		// teardown é assíncrono (o helper precisa morrer e a goroutine de
-		// sessão desmontar) e uma recusa aqui matava a sessão nova no mesmo
-		// instante em que nascia — corrida observada em campo no fallback
-		// ICE→jpeg-tiles, invisível em localhost onde o fallback nunca dispara.
-		select {
-		case <-active.stopping:
-		default:
-			return fmt.Errorf("já existe uma sessão de streaming ativa neste agente")
-		}
-		select {
-		case <-active.done:
-		case <-time.After(5 * time.Second):
-			return fmt.Errorf("a sessão anterior não concluiu o encerramento a tempo")
-		}
+	if s.sessions == nil {
+		s.sessions = map[string]*desktopStreamSession{}
 	}
+	if len(s.sessions) >= maxConcurrentDesktopStreams {
+		s.mu.Unlock()
+		return fmt.Errorf("limite de sessões de streaming simultâneas atingido neste agente")
+	}
+	if _, exists := s.sessions[request.StreamId]; exists {
+		s.mu.Unlock()
+		return fmt.Errorf("já existe uma sessão de streaming com este identificador neste agente")
+	}
+	s.sessions[request.StreamId] = nil
+	s.mu.Unlock()
 
 	params := normalizeStreamParams(streamParams{
 		FPS:       int(request.TargetFps),
@@ -120,6 +120,7 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 	var process *desktopStreamProcess
 	var mechanism string
 	var err error
+	spawnStart := time.Now()
 	if codec == "h264" {
 		// Codec H.264: pipeline exclusivamente Windows nesta etapa (Media
 		// Foundation, ADR 0004). Outras plataformas recusam explicitamente.
@@ -132,22 +133,30 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 	if err != nil {
 		return err
 	}
+	// O spawn mede a criação do processo na sessão do usuário (seleção de
+	// sessão WTS, duplicação de token, CreateProcessAsUser) — etapa que
+	// pode travar por segundos em campo e antes só aparecia como timeout
+	// mudo no servidor.
+	logStreamLine(request.StreamId, fmt.Sprintf("helper %s criado em %dms", mechanism, time.Since(spawnStart).Milliseconds()))
 
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	session := &desktopStreamSession{
-		id: request.StreamId, mechanism: mechanism, codec: codec, monitor: params.Monitor, process: process,
+		id: request.StreamId, mechanism: mechanism, codec: codec, monitor: params.Monitor,
+		spawnedAt: time.Now(), process: process,
 		control: &streamControlWriter{writer: process.Stdin}, cancel: cancel, done: make(chan struct{}),
 		stopping: make(chan struct{}),
 		controls: &sessionControls{sessionSel: params.Session}, sink: sink,
 	}
 	s.mu.Lock()
-	if s.active != nil {
+	if _, exists := s.sessions[session.id]; !exists {
+		// O placeholder do stream_id foi removido por um stop durante o
+		// spawn do helper — a sessão nasce abortada.
 		s.mu.Unlock()
 		cancel()
 		_ = process.Kill()
-		return fmt.Errorf("já existe uma sessão de streaming ativa neste agente")
+		return fmt.Errorf("sessão de streaming cancelada durante a inicialização")
 	}
-	s.active = session
+	s.sessions[session.id] = session
 	s.mu.Unlock()
 
 	go s.runSession(sessionCtx, session, sink)
@@ -159,9 +168,9 @@ func (s *DesktopStreamer) UpdateStream(request *agentv1.DesktopStreamUpdate) {
 		return
 	}
 	s.mu.Lock()
-	active := s.active
+	active := s.sessions[request.StreamId]
 	s.mu.Unlock()
-	if active == nil || active.id != request.StreamId {
+	if active == nil {
 		return
 	}
 	update := streamParams{
@@ -207,31 +216,42 @@ func (s *DesktopStreamer) SendInputEvent(event *agentv1.DesktopInputEvent) {
 		return
 	}
 	s.mu.Lock()
-	active := s.active
+	active := s.sessions[event.StreamId]
 	s.mu.Unlock()
-	if active == nil || active.id != event.StreamId {
+	if active == nil {
 		return
 	}
 	_ = active.control.sendInput(event)
 }
 
-// StopStream encerra a sessão ativa. O encerramento final (state ended)
-// continua sendo emitido pela goroutine da sessão, preservando estatísticas.
+// StopStream encerra a sessão indicada — ou todas quando streamID é vazio.
+// O encerramento final (state ended) continua sendo emitido pela goroutine
+// de cada sessão, preservando estatísticas.
 func (s *DesktopStreamer) StopStream(streamID, reason string) {
 	s.mu.Lock()
-	active := s.active
-	s.mu.Unlock()
-	if active == nil || (streamID != "" && active.id != streamID) {
-		return
+	targets := make([]*desktopStreamSession, 0, len(s.sessions))
+	for id, session := range s.sessions {
+		if session == nil {
+			// Placeholder de spawn em andamento: remove a reserva para o
+			// StartStream abortar ao concluir a criação do helper.
+			delete(s.sessions, id)
+			continue
+		}
+		if streamID == "" || session.id == streamID {
+			targets = append(targets, session)
+		}
 	}
-	active.stopOnce.Do(func() { close(active.stopping) })
-	// stop explícito via controle; EOF subsequente reforça. Kill é a
-	// contingência aplicada pela goroutine de sessão se o helper não sair.
-	_ = active.control.send(streamParams{Stop: true})
-	active.cancel()
+	s.mu.Unlock()
+	for _, active := range targets {
+		active.stopOnce.Do(func() { close(active.stopping) })
+		// stop explícito via controle; EOF subsequente reforça. Kill é a
+		// contingência aplicada pela goroutine de sessão se o helper não sair.
+		_ = active.control.send(streamParams{Stop: true})
+		active.cancel()
+	}
 }
 
-// StopAll encerra qualquer sessão ativa, usado no encerramento do agente.
+// StopAll encerra todas as sessões ativas, usado no encerramento do agente.
 func (s *DesktopStreamer) StopAll() {
 	s.StopStream("", "agent_shutdown")
 }
@@ -243,32 +263,30 @@ func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStream
 	defer session.controls.closeAll()
 	defer func() {
 		s.mu.Lock()
-		if s.active == session {
-			s.active = nil
-		}
+		delete(s.sessions, session.id)
 		s.mu.Unlock()
 	}()
 
-	// Drena stderr continuamente para que o helper nunca bloqueie por pipe
-	// cheio; o conteúdo final alimenta diagnóstico de falha.
+	// Drena stderr linha a linha para que o helper nunca bloqueie por pipe
+	// cheio. Cada linha é repassada ao log do agente (stderr do processo —
+	// o serviço Windows o redireciona para dmc-agent.log), e os últimos 4KB
+	// alimentam o diagnóstico de falha enviado ao servidor. Antes, o stderr
+	// do helper só aparecia quando a sessão já tinha falhado — marcos de
+	// inicialização e erros transitórios ficavam invisíveis em campo.
 	stderrDone := make(chan string, 1)
 	go func() {
 		buffer := make([]byte, 0, 2048)
-		chunk := make([]byte, 512)
-		for {
-			n, err := session.process.Stderr.Read(chunk)
-			if n > 0 {
-				if len(buffer) < 4096 {
-					remaining := 4096 - len(buffer)
-					if n > remaining {
-						n = remaining
-					}
-					buffer = append(buffer, chunk[:n]...)
+		scanner := bufio.NewScanner(session.process.Stderr)
+		scanner.Buffer(make([]byte, 0, 8192), 256*1024)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if len(buffer)+len(line)+1 <= 4096 {
+				if len(buffer) > 0 {
+					buffer = append(buffer, '\n')
 				}
+				buffer = append(buffer, line...)
 			}
-			if err != nil {
-				break
-			}
+			logStreamLine(session.id, "helper: "+line)
 		}
 		stderrDone <- string(buffer)
 	}()
@@ -329,6 +347,16 @@ func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStream
 		FramesSent: framesSent, BytesSent: bytesSent, TimestampMs: time.Now().UnixMilli(),
 		AudioState: session.controls.lastAudioState(),
 	})
+	logStreamLine(session.id, fmt.Sprintf("sessão encerrada state=%s frames=%d erro=%q", state, framesSent, errorMessage))
+}
+
+// logStreamLine grava uma linha de diagnóstico de streaming no stderr do
+// agente — destino que o serviço Windows redireciona para dmc-agent.log e
+// o modo console exibe direto. Os marcos de tempo do lado do agente e o
+// stderr repassado do helper ficam lado a lado no mesmo arquivo, o que
+// permite reconstruir onde o tempo foi gasto numa inicialização lenta.
+func logStreamLine(streamID, message string) {
+	fmt.Fprintf(os.Stderr, "%s stream %s: %s\n", time.Now().Format("2006-01-02T15:04:05.000-07:00"), streamID, message)
 }
 
 // readTilesLoop consome o pipeline de tiles JPEG do stdout do helper.
@@ -345,6 +373,7 @@ func (s *DesktopStreamer) readTilesLoop(ctx context.Context, session *desktopStr
 		}
 		if !*started {
 			*started = true
+			logStreamLine(session.id, fmt.Sprintf("primeiro quadro em %dms", time.Since(session.spawnedAt).Milliseconds()))
 			sink.EmitStreamState(&agentv1.DesktopStreamState{
 				StreamId: session.id, State: "started", Mechanism: session.mechanism,
 				TimestampMs: time.Now().UnixMilli(), Monitors: streamMonitorInfos(),
@@ -384,6 +413,7 @@ func (s *DesktopStreamer) readH264Loop(ctx context.Context, session *desktopStre
 		}
 		if !*started {
 			*started = true
+			logStreamLine(session.id, fmt.Sprintf("primeiro quadro em %dms", time.Since(session.spawnedAt).Milliseconds()))
 			sink.EmitStreamState(&agentv1.DesktopStreamState{
 				StreamId: session.id, State: "started", Mechanism: session.mechanism,
 				TimestampMs: time.Now().UnixMilli(), Monitors: streamMonitorInfos(),

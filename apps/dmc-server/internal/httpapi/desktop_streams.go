@@ -24,8 +24,10 @@ import (
 // o fluxo agente→navegador sem persistir nenhum pixel: frames vivem somente na
 // memória transitória do relay e são descartados sob backpressure. Nada é
 // gravado em banco ou disco, preservando o modelo de privacidade da captura
-// estática. Nesta etapa: somente visualização (sem input), um visualizador por
-// sessão, uma sessão por dispositivo e quatro sessões globais.
+// estática. Multi-visualizador: o relé replica o fluxo de uma única captura
+// para N observadores da mesma sessão e, em agentes 0.9.2+, múltiplas sessões
+// de captura distintas podem coexistir por dispositivo (telas/sessões
+// interativas diferentes).
 
 const (
 	minimumDesktopStreamAgentVersion        = "0.4.0"
@@ -47,15 +49,26 @@ const (
 	// Troca de monitor sem reiniciar a sessão existe no helper h264 desde a
 	// 0.8.10 — agentes anteriores ignorariam o campo silenciosamente.
 	minimumDesktopLiveMonitorAgentVersion = "0.8.10"
+	// Múltiplas sessões de captura simultâneas no mesmo dispositivo exigem o
+	// agente que mantém um mapa de sessões em vez de sessão única — agentes
+	// anteriores recusariam o segundo start com "já existe uma sessão".
+	// Múltiplos VISUALIZADORES da mesma sessão não tocam o agente: o relé
+	// replica o fluxo no servidor.
+	minimumDesktopMultiStreamAgentVersion = "0.9.2"
 
 	maxRunningDesktopStreamsGlobal = 4
-	desktopStreamStartTimeout      = 30 * time.Second
-	desktopStreamFrameWatchdog     = 45 * time.Second
-	desktopStreamOrphanTimeout     = 45 * time.Second
-	desktopStreamViewerQueue       = 4
-	desktopStreamMaxFPS            = 15
-	desktopStreamMinQuality        = 45
-	desktopStreamMaxQuality        = 90
+	// Teto de capturas simultâneas por dispositivo (cada uma custa um helper
+	// inteiro no agente) e de visualizadores por sessão.
+	maxDesktopStreamsPerDevice   = 3
+	maxDesktopViewersPerSession  = 8
+	desktopControlRequestTimeout = 30 * time.Second
+	desktopStreamStartTimeout    = 30 * time.Second
+	desktopStreamFrameWatchdog   = 45 * time.Second
+	desktopStreamOrphanTimeout   = 45 * time.Second
+	desktopStreamViewerQueue     = 4
+	desktopStreamMaxFPS          = 15
+	desktopStreamMinQuality      = 45
+	desktopStreamMaxQuality      = 90
 )
 
 type desktopStreamSession struct {
@@ -108,11 +121,30 @@ type desktopStreamSession struct {
 	// próprio keyframe é o frame mais caro do pipeline.
 	lastKeyframeRequestAt time.Time
 
-	// controlEnabled marca a habilitação explícita de injeção de input pelo
-	// operador — sessões iniciam sempre somente visualização e cada
-	// transição é auditada, conforme a especificação de controle remoto.
+	// controlEnabled é o flag AGREGADO enviado ao agente para a indicação
+	// local: verdadeiro enquanto qualquer visualizador controla (modo
+	// shared) ou enquanto há um controlador nomeado (modo exclusive). A
+	// decisão de quem efetivamente injeta input é por visualizador, em
+	// controlMode/controllerUserID e no flag por-conexão — ver
+	// desktop_session_controls.go.
 	controlEnabled bool
 	inputSequence  uint64
+
+	// Arbitragem de controle multi-visualizador (configurável por sessão):
+	//   - "shared": cada visualizador habilita o próprio controle e todos
+	//     os habilitados injetam input simultaneamente;
+	//   - "exclusive": um único usuário controla por vez; outro operador
+	//     que habilitar o controle gera um pedido de cessão ao controlador
+	//     atual, que aceita ou recusa (timeout em
+	//     desktopControlRequestTimeout).
+	controlMode      string
+	controllerUserID string
+	controllerName   string
+	controlRequest   *desktopControlRequest
+
+	// Nome de exibição do criador, para o roster mostrado a quem entra na
+	// sessão depois.
+	ownerName string
 
 	// Estados dos controles avançados de sessão (0.9.1): bloqueio temporário
 	// de input local com deadline failsafe, cortina de privacidade e áudio
@@ -125,7 +157,6 @@ type desktopStreamSession struct {
 
 	lastVideoSampleAt    time.Time
 	lastVideoCaptureTsMs int64
-	h264Viewer           *rtcViewer
 
 	framesReceived uint64
 	framesRelayed  uint64
@@ -138,8 +169,12 @@ type desktopStreamSession struct {
 	lastFrameAt    time.Time
 	lastSequence   uint64
 
-	viewer *desktopStreamViewer
-	done   chan struct{}
+	// Visualizadores anexados à sessão, indexados por ID de conexão. O
+	// pipeline jpeg-tiles usa o WebSocket de frames (viewers); o pipeline
+	// h264 usa o WebSocket de sinalização + PeerConnection (h264Viewers).
+	viewers     map[string]*desktopStreamViewer
+	h264Viewers map[string]*rtcViewer
+	done        chan struct{}
 
 	// noViewerSince marca desde quando a sessão está sem nenhum visualizador
 	// conectado (zero quando há viewer). Sessão sem observador não tem
@@ -158,11 +193,25 @@ type desktopStreamOutboundMessage struct {
 	text bool
 }
 
+// desktopControlRequest é o pedido pendente de cessão de controle numa
+// sessão exclusive: o controlador atual tem desktopControlRequestTimeout
+// para aceitar (control_handoff); recusa, saída do requerente ou timeout
+// resolvem o pedido negativamente e o requerente é notificado.
+type desktopControlRequest struct {
+	requesterUserID string
+	requesterName   string
+	timer           *time.Timer
+}
+
 type desktopStreamViewer struct {
-	conn      *websocket.Conn
-	outbound  chan desktopStreamOutboundMessage
-	closed    chan struct{}
-	closeOnce sync.Once
+	id             string
+	conn           *websocket.Conn
+	outbound       chan desktopStreamOutboundMessage
+	closed         chan struct{}
+	closeOnce      sync.Once
+	userID         string
+	userName       string
+	controlEnabled bool
 }
 
 type desktopStreamManager struct {
@@ -270,46 +319,74 @@ func (m *desktopStreamManager) get(id string) *desktopStreamSession {
 	return m.sessions[id]
 }
 
-func (m *desktopStreamManager) activeForDevice(deviceID string) *desktopStreamSession {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, session := range m.sessions {
-		if session.deviceID == deviceID && (session.state == "starting" || session.state == "started") {
-			return session
-		}
-	}
-	return nil
+// hasViewersLocked informa se a sessão tem ao menos um visualizador anexado
+// (qualquer canal). Chamadores precisam deter manager.mu.
+func (session *desktopStreamSession) hasViewersLocked() bool {
+	return len(session.viewers)+len(session.h264Viewers) > 0
 }
 
-func (m *desktopStreamManager) register(session *desktopStreamSession) error {
+// viewerCountLocked conta os visualizadores anexados (uma conexão por
+// entrada — um usuário com duas abas conta duas vezes).
+func (session *desktopStreamSession) viewerCountLocked() int {
+	return len(session.viewers) + len(session.h264Viewers)
+}
+
+// sameCaptureTarget compara o alvo de captura para o dedupe multi-sessão:
+// mesmo codec sobre o mesmo monitor da mesma sessão interativa é a mesma
+// imagem — uma segunda captura só duplicaria custo no dispositivo, então o
+// servidor direciona o operador a entrar na sessão existente.
+func (session *desktopStreamSession) sameCaptureTarget(codec, monitorSel, sessionSel string) bool {
+	return session.codec == codec && session.monitorSelection == monitorSel &&
+		session.sessionSelection == sessionSel
+}
+
+func agentSupportsDesktopMultiStream(version string) bool {
+	comparison, err := updatemeta.CompareVersions(version, minimumDesktopMultiStreamAgentVersion)
+	return err == nil && comparison >= 0
+}
+
+// register insere a sessão no gerenciador. allowMultiple reflete a
+// capacidade de multi-stream do agente: sem ele vale o modelo antigo de uma
+// captura por dispositivo; com ele convivem até maxDesktopStreamsPerDevice
+// capturas de alvos distintos. Sessões sem nenhum visualizador nunca
+// bloqueiam — são órfãs por definição e são deslocadas pela criação nova.
+// Retorna a sessão existente de mesmo alvo quando o dedupe se aplica, para
+// o handler sinalizar "junte-se" em vez de recusar.
+func (m *desktopStreamManager) register(session *desktopStreamSession, allowMultiple bool) (*desktopStreamSession, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	active := 0
+	deviceActive := 0
 	for _, existing := range m.sessions {
 		if existing.state != "starting" && existing.state != "started" {
 			continue
 		}
 		if existing.deviceID == session.deviceID {
-			// Sessão sem nenhum visualizador conectado não bloqueia: por
-			// definição está abandonada (o observador que a criou sumiu ou
-			// nunca chegou) — a intenção mais recente do operador vence e a
-			// órfã é encerrada explicitamente logo após o registro. Sessão
-			// com visualizador ativo segue protegida pelo conflito.
-			if existing.viewer == nil && existing.h264Viewer == nil {
-				continue
+			if !existing.hasViewersLocked() {
+				continue // órfã: deslocada pelo handler logo após o registro
 			}
-			return errors.New("já existe uma sessão de visualização remota ativa para este dispositivo")
+			deviceActive++
+			if existing.sameCaptureTarget(session.codec, session.monitorSelection, session.sessionSelection) {
+				return existing, nil
+			}
+			continue
 		}
 		active++
 	}
-	if active >= maxRunningDesktopStreamsGlobal {
-		return errors.New("limite global de sessões de visualização remota atingido; tente novamente em instantes")
+	if deviceActive > 0 && !allowMultiple {
+		return nil, errors.New("já existe uma sessão de visualização remota ativa para este dispositivo")
+	}
+	if deviceActive >= maxDesktopStreamsPerDevice {
+		return nil, errors.New("limite de sessões simultâneas para este dispositivo atingido; junte-se a uma sessão existente ou aguarde")
+	}
+	if active+deviceActive >= maxRunningDesktopStreamsGlobal {
+		return nil, errors.New("limite global de sessões de visualização remota atingido; tente novamente em instantes")
 	}
 	if session.noViewerSince.IsZero() {
 		session.noViewerSince = time.Now()
 	}
 	m.sessions[session.id] = session
-	return nil
+	return nil, nil
 }
 
 type desktopStreamSnapshot struct {
@@ -334,11 +411,18 @@ type desktopStreamSnapshot struct {
 	BytesReceived    uint64 `json:"bytes_received"`
 	AgentFrames      uint64 `json:"agent_frames,omitempty"`
 	AgentBytes       uint64 `json:"agent_bytes,omitempty"`
-	ViewerAttached   bool                            `json:"viewer_attached"`
-	Monitors         []*agentv1.DesktopMonitorInfo   `json:"monitors,omitempty"`
-	CreatedAt        int64                           `json:"created_at"`
-	StartedAt        int64  `json:"started_at,omitempty"`
-	EndedAt          int64  `json:"ended_at,omitempty"`
+	ViewerAttached   bool   `json:"viewer_attached"`
+	ViewersCount     int    `json:"viewers_count"`
+	OwnerName        string `json:"owner_name,omitempty"`
+	ControlMode      string `json:"control_mode,omitempty"`
+	ControllerName   string `json:"controller_name,omitempty"`
+	// Mine marca a sessão como criada pelo operador que consulta — preenchido
+	// pelos handlers após o snapshot, que desconhece o chamador.
+	Mine      bool                          `json:"mine"`
+	Monitors  []*agentv1.DesktopMonitorInfo `json:"monitors,omitempty"`
+	CreatedAt int64                         `json:"created_at"`
+	StartedAt int64                         `json:"started_at,omitempty"`
+	EndedAt   int64                         `json:"ended_at,omitempty"`
 }
 
 func (m *desktopStreamManager) snapshot(session *desktopStreamSession) desktopStreamSnapshot {
@@ -358,8 +442,10 @@ func snapshotDesktopStreamLocked(session *desktopStreamSession) desktopStreamSna
 		FramesReceived: manager.framesReceived, FramesRelayed: manager.framesRelayed,
 		FramesDropped: manager.framesDropped, BytesReceived: manager.bytesReceived,
 		AgentFrames: manager.agentFrames, AgentBytes: manager.agentBytes,
-		ViewerAttached: manager.viewer != nil || manager.h264Viewer != nil, CreatedAt: manager.createdAt.UnixMilli(),
-		Monitors: manager.monitors,
+		ViewerAttached: manager.hasViewersLocked(), ViewersCount: manager.viewerCountLocked(),
+		OwnerName: manager.ownerName, ControlMode: manager.controlMode, ControllerName: manager.controllerName,
+		CreatedAt: manager.createdAt.UnixMilli(),
+		Monitors:  manager.monitors,
 	}
 	if !manager.startedAt.IsZero() {
 		snap.StartedAt = manager.startedAt.UnixMilli()
@@ -390,16 +476,26 @@ func (s *Server) finishDesktopStream(sessionID, state, message string, agentStat
 			session.mechanism = agentState.GetMechanism()
 		}
 	}
-	viewer := session.viewer
-	rtcViewer := session.h264Viewer
+	viewers := make([]*desktopStreamViewer, 0, len(session.viewers))
+	for _, viewer := range session.viewers {
+		viewers = append(viewers, viewer)
+	}
+	rtcViewers := make([]*rtcViewer, 0, len(session.h264Viewers))
+	for _, viewer := range session.h264Viewers {
+		rtcViewers = append(rtcViewers, viewer)
+	}
+	if session.controlRequest != nil {
+		session.controlRequest.timer.Stop()
+		session.controlRequest = nil
+	}
 	manager.mu.Unlock()
 
-	if viewer != nil {
+	for _, viewer := range viewers {
 		viewer.notifyState(state, message, session.mechanism, session.monitors)
 		viewer.close()
 	}
-	if rtcViewer != nil {
-		rtcViewer.notifyState(state, message, session.mechanism, session.monitors)
+	for _, viewer := range rtcViewers {
+		viewer.notifyState(state, message, session.mechanism, session.monitors)
 	}
 	s.logger.Info("sessão de visualização remota encerrada", "stream_id", sessionID, "device_id", session.deviceID, "state", state, "reason", message, "frames_received", session.framesReceived)
 	s.auditDesktopStreamFinished(session)
@@ -462,17 +558,30 @@ func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.Desktop
 	for _, tile := range frame.GetTiles() {
 		session.bytesReceived += uint64(len(tile.GetJpeg()))
 	}
-	viewer := session.viewer
+	viewers := make([]*desktopStreamViewer, 0, len(session.viewers))
+	for _, viewer := range session.viewers {
+		viewers = append(viewers, viewer)
+	}
 	manager.mu.Unlock()
 
-	if viewer == nil {
+	if len(viewers) == 0 {
 		return
 	}
 	payload := encodeDesktopStreamViewerFrame(frame)
+	for _, viewer := range viewers {
+		s.relayFrameToViewer(deviceID, frame.StreamId, viewer, payload)
+	}
+}
+
+// relayFrameToViewer entrega um frame a um visualizador da sessão com a
+// disciplina de frescor por fila — cada visualizador tem backpressure
+// próprio, então um observador lento não degrada os demais.
+func (s *Server) relayFrameToViewer(deviceID, streamID string, viewer *desktopStreamViewer, payload []byte) {
+	manager := s.desktopStreams
 	select {
 	case viewer.outbound <- desktopStreamOutboundMessage{data: payload}:
 		manager.mu.Lock()
-		if current := manager.sessions[frame.StreamId]; current != nil {
+		if current := manager.sessions[streamID]; current != nil {
 			current.framesRelayed++
 		}
 		manager.mu.Unlock()
@@ -489,7 +598,7 @@ func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.Desktop
 		}
 		manager.mu.Lock()
 		needKeyframe := false
-		if current := manager.sessions[frame.StreamId]; current != nil {
+		if current := manager.sessions[streamID]; current != nil {
 			current.framesDropped++
 			// Cada frame descartado dessincroniza o estado de tiles do
 			// visualizador (pipeline por diferença): os frames seguintes
@@ -508,7 +617,7 @@ func (s *Server) relayDesktopStreamFrame(deviceID string, frame *agentv1.Desktop
 		manager.mu.Unlock()
 		if needKeyframe {
 			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
-				DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: frame.StreamId, ForceKeyframe: true},
+				DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: streamID, ForceKeyframe: true},
 			}})
 		}
 	}
@@ -529,14 +638,20 @@ func (s *Server) completeDesktopStreamState(deviceID string, state *agentv1.Desk
 			session.startedAt = time.Now()
 			session.mechanism = state.GetMechanism()
 			session.monitors = state.GetMonitors()
-			viewer := session.viewer
-			rtcViewer := session.h264Viewer
+			viewers := make([]*desktopStreamViewer, 0, len(session.viewers))
+			for _, viewer := range session.viewers {
+				viewers = append(viewers, viewer)
+			}
+			rtcViewers := make([]*rtcViewer, 0, len(session.h264Viewers))
+			for _, viewer := range session.h264Viewers {
+				rtcViewers = append(rtcViewers, viewer)
+			}
 			manager.mu.Unlock()
-			if viewer != nil {
+			for _, viewer := range viewers {
 				viewer.notifyState("started", "", state.GetMechanism(), state.GetMonitors())
 			}
-			if rtcViewer != nil {
-				rtcViewer.notifyState("started", "", state.GetMechanism(), state.GetMonitors())
+			for _, viewer := range rtcViewers {
+				viewer.notifyState("started", "", state.GetMechanism(), state.GetMonitors())
 			}
 			return
 		}
@@ -634,6 +749,20 @@ func (v *desktopStreamViewer) sendControlNotice(kind, message string, enabled bo
 	}
 }
 
+// sendJSON envia uma mensagem JSON de controle pela fila tipada do
+// visualizador — equivalente genérico do sendControlNotice para os tipos
+// novos da arbitragem multi-visualizador (viewers, control_request, etc.).
+func (v *desktopStreamViewer) sendJSON(payload map[string]any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	select {
+	case v.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+	default:
+	}
+}
+
 func (v *desktopStreamViewer) close() {
 	v.closeOnce.Do(func() {
 		close(v.closed)
@@ -657,6 +786,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		BitrateKbps      int    `json:"bitrate_kbps"`
 		MonitorSelection string `json:"monitor_selection"`
 		SessionSelection string `json:"session_selection"`
+		ControlMode      string `json:"control_mode"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -713,6 +843,14 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 	sessionSelection := strings.TrimSpace(body.SessionSelection)
 	if !desktopStreamSessionSelectionValid(sessionSelection) {
 		writeError(w, http.StatusBadRequest, "invalid_session_selection", "seleção de sessão inválida; use o ID numérico de uma sessão interativa listada nas sessões de usuário do dispositivo")
+		return
+	}
+	controlMode := strings.ToLower(strings.TrimSpace(body.ControlMode))
+	if controlMode == "" {
+		controlMode = "shared"
+	}
+	if controlMode != "shared" && controlMode != "exclusive" {
+		writeError(w, http.StatusBadRequest, "invalid_control_mode", "modo de controle inválido; use shared ou exclusive")
 		return
 	}
 
@@ -814,16 +952,39 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+	ownerName := remoteAccessRequesterName(current.User)
 	session := &desktopStreamSession{
 		id: streamID, deviceID: device.ID, userID: current.User.ID, ip: requestIP(r),
 		fps: body.FPS, quality: body.Quality, maxWidth: body.MaxWidth, maxHeight: body.MaxHeight,
 		method: method, consentMode: consentSettings.RemoteAccessConsentMode, codec: codec,
 		bitrateKbps: body.BitrateKbps, monitorSelection: monitorSelection, sessionSelection: sessionSelection,
 		ceilingFPS: body.FPS, initialBitrateKbps: body.BitrateKbps, initialQuality: body.Quality,
+		controlMode: controlMode, ownerName: ownerName,
 		state: "starting", createdAt: time.Now(), done: make(chan struct{}),
+		viewers:     map[string]*desktopStreamViewer{},
+		h264Viewers: map[string]*rtcViewer{},
 	}
-	if err := s.desktopStreams.register(session); err != nil {
+	if controlMode == "exclusive" {
+		// No modo exclusive o criador começa como controlador designado —
+		// pedidos de cessão de outros operadores chegam a ele.
+		session.controllerUserID = current.User.ID
+		session.controllerName = ownerName
+	}
+	// Dedupe por alvo: mesmo codec + monitor + sessão interativa é a mesma
+	// imagem — um segundo POST devolve a sessão existente para o operador
+	// entrar como observador, em vez de duplicar a captura no dispositivo.
+	existing, err := s.desktopStreams.register(session, agentSupportsDesktopMultiStream(device.AgentVersion.String))
+	if err != nil {
 		writeError(w, http.StatusTooManyRequests, "too_many_desktop_streams", err.Error())
+		return
+	}
+	if existing != nil {
+		snap := s.desktopStreams.snapshot(existing)
+		snap.Mine = existing.userID == current.User.ID
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":  map[string]any{"code": "desktop_stream_exists", "message": "já existe uma sessão aberta com este alvo; entre como observador"},
+			"stream": snap,
+		})
 		return
 	}
 	request := &agentv1.DesktopStreamStart{
@@ -856,7 +1017,7 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		s.desktopStreams.mu.Lock()
-		orphaned := orphan.viewer == nil && orphan.h264Viewer == nil
+		orphaned := !orphan.hasViewersLocked()
 		s.desktopStreams.mu.Unlock()
 		if !orphaned {
 			continue
@@ -866,7 +1027,9 @@ func (s *Server) handleCreateDesktopStream(w http.ResponseWriter, r *http.Reques
 		}})
 		s.finishDesktopStream(orphan.id, "ended", "substituída por nova sessão do operador", nil)
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+	snap := s.desktopStreams.snapshot(session)
+	snap.Mine = true
+	writeJSON(w, http.StatusAccepted, map[string]any{"stream": snap})
 }
 
 func (m *desktopStreamManager) listForDevice(deviceID string) []*desktopStreamSession {
@@ -895,7 +1058,9 @@ func (s *Server) handleListDesktopStreams(w http.ResponseWriter, r *http.Request
 	}
 	snapshots := make([]desktopStreamSnapshot, 0, 2)
 	for _, session := range s.desktopStreams.listForDevice(deviceID) {
-		snapshots = append(snapshots, s.desktopStreams.snapshot(session))
+		snap := s.desktopStreams.snapshot(session)
+		snap.Mine = session.userID == current.User.ID
+		snapshots = append(snapshots, snap)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"streams": snapshots})
 }
@@ -919,7 +1084,9 @@ func (s *Server) handleGetDesktopStream(w http.ResponseWriter, r *http.Request) 
 		writeError(w, status, code, message)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+	snap := s.desktopStreams.snapshot(session)
+	snap.Mine = session.userID == current.User.ID
+	writeJSON(w, http.StatusOK, map[string]any{"stream": snap})
 }
 
 func (s *Server) handleStopDesktopStream(w http.ResponseWriter, r *http.Request) {
@@ -939,6 +1106,16 @@ func (s *Server) handleStopDesktopStream(w http.ResponseWriter, r *http.Request)
 		writeError(w, status, code, message)
 		return
 	}
+	// Dono da sessão e administradores encerram para todos; outro operador
+	// que observa a sessão apenas sai dela — seus visualizadores são
+	// desanexados e a captura continua enquanto houver quem observe.
+	if session.userID != current.User.ID && !hasFullAccessRole(current.User.Role) {
+		s.detachSessionViewers(session, current.User.ID, "operator_leave")
+		snap := s.desktopStreams.snapshot(session)
+		snap.Mine = false
+		writeJSON(w, http.StatusOK, map[string]any{"stream": snap, "detached": true})
+		return
+	}
 	if session.state == "starting" || session.state == "started" {
 		_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
 			DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "operator_stop"},
@@ -949,7 +1126,56 @@ func (s *Server) handleStopDesktopStream(w http.ResponseWriter, r *http.Request)
 			s.finishDesktopStream(session.id, "ended", "encerrada pelo operador", nil)
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"stream": s.desktopStreams.snapshot(session)})
+	snap := s.desktopStreams.snapshot(session)
+	snap.Mine = true
+	writeJSON(w, http.StatusOK, map[string]any{"stream": snap})
+}
+
+// detachSessionViewers desanexa todos os visualizadores (tiles e RTC) de um
+// usuário numa sessão, com os efeitos colaterais de controle da arbitragem —
+// saída do controlador libera o posto; saída do requerente cancela o pedido.
+// Se ninguém mais restar observando, a sessão é encerrada como no desenho
+// original (captura sem observador não continua).
+func (s *Server) detachSessionViewers(session *desktopStreamSession, userID, reason string) {
+	s.desktopStreams.mu.Lock()
+	tiles := make([]*desktopStreamViewer, 0, 2)
+	for id, viewer := range session.viewers {
+		if viewer.userID == userID {
+			delete(session.viewers, id)
+			tiles = append(tiles, viewer)
+		}
+	}
+	rtc := make([]*rtcViewer, 0, 2)
+	for id, viewer := range session.h264Viewers {
+		if viewer.userID == userID {
+			delete(session.h264Viewers, id)
+			rtc = append(rtc, viewer)
+		}
+	}
+	effects := s.controlEffectsAfterViewerLeftLocked(session, userID)
+	s.desktopStreams.mu.Unlock()
+
+	for _, viewer := range tiles {
+		viewer.close()
+	}
+	for _, viewer := range rtc {
+		_ = viewer.pc.Close()
+		viewer.closeOnce.Do(func() { close(viewer.closed) })
+		// Fecha também a conexão de sinalização para destravar o loop de
+		// leitura do runRTCViewer — pc.Close sozinho não o interrompe.
+		_ = viewer.conn.Close()
+	}
+	s.deliverControlEffects(session, effects)
+	s.broadcastViewerRoster(session)
+	if !effects.sessionEmpty {
+		return
+	}
+	if session.state == "starting" || session.state == "started" {
+		_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
+			DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: reason},
+		}})
+		s.finishDesktopStream(session.id, "ended", "último visualizador saiu da sessão", nil)
+	}
 }
 
 // desktopStreamWatchdog falha sessões que nunca iniciam ou que param de
@@ -974,7 +1200,7 @@ func (s *Server) desktopStreamWatchdog(streamID string) {
 		}
 		s.desktopStreams.mu.Lock()
 		orphanSince := time.Time{}
-		if session.viewer == nil && session.h264Viewer == nil {
+		if !session.hasViewersLocked() {
 			orphanSince = session.noViewerSince
 		}
 		blockExpired := session.inputBlocked && !session.inputBlockUntil.IsZero() &&
@@ -1033,10 +1259,12 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Multi-visualizador: várias conexões podem observar a mesma sessão —
+	// o relé replica o fluxo para cada uma com backpressure próprio.
 	s.desktopStreams.mu.Lock()
-	if session.viewer != nil {
+	if session.viewerCountLocked() >= maxDesktopViewersPerSession {
 		s.desktopStreams.mu.Unlock()
-		writeError(w, http.StatusConflict, "viewer_already_attached", "esta sessão já possui um visualizador conectado")
+		writeError(w, http.StatusTooManyRequests, "viewer_limit_reached", "esta sessão já atingiu o limite de visualizadores")
 		return
 	}
 	s.desktopStreams.mu.Unlock()
@@ -1063,16 +1291,22 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 		return conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 	})
 
+	viewerID, err := auth.NewID("viewer")
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
 	viewer := &desktopStreamViewer{
-		conn: conn, outbound: make(chan desktopStreamOutboundMessage, desktopStreamViewerQueue), closed: make(chan struct{}),
+		id: viewerID, conn: conn, outbound: make(chan desktopStreamOutboundMessage, desktopStreamViewerQueue),
+		closed: make(chan struct{}), userID: current.User.ID, userName: remoteAccessRequesterName(current.User),
 	}
 	s.desktopStreams.mu.Lock()
-	if session.viewer != nil {
+	if session.viewerCountLocked() >= maxDesktopViewersPerSession {
 		s.desktopStreams.mu.Unlock()
 		_ = conn.Close()
 		return
 	}
-	session.viewer = viewer
+	session.viewers[viewer.id] = viewer
 	session.noViewerSince = time.Time{}
 	s.desktopStreams.mu.Unlock()
 
@@ -1117,28 +1351,33 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 	if session.state == "started" {
 		viewer.notifyState("started", "", session.mechanism, session.monitors)
 	}
+	s.broadcastViewerRoster(session)
 
 	// Loop de leitura: estatísticas do navegador alimentam a adaptação de
 	// qualidade e mensagens set_params aplicam ajustes manuais.
 	defer func() {
 		s.desktopStreams.mu.Lock()
-		if session.viewer == viewer {
-			session.viewer = nil
-			if session.h264Viewer == nil {
-				session.noViewerSince = time.Now()
-			}
+		if session.viewers[viewer.id] == viewer {
+			delete(session.viewers, viewer.id)
 		}
+		sessionEmpty := !session.hasViewersLocked()
+		if sessionEmpty {
+			session.noViewerSince = time.Now()
+		}
+		effects := s.controlEffectsAfterViewerLeftLocked(session, viewer.userID)
+		effects.sessionEmpty = sessionEmpty
 		s.desktopStreams.mu.Unlock()
 		viewer.close()
 		<-writerDone
-		// O encerramento do visualizador encerra a sessão: sem observador, a
+		s.deliverControlEffects(session, effects)
+		// A saída do último visualizador encerra a sessão: sem observador, a
 		// captura contínua não tem propósito nem autorização para continuar.
 		// O finish é imediato e não mais postergado: o agente encerra o stream
 		// limpo e rápido após o stop, e o estado terminal dele chegava antes do
 		// timer de 3s — consumindo a transição única com reason vazio e
 		// mascarando a causa real nos logs de campo (observado na investigação
 		// da 0.6.6). A atribuição do servidor é a que explica o encerramento.
-		if session.state == "starting" || session.state == "started" {
+		if sessionEmpty && (session.state == "starting" || session.state == "started") {
 			_ = s.agents.send(device.ID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
 				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "viewer_disconnect"},
 			}})
@@ -1148,16 +1387,17 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		var message struct {
-			Type        string         `json:"type"`
-			FPS         int            `json:"fps,omitempty"`
-			Quality     int            `json:"quality,omitempty"`
-			MeasuredFPS float64        `json:"measured_fps,omitempty"`
-			DecodeMS    float64        `json:"decode_ms,omitempty"`
-			Dropped     uint64         `json:"dropped,omitempty"`
-			Enabled     bool           `json:"enabled,omitempty"`
-			Input       *rtcInputEvent `json:"input,omitempty"`
-		MonitorSelection string   `json:"monitor_selection,omitempty"`
-		TimeoutSeconds   int      `json:"timeout_seconds,omitempty"`
+			Type             string         `json:"type"`
+			FPS              int            `json:"fps,omitempty"`
+			Quality          int            `json:"quality,omitempty"`
+			MeasuredFPS      float64        `json:"measured_fps,omitempty"`
+			DecodeMS         float64        `json:"decode_ms,omitempty"`
+			Dropped          uint64         `json:"dropped,omitempty"`
+			Enabled          bool           `json:"enabled,omitempty"`
+			Accept           bool           `json:"accept,omitempty"`
+			Input            *rtcInputEvent `json:"input,omitempty"`
+			MonitorSelection string         `json:"monitor_selection,omitempty"`
+			TimeoutSeconds   int            `json:"timeout_seconds,omitempty"`
 		}
 		if err := conn.ReadJSON(&message); err != nil {
 			return
@@ -1216,43 +1456,35 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 			}
-			s.desktopStreams.mu.Lock()
-			previous := session.controlEnabled
-			session.controlEnabled = message.Enabled
-			s.desktopStreams.mu.Unlock()
-			if previous != message.Enabled {
-				action := "device.desktop_stream_control_disabled"
-				if message.Enabled {
-					action = "device.desktop_stream_control_enabled"
-				}
-				s.audit(context.Background(), sql.NullString{String: current.User.ID, Valid: true}, action, "device", deviceID, map[string]any{
-					"stream_id": session.id,
-				}, "")
-				// Mesmo aviso ao agente do caminho RTC: a indicação local
-				// distingue visualização de controle a partir da transição.
-				enabled := message.Enabled
-				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
-					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ControlEnabled: &enabled},
-				}})
-			}
-			viewer.sendControlNotice("control", "", message.Enabled)
+			// Arbitragem por visualizador: no modo shared este flag habilita
+			// só a própria conexão; no exclusive pode conceder o controle,
+			// liberá-lo ou gerar um pedido de cessão ao controlador atual.
+			effects := s.applySetControl(session, viewer.id, current.User.ID, viewer.userName, message.Enabled)
+			s.deliverControlEffects(session, effects)
+		case "control_handoff":
+			// Resposta do controlador a um pedido de cessão pendente
+			// (modo exclusive). Accept concede o posto ao requerente.
+			effects := s.applyControlHandoff(session, viewer.id, message.Accept)
+			s.deliverControlEffects(session, effects)
 		case "input":
 			if message.Input == nil {
 				continue
 			}
-			s.desktopStreams.mu.Lock()
-			enabled := session.controlEnabled
-			s.desktopStreams.mu.Unlock()
-			if !enabled {
+			// Gate por visualizador: shared exige o flag da própria conexão;
+			// exclusive exige ser o controlador corrente da sessão.
+			if !s.viewerMayInput(session, viewer.id) {
 				continue
 			}
+			s.desktopStreams.mu.Lock()
 			session.inputSequence++
+			sequence := session.inputSequence
+			s.desktopStreams.mu.Unlock()
 			event := message.Input
 			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopInputEvent{
 				DesktopInputEvent: &agentv1.DesktopInputEvent{
 					StreamId: session.id, Type: event.Kind, X: event.X, Y: event.Y,
 					Button: event.Button, Pressed: event.Pressed, WheelDelta: event.WheelDelta,
-					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: session.inputSequence,
+					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: sequence,
 				},
 			}})
 		case "monitor":
@@ -1287,47 +1519,33 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, MonitorSelection: &monitorSel},
 				}})
 			}
-			viewer.sendControlNotice("monitor", sel, true)
+			s.broadcastSessionJSON(session, map[string]any{"type": "monitor", "error": sel})
 		case "set_input_block":
 			untilMs, problem := s.setDesktopStreamInputBlock(r.Context(), current.User, session, device, message.Enabled, message.TimeoutSeconds)
 			if problem != "" {
 				viewer.sendControlNotice("error", problem, false)
 				continue
 			}
+			// O estado resultante vai a TODOS os visualizadores — com a
+			// sessão multi-visualizador cada cliente precisa refletir o
+			// bloqueio aplicado por qualquer operador.
 			payload := map[string]any{"type": "input_block", "enabled": message.Enabled}
 			if untilMs > 0 {
 				payload["until_ms"] = untilMs
 			}
-			if data, err := json.Marshal(payload); err == nil {
-				select {
-				case viewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
-				default:
-				}
-			}
+			s.broadcastSessionJSON(session, payload)
 		case "set_privacy_curtain":
 			if problem := s.setDesktopStreamPrivacyCurtain(r.Context(), current.User, session, device, message.Enabled); problem != "" {
 				viewer.sendControlNotice("error", problem, false)
 				continue
 			}
-			payload := map[string]any{"type": "privacy_curtain", "enabled": message.Enabled}
-			if data, err := json.Marshal(payload); err == nil {
-				select {
-				case viewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
-				default:
-				}
-			}
+			s.broadcastSessionJSON(session, map[string]any{"type": "privacy_curtain", "enabled": message.Enabled})
 		case "set_audio":
 			if problem := s.setDesktopStreamAudio(r.Context(), current.User, session, device, message.Enabled); problem != "" {
 				viewer.sendControlNotice("error", problem, false)
 				continue
 			}
-			payload := map[string]any{"type": "audio", "enabled": message.Enabled}
-			if data, err := json.Marshal(payload); err == nil {
-				select {
-				case viewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
-				default:
-				}
-			}
+			s.broadcastSessionJSON(session, map[string]any{"type": "audio", "enabled": message.Enabled})
 		case "set_params":
 			fps := message.FPS
 			quality := message.Quality
@@ -1488,4 +1706,445 @@ func (s *Server) adaptDesktopStream(session *desktopStreamSession, measuredFPS, 
 	_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
 		DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, TargetFps: uint32(fps), JpegQuality: uint32(quality), BitrateKbps: uint32(bitrate)},
 	}})
+}
+
+// ---------------------------------------------------------------------------
+// Arbitragem de controle multi-visualizador e roster
+// ---------------------------------------------------------------------------
+
+// controlEffects reúne tudo o que uma transição de arbitragem precisa
+// executar FORA do lock do gerenciador: notificações dirigidas a
+// conexões de visualizador, flag agregado a enviar ao agente (indicação
+// local de controle), roster para redistribuir e entradas de auditoria.
+type controlEffects struct {
+	notices        map[string]map[string]any // viewerID → payload JSON
+	rosterChanged  bool
+	controlChanged bool // o flag agregado enviado ao agente mudou
+	controlOn      bool
+	sessionEmpty   bool // preenchido no caminho de desanexar visualizador
+	audits         []controlAudit
+}
+
+type controlAudit struct {
+	userID  string
+	action  string
+	details map[string]any
+}
+
+func newControlEffects() controlEffects {
+	return controlEffects{notices: map[string]map[string]any{}}
+}
+
+func (e *controlEffects) notify(viewerID string, payload map[string]any) {
+	e.notices[viewerID] = payload
+}
+
+// viewerIdentityLocked resolve um viewerID (canal tiles ou RTC) em
+// usuário, nome de exibição e flag de controle por conexão.
+func viewerIdentityLocked(session *desktopStreamSession, viewerID string) (userID, userName string, enabled, ok bool) {
+	if v := session.viewers[viewerID]; v != nil {
+		return v.userID, v.userName, v.controlEnabled, true
+	}
+	if v := session.h264Viewers[viewerID]; v != nil {
+		return v.userID, v.userName, v.controlEnabled, true
+	}
+	return "", "", false, false
+}
+
+func anyViewerOfUserLocked(session *desktopStreamSession, userID string) bool {
+	for _, v := range session.viewers {
+		if v.userID == userID {
+			return true
+		}
+	}
+	for _, v := range session.h264Viewers {
+		if v.userID == userID {
+			return true
+		}
+	}
+	return false
+}
+
+// setViewerControlFlagLocked marca o flag por conexão usado no modo shared.
+func setViewerControlFlagLocked(session *desktopStreamSession, viewerID string, enabled bool) (prev, ok bool) {
+	if v := session.viewers[viewerID]; v != nil {
+		prev = v.controlEnabled
+		v.controlEnabled = enabled
+		return prev, true
+	}
+	if v := session.h264Viewers[viewerID]; v != nil {
+		prev = v.controlEnabled
+		v.controlEnabled = enabled
+		return prev, true
+	}
+	return false, false
+}
+
+// notifyUserViewersLocked dirige uma notificação a todas as conexões de um
+// usuário (abas/reconexões recebem a mesma decisão).
+func notifyUserViewersLocked(session *desktopStreamSession, userID string, payload map[string]any, effects *controlEffects) {
+	for _, v := range session.viewers {
+		if v.userID == userID {
+			effects.notify(v.id, payload)
+		}
+	}
+	for _, v := range session.h264Viewers {
+		if v.userID == userID {
+			effects.notify(v.id, payload)
+		}
+	}
+}
+
+// controlAggregateLocked é o flag enviado ao agente para a indicação local:
+// no modo shared, qualquer visualizador habilitado; no exclusive, existe um
+// controlador nomeado.
+func controlAggregateLocked(session *desktopStreamSession) bool {
+	if session.controlMode == "exclusive" {
+		return session.controllerUserID != ""
+	}
+	for _, v := range session.viewers {
+		if v.controlEnabled {
+			return true
+		}
+	}
+	for _, v := range session.h264Viewers {
+		if v.controlEnabled {
+			return true
+		}
+	}
+	return false
+}
+
+// syncControlAggregateLocked recalcula o agregado e marca o efeito quando
+// ele transita — quem entrega os efeitos avisa o agente da transição.
+func (s *Server) syncControlAggregateLocked(session *desktopStreamSession, effects *controlEffects) {
+	aggregate := controlAggregateLocked(session)
+	if aggregate != session.controlEnabled {
+		session.controlEnabled = aggregate
+		effects.controlChanged = true
+		effects.controlOn = aggregate
+	}
+}
+
+// viewerMayInput decide se uma conexão pode injetar input agora: no modo
+// shared basta o flag da própria conexão; no exclusive só o controlador
+// corrente injeta.
+func (s *Server) viewerMayInput(session *desktopStreamSession, viewerID string) bool {
+	s.desktopStreams.mu.Lock()
+	defer s.desktopStreams.mu.Unlock()
+	userID, _, enabled, ok := viewerIdentityLocked(session, viewerID)
+	if !ok {
+		return false
+	}
+	if session.controlMode == "exclusive" {
+		return session.controllerUserID != "" && session.controllerUserID == userID
+	}
+	return enabled
+}
+
+// applySetControl aplica um pedido de habilitar/desabilitar controle vindo
+// de uma conexão de visualizador, resolvendo pela arbitragem configurada na
+// sessão (shared: flag por conexão; exclusive: posto único com cessão).
+func (s *Server) applySetControl(session *desktopStreamSession, viewerID, userID, userName string, enabled bool) controlEffects {
+	s.desktopStreams.mu.Lock()
+	defer s.desktopStreams.mu.Unlock()
+	effects := newControlEffects()
+	if session.controlMode == "exclusive" {
+		s.applySetControlExclusiveLocked(session, viewerID, userID, userName, enabled, &effects)
+	} else {
+		prev, ok := setViewerControlFlagLocked(session, viewerID, enabled)
+		if !ok {
+			return effects
+		}
+		effects.notify(viewerID, map[string]any{"type": "control", "enabled": enabled, "mode": "shared"})
+		if prev != enabled {
+			action := "device.desktop_stream_control_disabled"
+			if enabled {
+				action = "device.desktop_stream_control_enabled"
+			}
+			effects.audits = append(effects.audits, controlAudit{userID: userID, action: action, details: map[string]any{"stream_id": session.id}})
+		}
+		effects.rosterChanged = true
+	}
+	s.syncControlAggregateLocked(session, &effects)
+	return effects
+}
+
+// applySetControlExclusiveLocked resolve habilitar/desabilitar controle no
+// modo exclusive: posto vago é assumido na hora; posto ocupado gera pedido
+// de cessão ao controlador; desabilitar libera o posto (transferindo a um
+// requerente pendente) ou cancela o próprio pedido.
+func (s *Server) applySetControlExclusiveLocked(session *desktopStreamSession, viewerID, userID, userName string, enabled bool, effects *controlEffects) {
+	if enabled {
+		switch {
+		case session.controllerUserID == userID:
+			effects.notify(viewerID, map[string]any{"type": "control", "enabled": true, "mode": "exclusive", "controller_name": userName})
+		case session.controllerUserID == "":
+			// Posto vago: o primeiro a pedir assume.
+			session.controllerUserID = userID
+			session.controllerName = userName
+			effects.notify(viewerID, map[string]any{"type": "control", "enabled": true, "mode": "exclusive", "controller_name": userName})
+			effects.audits = append(effects.audits, controlAudit{userID: userID, action: "device.desktop_stream_control_enabled", details: map[string]any{"stream_id": session.id, "mode": "exclusive"}})
+			effects.rosterChanged = true
+		default:
+			if req := session.controlRequest; req != nil {
+				if req.requesterUserID == userID {
+					effects.notify(viewerID, map[string]any{"type": "control_pending", "controller_name": session.controllerName})
+					return
+				}
+				effects.notify(viewerID, map[string]any{"type": "control_denied", "error": "já existe um pedido de cessão de controle em andamento"})
+				return
+			}
+			req := &desktopControlRequest{requesterUserID: userID, requesterName: userName}
+			session.controlRequest = req
+			req.timer = time.AfterFunc(desktopControlRequestTimeout, func() {
+				s.expireControlRequest(session, req)
+			})
+			notifyUserViewersLocked(session, session.controllerUserID, map[string]any{"type": "control_request", "requester_name": userName}, effects)
+			effects.notify(viewerID, map[string]any{"type": "control_pending", "controller_name": session.controllerName})
+			effects.audits = append(effects.audits, controlAudit{userID: userID, action: "device.desktop_stream_control_requested", details: map[string]any{"stream_id": session.id, "controller": session.controllerName}})
+			effects.rosterChanged = true
+		}
+		return
+	}
+	if session.controllerUserID == userID {
+		session.controllerUserID = ""
+		session.controllerName = ""
+		effects.notify(viewerID, map[string]any{"type": "control", "enabled": false, "mode": "exclusive"})
+		effects.audits = append(effects.audits, controlAudit{userID: userID, action: "device.desktop_stream_control_disabled", details: map[string]any{"stream_id": session.id}})
+		if req := session.controlRequest; req != nil {
+			// Liberar o posto com pedido pendente transfere direto — a
+			// intenção de "sair cedendo" é inequívoca.
+			session.controlRequest = nil
+			req.timer.Stop()
+			s.grantControlLocked(session, req.requesterUserID, req.requesterName, effects)
+		}
+		effects.rosterChanged = true
+		return
+	}
+	if req := session.controlRequest; req != nil && req.requesterUserID == userID {
+		session.controlRequest = nil
+		req.timer.Stop()
+		notifyUserViewersLocked(session, session.controllerUserID, map[string]any{"type": "control_request_cancelled"}, effects)
+	}
+	effects.notify(viewerID, map[string]any{"type": "control", "enabled": false, "mode": "exclusive"})
+	effects.rosterChanged = true
+}
+
+// grantControlLocked transfere o posto de controlador (modo exclusive).
+func (s *Server) grantControlLocked(session *desktopStreamSession, userID, userName string, effects *controlEffects) {
+	session.controllerUserID = userID
+	session.controllerName = userName
+	notifyUserViewersLocked(session, userID, map[string]any{"type": "control", "enabled": true, "mode": "exclusive", "controller_name": userName}, effects)
+	effects.rosterChanged = true
+}
+
+// applyControlHandoff resolve um pedido de cessão pendente — somente o
+// controlador corrente pode decidir; accept transfere o posto ao
+// requerente, recusa notifica a negativa.
+func (s *Server) applyControlHandoff(session *desktopStreamSession, viewerID string, accept bool) controlEffects {
+	s.desktopStreams.mu.Lock()
+	defer s.desktopStreams.mu.Unlock()
+	effects := newControlEffects()
+	if session.controlMode != "exclusive" || session.controlRequest == nil {
+		return effects
+	}
+	callerID, _, _, ok := viewerIdentityLocked(session, viewerID)
+	if !ok || callerID != session.controllerUserID {
+		effects.notify(viewerID, map[string]any{"type": "error", "error": "somente o controlador atual pode decidir sobre o pedido de cessão"})
+		return effects
+	}
+	req := session.controlRequest
+	session.controlRequest = nil
+	req.timer.Stop()
+	action := "device.desktop_stream_control_denied"
+	if accept {
+		action = "device.desktop_stream_control_granted"
+	}
+	effects.audits = append(effects.audits, controlAudit{userID: callerID, action: action, details: map[string]any{
+		"stream_id": session.id, "requester": req.requesterName,
+	}})
+	if accept {
+		// O ex-controlador volta a observar e o requerente assume.
+		notifyUserViewersLocked(session, callerID, map[string]any{"type": "control", "enabled": false, "mode": "exclusive", "controller_name": req.requesterName}, &effects)
+		s.grantControlLocked(session, req.requesterUserID, req.requesterName, &effects)
+	} else {
+		notifyUserViewersLocked(session, req.requesterUserID, map[string]any{"type": "control_denied"}, &effects)
+	}
+	return effects
+}
+
+// expireControlRequest resolve um pedido de cessão cujo prazo esgotou sem
+// resposta do controlador — o requerente é notificado da negativa.
+func (s *Server) expireControlRequest(session *desktopStreamSession, req *desktopControlRequest) {
+	s.desktopStreams.mu.Lock()
+	if session.controlRequest != req {
+		s.desktopStreams.mu.Unlock()
+		return
+	}
+	session.controlRequest = nil
+	effects := newControlEffects()
+	notifyUserViewersLocked(session, req.requesterUserID, map[string]any{"type": "control_denied", "error": "o pedido de controle expirou sem resposta"}, &effects)
+	s.desktopStreams.mu.Unlock()
+	s.deliverControlEffects(session, effects)
+}
+
+// controlEffectsAfterViewerLeftLocked reaplica a arbitragem depois da saída
+// do último visualizador de um usuário: o posto é liberado se era o
+// controlador e o pedido cancelado se era o requerente. Posto vago com
+// pedido pendente concede a cessão ao requerente restante.
+func (s *Server) controlEffectsAfterViewerLeftLocked(session *desktopStreamSession, userID string) controlEffects {
+	effects := newControlEffects()
+	if session.controlMode == "exclusive" && !anyViewerOfUserLocked(session, userID) {
+		if session.controllerUserID == userID {
+			session.controllerUserID = ""
+			session.controllerName = ""
+			if req := session.controlRequest; req != nil {
+				session.controlRequest = nil
+				req.timer.Stop()
+				if anyViewerOfUserLocked(session, req.requesterUserID) {
+					s.grantControlLocked(session, req.requesterUserID, req.requesterName, &effects)
+					effects.audits = append(effects.audits, controlAudit{userID: req.requesterUserID, action: "device.desktop_stream_control_granted", details: map[string]any{"stream_id": session.id, "reason": "controller_left"}})
+				}
+			}
+		}
+		if req := session.controlRequest; req != nil && req.requesterUserID == userID {
+			session.controlRequest = nil
+			req.timer.Stop()
+			notifyUserViewersLocked(session, session.controllerUserID, map[string]any{"type": "control_request_cancelled"}, &effects)
+		}
+	}
+	s.syncControlAggregateLocked(session, &effects)
+	effects.rosterChanged = true
+	return effects
+}
+
+// deliverControlEffects executa fora do lock os efeitos de uma transição de
+// arbitragem: flag agregado ao agente, notificações, auditoria e roster.
+func (s *Server) deliverControlEffects(session *desktopStreamSession, effects controlEffects) {
+	if effects.controlChanged {
+		enabled := effects.controlOn
+		_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+			DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ControlEnabled: &enabled},
+		}})
+	}
+	for viewerID, payload := range effects.notices {
+		s.sendViewerNotice(session, viewerID, payload)
+	}
+	for _, entry := range effects.audits {
+		s.audit(context.Background(), sql.NullString{String: entry.userID, Valid: true}, entry.action, "device", session.deviceID, entry.details, "")
+	}
+	if effects.rosterChanged {
+		s.broadcastViewerRoster(session)
+	}
+}
+
+// sendViewerNotice entrega uma mensagem JSON de controle a uma conexão de
+// visualizador específica, seja do canal de tiles (fila tipada) ou do canal
+// de sinalização RTC.
+func (s *Server) sendViewerNotice(session *desktopStreamSession, viewerID string, payload map[string]any) {
+	s.desktopStreams.mu.Lock()
+	tilesViewer := session.viewers[viewerID]
+	rtcViewer := session.h264Viewers[viewerID]
+	s.desktopStreams.mu.Unlock()
+	if tilesViewer != nil {
+		tilesViewer.sendJSON(payload)
+		return
+	}
+	if rtcViewer != nil {
+		rtcViewer.sendJSON(payload)
+	}
+}
+
+// broadcastSessionJSON distribui uma mensagem JSON de controle a todos os
+// visualizadores da sessão — estados de sessão (bloqueio de input, cortina,
+// áudio, monitor) precisam refletir na UI de cada observador.
+func (s *Server) broadcastSessionJSON(session *desktopStreamSession, payload map[string]any) {
+	s.desktopStreams.mu.Lock()
+	viewers := make([]*desktopStreamViewer, 0, len(session.viewers))
+	for _, viewer := range session.viewers {
+		viewers = append(viewers, viewer)
+	}
+	rtcViewers := make([]*rtcViewer, 0, len(session.h264Viewers))
+	for _, viewer := range session.h264Viewers {
+		rtcViewers = append(rtcViewers, viewer)
+	}
+	s.desktopStreams.mu.Unlock()
+	for _, viewer := range viewers {
+		viewer.sendJSON(payload)
+	}
+	for _, viewer := range rtcViewers {
+		viewer.sendJSON(payload)
+	}
+}
+
+// broadcastViewerRoster recalcula e distribui a lista de observadores da
+// sessão: uma entrada por usuário (abas do mesmo operador viram uma só
+// linha), com quem controla e a marcação "self" para o destinatário se
+// reconhecer.
+func (s *Server) broadcastViewerRoster(session *desktopStreamSession) {
+	type rosterEntry struct {
+		name        string
+		controlling bool
+	}
+	type recipient struct {
+		tiles  *desktopStreamViewer
+		rtc    *rtcViewer
+		userID string
+	}
+	s.desktopStreams.mu.Lock()
+	entries := map[string]*rosterEntry{}
+	order := make([]string, 0, 4)
+	add := func(userID, name string, controlling bool) {
+		entry, ok := entries[userID]
+		if !ok {
+			entry = &rosterEntry{name: name}
+			entries[userID] = entry
+			order = append(order, userID)
+		}
+		if controlling {
+			entry.controlling = true
+		}
+	}
+	for _, v := range session.viewers {
+		controlling := v.controlEnabled
+		if session.controlMode == "exclusive" {
+			controlling = session.controllerUserID != "" && session.controllerUserID == v.userID
+		}
+		add(v.userID, v.userName, controlling)
+	}
+	for _, v := range session.h264Viewers {
+		controlling := v.controlEnabled
+		if session.controlMode == "exclusive" {
+			controlling = session.controllerUserID != "" && session.controllerUserID == v.userID
+		}
+		add(v.userID, v.userName, controlling)
+	}
+	recipients := make([]recipient, 0, len(session.viewers)+len(session.h264Viewers))
+	for _, v := range session.viewers {
+		recipients = append(recipients, recipient{tiles: v, userID: v.userID})
+	}
+	for _, v := range session.h264Viewers {
+		recipients = append(recipients, recipient{rtc: v, userID: v.userID})
+	}
+	mode := session.controlMode
+	controller := session.controllerName
+	s.desktopStreams.mu.Unlock()
+
+	for _, r := range recipients {
+		list := make([]map[string]any, 0, len(order))
+		for _, uid := range order {
+			entry := entries[uid]
+			list = append(list, map[string]any{"name": entry.name, "controlling": entry.controlling, "self": uid == r.userID})
+		}
+		payload := map[string]any{"type": "viewers", "viewers": list, "mode": mode}
+		if controller != "" {
+			payload["controller_name"] = controller
+		}
+		if r.tiles != nil {
+			r.tiles.sendJSON(payload)
+		} else {
+			r.rtc.sendJSON(payload)
+		}
+	}
 }

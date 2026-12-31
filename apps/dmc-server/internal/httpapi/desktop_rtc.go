@@ -17,6 +17,7 @@ import (
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
+	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
 	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"github.com/superard/anducore-dmc/packages/updatemeta"
 
@@ -110,7 +111,9 @@ type rtcSignalMessage struct {
 	// Controle remoto: set_control carrega Enabled; control devolve o estado
 	// efetivo ao operador; input carrega um evento de input a injetar.
 	// monitor carrega a troca de monitor em sessão viva (0.8.10+).
+	// control_handoff carrega Accept na resposta de cessão (modo exclusive).
 	Enabled          bool           `json:"enabled,omitempty"`
+	Accept           bool           `json:"accept,omitempty"`
 	Input            *rtcInputEvent `json:"input,omitempty"`
 	MonitorSelection string         `json:"monitor_selection,omitempty"`
 	TimeoutSeconds   int            `json:"timeout_seconds,omitempty"`
@@ -133,15 +136,19 @@ type rtcInputEvent struct {
 
 // rtcViewer encapsula o PeerConnection de um visualizador e a track RTP.
 type rtcViewer struct {
-	pc            *webrtc.PeerConnection
-	track         *webrtc.TrackLocalStaticSample
-	conn          *websocket.Conn
-	connected     chan struct{}
-	closed        chan struct{}
-	closeOnce     sync.Once
-	writeMu       sync.Mutex
-	mu            sync.Mutex
-	wroteKeyframe bool
+	id             string
+	pc             *webrtc.PeerConnection
+	track          *webrtc.TrackLocalStaticSample
+	conn           *websocket.Conn
+	connected      chan struct{}
+	closed         chan struct{}
+	closeOnce      sync.Once
+	writeMu        sync.Mutex
+	mu             sync.Mutex
+	wroteKeyframe  bool
+	userID         string
+	userName       string
+	controlEnabled bool
 }
 
 // writeSignal serializa escritas de sinalização no WebSocket — gorilla exige
@@ -177,6 +184,20 @@ func (v *rtcViewer) notifyState(state, message, mechanism string, monitors []*ag
 	_ = v.conn.WriteMessage(websocket.TextMessage, data)
 }
 
+// sendJSON entrega uma mensagem JSON arbitrária no canal de sinalização —
+// usada pelos tipos novos da arbitragem multi-visualizador que não existem
+// como campos do rtcSignalMessage.
+func (v *rtcViewer) sendJSON(payload map[string]any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	v.writeMu.Lock()
+	defer v.writeMu.Unlock()
+	_ = v.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	_ = v.conn.WriteMessage(websocket.TextMessage, data)
+}
+
 func (s *Server) handleDesktopStreamRTC(w http.ResponseWriter, r *http.Request) {
 	current, _ := currentAuth(r)
 	deviceID := chi.URLParam(r, "id")
@@ -202,10 +223,12 @@ func (s *Server) handleDesktopStreamRTC(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusConflict, "codec_mismatch", "esta sessão não usa codec h264; anexe pelo WebSocket de tiles")
 		return
 	}
+	// Multi-visualizador: cada conexão RTC cria seu próprio PeerConnection e
+	// recebe o fluxo replicado — o limite protege o relé.
 	s.desktopStreams.mu.Lock()
-	if session.h264Viewer != nil {
+	if session.viewerCountLocked() >= maxDesktopViewersPerSession {
 		s.desktopStreams.mu.Unlock()
-		writeError(w, http.StatusConflict, "viewer_already_attached", "esta sessão já possui um visualizador conectado")
+		writeError(w, http.StatusTooManyRequests, "viewer_limit_reached", "esta sessão já atingiu o limite de visualizadores")
 		return
 	}
 	s.desktopStreams.mu.Unlock()
@@ -261,7 +284,16 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 		return
 	}
 
-	viewer := &rtcViewer{pc: pc, track: track, conn: conn, connected: make(chan struct{}), closed: make(chan struct{})}
+	viewerID, idErr := auth.NewID("viewer")
+	if idErr != nil {
+		fail(idErr)
+		_ = pc.Close()
+		return
+	}
+	viewer := &rtcViewer{
+		id: viewerID, pc: pc, track: track, conn: conn, connected: make(chan struct{}), closed: make(chan struct{}),
+		userID: user.ID, userName: remoteAccessRequesterName(user),
+	}
 	viewerRef = viewer
 
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
@@ -305,12 +337,12 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 	})
 
 	s.desktopStreams.mu.Lock()
-	if session.h264Viewer != nil {
+	if session.viewerCountLocked() >= maxDesktopViewersPerSession {
 		s.desktopStreams.mu.Unlock()
 		_ = pc.Close()
 		return
 	}
-	session.h264Viewer = viewer
+	session.h264Viewers[viewer.id] = viewer
 	session.noViewerSince = time.Time{}
 	alreadyStarted := session.state == "started"
 	s.desktopStreams.mu.Unlock()
@@ -320,26 +352,29 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 	if alreadyStarted {
 		viewer.notifyState("started", "", session.mechanism, session.monitors)
 	}
+	s.broadcastViewerRoster(session)
 
 	defer func() {
 		s.desktopStreams.mu.Lock()
-		if session.h264Viewer == viewer {
-			session.h264Viewer = nil
-			if session.viewer == nil {
-				session.noViewerSince = time.Now()
-			}
+		if session.h264Viewers[viewer.id] == viewer {
+			delete(session.h264Viewers, viewer.id)
 		}
+		sessionEmpty := !session.hasViewersLocked()
+		if sessionEmpty {
+			session.noViewerSince = time.Now()
+		}
+		effects := s.controlEffectsAfterViewerLeftLocked(session, viewer.userID)
+		effects.sessionEmpty = sessionEmpty
 		s.desktopStreams.mu.Unlock()
 		_ = pc.Close()
-		// Desconexão do visualizador encerra a sessão, mesmo desenho do
+		s.deliverControlEffects(session, effects)
+		// A saída do último visualizador encerra a sessão, mesmo desenho do
 		// pipeline de tiles: captura sem observador não deve continuar.
-		if session.state == "starting" || session.state == "started" {
+		if sessionEmpty && (session.state == "starting" || session.state == "started") {
 			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
 				DesktopStreamStop: &agentv1.DesktopStreamStop{StreamId: session.id, Reason: "viewer_disconnect"},
 			}})
-			time.AfterFunc(3*time.Second, func() {
-				s.finishDesktopStream(session.id, "ended", "visualizador desconectado", nil)
-			})
+			s.finishDesktopStream(session.id, "ended", "visualizador desconectado", nil)
 		}
 	}()
 
@@ -419,27 +454,14 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 					continue
 				}
 			}
-			s.desktopStreams.mu.Lock()
-			previous := session.controlEnabled
-			session.controlEnabled = message.Enabled
-			s.desktopStreams.mu.Unlock()
-			if previous != message.Enabled {
-				action := "device.desktop_stream_control_disabled"
-				if message.Enabled {
-					action = "device.desktop_stream_control_enabled"
-				}
-				s.audit(context.Background(), sql.NullString{String: user.ID, Valid: true}, action, "device", deviceID, map[string]any{
-					"stream_id": session.id,
-				}, "")
-				// Informa o agente para que a indicação visual local possa
-				// distinguir visualização de controle (agentes novos lêem o
-				// campo; antigos o ignoram por ser aditivo).
-				enabled := message.Enabled
-				_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
-					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, ControlEnabled: &enabled},
-				}})
-			}
-			viewer.writeSignal(rtcSignalMessage{Type: "control", Enabled: message.Enabled})
+			// Arbitragem por visualizador: no modo shared este flag habilita
+			// só a própria conexão; no exclusive pode conceder o controle,
+			// liberá-lo ou gerar um pedido de cessão ao controlador atual.
+			effects := s.applySetControl(session, viewer.id, user.ID, viewer.userName, message.Enabled)
+			s.deliverControlEffects(session, effects)
+		case "control_handoff":
+			effects := s.applyControlHandoff(session, viewer.id, message.Accept)
+			s.deliverControlEffects(session, effects)
 		case "monitor":
 			// Troca de monitor em sessão viva: mesmo gate da variante de tiles —
 			// a seleção é validada contra o vocabulário e o agente precisa da
@@ -467,43 +489,45 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 					DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: session.id, MonitorSelection: &monitorSel},
 				}})
 			}
-			viewer.writeSignal(rtcSignalMessage{Type: "monitor", Error: sel})
+			s.broadcastSessionJSON(session, map[string]any{"type": "monitor", "error": sel})
 		case "set_input_block":
 			untilMs, problem := s.setDesktopStreamInputBlock(ctx, user, session, device, message.Enabled, message.TimeoutSeconds)
 			if problem != "" {
 				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: problem})
 				continue
 			}
-			viewer.writeSignal(rtcSignalMessage{Type: "input_block", Enabled: message.Enabled, UntilMs: untilMs})
+			s.broadcastSessionJSON(session, map[string]any{"type": "input_block", "enabled": message.Enabled, "until_ms": untilMs})
 		case "set_privacy_curtain":
 			if problem := s.setDesktopStreamPrivacyCurtain(ctx, user, session, device, message.Enabled); problem != "" {
 				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: problem})
 				continue
 			}
-			viewer.writeSignal(rtcSignalMessage{Type: "privacy_curtain", Enabled: message.Enabled})
+			s.broadcastSessionJSON(session, map[string]any{"type": "privacy_curtain", "enabled": message.Enabled})
 		case "set_audio":
 			if problem := s.setDesktopStreamAudio(ctx, user, session, device, message.Enabled); problem != "" {
 				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: problem})
 				continue
 			}
-			viewer.writeSignal(rtcSignalMessage{Type: "audio", Enabled: message.Enabled})
+			s.broadcastSessionJSON(session, map[string]any{"type": "audio", "enabled": message.Enabled})
 		case "input":
 			if message.Input == nil {
 				continue
 			}
-			s.desktopStreams.mu.Lock()
-			enabled := session.controlEnabled
-			s.desktopStreams.mu.Unlock()
-			if !enabled {
+			// Gate por visualizador: shared exige o flag da própria conexão;
+			// exclusive exige ser o controlador corrente da sessão.
+			if !s.viewerMayInput(session, viewer.id) {
 				continue
 			}
+			s.desktopStreams.mu.Lock()
 			session.inputSequence++
+			sequence := session.inputSequence
+			s.desktopStreams.mu.Unlock()
 			event := message.Input
 			_ = s.agents.send(deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopInputEvent{
 				DesktopInputEvent: &agentv1.DesktopInputEvent{
 					StreamId: session.id, Type: event.Kind, X: event.X, Y: event.Y,
 					Button: event.Button, Pressed: event.Pressed, WheelDelta: event.WheelDelta,
-					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: session.inputSequence,
+					ScanCode: event.ScanCode, ExtendedKey: event.ExtendedKey, Sequence: sequence,
 				},
 			}})
 		}
@@ -530,7 +554,10 @@ func (s *Server) relayDesktopVideoFrame(deviceID string, frame *agentv1.DesktopV
 	session.lastFrameAt = time.Now()
 	session.lastSequence = frame.GetSequence()
 	session.bytesReceived += uint64(len(frame.GetAnnexb()))
-	viewer := session.h264Viewer
+	viewers := make([]*rtcViewer, 0, len(session.h264Viewers))
+	for _, viewer := range session.h264Viewers {
+		viewers = append(viewers, viewer)
+	}
 	lastSampleAt := session.lastVideoSampleAt
 	session.lastVideoSampleAt = time.Now()
 	prevCaptureTsMs := session.lastVideoCaptureTsMs
@@ -539,25 +566,7 @@ func (s *Server) relayDesktopVideoFrame(deviceID string, frame *agentv1.DesktopV
 	}
 	manager.mu.Unlock()
 
-	if viewer == nil {
-		return
-	}
-	// Só escreve quando o peer está conectado; antes disso os frames seriam
-	// descartados na negociação DTLS de qualquer forma.
-	select {
-	case <-viewer.connected:
-	default:
-		return
-	}
-	// Bitstream H.264 não permite entrada no meio do GOP: só começa a escrever
-	// na track a partir do primeiro keyframe visto.
-	viewer.mu.Lock()
-	if frame.GetKeyframe() {
-		viewer.wroteKeyframe = true
-	}
-	started := viewer.wroteKeyframe
-	viewer.mu.Unlock()
-	if !started {
+	if len(viewers) == 0 {
 		return
 	}
 
@@ -578,12 +587,40 @@ func (s *Server) relayDesktopVideoFrame(deviceID string, frame *agentv1.DesktopV
 			duration = delta
 		}
 	}
-	if err := viewer.track.WriteSample(media.Sample{Data: frame.GetAnnexb(), Duration: duration}); err != nil {
+
+	relayed := 0
+	for _, viewer := range viewers {
+		// Só escreve quando o peer está conectado; antes disso os frames
+		// seriam descartados na negociação DTLS de qualquer forma.
+		select {
+		case <-viewer.connected:
+		default:
+			continue
+		}
+		// Bitstream H.264 não permite entrada no meio do GOP: cada
+		// visualizador só começa a escrever na track a partir do primeiro
+		// keyframe visto por ELE — quem entra no meio do GOP espera o
+		// próximo IDR (pedido ao agente na conexão do peer).
+		viewer.mu.Lock()
+		if frame.GetKeyframe() {
+			viewer.wroteKeyframe = true
+		}
+		started := viewer.wroteKeyframe
+		viewer.mu.Unlock()
+		if !started {
+			continue
+		}
+		if err := viewer.track.WriteSample(media.Sample{Data: frame.GetAnnexb(), Duration: duration}); err != nil {
+			continue
+		}
+		relayed++
+	}
+	if relayed == 0 {
 		return
 	}
 	manager.mu.Lock()
 	if current := manager.sessions[frame.StreamId]; current != nil {
-		current.framesRelayed++
+		current.framesRelayed += uint64(relayed)
 	}
 	manager.mu.Unlock()
 }
@@ -609,10 +646,16 @@ func (s *Server) relayDesktopCursorUpdate(deviceID string, update *agentv1.Deskt
 		manager.mu.Unlock()
 		return
 	}
-	rtcViewer := session.h264Viewer
-	tilesViewer := session.viewer
+	tilesViewers := make([]*desktopStreamViewer, 0, len(session.viewers))
+	for _, viewer := range session.viewers {
+		tilesViewers = append(tilesViewers, viewer)
+	}
+	rtcViewers := make([]*rtcViewer, 0, len(session.h264Viewers))
+	for _, viewer := range session.h264Viewers {
+		rtcViewers = append(rtcViewers, viewer)
+	}
 	manager.mu.Unlock()
-	if tilesViewer != nil {
+	if len(tilesViewers) > 0 {
 		// Modo compatibilidade: o cursor trafega pela fila tipada do canal de
 		// tiles como mensagem de texto. Descarte quando congestionada é
 		// correto — posição de cursor é estado instantâneo, não histórico.
@@ -635,20 +678,13 @@ func (s *Server) relayDesktopCursorUpdate(deviceID string, update *agentv1.Deskt
 			}
 		}
 		if data, err := json.Marshal(payload); err == nil {
-			select {
-			case tilesViewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
-			default:
+			for _, tilesViewer := range tilesViewers {
+				select {
+				case tilesViewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+				default:
+				}
 			}
 		}
-	}
-	if rtcViewer == nil {
-		return
-	}
-	viewer := rtcViewer
-	select {
-	case <-viewer.connected:
-	default:
-		return
 	}
 	payload := map[string]any{
 		"type": "cursor", "x": update.GetX(), "y": update.GetY(),
@@ -674,8 +710,15 @@ func (s *Server) relayDesktopCursorUpdate(deviceID string, update *agentv1.Deskt
 	if err != nil {
 		return
 	}
-	viewer.writeMu.Lock()
-	defer viewer.writeMu.Unlock()
-	_ = viewer.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-	_ = viewer.conn.WriteMessage(websocket.TextMessage, data)
+	for _, viewer := range rtcViewers {
+		select {
+		case <-viewer.connected:
+		default:
+			continue
+		}
+		viewer.writeMu.Lock()
+		_ = viewer.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		_ = viewer.conn.WriteMessage(websocket.TextMessage, data)
+		viewer.writeMu.Unlock()
+	}
 }

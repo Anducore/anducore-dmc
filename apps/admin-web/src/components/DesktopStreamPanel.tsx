@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, downloadDeviceRdpFile, saveBlobDownload } from "../lib/api";
+import { api, ApiError, downloadDeviceRdpFile, saveBlobDownload } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDisplay, DeviceInventory, DeviceUserSessionsReport } from "../types";
 import DesktopCaptureButton from "./DesktopCaptureButton";
@@ -17,6 +17,7 @@ interface StreamSession {
   state: string;
   error?: string;
   mechanism?: string;
+  codec?: string;
   fps: number;
   quality: number;
   width?: number;
@@ -25,6 +26,20 @@ interface StreamSession {
   frames_dropped?: number;
   bytes_received?: number;
   monitor_selection?: string;
+  session_selection?: string;
+  viewers_count?: number;
+  owner_name?: string;
+  control_mode?: string;
+  controller_name?: string;
+  mine?: boolean;
+}
+
+// Observador listado no roster multi-visualizador distribuído pelo
+// servidor — uma entrada por usuário (abas repetidas são agregadas).
+interface ViewerRosterEntry {
+  name: string;
+  controlling: boolean;
+  self: boolean;
 }
 
 interface FrameTileMeta {
@@ -377,6 +392,19 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   const monitorSelectionRef = useRef("primary");
   const [sessionSelection, setSessionSelection] = useState("");
   const sessionSelectionRef = useRef("");
+  // Multi-visualizador e arbitragem de controle (0.9.2+): sessões vivas do
+  // dispositivo para entrar como observador, modo de controle escolhido na
+  // criação, roster distribuído pelo servidor e os dois estados da cessão —
+  // o meu pedido aguardando resposta e o pedido que eu devo responder.
+  const [existingStreams, setExistingStreams] = useState<StreamSession[]>([]);
+  const [controlMode, setControlMode] = useState<"shared" | "exclusive">("shared");
+  const [sessionControlMode, setSessionControlMode] = useState("shared");
+  const [controllerName, setControllerName] = useState("");
+  const [viewers, setViewers] = useState<ViewerRosterEntry[]>([]);
+  const [pendingController, setPendingController] = useState("");
+  const pendingControllerRef = useRef("");
+  const [incomingRequest, setIncomingRequest] = useState("");
+  const [streamMine, setStreamMine] = useState(true);
 
   const windowsDevice = /windows/i.test(device.os_type || "");
   const linuxDevice = /linux/i.test(device.os_type || "");
@@ -643,6 +671,13 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     setBlockUntilMs(0);
     setPrivacyCurtain(false);
     setAudioOn(false);
+    setViewers([]);
+    setSessionControlMode("shared");
+    setControllerName("");
+    pendingControllerRef.current = "";
+    setPendingController("");
+    setIncomingRequest("");
+    setStreamMine(true);
     if (audioCtxRef.current) {
       void audioCtxRef.current.close().catch(() => undefined);
       audioCtxRef.current = null;
@@ -715,6 +750,86 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       socket.send(JSON.stringify(message));
     }
   }, []);
+
+  // Mensagens de controle/arbitragem multi-visualizador (0.9.2+): mesmo
+  // protocolo nos dois canais do visualizador (WS de tiles e sinalização
+  // RTC), por isso o tratamento é compartilhado. Retorna true quando a
+  // mensagem foi consumida.
+  const handleViewerControlMessage = useCallback((message: Record<string, unknown>): boolean => {
+    switch (message.type) {
+      case "control":
+        controlEnabledRef.current = !!message.enabled;
+        setControlEnabled(!!message.enabled);
+        if (message.enabled) {
+          pendingControllerRef.current = "";
+          setPendingController("");
+          setIncomingRequest("");
+        }
+        if (typeof message.controller_name === "string") {
+          setControllerName(message.controller_name);
+        }
+        return true;
+      case "viewers":
+        setViewers(
+          Array.isArray(message.viewers)
+            ? (message.viewers as ViewerRosterEntry[]).map((viewer) => ({
+              name: String(viewer.name || ""),
+              controlling: !!viewer.controlling,
+              self: !!viewer.self,
+            }))
+            : [],
+        );
+        if (typeof message.mode === "string") {
+          setSessionControlMode(message.mode);
+        }
+        if (typeof message.controller_name === "string") {
+          setControllerName(message.controller_name);
+        }
+        return true;
+      case "control_pending":
+        pendingControllerRef.current = String(message.controller_name || "");
+        setPendingController(pendingControllerRef.current);
+        return true;
+      case "control_denied":
+        pendingControllerRef.current = "";
+        setPendingController("");
+        setStreamNotice(String(message.error || t("O pedido de controle foi recusado pelo controlador da sessão.")));
+        return true;
+      case "control_request":
+        setIncomingRequest(String(message.requester_name || ""));
+        return true;
+      case "control_request_cancelled":
+        setIncomingRequest("");
+        return true;
+      case "monitor":
+        // Troca de monitor pedida por outro visualizador da mesma sessão —
+        // os seletores locais ficam sincronizados com o alvo vigente.
+        if (typeof message.monitor_selection === "string" && message.monitor_selection) {
+          selectMonitor(message.monitor_selection);
+        }
+        return true;
+      default:
+        return false;
+    }
+  }, [selectMonitor, t]);
+
+  // Lista as sessões de visualização vivas do dispositivo — quando o
+  // dispositivo já tem uma sessão aberta por outro operador, ela aparece
+  // como opção de "acompanhar" em vez de criar uma captura concorrente.
+  const refreshExistingStreams = useCallback(async () => {
+    try {
+      const response = await api<{ streams: StreamSession[] }>(`/devices/${device.id}/desktop-streams`);
+      setExistingStreams((response.streams || []).filter((stream) => stream.state === "starting" || stream.state === "started"));
+    } catch {
+      setExistingStreams([]);
+    }
+  }, [device.id]);
+
+  useEffect(() => {
+    if (phase === "idle" || phase === "ended" || phase === "failed") {
+      void refreshExistingStreams();
+    }
+  }, [phase, refreshExistingStreams]);
 
   const stopStream = useCallback(async () => {
     const stream = streamRef.current;
@@ -979,9 +1094,8 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         } else if (message.type === "cursor") {
           const video = videoRef.current;
           updateCursorOverlay(video, video?.videoWidth || 0, video?.videoHeight || 0, cursorRef.current, message);
-        } else if (message.type === "control") {
-          controlEnabledRef.current = !!message.enabled;
-          setControlEnabled(!!message.enabled);
+        } else if (handleViewerControlMessage(message)) {
+          // controle, roster, cessão e avisos de sessão — tratamento comum
         } else if (message.type === "input_block") {
           setInputBlocked(!!message.enabled);
           setBlockUntilMs(message.until_ms || 0);
@@ -1035,7 +1149,140 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         handleIceFailure();
       }
     }, 10000);
-  }, [closePeerConnection, closeWebSocket, device.id, feedBinaryMessage, t, waitSocketOpen]);
+  }, [closePeerConnection, closeWebSocket, device.id, feedBinaryMessage, handleViewerControlMessage, t, waitSocketOpen]);
+
+  // Anexo jpeg-tiles: frames/cursor chegam binários pelo próprio WebSocket
+  // de visualizador; o JSON de sinalização compartilha o mesmo tratamento
+  // de controle/arbitragem do canal RTC.
+  const attachTilesViewer = useCallback((stream: StreamSession) => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/devices/${device.id}/desktop-streams/${stream.id}/ws`);
+    socket.binaryType = "arraybuffer";
+    wsRef.current = socket;
+
+    socket.onmessage = (event) => {
+      if (wsRef.current !== socket) {
+        return;
+      }
+      if (typeof event.data === "string") {
+        try {
+          const message = JSON.parse(event.data);
+          if (message.type === "state") {
+            if (message.mechanism) {
+              setMechanism(message.mechanism);
+            }
+            if (message.monitors) {
+              applyLiveMonitors(message.monitors);
+            }
+            if (message.state === "started") {
+              setPhase("started");
+            } else if (message.state === "ended" || message.state === "failed") {
+              setPhase(message.state);
+              setStreamError(message.error || "");
+              closeWebSocket();
+            }
+          } else if (message.type === "cursor") {
+            const canvas = canvasRef.current;
+            updateCursorOverlay(canvas, canvas?.width || 0, canvas?.height || 0, cursorRef.current, message);
+          } else if (handleViewerControlMessage(message)) {
+            // controle, roster, cessão e avisos de sessão — tratamento comum
+          } else if (message.type === "input_block") {
+            setInputBlocked(!!message.enabled);
+            setBlockUntilMs(message.until_ms || 0);
+          } else if (message.type === "privacy_curtain") {
+            setPrivacyCurtain(!!message.enabled);
+          } else if (message.type === "audio") {
+            setAudioOn(!!message.enabled);
+            if (!message.enabled && audioCtxRef.current) {
+              void audioCtxRef.current.close().catch(() => undefined);
+              audioCtxRef.current = null;
+              audioNextRef.current = 0;
+            }
+          } else if (message.type === "error") {
+            setStreamError(message.error || t("Falha na sessão de vídeo."));
+          }
+        } catch {
+          // mensagem de controle inválida é ignorada
+        }
+        return;
+      }
+      // Chunk de áudio viaja no mesmo envelope binário dos frames de tiles
+      // (meta.type==="audio") — é desviado para o player antes do decode.
+      if (feedBinaryMessage(event.data as ArrayBuffer)) {
+        return;
+      }
+      // Frame binário: somente o mais recente interessa; frames antigos são
+      // descartados se a decodificação anterior ainda estiver em curso.
+      // Cada descarte dessincroniza a corrente de diferenças (tiles do frame
+      // perdido nunca chegam) — o servidor não enxerga este descarte porque
+      // ele é client-side, então o próprio visualizador pede o keyframe de
+      // reparo, limitado a um pedido a cada 2s. Foi a causa raiz da tela
+      // preta definitiva na saída do desktop seguro: a tempestade de frames
+      // gigantes da transição saturava a decodificação, os descartes se
+      // acumulavam e os buracos nunca cicatrizavam.
+      if (pendingFrameRef.current) {
+        const now = performance.now();
+        if (now - lastKeyframeRequestRef.current > 2000) {
+          lastKeyframeRequestRef.current = now;
+          try {
+            socket.send(JSON.stringify({ type: "keyframe" }));
+          } catch {
+            // socket fechando — o encerramento resolve o estado
+          }
+        }
+      }
+      pendingFrameRef.current = event.data as ArrayBuffer;
+      void processFrameQueue();
+    };
+    socket.onclose = () => {
+      if (wsRef.current !== socket) {
+        return;
+      }
+      setPhase((current) => {
+        if (current === "starting" || current === "started") {
+          return "ended";
+        }
+        return current;
+      });
+    };
+    socket.onerror = () => {
+      if (wsRef.current !== socket) {
+        return;
+      }
+      setStreamError(t("Falha na conexão do visualizador com o servidor."));
+    };
+  }, [applyLiveMonitors, closeWebSocket, device.id, feedBinaryMessage, handleViewerControlMessage, processFrameQueue, t]);
+
+  // Entrada em sessão já aberta por outro operador: nenhuma captura nova é
+  // pedida ao agente — o servidor passa a retransmitir a sessão existente
+  // para este visualizador também.
+  const joinStream = useCallback(async (stream: StreamSession) => {
+    setStreamError("");
+    resetControl();
+    setExistingStreams([]);
+    setPhase("starting");
+    setConnectStep("channel");
+    streamRef.current = stream;
+    setStreamMine(stream.mine !== false);
+    const usedCodec = stream.codec === "h264" ? "h264" : "jpeg-tiles";
+    codecRef.current = usedCodec;
+    setCodec(usedCodec);
+    setSessionControlMode(stream.control_mode === "exclusive" ? "exclusive" : "shared");
+    setControllerName(stream.controller_name || "");
+    if (stream.monitor_selection) {
+      selectMonitor(stream.monitor_selection);
+    }
+    try {
+      if (usedCodec === "h264") {
+        await attachRTCViewer(stream);
+      } else {
+        attachTilesViewer(stream);
+      }
+    } catch {
+      setPhase("failed");
+      setStreamError(t("Não foi possível conectar à sessão de visualização."));
+    }
+  }, [attachRTCViewer, attachTilesViewer, resetControl, selectMonitor, t]);
 
   const startStream = useCallback(async (forceJpeg?: boolean) => {
     setStreamError("");
@@ -1084,7 +1331,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         try {
           const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
             method: "POST",
-            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateKbps, ...monitorPayload, ...sessionPayload, ...resPayload },
+            body: { fps: fpsTarget, quality, method: "auto", codec: "h264", bitrate_kbps: bitrateKbps, control_mode: controlMode, ...monitorPayload, ...sessionPayload, ...resPayload },
           });
           stream = response.stream;
           usedCodec = "h264";
@@ -1106,11 +1353,32 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
           try {
             const response = await api<{ stream: StreamSession }>(`/devices/${device.id}/desktop-streams`, {
               method: "POST",
-              body: { fps: fpsTarget, quality, method: "auto", ...monitorPayload, ...sessionPayload, ...resPayload },
+              body: { fps: fpsTarget, quality, method: "auto", control_mode: controlMode, ...monitorPayload, ...sessionPayload, ...resPayload },
             });
             stream = response.stream;
           } catch (error) {
             lastError = error;
+            if (error instanceof ApiError && error.code === "desktop_stream_exists") {
+              // Alvo duplicado: outro operador já tem sessão aberta com
+              // este monitor/sessão — em vez de falhar, entramos como
+              // observador nela.
+              try {
+                const listed = await api<{ streams: StreamSession[] }>(`/devices/${device.id}/desktop-streams`);
+                const target = (listed.streams || []).find((candidate) =>
+                  (candidate.state === "starting" || candidate.state === "started")
+                  && candidate.monitor_selection === monitorSelectionRef.current
+                  && (candidate.session_selection || "") === sessionSelectionRef.current)
+                  || (listed.streams || []).find((candidate) => candidate.state === "starting" || candidate.state === "started");
+                if (target) {
+                  stream = target;
+                  setStreamMine(target.mine !== false);
+                  break;
+                }
+              } catch {
+                // listagem falhou — o erro original decide o destino
+              }
+              break;
+            }
             if (!(error instanceof Error) || !error.message.includes("já existe uma sessão")) {
               throw error;
             }
@@ -1123,117 +1391,23 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       streamRef.current = stream;
       codecRef.current = usedCodec;
       setCodec(usedCodec);
+      setStreamMine(stream.mine !== false);
+      setSessionControlMode(stream.control_mode === "exclusive" ? "exclusive" : "shared");
+      setControllerName(stream.controller_name || "");
       // A sessão foi aceita pelo agente — a espera seguinte é a negociação
       // do canal de vídeo (ICE/WebRTC ou abertura do WebSocket de tiles).
       setConnectStep("channel");
 
       if (usedCodec === "h264") {
         await attachRTCViewer(stream);
-        return;
+      } else {
+        attachTilesViewer(stream);
       }
-
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(`${protocol}//${window.location.host}/api/v1/devices/${device.id}/desktop-streams/${stream.id}/ws`);
-      socket.binaryType = "arraybuffer";
-      wsRef.current = socket;
-
-      socket.onmessage = (event) => {
-        if (wsRef.current !== socket) {
-          return;
-        }
-        if (typeof event.data === "string") {
-          try {
-            const message = JSON.parse(event.data);
-            if (message.type === "state") {
-              if (message.mechanism) {
-                setMechanism(message.mechanism);
-              }
-              if (message.monitors) {
-                applyLiveMonitors(message.monitors);
-              }
-              if (message.state === "started") {
-                setPhase("started");
-              } else if (message.state === "ended" || message.state === "failed") {
-                setPhase(message.state);
-                setStreamError(message.error || "");
-                closeWebSocket();
-              }
-            } else if (message.type === "cursor") {
-              const canvas = canvasRef.current;
-              updateCursorOverlay(canvas, canvas?.width || 0, canvas?.height || 0, cursorRef.current, message);
-            } else if (message.type === "control") {
-              controlEnabledRef.current = !!message.enabled;
-              setControlEnabled(!!message.enabled);
-            } else if (message.type === "input_block") {
-              setInputBlocked(!!message.enabled);
-              setBlockUntilMs(message.until_ms || 0);
-            } else if (message.type === "privacy_curtain") {
-              setPrivacyCurtain(!!message.enabled);
-            } else if (message.type === "audio") {
-              setAudioOn(!!message.enabled);
-              if (!message.enabled && audioCtxRef.current) {
-                void audioCtxRef.current.close().catch(() => undefined);
-                audioCtxRef.current = null;
-                audioNextRef.current = 0;
-              }
-            } else if (message.type === "error") {
-              setStreamError(message.error || t("Falha na sessão de vídeo."));
-            }
-          } catch {
-            // mensagem de controle inválida é ignorada
-          }
-          return;
-        }
-        // Chunk de áudio viaja no mesmo envelope binário dos frames de tiles
-        // (meta.type==="audio") — é desviado para o player antes do decode.
-        if (feedBinaryMessage(event.data as ArrayBuffer)) {
-          return;
-        }
-        // Frame binário: somente o mais recente interessa; frames antigos são
-        // descartados se a decodificação anterior ainda estiver em curso.
-        // Cada descarte dessincroniza a corrente de diferenças (tiles do frame
-        // perdido nunca chegam) — o servidor não enxerga este descarte porque
-        // ele é client-side, então o próprio visualizador pede o keyframe de
-        // reparo, limitado a um pedido a cada 2s. Foi a causa raiz da tela
-        // preta definitiva na saída do desktop seguro: a tempestade de frames
-        // gigantes da transição saturava a decodificação, os descartes se
-        // acumulavam e os buracos nunca cicatrizavam.
-        if (pendingFrameRef.current) {
-          const now = performance.now();
-          if (now - lastKeyframeRequestRef.current > 2000) {
-            lastKeyframeRequestRef.current = now;
-            try {
-              socket.send(JSON.stringify({ type: "keyframe" }));
-            } catch {
-              // socket fechando — o encerramento resolve o estado
-            }
-          }
-        }
-        pendingFrameRef.current = event.data as ArrayBuffer;
-        void processFrameQueue();
-      };
-      socket.onclose = () => {
-        if (wsRef.current !== socket) {
-          return;
-        }
-        setPhase((current) => {
-          if (current === "starting" || current === "started") {
-            return "ended";
-          }
-          return current;
-        });
-      };
-      socket.onerror = () => {
-        if (wsRef.current !== socket) {
-          return;
-        }
-        setStreamError(t("Falha na conexão do visualizador com o servidor."));
-      };
     } catch (error) {
       setPhase("failed");
       setStreamError(error instanceof Error ? error.message : t("Não foi possível iniciar a visualização remota."));
     }
-  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, feedBinaryMessage, fpsTarget, monitorCapable, processFrameQueue, quality, resetControl, t]);
+  }, [attachRTCViewer, attachTilesViewer, controlMode, device.agent_version, device.id, device.os_type, fpsTarget, monitorCapable, quality, resetControl, sessionCapable, t]);
   startStreamRef.current = startStream;
 
   // sendInput serializa um evento de input remoto no canal de sinalização —
@@ -1256,7 +1430,11 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       return;
     }
-    socket.send(JSON.stringify({ type: "set_control", enabled: !controlEnabledRef.current }));
+    // Pedido de cessão pendente em modo exclusivo conta como "quer
+    // controlar": clicar de novo cancela o pedido — o servidor o remove e
+    // o controlador recebe o aviso de cancelamento.
+    const enabled = !(controlEnabledRef.current || pendingControllerRef.current);
+    socket.send(JSON.stringify({ type: "set_control", enabled }));
   }, []);
 
   // Superfície de renderização conforme o codec: <video> no H.264/WebRTC,
@@ -1441,7 +1619,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       <div className="flex flex-wrap items-center gap-2">
         {active ? (
           <Button size="sm" variant="danger" onClick={() => void stopStream()}>
-            {t("Encerrar visualização")}
+            {streamMine ? t("Encerrar visualização") : t("Sair da sessão")}
           </Button>
         ) : (
           <Button size="sm" variant="primary" onClick={() => void startStream()}>
@@ -1465,9 +1643,19 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             size="sm"
             variant={controlEnabled ? "danger" : "secondary"}
             onClick={toggleControl}
-            title={t("Quando habilitado, seus eventos de mouse e teclado sobre o vídeo são injetados na área de trabalho remota. A transição é registrada em auditoria.")}
+            title={pendingController
+              ? t("Seu pedido de controle aguarda a autorização do controlador atual — clique para cancelar.")
+              : sessionControlMode === "exclusive" && controllerName
+                ? t("O modo exclusivo desta sessão permite um controlador por vez. Pedir o controle envia uma solicitação de cessão a quem está operando.")
+                : t("Quando habilitado, seus eventos de mouse e teclado sobre o vídeo são injetados na área de trabalho remota. A transição é registrada em auditoria.")}
           >
-            {controlEnabled ? t("Controle ativo — desativar") : t("Habilitar controle")}
+            {pendingController
+              ? `${t("Aguardando cessão de")} ${pendingController} — ${t("cancelar")}`
+              : controlEnabled
+                ? t("Controle ativo — desativar")
+                : sessionControlMode === "exclusive" && controllerName
+                  ? t("Solicitar controle")
+                  : t("Habilitar controle")}
           </Button>
         ) : null}
         {active && controlEnabled ? (
@@ -1602,6 +1790,23 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
               </select>
             </div>
           ) : null}
+          <div
+            className="px-3 py-2"
+            title={active
+              ? t("O modo de controle é definido na criação da sessão e não muda no meio dela.")
+              : t("Define como o controle remoto é arbitrado quando mais de um observador participa da sessão.")}
+          >
+            <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">{t("Modo de controle")}</span>
+            <select
+              className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-300 disabled:opacity-60"
+              value={controlMode}
+              onChange={(event) => setControlMode(event.target.value === "exclusive" ? "exclusive" : "shared")}
+              disabled={active}
+            >
+              <option value="shared">{t("Compartilhado — todos podem controlar")}</option>
+              <option value="exclusive">{t("Exclusivo — um controlador, cessão por consentimento")}</option>
+            </select>
+          </div>
           {monitorCapable || sessionCapable ? <MenuSeparator /> : null}
           <div className="flex items-center justify-between gap-2 px-3 py-1.5">
             <span className="text-xs text-slate-400">{t("Taxa de quadros")}</span>
@@ -1665,6 +1870,23 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
               <span>{stats.width}×{stats.height}</span>
               <span>{stats.fps} fps</span>
               <span>{formatKbps(stats.kbps)}</span>
+              {viewers.length > 0 ? (
+                // Roster da sessão: nomes dos observadores com o marcador
+                // de quem controla (modo exclusivo) — lista completa no
+                // tooltip para não ocupar a barra.
+                <span
+                  className="cursor-default text-cyan-300"
+                  title={viewers.map((viewer) =>
+                    `${viewer.name}${viewer.controlling ? ` (${t("no controle")})` : ""}${viewer.self ? ` (${t("você")})` : ""}`).join("\n")}
+                >
+                  {viewers.length} {viewers.length === 1 ? t("observador") : t("observadores")}
+                </span>
+              ) : null}
+              {sessionControlMode === "exclusive" && controllerName ? (
+                <span title={t("Quem detém o controle nesta sessão de modo exclusivo")}>
+                  {controllerName} {t("no controle")}
+                </span>
+              ) : null}
               <span title={t("Mecanismo de captura")}>{streamMechanismLabel(mechanism, t)}</span>
               {monitorCapable ? (
                 <span title={t("Monitor visualizado/controlado nesta sessão")}>
@@ -1681,6 +1903,43 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         </div>
       </div>
 
+      {!active && existingStreams.length > 0 ? (
+        // Sessões de visualização já abertas neste dispositivo por outros
+        // operadores — entrar reutiliza a captura em vez de abrir outra.
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-700/60 bg-slate-900/40 px-3 py-2">
+          <span className="text-xs font-medium text-slate-300">{t("Sessões em andamento:")}</span>
+          {existingStreams.map((stream) => (
+            <button
+              key={stream.id}
+              type="button"
+              className="rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-xs text-cyan-100 transition-colors hover:bg-cyan-500/20"
+              onClick={() => void joinStream(stream)}
+              title={t("Entra como observador da sessão existente — a captura do agente é compartilhada entre os observadores.")}
+            >
+              {t("Acompanhar")}
+              {stream.owner_name ? ` · ${stream.owner_name}` : ""}
+              {stream.codec === "h264" ? " · H.264" : ""}
+              {typeof stream.viewers_count === "number" && stream.viewers_count > 0
+                ? ` · ${stream.viewers_count} ${stream.viewers_count === 1 ? t("observador") : t("observadores")}`
+                : ""}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {incomingRequest ? (
+        // Pedido de cessão de controle dirigido a este operador (modo
+        // exclusivo): aceitar transfere o controle na hora; recusar avisa
+        // o solicitante e mantém a posse.
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+          <span className="font-medium">{incomingRequest} {t("solicita o controle desta sessão.")}</span>
+          <Button size="sm" variant="secondary" onClick={() => sendSessionControl({ type: "control_handoff", accept: true })}>
+            {t("Ceder controle")}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => sendSessionControl({ type: "control_handoff", accept: false })}>
+            {t("Recusar")}
+          </Button>
+        </div>
+      ) : null}
       {phase === "failed" && streamError ? (
         <Alert variant="error">{streamError}</Alert>
       ) : null}

@@ -175,8 +175,14 @@ func (s *Server) relayDesktopAudioChunk(deviceID string, chunk *agentv1.DesktopA
 		manager.mu.Unlock()
 		return
 	}
-	viewer := session.viewer
-	rtcViewer := session.h264Viewer
+	viewers := make([]*desktopStreamViewer, 0, len(session.viewers))
+	for _, viewer := range session.viewers {
+		viewers = append(viewers, viewer)
+	}
+	rtcViewers := make([]*rtcViewer, 0, len(session.h264Viewers))
+	for _, viewer := range session.h264Viewers {
+		rtcViewers = append(rtcViewers, viewer)
+	}
 	manager.mu.Unlock()
 
 	metaJSON, err := json.Marshal(map[string]any{
@@ -191,7 +197,7 @@ func (s *Server) relayDesktopAudioChunk(deviceID string, chunk *agentv1.DesktopA
 	copy(payload[4:], metaJSON)
 	copy(payload[4+len(metaJSON):], chunk.GetPcmS16Le())
 
-	if viewer != nil {
+	for _, viewer := range viewers {
 		select {
 		case viewer.outbound <- desktopStreamOutboundMessage{data: payload}:
 		default:
@@ -207,15 +213,15 @@ func (s *Server) relayDesktopAudioChunk(deviceID string, chunk *agentv1.DesktopA
 			}
 		}
 	}
-	if rtcViewer != nil {
+	for _, viewer := range rtcViewers {
 		select {
-		case <-rtcViewer.connected:
+		case <-viewer.connected:
 		default:
-			return
+			continue
 		}
-		rtcViewer.writeMu.Lock()
-		_ = rtcViewer.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		_ = rtcViewer.conn.WriteMessage(websocket.BinaryMessage, payload)
-		rtcViewer.writeMu.Unlock()
+		viewer.writeMu.Lock()
+		_ = viewer.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_ = viewer.conn.WriteMessage(websocket.BinaryMessage, payload)
+		viewer.writeMu.Unlock()
 	}
 }
