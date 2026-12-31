@@ -18,6 +18,7 @@ type DesktopStreamSink interface {
 	EmitStreamFrame(frame *agentv1.DesktopStreamFrame)
 	EmitVideoFrame(frame *agentv1.DesktopVideoFrame)
 	EmitStreamState(state *agentv1.DesktopStreamState)
+	EmitAudioChunk(chunk *agentv1.DesktopAudioChunk)
 }
 
 // desktopStreamProcess abstrai o processo helper de streaming em qualquer
@@ -41,6 +42,11 @@ type desktopStreamSession struct {
 	done      chan struct{}
 	stopping  chan struct{}
 	stopOnce  sync.Once
+	// controls gerencia os helpers auxiliares da sessão (bloqueio de input
+	// local, cortina de privacidade, áudio opt-in) — sempre encerrados com a
+	// sessão; sink é guardado para a bomba de áudio.
+	controls *sessionControls
+	sink     DesktopStreamSink
 }
 
 // DesktopStreamer gerencia a única sessão de streaming ativa do agente. O
@@ -132,6 +138,7 @@ func (s *DesktopStreamer) StartStream(ctx context.Context, request *agentv1.Desk
 		id: request.StreamId, mechanism: mechanism, codec: codec, monitor: params.Monitor, process: process,
 		control: &streamControlWriter{writer: process.Stdin}, cancel: cancel, done: make(chan struct{}),
 		stopping: make(chan struct{}),
+		controls: &sessionControls{sessionSel: params.Session}, sink: sink,
 	}
 	s.mu.Lock()
 	if s.active != nil {
@@ -168,6 +175,19 @@ func (s *DesktopStreamer) UpdateStream(request *agentv1.DesktopStreamUpdate) {
 		update.Monitor = request.GetMonitorSelection()
 	}
 	_ = active.control.send(update)
+
+	// Controles avançados de sessão (0.9.1): cada campo optional dispara o
+	// helper correspondente na sessão gráfica alvo — fora do canal do helper
+	// de vídeo porque o efeito é da sessão, não do pipeline de frames.
+	if request.InputBlocked != nil {
+		active.controls.applyInputBlock(request.GetInputBlocked(), int(request.GetInputBlockTimeoutSeconds()))
+	}
+	if request.PrivacyCurtain != nil {
+		active.controls.applyCurtain(request.GetPrivacyCurtain())
+	}
+	if request.AudioEnabled != nil {
+		active.controls.applyAudio(request.GetAudioEnabled(), active.id, active.sink)
+	}
 }
 
 // SendInputEvent encaminha um evento de input remoto ao helper da sessão
@@ -218,6 +238,9 @@ func (s *DesktopStreamer) StopAll() {
 
 func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStreamSession, sink DesktopStreamSink) {
 	defer close(session.done)
+	// Nenhum efeito local sobrevive à sessão: bloqueio de input, cortina e
+	// áudio morrem junto, em qualquer caminho de saída.
+	defer session.controls.closeAll()
 	defer func() {
 		s.mu.Lock()
 		if s.active == session {
@@ -304,6 +327,7 @@ func (s *DesktopStreamer) runSession(ctx context.Context, session *desktopStream
 	sink.EmitStreamState(&agentv1.DesktopStreamState{
 		StreamId: session.id, State: state, Error: errorMessage, Mechanism: session.mechanism,
 		FramesSent: framesSent, BytesSent: bytesSent, TimestampMs: time.Now().UnixMilli(),
+		AudioState: session.controls.lastAudioState(),
 	})
 }
 

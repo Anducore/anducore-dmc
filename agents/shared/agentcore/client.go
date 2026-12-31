@@ -180,6 +180,25 @@ func (r *desktopStreamChannelReporter) ConsumeKeyframeRecoveryRequest() bool {
 	return r.keyframeRecoveryRequest.CompareAndSwap(true, false)
 }
 
+// EmitAudioChunk encaminha blocos PCM da captura opt-in de áudio do sistema.
+// Disciplina igual à dos frames: em fila cheia, descarta o mais antigo —
+// atraso acumulado de áudio é pior que buraco curto.
+func (r *desktopStreamChannelReporter) EmitAudioChunk(chunk *agentv1.DesktopAudioChunk) {
+	envelope := &agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopAudioChunk{DesktopAudioChunk: chunk}}
+	select {
+	case r.queue <- envelope:
+	default:
+		select {
+		case <-r.queue:
+		default:
+		}
+		select {
+		case r.queue <- envelope:
+		default:
+		}
+	}
+}
+
 func (r *desktopStreamChannelReporter) EmitStreamState(state *agentv1.DesktopStreamState) {
 	if r.indication != nil && state.GetState() != "started" {
 		r.indication.Close()
@@ -302,6 +321,7 @@ type DesktopStreamReporter interface {
 	EmitStreamFrame(frame *agentv1.DesktopStreamFrame)
 	EmitVideoFrame(frame *agentv1.DesktopVideoFrame)
 	EmitStreamState(state *agentv1.DesktopStreamState)
+	EmitAudioChunk(chunk *agentv1.DesktopAudioChunk)
 }
 
 // DesktopStreamHandler controla sessões de streaming de visualização remota.

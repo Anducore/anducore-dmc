@@ -36,6 +36,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "desktop-stream-helper" {
 		os.Exit(desktopcapture.RunDesktopStreamHelper(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "desktop-session-helper" {
+		os.Exit(desktopcapture.RunDesktopSessionHelper(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "remote-consent-helper" {
 		os.Exit(remoteconsent.RunInteractiveHelper(os.Args[2:]))
 	}

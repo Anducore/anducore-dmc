@@ -16,6 +16,7 @@ type fakeStreamSink struct{}
 func (fakeStreamSink) EmitStreamFrame(_ *agentv1.DesktopStreamFrame) {}
 func (fakeStreamSink) EmitVideoFrame(_ *agentv1.DesktopVideoFrame)   {}
 func (fakeStreamSink) EmitStreamState(_ *agentv1.DesktopStreamState) {}
+func (fakeStreamSink) EmitAudioChunk(_ *agentv1.DesktopAudioChunk)   {}
 
 // newFakeStreamProcess emula um helper bem-comportado: sai ao receber
 // qualquer controle pelo stdin (no fluxo real o stop) ou ao ser morto.
