@@ -278,6 +278,35 @@ export function downloadDeviceFile(deviceId: string, remotePath: string, onProgr
 }
 
 
+// downloadDeviceRdpFile pede ao servidor o arquivo .rdp de conexão direta ao
+// dispositivo. O endereço resolvido volta no cabeçalho X-DMC-RDP-Address para
+// que a interface mostre para onde a conexão aponta; address opcional permite
+// ao operador forçar host/IP manualmente.
+export async function downloadDeviceRdpFile(deviceId: string, address?: string) {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/devices/${encodeURIComponent(deviceId)}/rdp-file`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-DMC-Requested-With": "XMLHttpRequest",
+      },
+      body: JSON.stringify(address ? { address } : {}),
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new ApiError(0, "network_error", translateDocumentLanguage("Não foi possível conectar ao servidor DMC."));
+  }
+  if (!response.ok) {
+    throw await responseError(response);
+  }
+  return {
+    blob: await response.blob(),
+    filename: downloadFilename(response.headers.get("Content-Disposition"), "anducore-dmc.rdp"),
+    address: response.headers.get("X-DMC-RDP-Address") || "",
+  };
+}
+
 export async function downloadDesktopCaptureImage(deviceId: string, captureId: string): Promise<Blob> {
   let response: Response;
   try {

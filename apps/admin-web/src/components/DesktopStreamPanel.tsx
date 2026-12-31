@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, downloadDeviceRdpFile, saveBlobDownload } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDisplay, DeviceInventory, DeviceUserSessionsReport } from "../types";
 import DesktopCaptureButton from "./DesktopCaptureButton";
@@ -358,6 +358,16 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   // servidor. O ref espelha o estado para uso em handlers de eventos sem
   // re-registrar listeners a cada transição.
   const [controlEnabled, setControlEnabled] = useState(false);
+  // Controles avançados de sessão (agente 0.9.1+): bloqueio de input local,
+  // cortina de privacidade e áudio do sistema opt-in — cada transição é
+  // auditada no servidor e tem failsafe de timeout no dispositivo.
+  const [inputBlocked, setInputBlocked] = useState(false);
+  const [blockUntilMs, setBlockUntilMs] = useState(0);
+  const [blockTimeoutSel, setBlockTimeoutSel] = useState(300);
+  const [privacyCurtain, setPrivacyCurtain] = useState(false);
+  const [audioOn, setAudioOn] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioNextRef = useRef(0);
   const [monitorSelection, setMonitorSelection] = useState("primary");
   const monitorSelectionRef = useRef("primary");
   const [sessionSelection, setSessionSelection] = useState("");
@@ -373,6 +383,9 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   // session_selection a partir da 0.8.9; abaixo dela abriria a sessão
   // automática ignorando a escolha — o servidor também recusa com 409.
   const sessionCapable = windowsDevice && versionAtLeast(device.agent_version, 0, 8, 9);
+  // Controles de sessão (bloqueio de input local, cortina, áudio): agente
+  // 0.9.1+; no Linux o servidor ainda exige mecanismo X11 no backend.
+  const sessionControlsCapable = versionAtLeast(device.agent_version, 0, 9, 1) && (windowsDevice || linuxDevice);
   const [liveMonitors, setLiveMonitors] = useState<DeviceDisplay[]>([]);
   const inventoriedDisplays = useMemo(() => {
     const displays = (inventory?.displays || []).filter((display) => display.deviceName);
@@ -476,6 +489,10 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         label: `${principal || t("Sessão")} · ${t("sessão")} ${session.sessionId}${kind ? ` · ${kind}` : ""}`,
       });
     });
+    // Criação de sessão nova: o mecanismo legítimo em hosts multi-sessão é o
+    // próprio logon RDP — a opção dispara o arquivo de conexão e a sessão
+    // recém-criada aparece neste mesmo seletor após a autenticação.
+    options.push({ value: "__rdp_new", label: t("Nova sessão via RDP…") });
     return options;
   }, [userSessions?.sessions, t]);
 
@@ -484,10 +501,32 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     setMonitorSelection(value);
   }, []);
 
+  const requestRdpConnection = useCallback(async () => {
+    try {
+      const file = await downloadDeviceRdpFile(device.id);
+      const content = await file.blob.text();
+      // No companion app o arquivo abre direto no cliente RDP local, sem
+      // passar pela pasta de downloads do navegador.
+      const companion = (window as Window & { __DMC_COMPANION__?: { openRdp?: (name: string, content: string) => Promise<boolean> } }).__DMC_COMPANION__;
+      if (companion?.openRdp && await companion.openRdp(file.filename, content)) {
+        setStreamNotice(t("Conexão RDP aberta no cliente local. As credenciais são pedidas no seu computador e não passam pelo servidor."));
+        return;
+      }
+      saveBlobDownload(file.blob, file.filename);
+      setStreamNotice(t("Arquivo de conexão RDP gerado para ") + file.address + t(" — abra-o para iniciar o cliente RDP local. As credenciais são pedidas no seu computador e não passam pelo servidor. Em hosts multi-sessão o logon cria uma sessão nova que aparece no seletor Sessão; em estações de trabalho o Windows pode desconectar a sessão do console."));
+    } catch (error) {
+      setStreamError(error instanceof Error ? error.message : t("Não foi possível gerar o arquivo de conexão RDP."));
+    }
+  }, [device.id, t]);
+
   const selectSession = useCallback((value: string) => {
+    if (value === "__rdp_new") {
+      void requestRdpConnection();
+      return;
+    }
     sessionSelectionRef.current = value;
     setSessionSelection(value);
-  }, []);
+  }, [requestRdpConnection]);
 
   useEffect(() => {
     if (sessionSelection && !sessionOptions.some((option) => option.value === sessionSelection)) {
@@ -524,6 +563,17 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     }
   }, [liveMonitorCapable, selectMonitor]);
   const streamRef = useRef<StreamSession | null>(null);
+  // Tela cheia com captura de teclas especiais: requestFullscreen dá a área
+  // inteira e a Keyboard Lock API (Chromium) desvia para a página as teclas
+  // que o navegador/SO interceptariam (Win, Alt+Tab etc.). A API exige
+  // fullscreen ativo; fora dele o estado volta a "off" pelo listener de
+  // fullscreenchange. Firefox/Safari não a implementam — a limitação é
+  // exibida no lugar de simular a captura.
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [keyboardLock, setKeyboardLock] = useState<"unsupported" | "off" | "on">(
+    typeof navigator !== "undefined" && typeof (navigator as Navigator & { keyboard?: { lock?: unknown } }).keyboard?.lock === "function"
+      ? "off" : "unsupported",
+  );
   const decodingRef = useRef(false);
   const pendingFrameRef = useRef<ArrayBuffer | null>(null);
   const lastKeyframeRequestRef = useRef(0);
@@ -584,6 +634,81 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     controlEnabledRef.current = false;
     setControlEnabled(false);
     inputSeqRef.current = 0;
+    setInputBlocked(false);
+    setBlockUntilMs(0);
+    setPrivacyCurtain(false);
+    setAudioOn(false);
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+      audioNextRef.current = 0;
+    }
+  }, []);
+
+  // playPcmChunk toca um bloco PCM s16le mono no WebAudio com jitter buffer
+  // mínimo (~60ms) — chunks chegam a ~40ms e são agendados em sequência.
+  const playPcmChunk = useCallback((pcm: ArrayBuffer, sampleRate: number) => {
+    try {
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioContext({ sampleRate });
+        audioNextRef.current = 0;
+      }
+      const ctx = audioCtxRef.current;
+      const int16 = new Int16Array(pcm);
+      const float32 = new Float32Array(int16.length);
+      for (let i = 0; i < int16.length; i += 1) {
+        float32[i] = int16[i] / 32768;
+      }
+      const buffer = ctx.createBuffer(1, float32.length, sampleRate);
+      buffer.copyToChannel(float32, 0);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (audioNextRef.current < now + 0.06) {
+        audioNextRef.current = now + 0.06;
+      }
+      source.start(audioNextRef.current);
+      audioNextRef.current += buffer.duration;
+      // Se o atraso acumulado passar de 1s, ressincroniza — melhor pular que atrasar.
+      if (audioNextRef.current - now > 1) {
+        audioNextRef.current = now + 0.06;
+      }
+    } catch {
+      // falha de playback não afeta o vídeo
+    }
+  }, []);
+
+  // feedBinaryMessage decide se um frame binário é vídeo (tiles) ou áudio
+  // (meta.type === "audio") — o áudio viaja no mesmo envelope binário do WS.
+  const feedBinaryMessage = useCallback((data: ArrayBuffer): boolean => {
+    if (data.byteLength < 4) {
+      return false;
+    }
+    const view = new DataView(data);
+    const metaLength = view.getUint32(0, false);
+    if (metaLength <= 0 || metaLength > 64 * 1024 || data.byteLength < 4 + metaLength) {
+      return false;
+    }
+    try {
+      const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, metaLength)));
+      if (meta && meta.type === "audio") {
+        playPcmChunk(data.slice(4 + metaLength), meta.sample_rate || 24000);
+        return true;
+      }
+    } catch {
+      // não é JSON — frame de vídeo segue o fluxo normal
+    }
+    return false;
+  }, [playPcmChunk]);
+
+  // sendSessionControl dispara os toggles de sessão — o servidor valida
+  // permissão/versão e audita cada transição.
+  const sendSessionControl = useCallback((message: Record<string, unknown>) => {
+    const socket = wsRef.current;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(message));
+    }
   }, []);
 
   const stopStream = useCallback(async () => {
@@ -821,6 +946,9 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         return;
       }
       if (typeof event.data !== "string") {
+        // No canal RTC o vídeo vem pelo WebRTC — mensagem binária no WS de
+        // sinalização é chunk de áudio (meta.type==="audio").
+        feedBinaryMessage(event.data as ArrayBuffer);
         return;
       }
       try {
@@ -849,6 +977,18 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         } else if (message.type === "control") {
           controlEnabledRef.current = !!message.enabled;
           setControlEnabled(!!message.enabled);
+        } else if (message.type === "input_block") {
+          setInputBlocked(!!message.enabled);
+          setBlockUntilMs(message.until_ms || 0);
+        } else if (message.type === "privacy_curtain") {
+          setPrivacyCurtain(!!message.enabled);
+        } else if (message.type === "audio") {
+          setAudioOn(!!message.enabled);
+          if (!message.enabled && audioCtxRef.current) {
+            void audioCtxRef.current.close().catch(() => undefined);
+            audioCtxRef.current = null;
+            audioNextRef.current = 0;
+          }
         } else if (message.type === "error") {
           setPhase("failed");
           setStreamError(message.error || t("Falha na sessão de vídeo."));
@@ -890,7 +1030,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
         handleIceFailure();
       }
     }, 10000);
-  }, [closePeerConnection, closeWebSocket, device.id, t, waitSocketOpen]);
+  }, [closePeerConnection, closeWebSocket, device.id, feedBinaryMessage, t, waitSocketOpen]);
 
   const startStream = useCallback(async (forceJpeg?: boolean) => {
     setStreamError("");
@@ -1015,12 +1155,29 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             } else if (message.type === "control") {
               controlEnabledRef.current = !!message.enabled;
               setControlEnabled(!!message.enabled);
+            } else if (message.type === "input_block") {
+              setInputBlocked(!!message.enabled);
+              setBlockUntilMs(message.until_ms || 0);
+            } else if (message.type === "privacy_curtain") {
+              setPrivacyCurtain(!!message.enabled);
+            } else if (message.type === "audio") {
+              setAudioOn(!!message.enabled);
+              if (!message.enabled && audioCtxRef.current) {
+                void audioCtxRef.current.close().catch(() => undefined);
+                audioCtxRef.current = null;
+                audioNextRef.current = 0;
+              }
             } else if (message.type === "error") {
               setStreamError(message.error || t("Falha na sessão de vídeo."));
             }
           } catch {
             // mensagem de controle inválida é ignorada
           }
+          return;
+        }
+        // Chunk de áudio viaja no mesmo envelope binário dos frames de tiles
+        // (meta.type==="audio") — é desviado para o player antes do decode.
+        if (feedBinaryMessage(event.data as ArrayBuffer)) {
           return;
         }
         // Frame binário: somente o mais recente interessa; frames antigos são
@@ -1067,7 +1224,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       setPhase("failed");
       setStreamError(error instanceof Error ? error.message : t("Não foi possível iniciar a visualização remota."));
     }
-  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, fpsTarget, monitorCapable, processFrameQueue, quality, resetControl, t]);
+  }, [attachRTCViewer, closeWebSocket, device.agent_version, device.id, device.os_type, feedBinaryMessage, fpsTarget, monitorCapable, processFrameQueue, quality, resetControl, t]);
   startStreamRef.current = startStream;
 
   // sendInput serializa um evento de input remoto no canal de sinalização —
@@ -1181,6 +1338,40 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     sendInput({ kind: "key", scan_code: scan.code, extended_key: scan.extended, pressed });
   }, [sendInput]);
 
+  // Combinações especiais que o navegador não deixa chegar ao handler de
+  // teclado (Alt+Tab troca de janela local, Win abre o menu local) ou que
+  // nem existem como tecla única no DOM: são enviadas como sequências de
+  // eventos key down/up com os mesmos scan codes do caminho normal.
+  const sendSpecialCombo = useCallback((combo: string) => {
+    const key = (code: string, pressed: boolean) => {
+      const scan = SCAN_CODES[code];
+      if (scan) {
+        sendInput({ kind: "key", scan_code: scan.code, extended_key: scan.extended, pressed });
+      }
+    };
+    switch (combo) {
+      case "alt_tab":
+        key("AltLeft", true);
+        key("Tab", true);
+        key("Tab", false);
+        key("AltLeft", false);
+        break;
+      case "ctrl_esc":
+        key("ControlLeft", true);
+        key("Escape", true);
+        key("Escape", false);
+        key("ControlLeft", false);
+        break;
+      case "meta":
+        key("MetaLeft", true);
+        key("MetaLeft", false);
+        break;
+      case "ctrl_alt_del":
+        sendInput({ kind: "ctrl_alt_del" });
+        break;
+    }
+  }, [sendInput]);
+
   const adjustQuality = useCallback((newFPS: number, newQuality: number) => {
     setFpsTarget(newFPS);
     setQuality(newQuality);
@@ -1199,6 +1390,31 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     if (containerRef.current) {
       void containerRef.current.requestFullscreen?.();
     }
+  }, []);
+
+  // O lock é pedido após o fullscreen entrar em vigor — a API rejeita o pedido
+  // fora da tela cheia. lock() sem argumentos captura todas as teclas; a
+  // versão com lista existe em implementações mais antigas, por isso o
+  // fallback para a lista explícita de teclas especiais.
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      const active = document.fullscreenElement === containerRef.current;
+      setIsFullscreen(active);
+      if (!active) {
+        setKeyboardLock((current) => (current === "unsupported" ? current : "off"));
+        return;
+      }
+      const keyboard = (navigator as Navigator & { keyboard?: { lock?: (codes?: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
+      if (typeof keyboard?.lock !== "function") {
+        return;
+      }
+      void keyboard.lock()
+        .catch(() => keyboard.lock?.(["AltLeft", "AltRight", "MetaLeft", "MetaRight", "OSLeft", "OSRight", "Tab", "ContextMenu"]))
+        .then(() => setKeyboardLock("on"))
+        .catch(() => setKeyboardLock("off"));
+    };
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, []);
 
   if (!supported) {
@@ -1223,6 +1439,16 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             {t("Iniciar visualização remota")}
           </Button>
         )}
+        {windowsDevice ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void requestRdpConnection()}
+            title={t("Gera um arquivo .rdp para conectar com o cliente RDP local — método alternativo à visualização integrada. Nenhuma credencial passa pelo servidor.")}
+          >
+            {t("Conectar via RDP")}
+          </Button>
+        ) : null}
         {active && ((versionAtLeast(device.agent_version, 0, 6, 0) && windowsDevice
           && (codec !== "jpeg-tiles" || versionAtLeast(device.agent_version, 0, 6, 5)))
           || (linuxControlCapable && codec === "jpeg-tiles")) ? (
@@ -1244,6 +1470,74 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
           >
             {t("Ctrl+Alt+Del")}
           </Button>
+        ) : null}
+        {active && controlEnabled ? (
+          <select
+            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-300"
+            value=""
+            onChange={(event) => {
+              if (event.target.value) {
+                sendSpecialCombo(event.target.value);
+              }
+              event.target.value = "";
+            }}
+            title={t("Sequências de teclas que o navegador não entrega ao remoto — enviadas como eventos sintéticos. Em tela cheia com captura de teclas ativa, Alt+Tab e a tecla Windows chegam direto pelo teclado.")}
+          >
+            <option value="" disabled>{t("Teclas especiais…")}</option>
+            <option value="alt_tab">Alt+Tab</option>
+            <option value="ctrl_esc">{t("Menu Iniciar")} (Ctrl+Esc)</option>
+            <option value="meta">{t("Tecla Windows")}</option>
+            {versionAtLeast(device.agent_version, 0, 6, 6) && windowsDevice ? (
+              <option value="ctrl_alt_del">Ctrl+Alt+Del</option>
+            ) : null}
+          </select>
+        ) : null}
+        {active && sessionControlsCapable ? (
+          <>
+            <label className="flex items-center gap-1.5 text-xs text-slate-300">
+              {t("Bloqueio local")}
+              <select
+                className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
+                value={blockTimeoutSel}
+                onChange={(event) => setBlockTimeoutSel(Number(event.target.value))}
+                disabled={inputBlocked}
+                title={t("Tempo máximo do bloqueio de teclado/mouse físicos no dispositivo — libera automaticamente no fim do prazo (failsafe).")}
+              >
+                <option value={60}>1 min</option>
+                <option value={300}>5 min</option>
+                <option value={600}>10 min</option>
+              </select>
+            </label>
+            <Button
+              size="sm"
+              variant={inputBlocked ? "danger" : "secondary"}
+              onClick={() => sendSessionControl({ type: "set_input_block", enabled: !inputBlocked, timeout_seconds: blockTimeoutSel })}
+              title={t("Bloqueia teclado e mouse físicos do usuário local por tempo limitado. O input remoto do operador continua funcionando; a liberação é automática no fim do prazo e cada transição é auditada.")}
+            >
+              {inputBlocked ? t("Desbloquear input local") : t("Bloquear input local")}
+            </Button>
+            {inputBlocked && blockUntilMs > 0 ? (
+              <span className="text-xs text-amber-400">
+                {t("libera às")} {new Date(blockUntilMs).toLocaleTimeString()}
+              </span>
+            ) : null}
+            <Button
+              size="sm"
+              variant={privacyCurtain ? "danger" : "secondary"}
+              onClick={() => sendSessionControl({ type: "set_privacy_curtain", enabled: !privacyCurtain })}
+              title={t("Cobre a tela local do dispositivo com uma cortina opaca durante a manipulação. No Windows o feed do operador continua limpo; no Linux X11 a cortina também aparece no vídeo.")}
+            >
+              {privacyCurtain ? t("Baixar cortina") : t("Cortina de privacidade")}
+            </Button>
+            <Button
+              size="sm"
+              variant={audioOn ? "danger" : "secondary"}
+              onClick={() => sendSessionControl({ type: "set_audio", enabled: !audioOn })}
+              title={t("Reproduz o som do sistema do dispositivo (saída de áudio — nunca microfone). Opcional e auditado.")}
+            >
+              {audioOn ? t("Áudio: ativo") : t("Áudio: desligado")}
+            </Button>
+          </>
         ) : null}
         <label className="flex items-center gap-1.5 text-xs text-slate-300">
           {t("Taxa de quadros")}
@@ -1315,9 +1609,32 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
           </label>
         ) : null}
         {phase === "started" ? (
-          <Button size="sm" variant="secondary" onClick={enterFullscreen}>
-            {t("Tela cheia")}
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              if (isFullscreen) {
+                void document.exitFullscreen?.();
+              } else {
+                enterFullscreen();
+              }
+            }}
+            title={isFullscreen
+              ? t("Sai da tela cheia (Esc também sai).")
+              : t("Ocupa a tela inteira e tenta capturar as teclas especiais para o remoto (Win, Alt+Tab etc.) — suporte do navegador varia.")}
+          >
+            {isFullscreen ? t("Sair da tela cheia") : t("Tela cheia")}
           </Button>
+        ) : null}
+        {isFullscreen ? (
+          <span
+            className={`text-xs ${keyboardLock === "on" ? "text-emerald-400" : "text-amber-400"}`}
+            title={keyboardLock === "on"
+              ? t("As teclas especiais estão sendo entregues ao remoto; Esc continua saindo da tela cheia.")
+              : t("Este navegador não captura teclas especiais — Win/Alt+Tab seguem no sistema local. Use o menu Teclas especiais para enviá-las como eventos; Esc sai da tela cheia.")}
+          >
+            {keyboardLock === "on" ? t("teclas especiais → remoto") : t("teclas especiais limitadas")}
+          </span>
         ) : null}
         <DesktopCaptureButton device={device} isAdmin={isAdmin} />
         <div className="ms-auto flex items-center gap-4 text-xs text-slate-400">
