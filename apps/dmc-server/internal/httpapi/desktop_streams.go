@@ -114,6 +114,15 @@ type desktopStreamSession struct {
 	controlEnabled bool
 	inputSequence  uint64
 
+	// Estados dos controles avançados de sessão (0.9.1): bloqueio temporário
+	// de input local com deadline failsafe, cortina de privacidade e áudio
+	// opt-in. O deadline é o teto do bloqueio pedido pelo operador — o
+	// watchdog libera o bloqueio se o agente não o fizer dentro da graça.
+	inputBlocked    bool
+	inputBlockUntil time.Time
+	privacyCurtain  bool
+	audioEnabled    bool
+
 	lastVideoSampleAt    time.Time
 	lastVideoCaptureTsMs int64
 	h264Viewer           *rtcViewer
@@ -968,7 +977,23 @@ func (s *Server) desktopStreamWatchdog(streamID string) {
 		if session.viewer == nil && session.h264Viewer == nil {
 			orphanSince = session.noViewerSince
 		}
+		blockExpired := session.inputBlocked && !session.inputBlockUntil.IsZero() &&
+			now.After(session.inputBlockUntil.Add(desktopInputBlockFailsafeGrace))
 		s.desktopStreams.mu.Unlock()
+		if blockExpired {
+			// Failsafe de servidor: o helper aplica seu próprio deadline e
+			// desbloqueia com a morte do processo, mas se nenhum dos dois
+			// disparou (helper travado sem morrer), o servidor força a
+			// liberação — input local nunca fica bloqueado para sempre.
+			s.desktopStreams.mu.Lock()
+			session.inputBlocked = false
+			session.inputBlockUntil = time.Time{}
+			s.desktopStreams.mu.Unlock()
+			blocked := false
+			_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamUpdate{
+				DesktopStreamUpdate: &agentv1.DesktopStreamUpdate{StreamId: streamID, InputBlocked: &blocked},
+			}})
+		}
 		if !orphanSince.IsZero() && now.Sub(orphanSince) > desktopStreamOrphanTimeout {
 			s.finishDesktopStream(streamID, "ended", "sessão encerrada por falta de visualizador conectado", nil)
 			_ = s.agents.send(session.deviceID, &agentv1.ServerEnvelope{Payload: &agentv1.ServerEnvelope_DesktopStreamStop{
@@ -1132,6 +1157,7 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 			Enabled     bool           `json:"enabled,omitempty"`
 			Input       *rtcInputEvent `json:"input,omitempty"`
 		MonitorSelection string   `json:"monitor_selection,omitempty"`
+		TimeoutSeconds   int      `json:"timeout_seconds,omitempty"`
 		}
 		if err := conn.ReadJSON(&message); err != nil {
 			return
@@ -1262,6 +1288,46 @@ func (s *Server) handleDesktopStreamWS(w http.ResponseWriter, r *http.Request) {
 				}})
 			}
 			viewer.sendControlNotice("monitor", sel, true)
+		case "set_input_block":
+			untilMs, problem := s.setDesktopStreamInputBlock(r.Context(), current.User, session, device, message.Enabled, message.TimeoutSeconds)
+			if problem != "" {
+				viewer.sendControlNotice("error", problem, false)
+				continue
+			}
+			payload := map[string]any{"type": "input_block", "enabled": message.Enabled}
+			if untilMs > 0 {
+				payload["until_ms"] = untilMs
+			}
+			if data, err := json.Marshal(payload); err == nil {
+				select {
+				case viewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+				default:
+				}
+			}
+		case "set_privacy_curtain":
+			if problem := s.setDesktopStreamPrivacyCurtain(r.Context(), current.User, session, device, message.Enabled); problem != "" {
+				viewer.sendControlNotice("error", problem, false)
+				continue
+			}
+			payload := map[string]any{"type": "privacy_curtain", "enabled": message.Enabled}
+			if data, err := json.Marshal(payload); err == nil {
+				select {
+				case viewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+				default:
+				}
+			}
+		case "set_audio":
+			if problem := s.setDesktopStreamAudio(r.Context(), current.User, session, device, message.Enabled); problem != "" {
+				viewer.sendControlNotice("error", problem, false)
+				continue
+			}
+			payload := map[string]any{"type": "audio", "enabled": message.Enabled}
+			if data, err := json.Marshal(payload); err == nil {
+				select {
+				case viewer.outbound <- desktopStreamOutboundMessage{data: data, text: true}:
+				default:
+				}
+			}
 		case "set_params":
 			fps := message.FPS
 			quality := message.Quality

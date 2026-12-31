@@ -380,6 +380,10 @@ func (s *Server) handleAgentConnect(w http.ResponseWriter, r *http.Request) {
 			s.relayDesktopVideoFrame(device.ID, videoFrame)
 			continue
 		}
+		if audioChunk := envelope.GetDesktopAudioChunk(); audioChunk != nil {
+			s.relayDesktopAudioChunk(device.ID, audioChunk)
+			continue
+		}
 		if cursorUpdate := envelope.GetDesktopCursorUpdate(); cursorUpdate != nil {
 			s.relayDesktopCursorUpdate(device.ID, cursorUpdate)
 			continue

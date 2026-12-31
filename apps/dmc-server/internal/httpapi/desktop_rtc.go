@@ -113,6 +113,8 @@ type rtcSignalMessage struct {
 	Enabled          bool           `json:"enabled,omitempty"`
 	Input            *rtcInputEvent `json:"input,omitempty"`
 	MonitorSelection string         `json:"monitor_selection,omitempty"`
+	TimeoutSeconds   int            `json:"timeout_seconds,omitempty"`
+	UntilMs          int64          `json:"until_ms,omitempty"`
 }
 
 // rtcInputEvent é o evento de input remoto vindo do navegador, espelhando
@@ -466,6 +468,25 @@ func (s *Server) runRTCViewer(ctx context.Context, conn *websocket.Conn, session
 				}})
 			}
 			viewer.writeSignal(rtcSignalMessage{Type: "monitor", Error: sel})
+		case "set_input_block":
+			untilMs, problem := s.setDesktopStreamInputBlock(ctx, user, session, device, message.Enabled, message.TimeoutSeconds)
+			if problem != "" {
+				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: problem})
+				continue
+			}
+			viewer.writeSignal(rtcSignalMessage{Type: "input_block", Enabled: message.Enabled, UntilMs: untilMs})
+		case "set_privacy_curtain":
+			if problem := s.setDesktopStreamPrivacyCurtain(ctx, user, session, device, message.Enabled); problem != "" {
+				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: problem})
+				continue
+			}
+			viewer.writeSignal(rtcSignalMessage{Type: "privacy_curtain", Enabled: message.Enabled})
+		case "set_audio":
+			if problem := s.setDesktopStreamAudio(ctx, user, session, device, message.Enabled); problem != "" {
+				viewer.writeSignal(rtcSignalMessage{Type: "error", Error: problem})
+				continue
+			}
+			viewer.writeSignal(rtcSignalMessage{Type: "audio", Enabled: message.Enabled})
 		case "input":
 			if message.Input == nil {
 				continue

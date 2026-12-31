@@ -113,6 +113,7 @@ func (s *Server) Handler() http.Handler {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(csrfProtection)
 		r.Get("/health", s.handleHealth)
+		r.Get("/installation/identity", s.handleInstallationIdentity)
 		r.Post("/agents/enroll", s.handleAgentEnroll)
 		r.Get("/agents/connect", s.handleAgentConnect)
 		r.Get("/agent-updates/{osType}/{arch}/download", s.handleDownloadAgentUpdate)
@@ -248,6 +249,7 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/devices/{id}/desktop-streams/{streamId}", s.handleStopDesktopStream)
 			r.Get("/devices/{id}/desktop-streams/{streamId}/ws", s.handleDesktopStreamWS)
 			r.Get("/devices/{id}/desktop-streams/{streamId}/rtc", s.handleDesktopStreamRTC)
+			r.Post("/devices/{id}/rdp-file", s.handleDeviceRdpFile)
 			r.Post("/file-transfers", s.handleCreateFileTransfer)
 			r.Get("/file-transfers", s.handleListFileTransfers)
 			r.Get("/file-transfers/{id}", s.handleGetFileTransfer)
