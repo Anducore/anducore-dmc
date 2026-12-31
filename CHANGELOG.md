@@ -28,6 +28,18 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Smoke test local do `dmc-stream-audio.exe`: 168.960 bytes de PCM s16le capturados durante reprodução de som do sistema (silêncio correto sem reprodução — WASAPI não entrega pacotes ociosos).
 - Ensaios em sessão remota real (bloqueio/cortina/áudio ponta a ponta e o companion contra servidor instalado) ficam para a rodada de validação de campo da release.
 
+### Artefatos
+
+```
+a648f894775643236db671e34dd973b1528faa1c292f2084ca31639c885bee0e Anducore-DMC-Server-0.9.1-x64.msi
+64b55de1afadd682b7d336d67864a22ff0ead4125384cfded3f7c1f03dc1404b Anducore-DMC-Agent-0.9.1-x64.msi
+59837632f73cdf32a0b80a5a11d652a913c0599800bf4f3d155d9e868eebc626 Anducore-DMC-Agent-0.9.1-x64-legacy.msi
+e660ef9eade4e1195b6628a535e78f1963b8efe53fbc54185205da28df887076 dmc-server_0.9.1_amd64.deb
+ef52493bb147af45caa440262df7cd2cb1a2aceec03717cc567772a6813a2a99 dmc-server_0.9.1_arm64.deb
+f0ccd7e80577a3d41d49246d6587dfed496b0918778ed5db273030c245a4d674 dmc-agent_0.9.1_amd64.deb
+2e399c37045168cd146b8ef4330be578c044d306f0001c6e22e908b1d8027527 dmc-agent_0.9.1_arm64.deb
+```
+
 ## [0.9.0] — 2026-12-30 — transição para código aberto sob AGPL-3.0
 
 ### Alterado
