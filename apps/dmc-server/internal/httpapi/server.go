@@ -13,9 +13,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/email"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/email"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 type Server struct {

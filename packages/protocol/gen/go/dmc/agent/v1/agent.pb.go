@@ -9460,7 +9460,7 @@ const file_dmc_agent_v1_agent_proto_rawDesc = "" +
 	"\x15RemoteUninstallResult\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
-	"\x05error\x18\x03 \x01(\tR\x05errorBPZNgithub.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
+	"\x05error\x18\x03 \x01(\tR\x05errorBPZNgithub.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_dmc_agent_v1_agent_proto_rawDescOnce sync.Once

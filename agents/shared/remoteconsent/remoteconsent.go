@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 )
 
 const maxConsentTextRunes = 700

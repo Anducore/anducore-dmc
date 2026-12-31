@@ -5,8 +5,8 @@ package terminal
 import (
 	"context"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 // Manager é um stub para manter o pacote compilável fora do Windows.

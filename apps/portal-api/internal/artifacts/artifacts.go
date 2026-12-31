@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/superard/anducore-dmc/contracts/legal"
+	"github.com/anducore/anducore-dmc/contracts/legal"
 )
 
 var ErrNotFound = errors.New("artefato não encontrado")

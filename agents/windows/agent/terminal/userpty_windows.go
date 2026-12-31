@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"github.com/superard/anducore-dmc/agents/windows/agent/shellenv"
+	"github.com/anducore/anducore-dmc/agents/windows/agent/shellenv"
 	"golang.org/x/sys/windows"
 )
 

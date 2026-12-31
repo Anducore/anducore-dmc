@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 const catalogSchema = "dmc.server.update-catalog/v1"

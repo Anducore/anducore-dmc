@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/billing"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/billing"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 // Manutenção periódica da Etapa 2: aplica mudanças de assinatura agendadas ao

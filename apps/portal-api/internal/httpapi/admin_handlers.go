@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 func adminAccountResponse(account store.Account) map[string]any {

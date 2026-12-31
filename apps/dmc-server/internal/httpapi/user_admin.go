@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	storegen "github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 type createUserRequest struct {

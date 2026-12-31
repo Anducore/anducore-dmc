@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 // Direitos do titular (spec §10.2): exportação dos dados da conta em JSON

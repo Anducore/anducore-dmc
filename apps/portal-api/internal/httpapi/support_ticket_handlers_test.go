@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 func createSupportTicketViaAPI(t *testing.T, handler http.Handler, cookie *http.Cookie, extra map[string]any) map[string]any {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 var ErrUnsupportedPlatform = errors.New("coleta de inventário e métricas não suportada nesta plataforma")

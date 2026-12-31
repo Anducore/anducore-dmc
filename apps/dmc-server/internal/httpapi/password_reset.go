@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 const (

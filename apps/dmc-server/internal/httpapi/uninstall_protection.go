@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
-	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	storegen "github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"golang.org/x/crypto/bcrypt"
 )
 

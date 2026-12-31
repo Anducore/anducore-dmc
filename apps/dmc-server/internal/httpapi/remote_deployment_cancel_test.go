@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/deploy"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/deploy"
 )
 
 func seedRemoteDeployment(t *testing.T, db *sql.DB, deploymentID string, status string, targetIDs []string) {

@@ -14,7 +14,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 type signingKeyFile struct {

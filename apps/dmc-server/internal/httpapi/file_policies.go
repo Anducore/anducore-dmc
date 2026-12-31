@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	storegen "github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 const maxFilePolicyRootsPerRule = 32

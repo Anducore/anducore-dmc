@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 func createVerifiedAdminSession(t *testing.T, handler http.Handler) *http.Cookie {

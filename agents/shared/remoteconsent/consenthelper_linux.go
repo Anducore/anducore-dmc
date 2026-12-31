@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 )
 
 type linuxInteractivePromptPayload struct {

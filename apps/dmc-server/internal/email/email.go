@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
 )
 
 type Sender interface {

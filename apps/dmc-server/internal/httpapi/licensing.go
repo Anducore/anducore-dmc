@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
-	"github.com/superard/anducore-dmc/packages/licensing"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/packages/licensing"
 )
 
 type licenseAPIError struct {

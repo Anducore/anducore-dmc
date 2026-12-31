@@ -335,7 +335,7 @@ sudo chown -R "$USER:$USER" /opt/anducore-dmc
 sudo chown -R root:root /opt/anducore-portal
 sudo chmod 750 /opt/anducore-portal
 sudo chmod 700 /opt/anducore-portal/secrets
-# git clone git@github.com:Superard/anducore-dmc.git /opt/anducore-dmc
+# git clone git@github.com:anducore/anducore-dmc.git /opt/anducore-dmc
 ```
 
 Copie os artefatos operacionais:

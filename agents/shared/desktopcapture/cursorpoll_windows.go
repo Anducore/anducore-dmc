@@ -12,8 +12,8 @@ import (
 	"time"
 	"unsafe"
 
-	sharedplatform "github.com/superard/anducore-dmc/agents/shared/platform"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	sharedplatform "github.com/anducore/anducore-dmc/agents/shared/platform"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"golang.org/x/sys/windows"
 )
 

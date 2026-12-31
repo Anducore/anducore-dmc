@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 	"golang.org/x/crypto/chacha20poly1305"
 )
 

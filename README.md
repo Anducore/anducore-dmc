@@ -42,7 +42,7 @@ outbound call is a signed update manifest check you can disable or repoint.
 ## Install
 
 Grab the latest **server** package from
-[GitHub Releases](https://github.com/Superard/anducore-dmc/releases):
+[GitHub Releases](https://github.com/anducore/anducore-dmc/releases):
 
 - **Windows**: `Anducore-DMC-Server-<version>-x64.msi`
 - **Linux**: `dmc-server_<version>_amd64.deb` / `dmc-server_<version>_arm64.deb`

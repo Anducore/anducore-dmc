@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 	"golang.org/x/sys/unix"
 )
 

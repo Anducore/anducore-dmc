@@ -10,8 +10,8 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/pion/webrtc/v4"
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 func (h *fakeDesktopStreamHandler) emitVideoFrame(seq uint64, keyframe bool, payload []byte) {

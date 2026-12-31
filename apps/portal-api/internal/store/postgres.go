@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/superard/anducore-dmc/apps/portal-api/migrations"
+	"github.com/anducore/anducore-dmc/apps/portal-api/migrations"
 )
 
 type Postgres struct {

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 const internalSessionDuration = 8 * time.Hour

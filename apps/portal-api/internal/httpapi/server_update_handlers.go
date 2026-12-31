@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/artifacts"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 type serverUpdateInfoResponse struct {

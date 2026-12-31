@@ -1,4 +1,4 @@
-module github.com/superard/anducore-dmc
+module github.com/anducore/anducore-dmc
 
 go 1.26.0
 

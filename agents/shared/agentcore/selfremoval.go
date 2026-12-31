@@ -4,7 +4,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/superard/anducore-dmc/agents/shared/uninstallprot"
+	"github.com/anducore/anducore-dmc/agents/shared/uninstallprot"
 )
 
 // ErrDeviceRemoved é retornado pelo canal do agente quando o servidor informa

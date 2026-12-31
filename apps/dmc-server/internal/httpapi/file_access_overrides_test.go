@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 )
 
 func createDeviceGroupForRBAC(t *testing.T, handler http.Handler, cookie *http.Cookie, name string, deviceIDs []string) string {

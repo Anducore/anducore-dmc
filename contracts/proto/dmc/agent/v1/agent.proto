@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package dmc.agent.v1;
 
-option go_package = "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1";
+option go_package = "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1;agentv1";
 
 // ClientEnvelope é a mensagem de nível superior enviada pelo agente ao servidor.
 message ClientEnvelope {

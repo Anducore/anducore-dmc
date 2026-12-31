@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 func newContractTestHandler(t *testing.T) http.Handler {

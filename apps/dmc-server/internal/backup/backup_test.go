@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/database"
 	"golang.org/x/crypto/chacha20poly1305"
 )
 

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 const internalTestPassword = "SenhaInternaForte#2026!"

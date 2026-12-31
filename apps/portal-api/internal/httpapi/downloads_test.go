@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/artifacts"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 func newPortalDownloadTestHandler(t *testing.T) (http.Handler, *captureEmailSender) {

@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/superard/anducore-dmc/contracts/legal"
+	"github.com/anducore/anducore-dmc/contracts/legal"
 )
 
 // contractPublicURL monta a URL imutável da versão contratual no portal-web.

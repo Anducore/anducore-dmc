@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 // seedRemoteDeploymentTargetStatus insere um alvo com status e parâmetros de

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/migrations"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/migrations"
 	_ "modernc.org/sqlite"
 )
 

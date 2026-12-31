@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
-	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/packages/protocol/resumehash"
 )
 
 func TestFileManagerListOperationAndTransfer(t *testing.T) {

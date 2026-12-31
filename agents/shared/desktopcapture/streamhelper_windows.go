@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	sharedplatform "github.com/superard/anducore-dmc/agents/shared/platform"
+	sharedplatform "github.com/anducore/anducore-dmc/agents/shared/platform"
 )
 
 // RunDesktopStreamHelper executa dentro da sessão interativa e produz frames

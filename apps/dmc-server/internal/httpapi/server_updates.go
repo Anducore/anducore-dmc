@@ -20,10 +20,10 @@ import (
 	"strings"
 	"time"
 
-	dmbackup "github.com/superard/anducore-dmc/apps/dmc-server/internal/backup"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/serverupdate"
-	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	dmbackup "github.com/anducore/anducore-dmc/apps/dmc-server/internal/backup"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/serverupdate"
+	storegen "github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 const (

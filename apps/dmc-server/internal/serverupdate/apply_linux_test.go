@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 func signedLinuxManifestForTest(t *testing.T, version, arch string, content []byte) (updatemeta.Manifest, string) {

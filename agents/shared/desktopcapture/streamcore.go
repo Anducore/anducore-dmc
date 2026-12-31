@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/image/draw"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 // Núcleo de streaming de desktop por tiles JPEG, compartilhado entre todas as

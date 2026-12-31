@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	"github.com/superard/anducore-dmc/agents/windows/agent/commands"
-	"github.com/superard/anducore-dmc/agents/windows/agent/terminal"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/windows/agent/commands"
+	"github.com/anducore/anducore-dmc/agents/windows/agent/terminal"
 )
 
 func TestRealWindowsRemoteOperationsEndToEnd(t *testing.T) {

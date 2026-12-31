@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
-	"github.com/superard/anducore-dmc/packages/licensing"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/packages/licensing"
 )
 
 const licenseTokenValidity = 7 * 24 * time.Hour

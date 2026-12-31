@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/UserExistsError/conpty"
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	"github.com/superard/anducore-dmc/agents/windows/agent/shellenv"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/windows/agent/shellenv"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 const (

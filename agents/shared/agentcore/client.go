@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/superard/anducore-dmc/agents/shared/uninstallprot"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/agents/shared/uninstallprot"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"google.golang.org/protobuf/proto"
 )
 

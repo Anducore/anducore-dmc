@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 func ManifestFromUpdateCommand(command *agentv1.UpdateAgentCommand) updatemeta.Manifest {

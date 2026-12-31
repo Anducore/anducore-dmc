@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/artifacts"
 )
 
 type downloadArtifactResponse struct {

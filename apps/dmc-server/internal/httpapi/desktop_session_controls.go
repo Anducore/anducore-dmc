@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 
-	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	storegen "github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 // Controles avançados de sessão remota (roadmap R2): bloqueio temporário de

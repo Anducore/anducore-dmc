@@ -17,11 +17,11 @@ import (
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 
-	storegen "github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	storegen "github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 // minimumDesktopControlAgentVersion é a versão mínima do agente capaz de

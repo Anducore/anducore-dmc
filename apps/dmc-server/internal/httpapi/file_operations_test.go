@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
-	"github.com/superard/anducore-dmc/packages/protocol/resumehash"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/packages/protocol/resumehash"
 )
 
 func TestFileExplorerAndTransferPipeline(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
 )
 
 func TestResumeRemoteDeploymentContinuesOnlyInterruptedTargets(t *testing.T) {

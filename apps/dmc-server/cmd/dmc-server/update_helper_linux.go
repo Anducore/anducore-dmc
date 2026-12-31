@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/serverupdate"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/serverupdate"
 )
 
 func runMaybeServerUpdateHelper(configPath, requestPath string) (bool, int) {

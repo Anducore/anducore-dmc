@@ -82,7 +82,7 @@ Ordem de commits na branch `main` (repo ainda **privado**):
 
 ```bash
 git filter-repo --path infra --invert-paths --replace-text ../replace-secrets.txt --force
-git remote add origin git@github.com:Superard/anducore-dmc.git   # filter-repo remove o remote
+git remote add origin git@github.com:anducore/anducore-dmc.git   # filter-repo remove o remote
 git push --force origin --all
 git push --force origin --tags
 ```
@@ -142,7 +142,7 @@ Ordem de commits:
 ## 8. Fase 5 — Publicação
 
 - [ ] Varredura final: `gitleaks git .`, revisão manual de `git log -p` nos primeiros commits.
-- [ ] Tornar `github.com/Superard/anducore-dmc` público.
+- [ ] Tornar `github.com/anducore/anducore-dmc` público.
 - [ ] Settings: descrição, topics (`rmm`, `device-management`, `remote-desktop`, `self-hosted`, `go`), Issues + Discussions, branch protection em `main`, private vulnerability reporting.
 - [ ] Ativar **GitHub Pages** (`/docs` ou branch `gh-pages`): site do projeto, manifesto de updates e contratos estáticos.
 - [ ] Criar Release pública da versão de transição com MSIs/DEBs + SHA-256 + manifestos `updatemeta` assinados.
@@ -167,7 +167,7 @@ Sequência:
 
 ### 9.1 Cenário: abandonar o domínio próprio de vez
 
-Tecnicamente viável hospedar **tudo** no GitHub (`superard.github.io/anducore-dmc` + Releases + Issues/Discussions), sem custo de hospedagem. Condições para ser limpo:
+Tecnicamente viável hospedar **tudo** no GitHub (`anducore.github.io/anducore-dmc` + Releases + Issues/Discussions), sem custo de hospedagem. Condições para ser limpo:
 
 - Toda instalação ativa precisa estar na versão open source **antes** da expiração do domínio — não existe correção remota para instalados antigos.
 - Aceitar o risco de squatter descrito em §2 (mitigável mantendo o registro barato, ou ignorando-o após prazo longo sem instalações antigas conhecidas).

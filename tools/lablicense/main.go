@@ -20,7 +20,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/superard/anducore-dmc/packages/licensing"
+	"github.com/anducore/anducore-dmc/packages/licensing"
 	_ "modernc.org/sqlite"
 )
 

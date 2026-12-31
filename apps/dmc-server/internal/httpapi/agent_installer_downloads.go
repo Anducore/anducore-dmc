@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/deploy"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/deploy"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 type windowsAgentInstallerCMDRequest struct {

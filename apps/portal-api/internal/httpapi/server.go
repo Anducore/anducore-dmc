@@ -13,12 +13,12 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/billing"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/email"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/artifacts"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/billing"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/email"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 type Server struct {

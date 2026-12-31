@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,64}$`)

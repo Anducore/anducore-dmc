@@ -656,7 +656,7 @@ Este arquivo registra os marcos que já foram concluídos e validados no projeto
 
 - Estrutura inicial do monorepo criada com separação entre aplicações, agentes, pacotes compartilhados, contratos, infraestrutura, ferramentas, testes e documentação.
 - Repositório Git inicializado na branch `main`.
-- Repositório privado configurado no GitHub: `https://github.com/Superard/anducore-dmc`.
+- Repositório privado configurado no GitHub: `https://github.com/anducore/anducore-dmc`.
 - Fluxo de trabalho estabelecido com commits e push contínuo para `origin/main`.
 
 ## 2026-12-07 — Servidor DMC executável

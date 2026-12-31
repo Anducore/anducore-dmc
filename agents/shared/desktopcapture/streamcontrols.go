@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 // Controles avançados de sessão remota (roadmap R2, agente 0.9.1): bloqueio

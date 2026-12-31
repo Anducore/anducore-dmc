@@ -8,7 +8,7 @@ import (
 	"time"
 	"unsafe"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 	"golang.org/x/sys/windows"
 )
 

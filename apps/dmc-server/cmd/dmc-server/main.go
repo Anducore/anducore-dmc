@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	dmbackup "github.com/superard/anducore-dmc/apps/dmc-server/internal/backup"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/httpapi"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	dmbackup "github.com/anducore/anducore-dmc/apps/dmc-server/internal/backup"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/httpapi"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 var version = "0.1.0-dev"

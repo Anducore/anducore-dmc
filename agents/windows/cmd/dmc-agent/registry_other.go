@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/superard/anducore-dmc/agents/shared/agentcore"
+import "github.com/anducore/anducore-dmc/agents/shared/agentcore"
 
 func applyRegistryEnrollment(_ *agentcore.Config) {}
 

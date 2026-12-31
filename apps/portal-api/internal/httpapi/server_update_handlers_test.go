@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/artifacts"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/portalauth"
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/store"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/artifacts"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/portalauth"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/store"
 )
 
 func writeServerUpdateArtifact(t *testing.T, artifactDir, id, version string, content []byte, signed bool) artifacts.Artifact {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 )
 
 func TestDeviceFilePolicyCRUD(t *testing.T) {

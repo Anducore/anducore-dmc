@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
 )
 
 func resultFor(request *agentv1.DeviceLockRequest, state, errorText, detail, mechanism string, targeted, affected uint32) *agentv1.DeviceLockResult {

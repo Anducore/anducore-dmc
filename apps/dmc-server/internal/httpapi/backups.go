@@ -12,8 +12,8 @@ import (
 	"os"
 	"time"
 
-	dmbackup "github.com/superard/anducore-dmc/apps/dmc-server/internal/backup"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
+	dmbackup "github.com/anducore/anducore-dmc/apps/dmc-server/internal/backup"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/database"
 )
 
 const (

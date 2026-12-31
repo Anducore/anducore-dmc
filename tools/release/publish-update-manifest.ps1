@@ -48,7 +48,7 @@ if ($Version -eq "") {
 }
 
 if ($DownloadBase -eq "") {
-    $DownloadBase = "https://github.com/Superard/anducore-dmc/releases/download/v$Version"
+    $DownloadBase = "https://github.com/anducore/anducore-dmc/releases/download/v$Version"
 }
 
 # Vinculação contratual: a versão do EULA associada ao artefato é sempre uma
@@ -70,7 +70,7 @@ if ($ContractVersion -ne "") {
         throw "contract_version '$ContractVersion' ainda é minuta (draft) e não pode ser vinculada a artefatos"
     }
     if ($ContractUrl -eq "") {
-        throw "contract_version '$ContractVersion' exige -ContractUrl: o servidor rejeita metadados com versão contratual e sem URL ('URL contratual inválida nos metadados de atualização'). Aponte para a página do contrato no GitHub Pages, ex.: https://superard.github.io/anducore-dmc/legal/eula-$ContractVersion.html#/contrato/v/$ContractVersion"
+        throw "contract_version '$ContractVersion' exige -ContractUrl: o servidor rejeita metadados com versão contratual e sem URL ('URL contratual inválida nos metadados de atualização'). Aponte para a página do contrato no GitHub Pages, ex.: https://anducore.github.io/anducore-dmc/legal/eula-$ContractVersion.html#/contrato/v/$ContractVersion"
     }
 }
 

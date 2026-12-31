@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/superard/anducore-dmc/agents/shared/uninstallprot"
+	"github.com/anducore/anducore-dmc/agents/shared/uninstallprot"
 )
 
 func TestRemoveLocalStateDeletesIdentityAndProtection(t *testing.T) {

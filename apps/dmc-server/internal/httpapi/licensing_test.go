@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
-	"github.com/superard/anducore-dmc/packages/licensing"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/packages/licensing"
 )
 
 type fakeLicensePortal struct {

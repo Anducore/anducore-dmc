@@ -5,7 +5,7 @@ package desktopcapture
 import (
 	"testing"
 
-	sharedplatform "github.com/superard/anducore-dmc/agents/shared/platform"
+	sharedplatform "github.com/anducore/anducore-dmc/agents/shared/platform"
 )
 
 func TestTranslateCursorToRegionNegativeOrigin(t *testing.T) {

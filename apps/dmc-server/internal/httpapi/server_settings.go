@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
 )
 
 const agentUpdateSettingsKey = "agent_update_settings"

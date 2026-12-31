@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/auth"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
-	"github.com/superard/anducore-dmc/packages/licensing"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/auth"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	"github.com/anducore/anducore-dmc/packages/licensing"
 )
 
 func testLicenseKeys(t *testing.T) (string, ed25519.PrivateKey) {

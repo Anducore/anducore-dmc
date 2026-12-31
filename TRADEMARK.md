@@ -35,7 +35,7 @@ they should be confident it is the official software published by this project.
 
 The only official distribution channels are:
 
-- the repository `github.com/Superard/anducore-dmc` and its Releases;
+- the repository `github.com/anducore/anducore-dmc` and its Releases;
 - the signed update manifest published on this project's GitHub Pages;
 - the site `anducore.com`.
 

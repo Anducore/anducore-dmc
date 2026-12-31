@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 type capturedEmail struct {

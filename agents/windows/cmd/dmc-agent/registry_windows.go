@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 	"golang.org/x/sys/windows/registry"
 )
 

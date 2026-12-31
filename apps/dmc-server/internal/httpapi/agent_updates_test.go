@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/config"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/database"
-	"github.com/superard/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
-	agentv1 "github.com/superard/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
-	"github.com/superard/anducore-dmc/packages/updatemeta"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/config"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/database"
+	"github.com/anducore/anducore-dmc/apps/dmc-server/internal/store/sqlcgen"
+	agentv1 "github.com/anducore/anducore-dmc/packages/protocol/gen/go/dmc/agent/v1"
+	"github.com/anducore/anducore-dmc/packages/updatemeta"
 )
 
 func TestAgentUpdateCommandAndDownload(t *testing.T) {

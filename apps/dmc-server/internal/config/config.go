@@ -62,7 +62,7 @@ func Default() Config {
 		LicensePortalURL:  "https://portal.anducore.com",
 		LicensePublicKey:  "",
 		LicensingEnabled:  false,
-		UpdateManifestURL: "https://superard.github.io/anducore-dmc/updates/server-updates.json",
+		UpdateManifestURL: "https://anducore.github.io/anducore-dmc/updates/server-updates.json",
 		UpdatePublicKey:   "",
 		EmailDelivery:    "disabled",
 		EmailFrom:        "no-reply@localhost",

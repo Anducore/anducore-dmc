@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 )
 
 func TestReconcileDevicePresenceMarksOnlyOnlineDevicesOffline(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/pquerna/otp/totp"
-	"github.com/superard/anducore-dmc/agents/shared/agentcore"
+	"github.com/anducore/anducore-dmc/agents/shared/agentcore"
 )
 
 func createVerifiedCopiedUserSession(t *testing.T, handler http.Handler, db *sql.DB, username, role string) *http.Cookie {

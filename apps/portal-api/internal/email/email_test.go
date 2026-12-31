@@ -14,7 +14,7 @@ import (
 
 	"log/slog"
 
-	"github.com/superard/anducore-dmc/apps/portal-api/internal/config"
+	"github.com/anducore/anducore-dmc/apps/portal-api/internal/config"
 )
 
 type smtpCapture struct {
