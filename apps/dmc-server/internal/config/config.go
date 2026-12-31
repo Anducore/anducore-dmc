@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // Config reúne as opções operacionais do servidor.
@@ -34,14 +35,14 @@ type Config struct {
 	// fluxo legado do portal comercial.
 	UpdateManifestURL string `json:"update_manifest_url"`
 	UpdatePublicKey   string `json:"update_public_key"`
-	EmailDelivery    string `json:"email_delivery"`
-	EmailFrom        string `json:"email_from"`
-	SMTPHost         string `json:"smtp_host"`
-	SMTPPort         int    `json:"smtp_port"`
-	SMTPUsername     string `json:"smtp_username"`
-	SMTPPassword     string `json:"smtp_password"`
-	SMTPPasswordFile string `json:"smtp_password_file"`
-	SMTPTLSMode      string `json:"smtp_tls_mode"`
+	EmailDelivery     string `json:"email_delivery"`
+	EmailFrom         string `json:"email_from"`
+	SMTPHost          string `json:"smtp_host"`
+	SMTPPort          int    `json:"smtp_port"`
+	SMTPUsername      string `json:"smtp_username"`
+	SMTPPassword      string `json:"smtp_password"`
+	SMTPPasswordFile  string `json:"smtp_password_file"`
+	SMTPTLSMode       string `json:"smtp_tls_mode"`
 	// WebRTCUDPPort é o porto UDP multiplexado das sessões WebRTC do console
 	// (perna servidor↔navegador, ADR 0004). Zero desabilita o gateway WebRTC
 	// e o streaming cai para o pipeline de tiles JPEG.
@@ -51,24 +52,24 @@ type Config struct {
 // Default retorna uma configuração segura para desenvolvimento local.
 func Default() Config {
 	return Config{
-		HTTPAddress:      "127.0.0.1:8080",
-		DatabasePath:     "data/dmc-server.db",
-		Environment:      "development",
-		PublicURL:        "http://127.0.0.1:8080",
-		LogLevel:         "info",
-		SecureCookies:    false,
-		WebRoot:          "apps/admin-web/dist",
-		UpdateRoot:       "",
+		HTTPAddress:       "127.0.0.1:8080",
+		DatabasePath:      "data/dmc-server.db",
+		Environment:       "development",
+		PublicURL:         "http://127.0.0.1:8080",
+		LogLevel:          "info",
+		SecureCookies:     false,
+		WebRoot:           "apps/admin-web/dist",
+		UpdateRoot:        "",
 		LicensePortalURL:  "https://portal.anducore.com",
 		LicensePublicKey:  "",
 		LicensingEnabled:  false,
 		UpdateManifestURL: "https://anducore.github.io/anducore-dmc/updates/server-updates.json",
 		UpdatePublicKey:   "",
-		EmailDelivery:    "disabled",
-		EmailFrom:        "no-reply@localhost",
-		SMTPPort:         587,
-		SMTPTLSMode:      "starttls",
-		WebRTCUDPPort:    49999,
+		EmailDelivery:     "disabled",
+		EmailFrom:         "no-reply@localhost",
+		SMTPPort:          587,
+		SMTPTLSMode:       "starttls",
+		WebRTCUDPPort:     49999,
 	}
 }
 
@@ -99,7 +100,20 @@ func Load(path string) (Config, error) {
 	}
 
 	applyEnv(&cfg)
+	migrateLegacyHosts(&cfg)
 	return cfg, cfg.Validate()
+}
+
+// migrateLegacyHosts normaliza hosts desativados persistidos por instaladores
+// antigos. O perfil GitHub foi renomeado de Superard para Anducore e
+// superard.github.io passou a responder HTTP 404; arquivos de configuração
+// existentes não são regravados em upgrades, então a URL antiga precisa ser
+// corrigida aqui para continuar alcançando o manifesto.
+func migrateLegacyHosts(cfg *Config) {
+	const legacyPagesBase = "https://superard.github.io/"
+	if strings.HasPrefix(cfg.UpdateManifestURL, legacyPagesBase) {
+		cfg.UpdateManifestURL = "https://anducore.github.io/" + strings.TrimPrefix(cfg.UpdateManifestURL, legacyPagesBase)
+	}
 }
 
 func applyEnv(cfg *Config) {

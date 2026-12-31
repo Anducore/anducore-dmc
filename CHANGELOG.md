@@ -14,6 +14,11 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - **Roster de observadores**: o servidor distribui `viewers` (nomes deduplicados por usuário, marcador de quem controla e de si mesmo) a cada mudança de participação; o console exibe a contagem e os nomes no painel, e os controles de sessão (bloqueio de input, cortina, áudio, monitor) passam a ser difundidos a todos os visualizadores para manter as interfaces sincronizadas.
 - **Saída individual sem encerrar a sessão**: operadores que não criaram a sessão (e não são admin) encerram apenas a própria visualização ao fechar — a captura e os demais observadores continuam ativos; o watchdog de sessão órfã só desarma o stream quando o último visualizador sai.
 
+### Corrigido
+
+- **Verificação de atualização do servidor após renomeação do perfil GitHub**: a mudança de `Superard` para `Anducore` tornou `superard.github.io` um host morto (HTTP 404), quebrando o check em instalações 0.9.x cujo `update_manifest_url` efetivo apontava para lá — seja pelo default compilado no binário, seja por configuração persistida que upgrades não regravam. `config.Load` passou a normalizar em runtime qualquer `update_manifest_url` com prefixo `https://superard.github.io/` para o host canônico `https://anducore.github.io/`, corrigindo arquivo de configuração, variável de ambiente e default legado sem depender de reinstalação.
+- **Mensagens de erro da verificação de atualização**: respostas não-2xx deixaram de dizer genericamente "portal respondeu HTTP %d" e passam a incluir a URL contatada; falhas de conexão/DNS reportam "falha ao contatar \<host\>" em vez do genérico HTTP 0. O download do pacote também cita a URL na falha.
+
 ### Técnico
 
 - `desktopStreamSession` trocou os ponteiros únicos `viewer`/`h264Viewer` por mapas indexados por ID de visualizador (`viewers`, `h264Viewers`), com `sendJSON`/`close` por conexão e fanout dedicado para frames, cursor e áudio; cada visualizador RTC mantém seu próprio gate de keyframe.

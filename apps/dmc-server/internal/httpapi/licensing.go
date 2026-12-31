@@ -252,7 +252,8 @@ func (s *Server) postPortalJSON(ctx context.Context, path string, payload any, b
 	client := &http.Client{Timeout: 15 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		return 0, "", err
+		message := fmt.Sprintf("falha ao contatar %s", request.URL.Host)
+		return 0, message, fmt.Errorf("%s: %w", message, err)
 	}
 	defer response.Body.Close()
 	var errorBody struct {
@@ -263,9 +264,9 @@ func (s *Server) postPortalJSON(ctx context.Context, path string, payload any, b
 		_ = json.NewDecoder(response.Body).Decode(&errorBody)
 		message := errorBody.Message
 		if message == "" {
-			message = fmt.Sprintf("portal respondeu HTTP %d", response.StatusCode)
+			message = fmt.Sprintf("%s respondeu HTTP %d", request.URL.Redacted(), response.StatusCode)
 		}
-		return response.StatusCode, message, fmt.Errorf("portal respondeu HTTP %d", response.StatusCode)
+		return response.StatusCode, message, fmt.Errorf("%s respondeu HTTP %d", request.URL.Redacted(), response.StatusCode)
 	}
 	if err := json.NewDecoder(response.Body).Decode(target); err != nil {
 		return response.StatusCode, "", err

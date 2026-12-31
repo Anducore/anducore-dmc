@@ -332,7 +332,8 @@ func (s *Server) getAbsoluteJSON(ctx context.Context, endpoint, bearer string, t
 	client := &http.Client{Timeout: 20 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		return 0, "", err
+		message := fmt.Sprintf("falha ao contatar %s", request.URL.Host)
+		return 0, message, fmt.Errorf("%s: %w", message, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -343,9 +344,9 @@ func (s *Server) getAbsoluteJSON(ctx context.Context, endpoint, bearer string, t
 		_ = json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&errorBody)
 		message := errorBody.Message
 		if message == "" {
-			message = fmt.Sprintf("portal respondeu HTTP %d", response.StatusCode)
+			message = fmt.Sprintf("%s respondeu HTTP %d", request.URL.Redacted(), response.StatusCode)
 		}
-		return response.StatusCode, message, fmt.Errorf("portal respondeu HTTP %d", response.StatusCode)
+		return response.StatusCode, message, fmt.Errorf("%s respondeu HTTP %d", request.URL.Redacted(), response.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1024*1024)).Decode(target); err != nil {
 		return response.StatusCode, "", err
@@ -402,12 +403,11 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 	var portalResponse portalServerUpdateResponse
 	var fetchErr error
 	var portalMessage string
-	var status int
 	if manifestURL := strings.TrimSpace(s.cfg.UpdateManifestURL); manifestURL != "" {
 		// Fluxo de código aberto: manifesto estático único, sem credencial
 		// de instalação; o servidor filtra os artefatos localmente.
 		var catalog serverUpdateCatalog
-		status, portalMessage, fetchErr = s.getAbsoluteJSON(ctx, manifestURL, "", &catalog)
+		_, portalMessage, fetchErr = s.getAbsoluteJSON(ctx, manifestURL, "", &catalog)
 		if fetchErr == nil {
 			portalResponse = serverUpdateCatalogResponse(&catalog, osType, arch)
 		}
@@ -419,7 +419,7 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 			return state, credErr
 		}
 		path := fmt.Sprintf("/api/v1/server-updates/latest?os=%s&arch=%s&current_version=%s", url.QueryEscape(osType), url.QueryEscape(arch), url.QueryEscape(s.version))
-		status, portalMessage, fetchErr = s.getPortalJSON(ctx, path, credential, &portalResponse)
+		_, portalMessage, fetchErr = s.getPortalJSON(ctx, path, credential, &portalResponse)
 	}
 	if fetchErr != nil {
 		message := "falha de comunicação com o portal de atualizações"
@@ -429,7 +429,7 @@ func (s *Server) performServerUpdateCheckLocked(ctx context.Context) (serverUpda
 		state.Status = "failed"
 		state.LastError = message
 		s.writeServerUpdateState(ctx, state)
-		return state, fmt.Errorf("verificar atualização do servidor: portal HTTP %d", status)
+		return state, fmt.Errorf("verificar atualização do servidor: %w", fetchErr)
 	}
 	if !portalResponse.Supported {
 		state.Status = "unsupported"
@@ -551,7 +551,7 @@ func (s *Server) downloadServerUpdatePackage(ctx context.Context, info serverUpd
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("baixar pacote de atualização do servidor: HTTP %d", response.StatusCode)
+		return "", fmt.Errorf("baixar pacote de atualização do servidor em %s: HTTP %d", request.URL.Redacted(), response.StatusCode)
 	}
 	if err := os.MkdirAll(destinationDir, 0o700); err != nil {
 		return "", err
