@@ -38,6 +38,7 @@ message ClientEnvelope {
     DesktopVideoFrame desktop_video_frame = 29;
     DesktopCursorUpdate desktop_cursor_update = 30;
     RemoteUninstallResult remote_uninstall_result = 31;
+    DesktopAudioChunk desktop_audio_chunk = 32;
   }
 }
 
@@ -388,6 +389,26 @@ message DesktopStreamUpdate {
   // nome de saída) sem reiniciar a sessão. Optional: updates de qualidade
   // não tocam a seleção; agentes antigos ignoram o campo.
   optional string monitor_selection = 9;
+  // input_blocked suspende temporariamente o processamento de input físico
+  // local na sessão visualizada (BlockInput no Windows, grab de
+  // teclado/ponteiro no X11) para evitar interferência do usuário local
+  // durante operações críticas. Optional: updates de outros parâmetros não
+  // tocam o estado do bloqueio; agentes antigos ignoram o campo.
+  optional bool input_blocked = 10;
+  // input_block_timeout_seconds é o teto de duração do bloqueio pedido pelo
+  // operador. O agente aplica seu próprio failsafe máximo por cima e libera
+  // o bloqueio incondicionalmente no fim da sessão.
+  uint32 input_block_timeout_seconds = 11;
+  // privacy_curtain ergue (true) ou baixa (false) uma cortina opaca em tela
+  // inteira na sessão visualizada, contra observação casual durante
+  // manipulação de credenciais ou dados sensíveis. Optional pelo mesmo
+  // critério; agentes antigos ignoram o campo.
+  optional bool privacy_curtain = 12;
+  // audio_enabled liga (true) ou desliga (false) a captura opt-in do som
+  // reproduzido pelo dispositivo — saída do sistema (loopback/monitor),
+  // nunca microfone — e o envio de DesktopAudioChunk. Optional pelo mesmo
+  // critério; agentes antigos ignoram o campo.
+  optional bool audio_enabled = 13;
 }
 
 // DesktopStreamTile é uma região retangular alterada da imagem, codificada em
@@ -500,6 +521,28 @@ message DesktopStreamState {
   uint64 bytes_sent = 6;
   int64 timestamp_ms = 7;
   repeated DesktopMonitorInfo monitors = 8;
+  // audio_state reporta o estado da captura de áudio opt-in quando muda
+  // fora das transições: "active" quando o helper está produzindo ou
+  // "unavailable" com detalhe quando a captura não pôde ser iniciada.
+  // Estados em que o áudio não foi pedido deixam o campo vazio.
+  string audio_state = 9;
+}
+
+// DesktopAudioChunk carrega um bloco do som reproduzido pelo dispositivo
+// durante a sessão de visualização, produzido por um helper em sessão quando
+// o operador habilita audio_enabled — captura de saída (loopback/monitor do
+// sink), nunca microfone nem chamada. pcm_s16le traz amostras little-endian
+// intercaladas por canal; sample_rate/channels descrevem o formato entregue
+// (o contrato atual usa mono 24 kHz; os campos existem para que futuros
+// formatos não exijam revisão do protocolo). sequence é monotônica por
+// sessão; timestamp_ms é o instante de captura aproximado.
+message DesktopAudioChunk {
+  string stream_id = 1;
+  uint64 sequence = 2;
+  bytes pcm_s16le = 3;
+  uint32 sample_rate = 4;
+  uint32 channels = 5;
+  int64 timestamp_ms = 6;
 }
 
 // DesktopInputEvent carrega um evento de input remoto do operador para
