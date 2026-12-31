@@ -65,6 +65,7 @@
     <Feature Id="Main" Title="Anducore DMC Agent" Level="1">
       <ComponentRef Id="AgentExecutable" />
       <ComponentRef Id="AgentH264Helper" />
+      <ComponentRef Id="AgentAudioHelper" />
       <ComponentRef Id="AgentEnrollmentRegistry" />
     </Feature>
   </Package>

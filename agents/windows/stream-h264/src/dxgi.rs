@@ -27,6 +27,8 @@
 
 use crate::capture::CaptureSelection;
 
+use std::time::Instant;
+
 use windows::core::Interface;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
@@ -121,6 +123,12 @@ pub struct DxgiFrame {
 
 impl DxgiCapture {
     pub fn new(selection: CaptureSelection) -> Result<Self, String> {
+        // Marcos de tempo separando a criação do dispositivo da construção
+        // da duplicação: são as duas chamadas que podem travar por segundos
+        // quando o driver está ocupado ou a GPU acorda do repouso — caso
+        // intermitente investigado em campo. Sem as marcas, o stall só era
+        // visível como timeout mudo do lado do servidor.
+        let init = Instant::now();
         unsafe {
             let mut device = None;
             let mut context = None;
@@ -136,6 +144,7 @@ impl DxgiCapture {
                 Some(&mut context),
             )
             .map_err(|e| format!("D3D11CreateDevice: {e}"))?;
+            eprintln!("dxgi: dispositivo D3D11 em {}ms", init.elapsed().as_millis());
             let device = device.ok_or("D3D11CreateDevice sem dispositivo")?;
             let context = context.ok_or("D3D11CreateDevice sem contexto")?;
             let mut capture = Self {
@@ -162,6 +171,7 @@ impl DxgiCapture {
                 scaled_staging: None,
             };
             capture.create_duplication()?;
+            eprintln!("dxgi: duplicação de saída em {}ms", init.elapsed().as_millis());
             Ok(capture)
         }
     }

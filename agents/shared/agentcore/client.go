@@ -911,6 +911,7 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 					continue
 				}
 				go func(request *agentv1.DesktopStreamStart) {
+					receivedAt := time.Now()
 					detail := "Um administrador solicitou uma sessão contínua de visualização remota da área de trabalho deste dispositivo."
 					if err := evaluateLocalConsent(connectionCtx, operations.LocalConsent, "visualização remota da área de trabalho", detail, request.ConsentMode, request.RequestedBy, request.ConsentTimeoutSeconds); err != nil {
 						_ = writer.write(&agentv1.ClientEnvelope{Payload: &agentv1.ClientEnvelope_DesktopStreamState{
@@ -952,6 +953,11 @@ func ConnectAndServeWithOperations(ctx context.Context, cfg Config, info SystemI
 							streamIndicationMu.Unlock()
 						}()
 					}
+					// Mede o trecho anterior ao spawn do helper (consentimento +
+					// indicação local): o restante do caminho é medido dentro
+					// do streamer e no stderr do próprio helper.
+					fmt.Fprintf(os.Stderr, "%s stream %s: consentimento e indicação em %dms\n",
+						time.Now().Format("2006-01-02T15:04:05.000-07:00"), request.StreamId, time.Since(receivedAt).Milliseconds())
 					if err := operations.DesktopStream.StartStream(connectionCtx, request, reporter); err != nil {
 						if indication != nil {
 							indication.Close()

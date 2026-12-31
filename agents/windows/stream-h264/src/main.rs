@@ -60,6 +60,11 @@ fn main() {
 }
 
 fn run() -> i32 {
+    // Relógio do processo: os marcos "init:" medem o tempo até o primeiro
+    // quadro sair — o diagnóstico de campo para stalls intermitentes de
+    // inicialização (driver ocupado, GPU acordando do repouso, DLLs frias)
+    // que antes só apareciam como timeout mudo do lado do servidor.
+    let t0 = Instant::now();
     // Per-monitor DPI awareness v2 é obrigatório para geometria multi-monitor:
     // posições, resoluções e o espaço virtual precisam estar em pixels reais,
     // não na métrica virtualizada do monitor primário. Mantém o fallback da
@@ -77,7 +82,8 @@ fn run() -> i32 {
         eprintln!("{e}");
         return 1;
     }
-    let result = stream_loop();
+    eprintln!("init: mf_startup +{}ms", t0.elapsed().as_millis());
+    let result = stream_loop(t0);
     encoder::mf_shutdown();
     match result {
         Ok(()) => 0,
@@ -99,6 +105,12 @@ enum Backend {
     DxgiAll(dxgi_multi::DxgiAllCapture),
     Gdi(capture::GdiCapture),
 }
+
+/// Limites do watchdog do primeiro quadro (ver stream_loop): DXGI é
+/// condenado a GDI em 5s sem entrega; GDI persistente falha com erro
+/// explícito em 25s, abaixo do watchdog de 30s do servidor.
+const FIRST_FRAME_DXGI_LIMIT: Duration = Duration::from_secs(5);
+const FIRST_FRAME_GDI_LIMIT: Duration = Duration::from_secs(25);
 
 /// Escolhe o backend de captura para o desktop de input informado. DXGI só
 /// entra quando os requisitos valem juntos: desktop de trabalho "default"
@@ -198,7 +210,7 @@ fn rebuild_backend(
     *backend = build_backend(selection, input_desktop, dxgi_failed);
 }
 
-fn stream_loop() -> Result<(), String> {
+fn stream_loop(t0: Instant) -> Result<(), String> {
     let stdin = std::io::stdin();
     let (control_tx, control_rx) = mpsc::channel::<ControlMessage>();
     // Geometria da região capturada compartilhada com o injetor de input:
@@ -311,6 +323,7 @@ fn stream_loop() -> Result<(), String> {
     if let Err(e) = selection.resolve() {
         return Err(e);
     }
+    eprintln!("init: config e seleção +{}ms", t0.elapsed().as_millis());
 
     // DXGI Desktop Duplication é o backend primário para monitores
     // individuais no desktop de trabalho: captura atômica sem tearing, custo
@@ -329,6 +342,20 @@ fn stream_loop() -> Result<(), String> {
         "default".to_string()
     });
     let mut backend = build_backend(&selection, &active_desktop, &mut dxgi_failed);
+    eprintln!("init: backend pronto +{}ms", t0.elapsed().as_millis());
+    // Watchdog do primeiro quadro: o AcquireNextFrame inicial deveria
+    // entregar a imagem acumulada de imediato — timeouts contínuos aqui
+    // indicam duplicação doente (driver ocupado, GPU acordando do repouso,
+    // compositor parado), não tela estática. Antes o helper ficava mudo até
+    // o watchdog de 30s do servidor matar a sessão, e o console ainda
+    // pagava o ciclo inteiro de fallback ICE→jpeg-tiles. Sem quadro em 5s
+    // o DXGI é condenado e a captura cai para GDI, que sempre entrega; se
+    // nem o GDI produzir, o erro explícito chega ao operador carregando o
+    // stderr de diagnóstico em vez do encerramento mudo. O deadline zera a
+    // cada recriação de backend — transição de desktop merece janela nova.
+    let mut first_frame_deadline = Instant::now();
+    let mut first_frame_emitted = false;
+    let mut first_capture_logged = false;
     let mut last_encode_at: Option<Instant> = None;
     let mut encoder: Option<encoder::H264Encoder> = None;
     let mut sequence: u64 = 0;
@@ -410,6 +437,7 @@ fn stream_loop() -> Result<(), String> {
                             encoder = None;
                             keyframe_requested = true;
                             rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
+                            first_frame_deadline = Instant::now();
                         }
                         Err(e) => eprintln!("monitor '{mon}' não resolve: {e}"),
                     }
@@ -435,6 +463,7 @@ fn stream_loop() -> Result<(), String> {
                 active_desktop = name;
                 input::clear_geometry(&geometry);
                 rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
+                first_frame_deadline = Instant::now();
                 // IDR no primeiro quadro do novo desktop: o conteúdo muda por
                 // completo e o decodificador recebe referência válida de
                 // imediato em vez de deltas sobre o quadro do desktop anterior.
@@ -448,6 +477,28 @@ fn stream_loop() -> Result<(), String> {
                 input::clear_geometry(&geometry);
                 eprintln!("desktop: {e}");
                 std::thread::sleep(Duration::from_millis(500));
+                continue 'stream;
+            }
+        }
+
+        // Verificação do watchdog do primeiro quadro — declaração e
+        // justificativa no topo da função. Só corre enquanto nenhum quadro
+        // foi emitido: depois disso, silêncio prolongado do DXGI é repouso
+        // legítimo de tela estática, não backend doente.
+        if !first_frame_emitted {
+            let gdi_backend = matches!(&backend, Backend::Gdi(_));
+            let limit = if gdi_backend { FIRST_FRAME_GDI_LIMIT } else { FIRST_FRAME_DXGI_LIMIT };
+            if first_frame_deadline.elapsed() >= limit {
+                if gdi_backend {
+                    return Err(format!(
+                        "captura não produziu o primeiro quadro em {}s",
+                        first_frame_deadline.elapsed().as_secs()
+                    ));
+                }
+                eprintln!("captura: DXGI não entregou o primeiro quadro em {}s — fallback GDI", limit.as_secs());
+                dxgi_failed = true;
+                rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
+                first_frame_deadline = Instant::now();
                 continue 'stream;
             }
         }
@@ -494,6 +545,10 @@ fn stream_loop() -> Result<(), String> {
             };
             match outcome {
                 Acquire::Frame(f) => {
+                    if !first_capture_logged {
+                        eprintln!("init: primeiro quadro capturado +{}ms", t0.elapsed().as_millis());
+                        first_capture_logged = true;
+                    }
                     break 'acquire (
                         f.pixels,
                         f.width,
@@ -522,6 +577,7 @@ fn stream_loop() -> Result<(), String> {
                         dxgi_failed = true;
                     }
                     rebuild_backend(&mut backend, &selection, &active_desktop, &mut dxgi_failed);
+                    first_frame_deadline = Instant::now();
                     continue 'stream;
                 }
             }
@@ -570,8 +626,12 @@ fn stream_loop() -> Result<(), String> {
             Some(enc) => enc.width() != width as u32 || enc.height() != height as u32,
         };
         if needs_new_encoder {
+            let enc_start = Instant::now();
             match encoder::H264Encoder::create(width as u32, height as u32, params.fps, params.bitrate_kbps) {
-                Ok(enc) => encoder = Some(enc),
+                Ok(enc) => {
+                    eprintln!("init: encoder {}x{} em {}ms", width, height, enc_start.elapsed().as_millis());
+                    encoder = Some(enc);
+                }
                 Err(e) => {
                     return Err(format!("encoder: {e}"));
                 }
@@ -619,6 +679,10 @@ fn stream_loop() -> Result<(), String> {
             {
                 return Ok(()); // stdout fechado: o pai morreu
             }
+        }
+        if !first_frame_emitted && sequence > 0 {
+            eprintln!("init: primeiro access unit emitido +{}ms", t0.elapsed().as_millis());
+            first_frame_emitted = true;
         }
 
         // Ritmo alvo: compensa o tempo já gasto no quadro. No backend DXGI o
