@@ -31,6 +31,18 @@ O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAA
 - Suíte Go completa verde (`apps/dmc-server` e `agents/shared/desktopcapture`), incluindo novos testes de fanout multi-visualizador, multi-sessão por dispositivo e fluxo completo de cessão exclusiva.
 - `tsc --noEmit`, testes do admin-web (59) e build de produção limpos.
 
+### Artefatos
+
+```
+80966a7edad1a3fbec3f01afb3280260cff99c84c780d371e56a0688554ad76f Anducore-DMC-Server-0.9.2-x64.msi
+a7d0fa3ef7bd0dab51edb90013fbf5b205ef40fb9d73b31b92f4e41e5f2b0f4e Anducore-DMC-Agent-0.9.2-x64.msi
+3ba74d19aa393b2f094f078491524d7f5f81642515f217617f9a05d3820be606 Anducore-DMC-Agent-0.9.2-x64-legacy.msi
+4c0735b9fa0da090aef39b9b396ce0a229438f28e8355d755fce8295e40839a4 dmc-server_0.9.2_amd64.deb
+95e3f91ab2f9d0b8cebeb7d7ff14383b1c0f36a111e14f6a7e864aace14fd72e dmc-server_0.9.2_arm64.deb
+449a159ce1619a26532b642e6d1e7c0311f809457c1546647ffd5d6c8943af09 dmc-agent_0.9.2_amd64.deb
+e8063ee6e3223f49b3293307a7c67b464baf90748587d668252c6b20347987a2 dmc-agent_0.9.2_arm64.deb
+```
+
 ## [0.9.1] — 2026-12-31 — controles avançados de sessão remota
 
 ### Adicionado
