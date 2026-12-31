@@ -12,9 +12,9 @@
       "sha256": "1727f0691b0a04a533a5a0df8faf8145e6bd2fecad5ea1c36c6091c5411ff0f6",
       "signature": "YNkMpKNWpfCvKXmqd0viZtgIpo9RQfJJBUatCLHsm-WIOUWu6egDk6zCCnc_tOi8BfFVK2eK7PaQAX8DoIeDAQ",
       "released_at": "2026-12-31T01:16:30Z",
-      "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.0/Anducore-DMC-Server-0.9.0-x64.msi",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.0/Anducore-DMC-Server-0.9.0-x64.msi",
       "contract_version": "agpl-1",
-      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -27,9 +27,9 @@
       "sha256": "eaae3c70147906d883b698cd7a9f6d6709ed2fa2ce79fee19ba01860eca2cae9",
       "signature": "uICl4nMSFCsOZqQNmrnWIICB0oo9VrAdWtVcFBQNorz7uGeL3PUxLvXmG7T9RBCQakw72A4Ea1TwolXL56u4Bg",
       "released_at": "2026-12-31T01:16:30Z",
-      "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.0/dmc-server_0.9.0_amd64.deb",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.0/dmc-server_0.9.0_amd64.deb",
       "contract_version": "agpl-1",
-      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -42,9 +42,9 @@
       "sha256": "89000d2bb376350fe6aa9f5c1260cd030e3865a5e6107e48be32491a46a9bcd0",
       "signature": "SfqLNY1hq8c5GUUjwPORpe1DTqfbDzVXxeJtXJAWjEQpSKJGUkN79NIa__ZZhgo5nUUhaFBrFuxLPj0-ET5oAw",
       "released_at": "2026-12-31T01:16:30Z",
-      "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.0/dmc-server_0.9.0_arm64.deb",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.0/dmc-server_0.9.0_arm64.deb",
       "contract_version": "agpl-1",
-      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -57,9 +57,9 @@
       "sha256": "a648f894775643236db671e34dd973b1528faa1c292f2084ca31639c885bee0e",
       "signature": "7xzqkSUE_MjWEtvuhCrojmpVgbhPrngz6BPZCXbtDUc5wI4m4LunWu2wr3NH2dtqbTyBSW5djOUjaVXO1ebdBQ",
       "released_at": "2026-12-31T15:20:32Z",
-      "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.1/Anducore-DMC-Server-0.9.1-x64.msi",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.1/Anducore-DMC-Server-0.9.1-x64.msi",
       "contract_version": "agpl-1",
-      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -72,9 +72,9 @@
       "sha256": "e660ef9eade4e1195b6628a535e78f1963b8efe53fbc54185205da28df887076",
       "signature": "vd7HfAYcouac0bK5CwZm3CThzoBiKuQpMYmGhDkInsnt9c7olF3MDOJqylYEUKbDt2DiH3eNoE40pT1LGHsaBQ",
       "released_at": "2026-12-31T15:20:32Z",
-      "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_amd64.deb",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_amd64.deb",
       "contract_version": "agpl-1",
-      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     },
     {
       "schema": "dmc.server.update/v1",
@@ -87,9 +87,9 @@
       "sha256": "ef52493bb147af45caa440262df7cd2cb1a2aceec03717cc567772a6813a2a99",
       "signature": "6afVHGxZ3jMWpNfzrJa57kKj0jwk-Zh6L8pxxxfeV3pIIVnzoT-qumao1YhUAI5BMcNVWOeFwjJ5fLR6KV6XDQ",
       "released_at": "2026-12-31T15:20:32Z",
-      "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_arm64.deb",
+      "download_path": "https://github.com/anducore/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_arm64.deb",
       "contract_version": "agpl-1",
-      "contract_url": "https://superard.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
+      "contract_url": "https://anducore.github.io/anducore-dmc/legal/eula-agpl-1.html#/contrato/v/agpl-1"
     }
   ]
 }
