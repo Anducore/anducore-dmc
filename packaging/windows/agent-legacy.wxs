@@ -97,6 +97,9 @@
       <Component Id="AgentH264Helper" Guid="7C2A1F3E-9B4D-4E6A-A1C5-5D8E2F0B3A47" Bitness="always64">
         <File Id="DmcStreamH264Exe" Source="$(var.AgentPayload)\dmc-stream-h264.exe" KeyPath="yes" />
       </Component>
+      <Component Id="AgentAudioHelper" Guid="4A8E1D62-6B3C-4F81-A2E7-9D4B1F8C5A32" Bitness="always64">
+        <File Id="DmcStreamAudioExe" Source="$(var.AgentPayload)\dmc-stream-audio.exe" KeyPath="yes" />
+      </Component>
     </DirectoryRef>
 
     <Component Id="AgentEnrollmentRegistry" Guid="74BF4434-6E37-4842-90E8-3A4E08F4F68E">

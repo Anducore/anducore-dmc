@@ -285,6 +285,7 @@ Invoke-Checked $NpmExe @("run", "build:admin")
 # exige zig + shims + CRT msys2 na maquina; -SkipRustHelper preserva o fluxo
 # antigo para builds de emergencia sem streaming H.264.
 $helperExe = Join-Path $env:USERPROFILE "rust-target\stream-h264\x86_64-pc-windows-gnu\release\dmc-stream-h264.exe"
+$audioHelperExe = Join-Path $env:USERPROFILE "rust-target\stream-h264\x86_64-pc-windows-gnu\release\dmc-stream-audio.exe"
 if (-not $SkipRustHelper) {
     Write-Host "Compilando helper nativo H.264 (Rust)..."
     $gccwrap = Join-Path $env:USERPROFILE "gccwrap"
@@ -302,6 +303,9 @@ if (-not $SkipRustHelper) {
     }
     if (-not (Test-Path $helperExe)) {
         throw "helper H.264 nao encontrado apos o build: $helperExe"
+    }
+    if (-not (Test-Path $audioHelperExe)) {
+        throw "helper de audio nao encontrado apos o build: $audioHelperExe"
     }
 }
 
@@ -380,6 +384,7 @@ Remove-Item (Join-Path $serverPayload "web\.gitkeep") -Force -ErrorAction Silent
 Copy-Item "dist\dmc-agent.exe" $agentPayload
 if (-not $SkipRustHelper) {
     Copy-Item $helperExe $agentPayload
+    Copy-Item $audioHelperExe $agentPayload
 }
 
 $serverConfig = [ordered]@{
@@ -460,6 +465,7 @@ if ($legacyBuilt) {
     Copy-Item $legacyAgentExe (Join-Path $legacyAgentPayload "dmc-agent.exe")
     if (-not $SkipRustHelper) {
         Copy-Item $helperExe (Join-Path $legacyAgentPayload "dmc-stream-h264.exe")
+        Copy-Item $audioHelperExe (Join-Path $legacyAgentPayload "dmc-stream-audio.exe")
     }
     $agentLegacyMsi = Join-Path $RepoRoot "dist\Anducore-DMC-Agent-$Version-x64-legacy.msi"
     Invoke-Checked $DotNetExe @(
