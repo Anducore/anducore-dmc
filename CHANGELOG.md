@@ -4,6 +4,30 @@ Todas as alterações relevantes de cada versão devem ser registradas neste arq
 
 O formato segue uma variação simplificada de Keep a Changelog. Datas usam `AAAA-MM-DD`.
 
+## [0.9.1] — 2026-12-31 — controles avançados de sessão remota
+
+### Adicionado
+
+- **Bloqueio temporário de input local durante a sessão remota** (`DesktopStreamUpdate.input_blocked` + `input_block_timeout_seconds`, gate de agente 0.9.1): o operador congela teclado/mouse do usuário na máquina controlada — `BlockInput` no Windows e `xinput float`/`reattach` no Linux X11 (desacopla os dispositivos físicos sem afetar o input sintético XTest injetado pelo agente; Wayland fica fora de escopo nesta etapa). O controle roda em helper dedicado na sessão do usuário (`dmc-agent desktop-session-helper` no Windows, subhelper da sessão gráfica no Linux), com failsafe em três camadas: timeout escolhido pelo operador (padrão desligado, máx. 4 h), watchdog do servidor que desbloqueia a sessão remota se nenhum viewer enviar sinal de vida, e desbloqueio garantido no encerramento do stream. O toggle é exposto no painel de desktop remoto, exige a concessão `desktop_control` e é auditado por transição.
+- **Cortina opaca de privacidade** (`DesktopStreamUpdate.privacy_curtain`, gate de agente 0.9.1): janela fullscreen opaca com mensagem fixa cobre o conteúdo local enquanto o operador manipula credenciais/dados sensíveis — janela topmost nativa no Windows e janela override-redirect em tela cheia via xgb no Linux X11, ambas executadas pelo mesmo helper de sessão do bloqueio de input. Não é garantia contra administrador local determinado; protege contra observação casual presencial e por gravação de tela da sessão.
+- **Áudio do sistema remoto (opt-in)** (`DesktopStreamUpdate.audio_enabled`, `DesktopStreamState.audio_state`, canal `DesktopAudioChunk` s16le mono 24 kHz): novo helper Rust `dmc-stream-audio` captura o loopback WASAPI do dispositivo, reamostra para PCM s16le 24 kHz mono e emite chunks pelo canal agente–servidor; o servidor retransmite aos viewers do stream (WS e sinalização RTC) e o console reproduz por WebAudio. Somente o áudio de saída do sistema é capturado — microfone nunca é tocado. O MSI do agente passa a incluir `dmc-stream-audio.exe` e o toggle do console aparece apenas quando o agente suporta; estados `active`/`unavailable` são reportados de volta com detalhe.
+- **Tela cheia com captura de teclas e menu de teclas especiais**: o painel de desktop remoto ganha botão de tela cheia por Fullscreen API com tentativa de Keyboard Lock (`navigator.keyboard.lock`) — combinações capturáveis (Alt+Tab, Ctrl+W etc.) passam a chegar ao remoto em vez de serem absorvidas pelo navegador. O novo menu "Teclas especiais" envia sequências sintéticas pelo canal de input existente (Ctrl+Alt+Del, Ctrl+Esc, Alt+Tab, Alt+F4, Win+L, Win+R, Print Screen etc.) cobrindo atalhos que o navegador nunca repassa.
+- **Endpoint de arquivo de conexão RDP** (`POST /api/v1/devices/{id}/rdp-file`): gera `.rdp` apontando para o endereço do dispositivo, autenticado e auditado (`device.rdp_file_generated`), com resolução de endereço a partir do inventário/última conexão do agente. O console ganha a ação "Nova sessão via RDP…" no seletor de sessão e download direto do arquivo — em hosts multi-sessão o logon RDP cria a sessão nova que aparece no seletor.
+- **Companion app desktop `apps/companion/`** (Tauri 2): console nativo opcional do operador reutilizando a interface web inteira do servidor. A confiança é estabelecida pela identidade Ed25519 da instalação — novo endpoint público `GET /api/v1/installation/identity` expõe chave pública + fingerprint SHA-256 e assina nonce por `?nonce=` provando a posse da chave privada (`dmc-installation-proof|<fingerprint>|<nonce>`); o companion faz pin TOFU do fingerprint por servidor, alerta em mudança de fingerprint (reinstalação × interceptação) e navega para o console somente após a prova. Script de inicialização injeta `window.__DMC_COMPANION__` na página remota — o handler `openRdp` já consumido pelo painel abre o `.rdp` direto no `mstsc` local, sem passar por downloads. Escopo desta etapa: launcher com verificação/pin, console completo em janela nativa e handler `.rdp` nativo; protocolo registrado e captura ampliada de teclas especiais ficam para incremento posterior.
+
+### Técnico
+
+- Proto: `DesktopStreamUpdate` ganhou `input_blocked` (10), `input_block_timeout_seconds` (11), `privacy_curtain` (12) e `audio_enabled` (13); `DesktopStreamState` ganhou `audio_state` (9); `ClientEnvelope` ganhou `desktop_audio_chunk` (32) → `DesktopAudioChunk{stream_id, sequence, pcm_s16le, sample_rate, channels, timestamp_ms}`.
+- Novo subcomando do agente `dmc-agent desktop-session-helper` (Windows) executado na sessão do usuário via `CreateProcessAsUser` com retarget do token SYSTEM — mesmo padrão dos helpers de stream; no Linux o helper usa a sessão gráfica localizada por `findLinuxGraphicalSession` com `syscall.Credential` do usuário da sessão.
+- Novo helper Rust `dmc-stream-audio` (WASAPI loopback → reamostragem → stdout) embutido no MSI e no payload de atualização; validado em campo local com captura real de PCM durante reprodução de som do sistema.
+- Controles sensíveis exigem concessão `desktop_control`, são despachados nos dois canais de viewer (WebSocket jpeg-tiles e sinalização RTC) e auditados por transição; failsafe de bloqueio também cobre queda abrupta dos viewers via watchdog do servidor.
+
+### Validação
+
+- Suíte Go completa verde (`apps/dmc-server`, `agents/shared/...`), `tsc --noEmit` + `vite build` do admin-web limpos, `cargo build` do `dmc-stream-audio` e do `dmc-companion` concluídos.
+- Smoke test local do `dmc-stream-audio.exe`: 168.960 bytes de PCM s16le capturados durante reprodução de som do sistema (silêncio correto sem reprodução — WASAPI não entrega pacotes ociosos).
+- Ensaios em sessão remota real (bloqueio/cortina/áudio ponta a ponta e o companion contra servidor instalado) ficam para a rodada de validação de campo da release.
+
 ## [0.9.0] — 2026-12-30 — transição para código aberto sob AGPL-3.0
 
 ### Alterado
