@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, FormEvent, HTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { usePreferences } from "../lib/preferences";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
 /* ------------------------------------------------------------------ */
 /* Form controls                                                       */
@@ -86,6 +86,132 @@ export function PrimaryButton({ loading, children, disabled, className = "", ...
       {children}
     </Button>
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Toolbar menus                                                       */
+/* ------------------------------------------------------------------ */
+
+const MenuCloseContext = createContext<() => void>(() => undefined);
+
+interface MenuProps {
+  label: ReactNode;
+  icon?: IconName;
+  title?: string;
+  // Pontinho no gatilho sinalizando que alguma função do grupo está ligada.
+  active?: boolean;
+  children: ReactNode;
+}
+
+// Menu suspenso de ações agrupadas em barras de ferramentas: o gatilho usa
+// a mesma densidade "sm" dos botões vizinhos e o painel fecha por clique
+// fora ou Esc. Itens de ação fecham ao selecionar; itens de alternância
+// (MenuItem com checked) usam keepOpen para o novo estado ficar visível.
+export function Menu({ label, icon, title, active = false, children }: MenuProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function handlePointerDown(event: PointerEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        title={title}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {icon ? <Icon name={icon} size={14} /> : null}
+        {label}
+        <Icon name="chevron-down" size={12} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        {active ? <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-400" /> : null}
+      </Button>
+      {/* O painel fica montado com o atributo hidden quando fechado (padrão
+          disclosure com aria-expanded no gatilho): os seletores internos
+          seguem acessíveis a testes de markup sem custo visual. */}
+      <MenuCloseContext.Provider value={() => setOpen(false)}>
+        <div
+          hidden={!open}
+          className="absolute left-0 top-full z-40 mt-1 min-w-64 rounded-md border border-slate-700 bg-slate-900 py-1 shadow-xl shadow-slate-950/60"
+        >
+          {children}
+        </div>
+      </MenuCloseContext.Provider>
+    </div>
+  );
+}
+
+interface MenuItemProps {
+  icon?: IconName;
+  // checked transforma o item em alternância (menuitemcheckbox) com a
+  // caixa de marcação à direita; itens sem checked são ações comuns.
+  checked?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  title?: string;
+  description?: string;
+  keepOpen?: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}
+
+export function MenuItem({ icon, checked, danger = false, disabled = false, title, description, keepOpen = false, onSelect, children }: MenuItemProps) {
+  const close = useContext(MenuCloseContext);
+  const toggle = checked !== undefined;
+  return (
+    <button
+      type="button"
+      role={toggle ? "menuitemcheckbox" : "menuitem"}
+      aria-checked={toggle ? checked : undefined}
+      disabled={disabled}
+      title={title}
+      className={`flex w-full items-start gap-2.5 px-3 py-2 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${danger ? "text-red-300 hover:bg-red-500/10" : "text-slate-200 hover:bg-slate-800"}`}
+      onClick={() => {
+        onSelect();
+        if (!keepOpen) {
+          close();
+        }
+      }}
+    >
+      {icon ? <Icon name={icon} size={14} className="mt-0.5 shrink-0 text-slate-400" /> : null}
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{children}</span>
+        {description ? <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">{description}</span> : null}
+      </span>
+      {toggle ? (
+        <span aria-hidden="true" className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-cyan-400 bg-cyan-400/20 text-cyan-300" : "border-slate-600 text-transparent"}`}>
+          <Icon name="check" size={11} />
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+export function MenuSeparator() {
+  return <div className="mx-1 my-1 border-t border-slate-800" />;
 }
 
 /* ------------------------------------------------------------------ */

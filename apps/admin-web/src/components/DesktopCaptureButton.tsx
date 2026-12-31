@@ -3,6 +3,7 @@ import { api, downloadDesktopCaptureImage, saveBlobDownload } from "../lib/api";
 import { usePreferences } from "../lib/preferences";
 import type { DesktopCaptureCapabilities, DesktopCaptureCapabilitiesResponse, DesktopCaptureResponse, DesktopCaptureToolInstallResponse, Device } from "../types";
 import { versionAtLeast } from "./RemoteOperations";
+import { Icon } from "./icons";
 import { Button, ConfirmDialog } from "./ui";
 
 type CapturePhase = "idle" | "capturing" | "done" | "error";
@@ -20,7 +21,7 @@ type CapturePhase = "idle" | "capturing" | "done" | "error";
 // GNOME/Wayland sem ferramenta de captura) é sondada preguiçosamente somente
 // quando uma captura falha em dispositivo Linux administrado — em vez de
 // ocupar espaço permanente na página.
-export default function DesktopCaptureButton({ device, isAdmin = false }: { device: Device; isAdmin?: boolean }) {
+export default function DesktopCaptureButton({ device, isAdmin = false, iconOnly = false }: { device: Device; isAdmin?: boolean; iconOnly?: boolean }) {
   const { t } = usePreferences();
   const [phase, setPhase] = useState<CapturePhase>("idle");
   const [error, setError] = useState("");
@@ -147,13 +148,18 @@ export default function DesktopCaptureButton({ device, isAdmin = false }: { devi
         size="sm"
         variant="secondary"
         disabled={!available || phase === "capturing"}
-        loading={phase === "capturing"}
+        loading={!iconOnly && phase === "capturing"}
+        aria-label={t("Capturar tela")}
         title={available
           ? t("Captura a área de trabalho agora e baixa o arquivo JPEG diretamente neste computador, sem exibição na página. Segue a política de consentimento local e é auditado.")
           : t("Disponível com o dispositivo online e agente 0.2.26 ou superior.")}
         onClick={() => void capture()}
       >
-        {phase === "capturing" ? t("Capturando...") : phase === "done" ? t("Captura baixada") : t("Capturar tela")}
+        {iconOnly ? (
+          phase === "capturing" ? <Icon name="loader" size={14} className="animate-spin" /> : <Icon name="camera" size={14} />
+        ) : (
+          phase === "capturing" ? t("Capturando...") : phase === "done" ? t("Captura baixada") : t("Capturar tela")
+        )}
       </Button>
       {phase === "error" && error ? (
         <span className="max-w-md truncate text-xs text-red-300" title={error}>{error}</span>

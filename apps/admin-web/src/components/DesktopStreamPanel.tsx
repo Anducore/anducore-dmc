@@ -4,7 +4,8 @@ import { usePreferences } from "../lib/preferences";
 import type { Device, DeviceDisplay, DeviceInventory, DeviceUserSessionsReport } from "../types";
 import DesktopCaptureButton from "./DesktopCaptureButton";
 import { versionAtLeast } from "./RemoteOperations";
-import { Alert, Button } from "./ui";
+import { Icon } from "./icons";
+import { Alert, Button, Menu, MenuItem, MenuSeparator } from "./ui";
 
 // Painel de visualização remota contínua (streaming MJPEG por tiles, ADR 0003).
 // O navegador recebe frames binários pelo WebSocket do servidor — formato
@@ -348,6 +349,10 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
   const { t } = usePreferences();
   const supported = versionAtLeast(device.agent_version, 0, 4, 0);
   const [phase, setPhase] = useState<StreamPhase>("idle");
+  // Etapa do estabelecimento exibida no indicador de carregamento: primeiro
+  // a sessão é pedida ao agente (espera de consentimento inclusa), depois o
+  // canal de vídeo é negociado (WebRTC ou WebSocket de tiles).
+  const [connectStep, setConnectStep] = useState<"session" | "channel">("session");
   const [streamError, setStreamError] = useState("");
   const [mechanism, setMechanism] = useState("");
   const [fpsTarget, setFpsTarget] = useState(15);
@@ -1041,6 +1046,7 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
     }
     resetControl();
     setPhase("starting");
+    setConnectStep("session");
     try {
       // Codec preferido: H.264/WebRTC em dispositivos Windows com agente
       // 0.5.0+, decodificado por hardware no navegador. Qualquer recusa cai
@@ -1117,6 +1123,9 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
       streamRef.current = stream;
       codecRef.current = usedCodec;
       setCodec(usedCodec);
+      // A sessão foi aceita pelo agente — a espera seguinte é a negociação
+      // do canal de vídeo (ICE/WebRTC ou abertura do WebSocket de tiles).
+      setConnectStep("channel");
 
       if (usedCodec === "h264") {
         await attachRTCViewer(stream);
@@ -1461,157 +1470,169 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             {controlEnabled ? t("Controle ativo — desativar") : t("Habilitar controle")}
           </Button>
         ) : null}
-        {active && controlEnabled && versionAtLeast(device.agent_version, 0, 6, 6) && /windows/i.test(device.os_type || "") ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => sendInput({ kind: "ctrl_alt_del" })}
-            title={t("Envia Ctrl+Alt+Del de verdade à estação remota — necessário para desbloquear, fazer logon ou abrir o menu de segurança. Exige agente 0.6.6 ou superior.")}
-          >
-            {t("Ctrl+Alt+Del")}
-          </Button>
-        ) : null}
         {active && controlEnabled ? (
-          <select
-            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-300"
-            value=""
-            onChange={(event) => {
-              if (event.target.value) {
-                sendSpecialCombo(event.target.value);
-              }
-              event.target.value = "";
-            }}
+          // Sequências de teclas que o navegador não entrega ao remoto ficam
+          // agrupadas num menu — antes eram um botão (Ctrl+Alt+Del) e um
+          // seletor separados na barra.
+          <Menu
+            icon="keyboard"
+            label={t("Teclas")}
             title={t("Sequências de teclas que o navegador não entrega ao remoto — enviadas como eventos sintéticos. Em tela cheia com captura de teclas ativa, Alt+Tab e a tecla Windows chegam direto pelo teclado.")}
           >
-            <option value="" disabled>{t("Teclas especiais…")}</option>
-            <option value="alt_tab">Alt+Tab</option>
-            <option value="ctrl_esc">{t("Menu Iniciar")} (Ctrl+Esc)</option>
-            <option value="meta">{t("Tecla Windows")}</option>
             {versionAtLeast(device.agent_version, 0, 6, 6) && windowsDevice ? (
-              <option value="ctrl_alt_del">Ctrl+Alt+Del</option>
+              <MenuItem
+                onSelect={() => sendInput({ kind: "ctrl_alt_del" })}
+                description={t("Envia Ctrl+Alt+Del de verdade à estação remota — necessário para desbloquear, fazer logon ou abrir o menu de segurança. Exige agente 0.6.6 ou superior.")}
+              >
+                Ctrl+Alt+Del
+              </MenuItem>
             ) : null}
-          </select>
+            <MenuItem onSelect={() => sendSpecialCombo("alt_tab")}>Alt+Tab</MenuItem>
+            <MenuItem onSelect={() => sendSpecialCombo("ctrl_esc")}>{t("Menu Iniciar")} (Ctrl+Esc)</MenuItem>
+            <MenuItem onSelect={() => sendSpecialCombo("meta")}>{t("Tecla Windows")}</MenuItem>
+          </Menu>
         ) : null}
         {active && sessionControlsCapable ? (
-          <>
-            <label className="flex items-center gap-1.5 text-xs text-slate-300">
-              {t("Bloqueio local")}
+          // Controles que afetam o lado do dispositivo (input local, cortina
+          // e áudio) agrupados; o ponto no gatilho marca função ligada.
+          <Menu
+            icon="shield"
+            label={t("Dispositivo")}
+            active={inputBlocked || privacyCurtain || audioOn}
+            title={t("Ações que afetam o usuário local do dispositivo — bloqueio de teclado/mouse, cortina de privacidade e áudio. Cada transição é auditada.")}
+          >
+            <MenuItem
+              checked={inputBlocked}
+              keepOpen
+              onSelect={() => sendSessionControl({ type: "set_input_block", enabled: !inputBlocked, timeout_seconds: blockTimeoutSel })}
+              description={t("Bloqueia teclado e mouse físicos do usuário local por tempo limitado. O input remoto do operador continua funcionando; a liberação é automática no fim do prazo e cada transição é auditada.")}
+            >
+              {inputBlocked ? t("Desbloquear input local") : t("Bloquear input local")}
+            </MenuItem>
+            <div
+              className="flex items-center justify-between gap-2 px-3 py-1.5"
+              title={t("Tempo máximo do bloqueio de teclado/mouse físicos no dispositivo — libera automaticamente no fim do prazo (failsafe).")}
+            >
+              <span className="text-xs text-slate-400">{t("Liberação automática")}</span>
               <select
-                className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
+                className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-300"
                 value={blockTimeoutSel}
                 onChange={(event) => setBlockTimeoutSel(Number(event.target.value))}
                 disabled={inputBlocked}
-                title={t("Tempo máximo do bloqueio de teclado/mouse físicos no dispositivo — libera automaticamente no fim do prazo (failsafe).")}
               >
                 <option value={60}>1 min</option>
                 <option value={300}>5 min</option>
                 <option value={600}>10 min</option>
               </select>
-            </label>
-            <Button
-              size="sm"
-              variant={inputBlocked ? "danger" : "secondary"}
-              onClick={() => sendSessionControl({ type: "set_input_block", enabled: !inputBlocked, timeout_seconds: blockTimeoutSel })}
-              title={t("Bloqueia teclado e mouse físicos do usuário local por tempo limitado. O input remoto do operador continua funcionando; a liberação é automática no fim do prazo e cada transição é auditada.")}
-            >
-              {inputBlocked ? t("Desbloquear input local") : t("Bloquear input local")}
-            </Button>
+            </div>
             {inputBlocked && blockUntilMs > 0 ? (
-              <span className="text-xs text-amber-400">
+              <p className="px-3 pb-1.5 text-xs text-amber-400">
                 {t("libera às")} {new Date(blockUntilMs).toLocaleTimeString()}
-              </span>
+              </p>
             ) : null}
-            <Button
-              size="sm"
-              variant={privacyCurtain ? "danger" : "secondary"}
-              onClick={() => sendSessionControl({ type: "set_privacy_curtain", enabled: !privacyCurtain })}
-              title={t("Cobre a tela local do dispositivo com uma cortina opaca durante a manipulação. No Windows o feed do operador continua limpo; no Linux X11 a cortina também aparece no vídeo.")}
+            <MenuSeparator />
+            <MenuItem
+              checked={privacyCurtain}
+              keepOpen
+              onSelect={() => sendSessionControl({ type: "set_privacy_curtain", enabled: !privacyCurtain })}
+              description={t("Cobre a tela local do dispositivo com uma cortina opaca durante a manipulação. No Windows o feed do operador continua limpo; no Linux X11 a cortina também aparece no vídeo.")}
             >
-              {privacyCurtain ? t("Baixar cortina") : t("Cortina de privacidade")}
-            </Button>
-            <Button
-              size="sm"
-              variant={audioOn ? "danger" : "secondary"}
-              onClick={() => sendSessionControl({ type: "set_audio", enabled: !audioOn })}
-              title={t("Reproduz o som do sistema do dispositivo (saída de áudio — nunca microfone). Opcional e auditado.")}
+              {t("Cortina de privacidade")}
+            </MenuItem>
+            <MenuItem
+              icon="volume"
+              checked={audioOn}
+              keepOpen
+              onSelect={() => sendSessionControl({ type: "set_audio", enabled: !audioOn })}
+              description={t("Reproduz o som do sistema do dispositivo (saída de áudio — nunca microfone). Opcional e auditado.")}
             >
-              {audioOn ? t("Áudio: ativo") : t("Áudio: desligado")}
-            </Button>
-          </>
+              {t("Áudio do dispositivo")}
+            </MenuItem>
+          </Menu>
         ) : null}
-        <label className="flex items-center gap-1.5 text-xs text-slate-300">
-          {t("Taxa de quadros")}
-          <select
-            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
-            value={fpsTarget}
-            onChange={(event) => adjustQuality(Number(event.target.value), quality)}
-            disabled={false}
-          >
-            {[2, 5, 10, 15].map((fps) => (
-              <option key={fps} value={fps}>{fps} fps</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5 text-xs text-slate-300">
-          {t("Qualidade")}
-          <select
-            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
-            value={quality}
-            onChange={(event) => adjustQuality(fpsTarget, Number(event.target.value))}
-          >
-            <option value={55}>{t("Econômica")}</option>
-            <option value={70}>{t("Equilibrada")}</option>
-            <option value={85}>{t("Nítida")}</option>
-          </select>
-        </label>
-        {monitorCapable ? (
-          <label
-            className="flex items-center gap-1.5 text-xs text-slate-300"
-            title={active && !liveMonitorCapable
-              ? t("Encerre a visualização para selecionar outro monitor. A seleção não muda no meio de uma sessão ativa.")
-              : t("Seleciona qual monitor remoto será visualizado e controlado nesta sessão.")}
-          >
-            {t("Monitor")}
-            <select
-              className="max-w-72 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs disabled:opacity-60"
-              value={monitorSelection}
-              onChange={(event) => selectMonitorLive(event.target.value)}
-              disabled={active && !liveMonitorCapable}
+        {/* Parâmetros da transmissão (monitor, sessão, fps e qualidade)
+            agrupados num único menu — antes cada um era um seletor solto na
+            barra e a linha quebrava em telas estreitas. */}
+        <Menu
+          icon="monitor"
+          label={t("Exibição")}
+          title={t("Monitor, sessão interativa e qualidade da transmissão.")}
+        >
+          {monitorCapable ? (
+            <div
+              className="px-3 py-2"
+              title={active && !liveMonitorCapable
+                ? t("Encerre a visualização para selecionar outro monitor. A seleção não muda no meio de uma sessão ativa.")
+                : t("Seleciona qual monitor remoto será visualizado e controlado nesta sessão.")}
             >
-              {monitorOptions.map((option) => (
-                <option key={option.value} value={option.value} title={option.description || option.label}>
-                  {option.label}
-                </option>
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">{t("Monitor")}</span>
+              <select
+                className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-300 disabled:opacity-60"
+                value={monitorSelection}
+                onChange={(event) => selectMonitorLive(event.target.value)}
+                disabled={active && !liveMonitorCapable}
+              >
+                {monitorOptions.map((option) => (
+                  <option key={option.value} value={option.value} title={option.description || option.label}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {sessionCapable ? (
+            <div
+              className="px-3 py-2"
+              title={active
+                ? t("Encerre a visualização para selecionar outra sessão. A seleção não muda no meio de uma sessão ativa.")
+                : t("Seleciona qual sessão interativa do Windows será visualizada e controlada nesta sessão.")}
+            >
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500">{t("Sessão")}</span>
+              <select
+                className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-300 disabled:opacity-60"
+                value={sessionSelection}
+                onChange={(event) => selectSession(event.target.value)}
+                disabled={active}
+              >
+                {sessionOptions.map((option) => (
+                  <option key={option.value || "auto"} value={option.value} title={option.label}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          {monitorCapable || sessionCapable ? <MenuSeparator /> : null}
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+            <span className="text-xs text-slate-400">{t("Taxa de quadros")}</span>
+            <select
+              className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-300"
+              value={fpsTarget}
+              onChange={(event) => adjustQuality(Number(event.target.value), quality)}
+            >
+              {[2, 5, 10, 15].map((fps) => (
+                <option key={fps} value={fps}>{fps} fps</option>
               ))}
             </select>
-          </label>
-        ) : null}
-        {sessionCapable ? (
-          <label
-            className="flex items-center gap-1.5 text-xs text-slate-300"
-            title={active
-              ? t("Encerre a visualização para selecionar outra sessão. A seleção não muda no meio de uma sessão ativa.")
-              : t("Seleciona qual sessão interativa do Windows será visualizada e controlada nesta sessão.")}
-          >
-            {t("Sessão")}
+          </div>
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+            <span className="text-xs text-slate-400">{t("Qualidade")}</span>
             <select
-              className="max-w-72 rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs disabled:opacity-60"
-              value={sessionSelection}
-              onChange={(event) => selectSession(event.target.value)}
-              disabled={active}
+              className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-xs text-slate-300"
+              value={quality}
+              onChange={(event) => adjustQuality(fpsTarget, Number(event.target.value))}
             >
-              {sessionOptions.map((option) => (
-                <option key={option.value || "auto"} value={option.value} title={option.label}>
-                  {option.label}
-                </option>
-              ))}
+              <option value={55}>{t("Econômica")}</option>
+              <option value={70}>{t("Equilibrada")}</option>
+              <option value={85}>{t("Nítida")}</option>
             </select>
-          </label>
-        ) : null}
+          </div>
+        </Menu>
         {phase === "started" ? (
           <Button
             size="sm"
             variant="secondary"
+            className="px-2 sm:px-2"
             onClick={() => {
               if (isFullscreen) {
                 void document.exitFullscreen?.();
@@ -1619,11 +1640,12 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
                 enterFullscreen();
               }
             }}
+            aria-label={isFullscreen ? t("Sair da tela cheia") : t("Tela cheia")}
             title={isFullscreen
               ? t("Sai da tela cheia (Esc também sai).")
               : t("Ocupa a tela inteira e tenta capturar as teclas especiais para o remoto (Win, Alt+Tab etc.) — suporte do navegador varia.")}
           >
-            {isFullscreen ? t("Sair da tela cheia") : t("Tela cheia")}
+            <Icon name={isFullscreen ? "minimize" : "maximize"} size={14} />
           </Button>
         ) : null}
         {isFullscreen ? (
@@ -1631,12 +1653,12 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
             className={`text-xs ${keyboardLock === "on" ? "text-emerald-400" : "text-amber-400"}`}
             title={keyboardLock === "on"
               ? t("As teclas especiais estão sendo entregues ao remoto; Esc continua saindo da tela cheia.")
-              : t("Este navegador não captura teclas especiais — Win/Alt+Tab seguem no sistema local. Use o menu Teclas especiais para enviá-las como eventos; Esc sai da tela cheia.")}
+              : t("Este navegador não captura teclas especiais — Win/Alt+Tab seguem no sistema local. Use o menu Teclas para enviá-las como eventos; Esc sai da tela cheia.")}
           >
             {keyboardLock === "on" ? t("teclas especiais → remoto") : t("teclas especiais limitadas")}
           </span>
         ) : null}
-        <DesktopCaptureButton device={device} isAdmin={isAdmin} />
+        <DesktopCaptureButton device={device} isAdmin={isAdmin} iconOnly />
         <div className="ms-auto flex items-center gap-4 text-xs text-slate-400">
           {phase === "started" ? (
             <>
@@ -1744,13 +1766,22 @@ export function DesktopStreamPanel({ device, isAdmin = false, inventory = null, 
           </div>
         )}
         {phase === "starting" ? (
-          // O aviso de estabelecimento flutua sobre a área preta e some por
-          // conta própria quando a transmissão começa — sem ocupar espaço de
-          // layout nem empurrar o vídeo.
+          // Indicador de carregamento sobre a área preta: spinner + etapa
+          // real do estabelecimento, para não parecer travado enquanto a
+          // sessão é pedida e o canal é negociado. Some por conta própria
+          // quando a transmissão começa, sem ocupar espaço de layout.
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-8">
-            <p className="max-w-md text-center text-sm text-slate-300">
-              {t("Iniciando a sessão de visualização remota. Dependendo da política de consentimento, o usuário local pode precisar autorizar no dispositivo.")}
-            </p>
+            <div role="status" aria-live="polite" className="flex max-w-md flex-col items-center gap-3 text-center">
+              <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-slate-700 border-t-cyan-400" aria-hidden="true" />
+              <p className="text-sm font-medium text-slate-200">
+                {connectStep === "session"
+                  ? t("Solicitando a sessão ao agente do dispositivo…")
+                  : t("Estabelecendo o canal de vídeo…")}
+              </p>
+              <p className="text-xs leading-relaxed text-slate-400">
+                {t("Dependendo da política de consentimento, o usuário local pode precisar autorizar no dispositivo.")}
+              </p>
+            </div>
           </div>
         ) : null}
         {streamNotice && phase !== "failed" ? (

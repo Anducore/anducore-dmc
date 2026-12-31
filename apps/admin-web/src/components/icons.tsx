@@ -4,6 +4,7 @@ export type IconName =
   | "activity"
   | "audit"
   | "backup"
+  | "camera"
   | "check"
   | "chevron-down"
   | "chevron-left"
@@ -17,17 +18,23 @@ export type IconName =
   | "hard-drive"
   | "help"
   | "key"
+  | "keyboard"
   | "license"
+  | "loader"
   | "lock"
   | "logout"
+  | "maximize"
   | "menu"
+  | "minimize"
   | "monitor"
   | "network"
   | "search"
   | "server"
   | "settings"
+  | "shield"
   | "terminal"
   | "user"
+  | "volume"
   | "warning"
   | "x";
 
@@ -46,6 +53,12 @@ const paths: Record<IconName, JSX.Element> = {
       <ellipse cx="12" cy="5" rx="8" ry="2.5" />
       <path d="M4 5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5V5" />
       <path d="M4 11v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M4 8h3.2l1.8-2.5h6L17 8h3a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8z" />
+      <circle cx="12" cy="13" r="3.4" />
     </>
   ),
   check: <path d="m4.5 12.5 5 5 10-11" />,
@@ -118,6 +131,13 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="m13.8 9.7 2 2" />
     </>
   ),
+  keyboard: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <path d="M6.5 10h.01M10.25 10h.01M14 10h.01M17.75 10h.01" />
+      <path d="M6.5 14h.01M17.75 14h.01M10 14h4" />
+    </>
+  ),
   license: (
     <>
       <rect x="4" y="3.5" width="16" height="17" rx="2" />
@@ -127,6 +147,7 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="m15.5 17.5 1.2 1.2 2.3-2.7" />
     </>
   ),
+  loader: <path d="M12 3a9 9 0 1 0 9 9" />,
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />
@@ -141,11 +162,27 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="M10 12h11" />
     </>
   ),
+  maximize: (
+    <>
+      <path d="M8 3.5H5A1.5 1.5 0 0 0 3.5 5v3" />
+      <path d="M16 3.5h3A1.5 1.5 0 0 1 20.5 5v3" />
+      <path d="M16 20.5h3a1.5 1.5 0 0 0 1.5-1.5v-3" />
+      <path d="M8 20.5H5A1.5 1.5 0 0 1 3.5 19v-3" />
+    </>
+  ),
   menu: (
     <>
       <path d="M4 7h16" />
       <path d="M4 12h16" />
       <path d="M4 17h16" />
+    </>
+  ),
+  minimize: (
+    <>
+      <path d="M8 3.5v3A1.5 1.5 0 0 1 6.5 8h-3" />
+      <path d="M16 3.5v3A1.5 1.5 0 0 0 17.5 8h3" />
+      <path d="M16 20.5v-3a1.5 1.5 0 0 1 1.5-1.5h3" />
+      <path d="M8 20.5v-3A1.5 1.5 0 0 0 6.5 16h-3" />
     </>
   ),
   monitor: (
@@ -186,6 +223,7 @@ const paths: Record<IconName, JSX.Element> = {
       <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01A1.7 1.7 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z" />
     </>
   ),
+  shield: <path d="M12 3 4.8 5.7v5.5c0 4.4 2.9 7.6 7.2 9.3 4.3-1.7 7.2-4.9 7.2-9.3V5.7z" />,
   terminal: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -197,6 +235,13 @@ const paths: Record<IconName, JSX.Element> = {
     <>
       <circle cx="12" cy="8.5" r="3.8" />
       <path d="M4.5 20.5c.8-3.7 3.8-5.7 7.5-5.7s6.7 2 7.5 5.7" />
+    </>
+  ),
+  volume: (
+    <>
+      <path d="M11 5.5 6.8 9H3.5v6h3.3L11 18.5z" />
+      <path d="M14.5 9.5a4 4 0 0 1 0 5" />
+      <path d="M17 7.2a7.5 7.5 0 0 1 0 9.6" />
     </>
   ),
   warning: (
