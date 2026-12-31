@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Anducore DMC Companion</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #0d1520; color: #dbe6f3; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  main { width: min(560px, 92vw); background: #14202f; border: 1px solid #24364d; border-radius: 12px; padding: 32px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #7d93ad; margin: 0 0 24px; font-size: 13px; }
+  label { display: block; font-size: 12px; color: #8fa6bf; margin: 16px 0 6px; }
+  input[type=text] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #2f4763; background: #0d1520; color: #dbe6f3; font-size: 14px; }
+  button { cursor: pointer; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 14px; }
+  .primary { background: #1f6feb; color: #fff; }
+  .primary:hover { background: #2b7ef0; }
+  .ghost { background: transparent; color: #8fa6bf; border: 1px solid #2f4763; }
+  .row { display: flex; gap: 10px; margin-top: 16px; align-items: center; }
+  .card { border: 1px solid #2f4763; border-radius: 8px; padding: 14px; margin-top: 16px; background: #101a29; }
+  .fp { font-family: ui-monospace, Consolas, monospace; font-size: 13px; word-break: break-all; color: #9ecbff; }
+  .ok { color: #3fb950; } .warn { color: #d29922; } .bad { color: #f85149; }
+  .servers button { width: 100%; text-align: left; margin-top: 8px; background: #16263a; color: #dbe6f3; }
+  .servers button:hover { background: #1b3049; }
+  .err { color: #f85149; font-size: 13px; margin-top: 12px; white-space: pre-wrap; }
+  .hint { color: #7d93ad; font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Anducore DMC Companion</h1>
+  <p class="sub">Console nativo — conexão verificada pela identidade Ed25519 da instalação.</p>
+
+  <div class="servers" id="servers"></div>
+
+  <label for="url">URL do servidor DMC</label>
+  <input type="text" id="url" placeholder="https://dmc.exemplo.com" autocomplete="off" />
+  <div class="row">
+    <button class="primary" id="verify">Verificar identidade</button>
+  </div>
+  <div id="result"></div>
+  <div class="err" id="err"></div>
+</main>
+<script>
+const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args || {});
+const $ = (id) => document.getElementById(id);
+let current = null;
+
+function fmtFp(fp) { return fp.replace(/(..)/g, '$1:').replace(/:$/, '').slice(0, 95); }
+
+async function verify(url) {
+  $('err').textContent = '';
+  $('result').innerHTML = '<div class="hint">Consultando identidade do servidor…</div>';
+  try {
+    const info = await invoke('dmc_installation_identity', { serverUrl: url });
+    current = info;
+    const badge = info.proof_verified
+      ? '<span class="ok">identidade verificada (prova de posse Ed25519)</span>'
+      : '<span class="bad">o servidor não provou a posse da identidade</span>';
+    let extra = '';
+    if (info.pin_changed) {
+      extra = '<p class="bad"><b>O fingerprint mudou desde o pin anterior.</b> Pode ser reinstalação do servidor — ou uma tentativa de interceptação. Confirme com o administrador antes de confiar novamente.</p>';
+    } else if (info.pinned) {
+      extra = '<p class="ok">Servidor já conhecido e fingerprint confirmado.</p>';
+    }
+    $('result').innerHTML =
+      '<div class="card"><div>' + badge + '</div>' +
+      '<div class="hint">Fingerprint SHA-256 da instalação' + (info.server_version ? ' · servidor ' + info.server_version : '') + '</div>' +
+      '<div class="fp">' + fmtFp(info.fingerprint) + '</div>' + extra +
+      (info.proof_verified
+        ? '<div class="row"><button class="primary" id="trust">' + (info.pin_changed ? 'Confiar no novo fingerprint e conectar' : 'Confiar e conectar') + '</button>' +
+          (info.pinned ? '<button class="ghost" id="forget">Esquecer este servidor</button>' : '') + '</div>'
+        : '') +
+      '</div>';
+    const trust = $('trust');
+    if (trust) trust.onclick = async () => {
+      try {
+        const pinned = await invoke('dmc_pin_server', { serverUrl: url });
+        location.href = pinned.server_url + '/';
+      } catch (e) { $('err').textContent = String(e); }
+    };
+    const forget = $('forget');
+    if (forget) forget.onclick = async () => {
+      try { await invoke('dmc_forget_server', { serverUrl: url }); current = null; renderServers(); $('result').innerHTML = ''; }
+      catch (e) { $('err').textContent = String(e); }
+    };
+  } catch (e) {
+    $('result').innerHTML = '';
+    $('err').textContent = String(e);
+  }
+}
+
+async function renderServers() {
+  try {
+    const list = await invoke('dmc_pinned_servers');
+    if (!list.length) { $('servers').innerHTML = ''; return; }
+    $('servers').innerHTML = '<div class="hint">Servidores conhecidos:</div>' + list.map(s =>
+      '<button data-url="' + s.server_url + '">' + s.server_url +
+      '<br><span class="fp" style="font-size:11px">' + fmtFp(s.fingerprint) + '</span></button>'
+    ).join('');
+    document.querySelectorAll('.servers button').forEach(b => b.onclick = () => {
+      $('url').value = b.dataset.url;
+      verify(b.dataset.url);
+    });
+  } catch { /* sem servidores salvos */ }
+}
+
+$('verify').onclick = () => {
+  const url = $('url').value.trim();
+  if (!url) { $('err').textContent = 'Informe a URL do servidor.'; return; }
+  verify(url);
+};
+$('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('verify').click(); });
+renderServers();
+</script>
+</body>
+</html>

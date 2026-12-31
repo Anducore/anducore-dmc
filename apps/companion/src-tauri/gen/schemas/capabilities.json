@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Launcher local + bridge do companion na página remota do console","remote":{"urls":["http://*","http://*:*","https://*","https://*:*"]},"local":true,"windows":["main"],"permissions":["core:default","core:window:default"]}}
