@@ -56,7 +56,7 @@
       "size_bytes": 47771648,
       "sha256": "a648f894775643236db671e34dd973b1528faa1c292f2084ca31639c885bee0e",
       "signature": "7xzqkSUE_MjWEtvuhCrojmpVgbhPrngz6BPZCXbtDUc5wI4m4LunWu2wr3NH2dtqbTyBSW5djOUjaVXO1ebdBQ",
-      "released_at": "2026-12-31T15:07:41Z",
+      "released_at": "2026-12-31T15:12:52Z",
       "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.1/Anducore-DMC-Server-0.9.1-x64.msi",
       "contract_version": "agpl-1"
     },
@@ -70,7 +70,7 @@
       "size_bytes": 37704702,
       "sha256": "e660ef9eade4e1195b6628a535e78f1963b8efe53fbc54185205da28df887076",
       "signature": "vd7HfAYcouac0bK5CwZm3CThzoBiKuQpMYmGhDkInsnt9c7olF3MDOJqylYEUKbDt2DiH3eNoE40pT1LGHsaBQ",
-      "released_at": "2026-12-31T15:07:41Z",
+      "released_at": "2026-12-31T15:12:52Z",
       "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_amd64.deb",
       "contract_version": "agpl-1"
     },
@@ -84,7 +84,7 @@
       "size_bytes": 36721554,
       "sha256": "ef52493bb147af45caa440262df7cd2cb1a2aceec03717cc567772a6813a2a99",
       "signature": "6afVHGxZ3jMWpNfzrJa57kKj0jwk-Zh6L8pxxxfeV3pIIVnzoT-qumao1YhUAI5BMcNVWOeFwjJ5fLR6KV6XDQ",
-      "released_at": "2026-12-31T15:07:41Z",
+      "released_at": "2026-12-31T15:12:52Z",
       "download_path": "https://github.com/Superard/anducore-dmc/releases/download/v0.9.1/dmc-server_0.9.1_arm64.deb",
       "contract_version": "agpl-1"
     }
